@@ -1,163 +1,175 @@
 # Working on CoDuck
 
-CoDuck keeps reviews in a state repository, apart from the code's clones. The author uses `coduck`, the reviewer
-a page on localhost. Read `docs/concepts.md` and `docs/reference.md` for its behavior and words.
+CoDuck keeps reviews in a state repository, apart from code clones. Authors use `coduck`; reviewers use a page
+on localhost. Read `docs/concepts.md` and `docs/reference.md` for behavior and words.
 
 ## Where the truth is
 
-- **`tests/oracle/` is the specification.** Changing an expectation changes the design: propose it to the
-  maintainer, never change it to get a test to pass. For a case no test decides, stop with a recommendation.
-- **Rules** are cited by number. When `plan.md`, the untracked design notes, is present, read the rule and its
-  tests before changing the code; otherwise search `src/` and `tests/` for the number. Code and oracle tests
-  prevail over old notes; report differences.
-- **`INVARIANTS.md` holds the detail.** Read its part on the area you change. Code and oracle tests prevail;
-  report differences.
-- Read and keep true the module or fixture's docstring; for page modules, read their imports and exports.
-- Schemas are in `src/coduck/schema/<format>/` for reviews and `src/coduck/stored/<what>/` for comments and pins;
-  the state repository's format is its file `format`.
+- **`tests/oracle/` is the specification.** Propose expectation changes to the maintainer; never change one to
+  get a test to pass. For a case no test decides, stop with a recommendation.
+- **Rules** are cited by number ("Rule 383"). When `plan.md` is present, read the rule and its tests before
+  changing code; otherwise search `src/` and `tests/` for the number.
+- **`INVARIANTS.md`** holds detailed rules by subject, routed below. Code and oracle tests prevail over it and
+  `plan.md`; report differences to the maintainer.
+- **Docstrings** describe modules and fixtures; read them and a page module's imports and exports. Keep them current.
+- **Schemas**: `src/coduck/schema/<format>/` for reviews, `src/coduck/stored/<what>/` for comments and pins;
+  the state repository's format is its file `format` on `main`.
 
-## What must stay true
+## What must stay true everywhere
 
 **Where state lives**
 
-- Reviews are refs under `refs/coduck/branches/PRODUCT/BRANCH/@N`, or `refs/coduck/reviews/NAME` for those opened
-  before 1.5.0. Read both families (`state.REVIEW_PREFIXES`). Products, projects and issues are Markdown files
-  on `main`, read from commits, never a worktree. Comments have their own refs and pins one ref; neither moves
-  `main`.
-- Use `review.Place` to keep review reads and writes in the store and code reads in the clone
-  (`tests/test_seam.py`). Reviews name code commits as text, without copying their objects. Clone choice belongs
-  to this machine's registry (`clones.py`, `review.chosen`), never the review's record.
+- Read both `state.REVIEW_PREFIXES`: `refs/coduck/branches/PRODUCT/BRANCH/@N` and, for reviews opened before
+  1.5.0, `refs/coduck/reviews/NAME`; encode branch refs with `names.py`.
+  Products, projects and issues are Markdown files on `main`, read from commits, never a worktree.
+  Comments have their own refs and pins one ref; neither moves `main`.
+- Use `review.Place` to keep review state in the store and code reads in the clone (`tests/test_seam.py`).
+  Clone choice is this machine's (`clones.py`, `review.chosen`), never the record's.
 - The server never writes to a clone or merges, pushes or fetches its branches. `coduck worktree add`,
-  `coduck clone` and `coduck gh pr checkout` run git or gh as typed. `coduck review pull` writes the worktree,
-  index and base blobs, commits nothing in the clone, and records edits taken in the state repository.
-- The server keeps no database, queue or feed. Machine paths come from `common.state_dir`, repository paths
-  from `common.repository_dir`. Keep the repository chosen at startup despite later switches of `current`.
+  `coduck clone` and `coduck gh pr checkout` run git or gh as typed; `coduck review pull` writes the worktree,
+  index and merge blobs, and commits nothing in the clone.
+- Take repository paths from `common.repository_dir` and scope caches to that repository; a server stays with
+  the repository it started on.
+- Git is the record; keep no database, queue or change feed for state. The log holds unaccepted actions.
+  Treat `changed` as a hint, with a fallback for refs moved by hand.
 
 **How a write is made**
 
-- Append to `actions.log` durably under `actions.locked()`, move refs by compare and swap through `git.update_ref`
-  or `git.transaction`, then mark. Only `actions.py` reads or writes the log; the lock runs recovery first.
-  On a clash with a hand, withdraw the entry and judge a fresh write. Initialization, migration and joining
-  follow their own rules in `INVARIANTS.md`.
-- An entry's commit is a pure function of the entry and parent, identical whichever version builds it. Commit
-  makers read no clock, clone or setting; capture inputs under the lock from the record being changed. New review
-  actions need a maker, a `review.CHANGES` entry and a landing rule in `model.py`; changes on `main` register
-  makers in `state.MAKERS`.
-- A new change that does nothing gets no entry or commit of its own. Compare `over` under the lock; merge texts
-  by lines with `git.merge_file`. Hold back replayed actions that cannot land for the user to retry or drop;
-  only a head the server records unasked may be dropped without them.
-- Thread logs only grow; migrations add commits. Replay must not overwrite commits made by hand.
-- Git is the record. The log tracks writes awaiting acceptance; `changed` is only a hint. Every reader needs a
-  fallback for refs moved by hand, which move no signal.
-- Commit subjects' action words are behavior: consider `state.ACTIONS` and `review.py`'s `NO_WRITE`, `NO_NEWS`
-  and `NO_ACTIVITY` when adding one. Stored action words and paths do not follow command renames.
-- Record the side of a person's write, `reviewer` or `agent` (`Role`, and `Through` for a message posted for the
-  reviewer); read that side, never compare a name with settings. `model.review_state` derives state from the
-  record and history alone, so machines with the same commits agree.
+- For a logged write, append durably under `actions.locked()`, move refs by compare and swap through
+  `git.update_ref` or `git.transaction`, then mark. Only `actions.py` touches `actions.log`.
+  On a clash with a hand, withdraw the entry and make a fresh write.
+- The same entry on the same parent must build the same commit: commit builders read no clock, clone or setting.
+  A new kind of review write needs a maker, a row of `review.CHANGES` and a landing rule in `model.py`.
+- A part that changes nothing makes no entry. Compare `over` under the lock; merge texts with `git.merge_file`.
+  Hold back a replayed action that cannot land; only an unasked head recording may be dropped automatically.
+- Action words are behavior: a new one goes on purpose into `NO_WRITE`, `NO_NEWS` and `NO_ACTIVITY` of
+  `review.py`, and stored words do not follow command spellings (`state.ACTIONS`). Read recorded sides,
+  never names against settings; derive review state from record and history (`model.review_state`).
+- Use action versions for identities that must survive replay, accepting the older commit-id form where versions
+  are read; replay can change a commit's hash without changing its action.
 
 **Keep what was stored**
 
-- Never delete, rename or move files on `main`; change only the named fields or text and keep every other byte,
-  including unknown fields. Files under `assets/` never change. Build trees for `main` with `git.tree_with`,
-  never `write_tree`, so other entries keep their modes.
-- Keep unreadable files and refs intact; report problems and read the rest where possible. A broken action log
-  stops writes and pushes, while reads go on; recovery of torn tails and unfinished steps is `actions.py`'s.
-- Changing valid stored forms needs new formats and schemas; follow their migration rules in `migrations.py`
-  and `INVARIANTS.md`. Review readers accept only the current format: migrate older reviews, never add fallback
-  readers. Pins read several formats. Format refusals appear in `coduck state problems`.
-- Allocate ids once in entries; replay keeps them. Instances on one remote keep ids apart by their letter
-  (`common.letter_of`, `issues.next_id`).
+- Never delete, rename or move files on `main`; change only the named field or text, keeping every other byte.
+  Files under `assets/` never change. Thread logs only grow; migrations add commits.
+- Keep unreadable files and refs intact: report them without repairing them or blocking unrelated reads.
+- A change to a valid review or state repository format needs a new format and a step in `migrations.py`;
+  update the affected schemas. Review readers know the current format only.
+- Ids are made once, in the entry of their create; replay keeps them.
 
-**Git, network and processes**
+**Git, network, processes, code**
 
-- Run git only through `git.py`, which disables hooks and replacement objects, pins the diff format and makes
-  writes durable; `git.passed` and `git.clone_passed` run git as typed. Read through `git.Batch` by full object
-  id, with a path if needed, never by ref name. Batch a commit's blobs and trees; bounds are in
-  `tests/oracle/test_git_starts.py`.
-- Never configure a fetch into `refs/coduck/`: pruning would delete local refs the remote lacks. Fetch the state
-  remote into `refs/incoming/` alone. Only sync, testing a new remote and joining push state, never by force or
-  deletion; never hold the write lock across the network.
-- Reading a review runs none of its code. Keep network access in the existing paths: state remote operations,
-  git and gh commands, upgrades and preparation of requested runs; a partial clone may fetch as git reads.
-- The server listens on 127.0.0.1 alone. Run review code only on a person's request carrying the runs key, within
-  its limits; a run has the server user's permissions, not a sandbox against their files. Stop its whole process
-  group and scope, with bounded waits and cleanup even on failure.
-- Use `issues.without_secrets` for repository URLs copied into reviews and `remote.unsecret` for remote errors;
-  git's credentials and configuration remain the user's. Compare repository addresses through `issues.origin_key`.
-- Read settings in the state repository's git configuration, with git's layers, never a clone's;
-  `common.settings` reads names and run limits. CoDuck has no environment variables of its own. Read constants
-  tests change, such as `remote.SOON` and `watch.PAUSE`, from their module at use, never as imported defaults.
+- Run git only through `git.py`; its plumbing pins settings, disables hooks and makes writes durable, while
+  `git.passed` and `git.clone_passed` keep the user's settings and hooks. Read objects through `git.Batch` by full
+  id. Build trees of `main` with `git.tree_with`, never `write_tree`.
+  Never configure a fetch into `refs/coduck/`.
+- Keep network work on existing paths. Only the sync, a remote's test and a join push the state repository,
+  never by force; never hold the write lock across the network.
+- The server listens on 127.0.0.1 and runs review code only on an explicit request with the key, within limits.
+  Bound waits for runs and remote processes, and stop their whole process groups and any run scope.
+- Scrub copied and displayed URLs with `issues.without_secrets` and `remote.unsecret`; compare them with
+  `issues.origin_key`. Read settings from the state repository's git configuration, never a clone's
+  (`common.settings` for single values). Add no CoDuck environment variables.
+  Read constants tests change from their module at use.
+- Server: standard library only. Page: plain JavaScript, no build; `page/vendor/` copied unchanged. Modules import
+  only those before them: `git`, `common`, `names`, `model`, `tasks`, `actions`, `state`, `clones`, `assets`,
+  `pins`, `issues`, `review`, `links`, `comments`, `watch`, `remote`, `migrations`, `runs`, `server`, `wrappers`,
+  `gh`, `herdr`, `upgrade`, `cli`. `model.py` reads no git, file, clock or setting.
+- Change paired Python and page readers with their shared cases: headers, forges, linked and attached files and
+  review names; keep host comparison in `issues.origin_key` and `page/products.js`'s `originKey` in step.
 
-**Code**
+## Before you change an area
 
-- Use the standard library on the server, plain JavaScript with no build step on the page. Copy vendor libraries
-  unchanged into `src/coduck/page/vendor/`, with licences.
-- Modules import only those before them in this order: `git`, `common`, `names`, `model`, `tasks`, `actions`,
-  `state`, `clones`, `assets`, `pins`, `issues`, `review`, `links`, `comments`, `watch`, `remote`, `migrations`,
-  `runs`, `server`, `wrappers`, `gh`, `herdr`, `upgrade`, `cli`. `model.py` reads no git, file, clock or setting;
-  `driver.py` is started as a file, never imported.
-- Each integration (`gh`, `herdr`) has one module, the only one that runs its program. The server never imports
-  it; other commands work without that program.
-- Change paired logic together, with shared cases: `core.js` and `tasks.py` for headers (`HEADERS` in
-  `tests/statecases.py`), `links.py` for forges and linked files, `assets.py` for attached files, `names.py` for
-  review ref names; also `products.js`'s `originKey` and `issues.origin_key` for host addresses.
-- Threads follow git's plain line diff: no likeness matching, ignored white space or rename detection. Keep
-  `review.opened_threads`' order, never sort them again by id or time.
-- An output block stands alone and proves nothing; never tie it to its code.
+Read each named part of `INVARIANTS.md`, module docstrings and tests, plus those of the affected view.
+Modules are under `src/coduck/`; `test_NAME` means `tests/oracle/test_NAME.py`.
+
+- **Reviews: where they live, their clone and their name**: `review.py`, `clones.py`, `names.py`;
+  `test_review_store`, `test_clones`, `test_registry`, `test_review_names_by_branch`, `test_tree`.
+- **Writes of a review and its state**: `review.py`, `model.py`; `test_review_entries`, `test_model_landing`,
+  `test_model_machines`, `test_states`, `test_ready_remote`, `test_recorded_head`, `test_versions`, `test_drafts`.
+- **Threads and anchors**: `review.py`, `comments.py`; `test_anchors`, `test_follow`, `test_places`,
+  `test_file_threads`, `test_answered`.
+- **Products, projects, issues and `main`**: `state.py`, `issues.py`, `tasks.py`; `test_state_repository`,
+  `test_products`, `test_projects`, `test_issues`, `test_state_cases`, `test_changes_route`, `test_main_entries`.
+- **Comments on issues and projects**: `comments.py`, `model.py`; `test_comments`, `test_comment_routes`,
+  `test_comment_entries`.
+- **Pins and stars**: `pins.py`, `model.py`; `test_pins_ref`, `test_pinned_views`, `test_stars`.
+- **Attached files**: `assets.py`, `page/core.js`; `test_assets`, `test_page_assets`.
+- **The log of actions and recovery**: `actions.py`; `test_log_of_actions`, `test_held_back`.
+- **Git as the record**: `server.py`, `common.py`, `issues.py`, `watch.py`, `cli.py`;
+  `test_latency`, `test_watch`, `test_wait`, `test_state_repositories`.
+- **The sync, the remote, instances and their ids**: `remote.py`, `model.py`, `common.py`, `issues.py`;
+  `test_sync`, `test_sync_cases`, `test_remote`, `test_letters`, `test_state_repositories`.
+- **Formats and migration**: `migrations.py`; `test_format`, `test_moving_in`, `test_migration_to_9`,
+  `test_stored_form`.
+- **Git**: `git.py`; `test_git_starts`.
+- **Settings, screen names and addresses**: `common.py`, `issues.py`, `links.py`, `page/products.js`;
+  `test_settings`, `test_names`, `test_linked_files`, `test_link_command`.
+- **The server, the network and runs**: `server.py`, `runs.py`, `driver.py`, `page/blocks.js`;
+  `test_server`, `test_runs`, `test_runtimes`, `test_page_blocks`.
+- **Integrations: gh and herdr**: `wrappers.py`, `gh.py`, `herdr.py`; `test_integrations`, `test_worktree_command`,
+  `test_clone_command`, `test_pr_command`, `test_gh`, `test_herdr_marks`, `test_herdr_discuss`.
+- **`coduck upgrade`**: `upgrade.py`; `test_upgrade`; root: `deploy/install.md`.
+- **The page: structure**: `page/app.js`, `page/router.js`, `page/shell.js`, `page/state.js`, `page/ui.js`,
+  `page/way.js`; `test_page_shell`, `test_page_review_shell`, `test_page_lists`, `test_page_names_by_branch`,
+  `test_page_way_back`.
+- **The page: reads, writes and their draw**: `page/ui.js`, `page/things.js`, `page/review.js`, `page/comments.js`;
+  `test_page_latency`, `test_page_selection`, `test_page_board_moves`, `test_page_sends_what_it_showed`.
+- **The page: boxes of a text**: `page/ui.js`, `page/issuefinder.js`, `page/threads.js`, `page/comments.js`;
+  `test_page_assets`, `test_page_issue_finder`.
+- **The page: comments**: `page/comments.js`, `page/threads.js`; `test_page_comments`.
 
 ## The page
 
-`app.js` is the entry point of `src/coduck/page/`. Add a new module's `modulepreload` to `index.html`; add a new
-stylesheet's link in its intended place in the cascade.
-
-- `router.js` selects the view and `shell.js` draws `#appbar.appbar`; `.topbar` is the review's bar. Other page
-  views export `mount`, `refresh` and `keys` (a literal or null), and redraw in place with `keepPlace`.
-- Follow the imports from `app.js`: values built at load may read only modules already loaded. The review modules
-  use `blocks.js`, `core.js` and `state.js`; other views and shell defer such reads to functions. Register a view's
-  `data-do` handlers with `on()` in `mount`, never at load.
-- Review controls use `data-act` and `ACT` in `actions.js`; their facts and other pages use `data-do` in `ui.js`.
-  Keep the dispatchers apart. Preserve `data-cd` hooks and give new controls one; never give a new row
-  `data-cd=row`, which makes a plain click navigate.
-- A write stays `data-state="sending"` until the read after its answer draws the result, then gives its toast;
-  an older read must not replace it (rule 488). Keep text typed meanwhile, and keep refused text with its reason.
-- Changes to many things go through `commit` in `ui.js` and `POST /api/changes`, as one commit, never a loop of
-  writes. Build Undo from the write's answer and the change it answered, never from a later read; end a control's
-  lock at `drawn()`.
-- API requests use `getJson` in `state.js`. Name reviews in full; build addresses with `reviewUrl` and its siblings.
-  Key browser state for a review by its opening version. The server writes state file headers through
-  `tasks.with_field`; the page does not.
-- Page tests read what a request brings through `expect`, which waits, never at once after `goto` or a click.
+- Enter through `app.js`; each address loads the page. New views offer `mount`, `refresh` and `keys`, redrawing
+  with `keepPlace`. Add modules to `index.html`'s preloads and stylesheets to its cascade.
+  `.appbar` is the top bar; `.topbar` is the review's.
+- Modules of other pages and the top bar read no imported values at load; review modules may read `blocks.js`, `core.js`
+  and `state.js`, and `app.js` builds its view table last. Register a view's `data-do` handlers with `on()` in
+  `mount`, never at load.
+- Review controls use `data-act`; its head, labels and About controls and other pages use `data-do`.
+  The top bar uses `shell.js`. Keep `data-cd` hooks and give new controls one; new rows never carry `data-cd=row`.
+- Keep a write `data-state="sending"` through the read after its answer and the draw of its result, then toast;
+  no older read replaces it (Rule 488). End busy states on failure too. Keep unsent text through redraws and
+  refusals, including typing during a write.
+- Batch changes through `commit` in `ui.js` and `POST /api/changes`; build Undo from the write's answer, never
+  a read, and hold the control's lock until `drawn()` completes.
+- Use `getJson`, full review names and `reviewUrl` and its siblings; key saved review state by opening version.
+  The server writes state file headers (`tasks.with_field`).
+- Page tests read through `expect`, which waits, never at once after `goto` or a click.
 
 ## Keep the documentation current
 
 A behavior change is done when the affected documentation agrees:
 
-- `README.md`, `docs/reference.md` and affected pages of `docs/`, including `docs/cli.md` for commands. New pages
-  need a package link, `src/coduck/docs/NAME.md` to `../../../docs/NAME.md`, to ship with `coduck docs`.
-- `INVARIANTS.md` and this file where an invariant changes.
-- Help from `COMMANDS` and `GROUPS` in `src/coduck/cli.py`: run `uv run coduck -h` and the `-h` of each command
-  touched, and read them against the reference.
+- `README.md`, `docs/reference.md` and affected pages of `docs/`, including `docs/cli.md` for commands.
+  A new page needs `src/coduck/docs/NAME.md` linked to `../../../docs/NAME.md` to ship with `coduck docs`.
+- `INVARIANTS.md` for the area, and this file where an invariant changes.
+- Help in `src/coduck/cli.py` (`COMMANDS`, `GROUPS` and argument builders): run `uv run coduck -h` and the `-h`
+  of each command touched; read them against the reference.
 - `src/coduck/SKILL.md` (`coduck skill`) and `src/coduck/CHANGELOG.md` (`coduck changes`).
 - `deploy/install.md` for installing, upgrading, settings, backup or archive; keep `docs/upgrading.md` in step
   with its section "Upgrading".
 
-Commands name their thing before their verb, `coduck THING VERB`, using the same verb for the same action. Add a
-command in `cli.COMMANDS` and `TREE` of `tests/commandcases.py`, and in `READS` if it prints a thing or list;
-keep the `-w` coverage in `tests/oracle/test_through.py` complete. Put removed spellings in `GONE` of
-`tests/commandcases.py` and that version's changelog table.
+Commands use `coduck THING VERB`, the same verb for the same action.
+Add commands to `cli.COMMANDS` and `TREE` in `tests/commandcases.py`, and to `READS` when they print a thing or
+list; keep the `-w` coverage in `tests/oracle/test_through.py` complete. Put removed spellings in `GONE` and the
+version's changelog table. Mark commands that poll or recheck refs with `loop=True` in `cli.COMMANDS`, so they
+do not reuse one operation's cached refs.
 
 ## Rules on text and form
 
 - No double hyphen in `src/` or `tests/`, except non-docstring string literals in `PASSED_ARGUMENT_FILES` of
   `tests/oracle/test_source.py`, the two front matter fences of `SKILL.md`, and vendor files. Build a needed run
-  of hyphens in a test, as `"-" * 3`.
+  of hyphens in a test as `"-" * 3`.
 - In `docs/` and `deploy/`, another tool's long option may appear in a fenced `sh` command, or in a shell command
   in `deploy/`, only with the explanation just above that `tests/hyphens.py` requires, including "long option".
-- Hold `README.md`, `INVARIANTS.md` and this file to the rule by hand; no test checks their double hyphens. Use
-  Markdown lists in place of tables.
+- Hold `README.md`, `INVARIANTS.md` and this file to the rule by hand; no test checks their double hyphens.
+  Use Markdown lists in place of tables.
 - CoDuck options are single letters or plain words; help is `-h`. Arguments after `add` in `coduck worktree add`,
   and gh's arguments after CoDuck's options in `coduck gh pr checkout`, pass as given.
-- The old name of formats 1 to 5 appears only where `tests/oracle/test_source.py` allows it.
+- The former name belongs only in the historical passages of `INVARIANTS.md` and the places allowed by
+  `tests/oracle/test_source.py`.
 
 ## Checks
 
@@ -168,24 +180,25 @@ uvx ruff check
 ```
 
 All three must be clean; each code change gets a test that fails without it. Run a failure seen only in parallel
-alone before calling it flaky. CI tests Linux and macOS; process and socket checks use `tests/system.py`. Page
-tests need Chromium (`uv run playwright install chromium`); upgrade tests need repository tags and offline build
-tools in uv's cache. Run tests use stand-ins or installed runtimes, never fetch or build a runtime. The suite
-keeps gigabytes until it ends; put pytest's `basetemp` on disk where `/tmp` is small.
+alone before calling it flaky. CI tests Linux and macOS; use `tests/system.py` for process and socket checks.
+Page tests need Chromium (`uv run playwright install chromium`); upgrade tests need repository tags and offline
+build tools in uv's cache. Run tests use stand-ins or installed runtimes, never fetch or build a runtime.
+The suite keeps gigabytes until it ends; put pytest's `basetemp` on disk where `/tmp` is small.
 
-`tests/conftest.py` checks review, comments and pins refs against schemas and placement rules after each test.
-Tests leaving invalid review or comments refs opt out by name in `INVALID_ON_PURPOSE`; unreadable pins use
-`UNREADABLE_PINS_ON_PURPOSE`. Leave no run's process, scope or folder behind.
+`tests/conftest.py` checks ref schemas and placement after each test. Invalid review or comments refs opt out by
+name in `INVALID_ON_PURPOSE`; unreadable pins use `UNREADABLE_PINS_ON_PURPOSE`.
+Leave no run's process, scope or folder behind.
 
-For manual trials, set `XDG_STATE_HOME` to a scratch folder, use a scratch repo and run
-`<checkout>/.venv/bin/coduck` (`uv sync` makes it), with `server run -p 0` for the server. The bare command and
-service run the installed release; without scratch state, writes reach the real state repository and its remote.
-Run `coduck state migrate` by hand from outside every git repository.
+For manual trials, set `XDG_STATE_HOME` to a scratch folder, use a scratch repo and the checkout's explicit path,
+`<checkout>/.venv/bin/coduck` (`uv sync` makes it), with `server run -p 0`. A bare `coduck` may run the installed
+release and, without scratch state, write to the real state repository. Run `coduck state migrate` by hand from
+outside every git repository.
 
 ## Releasing
 
 The live server runs a tagged release, never this checkout. Set `version` in `pyproject.toml`, add its section in
 `src/coduck/CHANGELOG.md`, update versions in `deploy/install.md` and the quickstart, and tag with a message
-(`git tag -m "coduck 1.7.1" v1.7.1`). Follow `deploy/install.md`, stopping the service before installing and
-migrating so an older server cannot write the new format. Pushing `vX.Y.Z` publishes to PyPI for good through
-`.github/workflows/publish.yml`. Committing, tagging, pushing and installing each need the maintainer's word.
+(`git tag -m "coduck 1.7.1" v1.7.1`). Follow `deploy/install.md`: stop the service before installing and migrating,
+then restart it and refresh the installed skill. Pushing a matching release tag publishes to PyPI through
+`.github/workflows/publish.yml`; that version cannot be uploaded again.
+Committing, tagging, pushing and installing each need the maintainer's word.
