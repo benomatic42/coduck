@@ -9,7 +9,7 @@ import commandcases as cc
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / "src" / "coduck"
 VENDORED = PACKAGE / "page" / "vendor"
-DOCUMENTS = ("src/coduck/SKILL.md", "README.md", "docs/reference.md", "AGENTS.md", "deploy/install.md", "deploy/backup.sh", "deploy/coduck.service", "deploy/coduck.plist")
+DOCUMENTS = ("src/coduck/SKILL.md", "README.md", "docs/reference.md", "AGENTS.md", "INVARIANTS.md", "deploy/install.md", "deploy/backup.sh", "deploy/coduck.service", "deploy/coduck.plist")
 # The groups of verbs of 1.5.0, whose verbs a text named without the group in front.
 GROUPS_OF_1_5_0 = ("products", "projects", "issues")
 OLD = tuple((*old, cc.REST) if cc.REST not in old else old for old in (*(one.old for one in cc.GONE), *(one.old[1:] for one in cc.GONE if one.old[0] in GROUPS_OF_1_5_0)))
