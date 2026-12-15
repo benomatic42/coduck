@@ -27,7 +27,7 @@ PAGES = {
 TABS = [("reviews", "Reviews", "/reviews"), ("projects", "Projects", "/projects"), ("issues", "Issues", "/issues"), ("products", "Products", "/products")]
 ISSUES_KEYS = ["j k", "x", "Enter", "s", "/", "n"]
 EVERYWHERE_KEYS = ["?", "Escape"]
-OTHER_PAGES = ["home", "reviews", "projects", "project", "inbox"]
+OTHER_PAGES = ["home", "reviews", "projects", "project", "issue", "inbox"]
 
 
 @pytest.mark.parametrize("address", sorted(PAGES))
