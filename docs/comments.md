@@ -80,6 +80,12 @@ reply and Resolve.](pictures/comments-on-passages.png)
   thread Resolved and folds it at once to one row: where it is, "Resolved", its first author and the first words of
   its first comment, and how many comments it holds. A click on the row unfolds it, with Open again. What you unfold
   stays unfolded until you load the page again, and folding writes nothing.
+- **Fold an open thread.** The chat icon at the start of an open thread's head turns into the arrow of a fold under
+  the pointer or the keyboard's focus; a click, Enter or Space folds the thread to one row like a resolved one's,
+  without "Resolved", and a click on the row unfolds it. It stays folded until you unfold it, open its address or
+  load the page again, also when it is resolved and when a comment comes in, which its row counts; a comment of the
+  agent's side marks the row with the dot of news, as a review marks a thread. Open again shows a thread unfolded. A
+  thread whose reply field is open offers no fold.
 - **Waiting for you.** An open thread whose last word is an agent's says "waiting for you". The rows of the inbox
   and the rows and cards of a board show "N open threads" and "N waiting for you", and a row of Issues and of Home
   "N threads waiting".

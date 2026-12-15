@@ -926,8 +926,9 @@ there, with the version it went in as `since`, and into the table of that versio
     reviews from the listing, on its line and its card), `comments.js` (the comments on an issue or a project wherever a
     view shows that thing, on the page of an issue, on the tab Brief of a project and in the preview of the inbox: the
     section of the comments, the threads and composers under the blocks of the text, the fold of a resolved thread, kept
-    for the page's life in `unfolded`, and of a long text, the thread an address names, the words not sent, and the
-    marks of open and waiting threads on rows and cards), and one module per view: `home.js` (Home at `/`, with
+    for the page's life in `unfolded`, and of an open thread, in `folded`, and of a long text, the thread an address
+    names, the words not sent, and the marks of open and waiting threads on rows and cards), and one module per view:
+    `home.js` (Home at `/`, with
     `home.css`: the pinned projects as cards, a list for each pinned view, whose head unpins and renames it, and the
     other open items, each starred first and five at a time; a view's list is what `keptBy` of `issues.js` or of
     `list.js` keeps, the code by which each list keeps its own rows, so that the two cannot differ), `issues.js` (every
@@ -1548,6 +1549,9 @@ Tests enforce these, except where a line says otherwise.
   address and every open, keystroke, post and cancel of its reply box put it, and never while its reply box is open,
   words or none, so that no box is ever hidden and `inText` counts only boxes shown; the reader's Resolve takes it
   out of `unfolded` and closes an empty reply box, so it folds at once, but keeps it there while the box holds words.
+  An open thread folds from its chat icon (`thread-fold-open`) into `folded`, with the number of its comments then,
+  and never while its reply box is open; the reader's last fold or unfold wins across a resolve and a reopen: a fold
+  takes the thread out of `unfolded`, an unfold of its resolved row and Open again take it out of `folded`.
 - A new action on many things goes through `commit` in `ui.js` and `POST /api/changes`, one change per row: one
   commit, its message, its Undo and its turn. Never write many things by a loop of single writes.
 - An Undo, and every inverse change, is built from the answer of the write, the results' `wrote`, `was` and `items`

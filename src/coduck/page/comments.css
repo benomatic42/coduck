@@ -1,6 +1,6 @@
 /* The comments on an issue or a project: the section under the text, the threads under the blocks of the text with
-   the button that comments on a passage and the marks of what they quote, the fold of a long text, and the marks of
-   open and waiting threads on rows and cards. A thread, a message and a composer look as they do on a review. */
+   the button that comments on a passage and the marks of what they quote, the fold of a long text and of an open
+   thread, and the marks of open and waiting threads on rows and cards. A thread, a message and a composer look as they do on a review. */
 
 .comments {
   margin-top: 24px;
@@ -70,6 +70,38 @@
 /* The row of a resolved thread is a review's, but a thread of comments has no Copy link to keep room for. */
 .comments-thread > button.th-head {
   padding-right: 12px;
+}
+
+/* The chat icon of an open thread is the control that folds it: under the pointer or the keyboard's focus it shows the
+   arrow of a fold, where a resolved thread's row has its arrow. */
+.comments-foldicon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.comments-fi-talk,
+.comments-fi-fold {
+  display: inline-flex;
+}
+
+.comments-fi-fold,
+.comments-foldicon:is(:hover, :focus-visible) .comments-fi-talk {
+  display: none;
+}
+
+.comments-foldicon:is(:hover, :focus-visible) .comments-fi-fold {
+  display: inline-flex;
 }
 
 .comments-waiting {

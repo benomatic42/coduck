@@ -45,7 +45,8 @@ The issue takes comments in threads, posted at once:
 - **on the whole issue**: the field "Comment on the issue" under the text, in the section Comments.
 
 A resolved thread folds to one row that says where it is, "Resolved", and the first words of its first comment; a
-click unfolds it. The rows of the inbox and of a board show "N open threads" and "N waiting for you", a row of
+click unfolds it. An open thread folds the same way from its chat icon, which shows the arrow of a fold under the
+pointer. The rows of the inbox and of a board show "N open threads" and "N waiting for you", a row of
 Issues "N threads waiting".
 [Comments](comments.md#on-issues-and-project-briefs) says more.
 
