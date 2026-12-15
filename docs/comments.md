@@ -63,6 +63,9 @@ agent last wrote, marked as answered.
 An issue takes comments on its page and in the inbox's preview of it, and a project on its tab Brief. A comment is
 posted at once: there is no Scratch mode, no draft and no Post all. It is kept beside the issue or the project, never in
 its text, so a comment changes neither the text nor who changed the thing last, though it counts as its latest activity.
+A thread there has an address too, `/issues/NAME/thread/ID` or `/projects/NAME/thread/ID`, and a text or a comment
+that links it, as `[the question](/issues/NAME/thread/ID)`, opens that thread; on the page of that issue or project
+the link moves to it in place ([Writing](writing.md)).
 
 ![The text of an issue with two threads on passages: a resolved one folded to one row, On "checked against the
 server's at each start", Resolved, with Ada and the first words of her comment; and an open one under the item whose

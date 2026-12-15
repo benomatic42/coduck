@@ -82,6 +82,11 @@ you have not sent. Escape closes the list and keeps what you typed. A `#` after 
 `C#` stays as it is, and neither does `#` and a space at the start of a line, which starts a heading. A link to a
 project or a product, `/projects/NAME` or `/products/NAME`, opens its page the same way.
 
+A link to a thread of an issue or a project, or to one comment in it, takes the thread's address, as Copy link gives
+it, root relative or in full: `[the question](/issues/NAME/thread/ID)` or `/issues/NAME/thread/ID/2`. It opens that
+thread, and on the page of that issue or project it moves to the thread in place. A bare address in full shows as
+"issue ID thread T".
+
 ## Links to files of a repository
 
 A link to a file on github.com, as `https://github.com/OWNER/REPO/blob/REF/PATH`, opens in the page when a clone that a

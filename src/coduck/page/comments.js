@@ -39,6 +39,21 @@ let wired = false;
 // The selection as it was when a passage's button was pressed, before the press could change it.
 let pressed = null;
 
+// The comments of the thing of that kind and name while the page of that thing shows them, or null: the inbox's
+// preview of an issue is no page of its own, so a link there opens the issue's.
+function shownThing(kind, name) {
+  const c = things.get(`${kind} ${name}`);
+  const page = R.thingHere(location.pathname);
+  if (!c || !page || page.kind !== kind || page.name !== name) return null;
+  return document.querySelector(`[data-cd=comments][data-kind="${CSS.escape(kind)}"][data-name="${CSS.escape(name)}"]`) ? c : null;
+}
+
+// The thread an address names, marked and brought into view as an address opened anew does, or none.
+function moveTo(c, thread, message) {
+  c.address(thread, message);
+  redrawHost(c);
+}
+
 function commentsFor(kind, name) {
   const id = `${kind} ${name}`;
   if (!things.has(id)) things.set(id, made(kind, name, id));
@@ -181,6 +196,35 @@ function wireComments(redraw) {
     };
     window.addEventListener("click", unmark, true);
     window.addEventListener("keydown", unmark, true);
+    // A plain click on the address of a thread of a thing whose comments the page shows moves to it in place, as a
+    // review's thread does on its review, and Back comes back; any other opens the address.
+    // The entry left keeps where the page stood, which Back brings back; a move within the page to an anchor, which
+    // keeps the path, is the browser's own.
+    let at = location.pathname;
+    const scroller = () => document.querySelector(".ck-main");
+    document.addEventListener("click", (e) => {
+      const a = e.target.closest && e.target.closest("a[data-cd=thing-link][data-thread]");
+      if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || a.target === "_blank") return;
+      const c = shownThing(a.dataset.kind, a.dataset.name);
+      if (!c) return;
+      e.preventDefault();
+      const box = scroller();
+      history.replaceState({ ...(history.state || {}), top: box ? box.scrollTop : 0 }, "");
+      history.pushState({ thread: true }, "", a.getAttribute("href"));
+      at = location.pathname;
+      moveTo(c, a.dataset.thread, a.dataset.message == null ? null : Number(a.dataset.message));
+    });
+    window.addEventListener("popstate", (e) => {
+      if (location.pathname === at) return;
+      at = location.pathname;
+      const page = R.thingHere(location.pathname);
+      const c = page && shownThing(page.kind, page.name);
+      if (!c) return;
+      moveTo(c, page.thread || null, page.message == null ? null : page.message);
+      const top = e.state && e.state.top;
+      const box = scroller();
+      if (!page.thread && top != null && box) requestAnimationFrame(() => (box.scrollTop = top));
+    });
   }
   const thingOf = (el) => things.get(el.dataset.thing);
   const click = (fn) => (el, e) => e.type === "click" && !!thingOf(el) && fn(thingOf(el), el, e);
