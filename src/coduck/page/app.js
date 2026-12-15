@@ -11,7 +11,7 @@ import { loadRuntimes, choose, addTyped, saveSpec, saveKey } from "./picker.js";
 import { ACT } from "./actions.js";
 import { route, resolve, nothingHtml } from "./router.js";
 import { mountShell, registerKeys, overPage } from "./shell.js";
-import { listen, attachFiles } from "./ui.js";
+import { listen, attachFiles, zoom, zoomedNow, zoomedElement } from "./ui.js";
 import "./issuefinder.js";
 import { watch, watchSignal, href } from "./things.js";
 import { drawWay } from "./way.js";
@@ -46,7 +46,10 @@ function offsetFor(el) {
 // its pane; the pane's other side follows by aligned scrolling.
 function reveal(el, target) {
   const at = target || el;
-  const outer = el.closest(".col, .ov");
+  // A target in the zoomed text is shown in it; one outside it ends the zoom.
+  const zoomedBox = zoomedElement();
+  if (zoomedBox && !zoomedBox.contains(el)) zoom(null);
+  const outer = (zoomedBox && zoomedBox.contains(el) && zoomedBox) || el.closest(".col, .ov");
   const pane = el.closest(".split-pane");
   if (pane && outer) {
     outer.scrollTop += pane.closest("[data-cd=file]").getBoundingClientRect().top - outer.getBoundingClientRect().top;
@@ -654,6 +657,13 @@ document.addEventListener("keydown", (e) => {
     if (!e.repeat && ACT["mark-in-view"]) ACT["mark-in-view"]();
     return;
   }
+  if (e.key === "z") {
+    e.preventDefault();
+    if (!e.repeat && S.tab === "overview") zoom("desc");
+    return;
+  }
+  // Under a zoomed text the review's other keys rest, as under a dialog.
+  if (zoomedNow()) return;
   const tabs = { o: "overview", f: "files" };
   if (tabs[e.key]) {
     e.preventDefault();
@@ -796,6 +806,7 @@ const REVIEW_KEYS = {
     ["j k", "the next or the previous thread"],
     ["] [", "the next or the previous file"],
     ["v", "mark the file in view viewed, or unmark it"],
+    ["z", "zoom the description, or go back"],
   ],
 };
 const TITLES = { home: "Home", issues: "Issues", issue: "Issue", inbox: "Inbox", projects: "Projects", project: "Project", products: "Products", product: "Product", problems: "Problems", held: "Held back", linked: "A linked file" };

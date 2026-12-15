@@ -262,8 +262,9 @@ there, with the version it went in as `since`, and into the table of that versio
   it. A run lives in the server's memory: nothing of it is written to git, its folder is removed when it ends, and what
   the server remembers of finished runs (the last twenty, for the page to read) is gone when the server stops. So is the
   outcome of the last push to the remote, which a new server learns again with its first push. The browser keeps the
-  key, the authors whose code the reader agreed to run, the reader's private results and the files the reader marked
-  viewed, in local storage as `coduck.viewed.OPENING`, none of which the server stores.
+  key, the authors whose code the reader agreed to run, the reader's private results, whether the editors
+  show their preview (Preview, as `coduck.preview`) and the files the reader marked viewed, in local storage as
+  `coduck.viewed.OPENING`, none of which the server stores.
 - The signal of a change, rule 422, is a hint and never a record: `changed` in the state folder, one line of 16 hex
   digits drawn at random, which `common.signal` writes anew in place, with no `fsync`, once a ref of the state
   repository, the drafts or the registry moved: by every holder of the write lock that wrote, as it releases
@@ -904,8 +905,10 @@ there, with the version it went in as `since`, and into the table of that versio
     dialogs, toasts, the editors of a title and of a text, the button Attach of every box of a text of the state
     repository, the review's among them, and the files it attaches (`attachButton`, `attachFiles`, `pickFiles`), `swap`,
     which puts text into a box so that the box's state follows, `keepPlace`, which keeps the reader's place through a
-    redraw, the `data-do` dispatcher, `commit`, the one writer of many changes as one commit with its message and its
-    Undo, and `inTurn`, the one turn such writes share, which ends when the page has drawn the write), `issuefinder.js`
+    redraw, and `keepScrolls`, which keeps what scrolls on its own, a table sideways and a zoomed text, Preview and Zoom
+    (`previewButton`, `zoomButton`, `zoom`, `zoomedElement`), the `data-do` dispatcher, `commit`, the one writer of many
+    changes as one commit with its message and its Undo, and `inTurn`, the one turn such writes share, which ends when
+    the page has drawn the write), `issuefinder.js`
     (the finder of issues that `#` opens at the caret of every box of a text of the state repository, which every page
     loads through one import of `app.js`: `BOXES`, the boxes it works in, `queryAt`, where typing opens it, `ranked`,
     its rows, `caretRect`, where it stands, and its listeners on the document), `listbar.js` (the list pattern: the

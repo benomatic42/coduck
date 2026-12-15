@@ -34,6 +34,7 @@ thread.](pictures/project-brief-with-a-comment.png)
 
 - **Edit** opens the brief in Markdown beside its preview. Save writes it; where someone changed other lines
   meanwhile, the two are merged, and where they changed the same lines, nothing is saved and the editor says so.
+- **Zoom**, or `z`, lays the brief over the whole window, its editor too, until a second press or Escape.
 - **A comment on a passage**: select words in a paragraph or an item and press the comment button of that block.
   The thread sits under the block, the words it is on marked. With no words selected, it is on the block's first
   sentence.
@@ -145,4 +146,4 @@ state of project 1-offline-mode: closed
 
 `1`, `2` and `3` choose the tabs. On the board, `j` and `k` move the cursor, `Enter` opens the issue under it, `x`
 checks it, `s` opens its state menu, `a` accepts a proposed one, Left and Right fold and unfold its children, `n`
-is Add issue and `v` the other layout. `?` shows every key of the page.
+is Add issue and `v` the other layout. On Brief, `z` zooms the brief. `?` shows every key of the page.

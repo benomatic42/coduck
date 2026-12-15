@@ -6,7 +6,7 @@
 // and the way back from way.js. Offers mount, refresh, keys, key.
 import { esc, plural } from "./state.js";
 import { viewAt, rows, set, text, add, remove, href, idOf, newest } from "./things.js";
-import { wrote, failed, IC, ISSUE_STATES, OPEN_STATES, pill, chip, num, head, facts, help, empty, problemBox, renderText, editText, keepPlace, timeless, timesNow, readFailed, failedRead, readWorked, on, pick, closesOwn } from "./ui.js";
+import { wrote, failed, IC, ISSUE_STATES, OPEN_STATES, pill, chip, num, head, facts, help, empty, problemBox, renderText, editText, keepPlace, timeless, timesNow, readFailed, failedRead, readWorked, on, pick, closesOwn, zoomButton, zoom } from "./ui.js";
 import { progressHtml, blockedHtml, pinButton, wirePins, pinsTold } from "./projects.js";
 import { readBoard, boardQuery, setBoard, wireBoard, boardHtml, boardKey, onlyBlocked, boardOrigin, landBoard, boardNames, moreMark } from "./board.js";
 import { commentsFor, wireComments, readMarks } from "./comments.js";
@@ -14,7 +14,7 @@ import { opens, taken } from "./way.js";
 
 export { mount, refresh, keys, key };
 
-const keys = { title: "A project's board", rows: [["j k", "move"], ["x", "select the row"], ["Enter", "open the issue"], ["s", "state"], ["a", "accept a proposed issue"], ["Left Right", "fold or unfold its children"], ["Shift+J Shift+K", "move it down or up in its list"], ["n", "add an issue"], ["v", "switch the layout"], ["1 2 3", "Board, Brief, Reviews"]] };
+const keys = { title: "A project's board", rows: [["j k", "move"], ["x", "select the row"], ["Enter", "open the issue"], ["s", "state"], ["a", "accept a proposed issue"], ["Left Right", "fold or unfold its children"], ["Shift+J Shift+K", "move it down or up in its list"], ["n", "add an issue"], ["v", "switch the layout"], ["1 2 3", "Board, Brief, Reviews"], ["z", "on Brief, zoom the brief, or go back"]] };
 const TABS = ["board", "brief", "reviews"];
 const PRODUCT_NOTE = "The one product the project is about; its issues and reviews can be of any product.";
 const NO_BOARD = "CoDuck shows none of the parts of a project whose file it cannot read, and offers no control that would rewrite it. The issues it names are still issues: they are found in the inbox, on their products and through the search.";
@@ -281,7 +281,7 @@ function tabsHtml() {
 
 function briefHtml() {
   const edit = draft === null ? `<button type="button" class="btn xs" data-cd="text-edit" data-do="brief-edit" title="Edit the brief as Markdown">${IC.pencil}Edit</button>` : "";
-  return `<section class="ck-card project-brief" data-cd="brief"><div class="ck-card-head">${IC.file}<code class="project-path">${esc(v.path)}</code>${help("The brief: the text below the title of the project's file, as Markdown. Its links to other files of the state repository open their pages. To comment on a passage, select its words and press the button beside its paragraph; without a selection the thread is on the paragraph's first sentence. A thread shows under its paragraph.", "About the brief")}<span class="grow"></span>${edit}</div><div class="ck-card-body"><div class="project-md" data-cd="text-body"></div></div></section><div class="project-comments comments-slot"></div>`;
+  return `<section class="ck-card project-brief" data-cd="brief"><div class="ck-card-head">${IC.file}<code class="project-path">${esc(v.path)}</code>${help("The brief: the text below the title of the project's file, as Markdown. Its links to other files of the state repository open their pages. To comment on a passage, select its words and press the button beside its paragraph; without a selection the thread is on the paragraph's first sentence. A thread shows under its paragraph.", "About the brief")}<span class="grow"></span>${zoomButton("brief", `data-do="zoom"`, "btn xs", "z")}${edit}</div><div class="ck-card-body"><div class="project-md" data-cd="text-body"></div></div></section><div class="project-comments comments-slot"></div>`;
 }
 
 // The brief is drawn as an element, and while it is edited the editor stands in its place.
@@ -351,6 +351,10 @@ function reviewsHtml() {
 
 function key(e) {
   if (!v || v.unreadable) return false;
+  if (e.key === "z" && tab === "brief") {
+    zoom("brief");
+    return true;
+  }
   if (["1", "2", "3"].includes(e.key)) {
     setTab(TABS[Number(e.key) - 1]);
     return true;

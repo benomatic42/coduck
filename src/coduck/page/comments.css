@@ -122,8 +122,10 @@ table.comments-blk > .comments-pbtn {
   right: 6px;
 }
 
+/* The button stands in room of its own at the right of a table, which ends with its last word. */
 table.comments-blk {
   position: relative;
+  padding-right: 38px;
 }
 
 .comments-blk:hover > .comments-pbtn,

@@ -95,7 +95,8 @@ Markdown files alone; for any other file, make a suggestion.
 
 The description has its own Edit. A change of it takes effect as soon as it is posted, since the description is a
 part of the review and no file of the branch. Where the agent changed the same lines meanwhile, the page shows both
-changes and lets you mend them before it saves.
+changes and lets you mend them before it saves. Zoom, in the head of the description, or `z`, lays it over the whole
+window, its editor too, and the editor of a file has Zoom in its foot; Preview hides an editor's preview.
 
 ## Scratch mode and Post all
 
@@ -182,5 +183,5 @@ New for you, as [Finding things](finding-things.md#the-reviews-list-and-new-for-
 ## Keys
 
 `o` and `f` show Overview and Files changed, `n` and `p` step through the changes, `j` and `k` through the open
-threads, `]` and `[` through the files, and `v` marks the file in view. Ctrl or Cmd with Enter posts what you typed.
-`?` shows every key of the page.
+threads, `]` and `[` through the files, `v` marks the file in view, and `z` zooms the description. Ctrl or Cmd with
+Enter posts what you typed. `?` shows every key of the page.

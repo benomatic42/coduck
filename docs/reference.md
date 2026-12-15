@@ -1607,6 +1607,35 @@ will once it is saved, and a plain click there opens the view in a new tab and l
 `coduck link` prints the address of a file to write in a text (see [Linking a file of a
 repository](#linking-a-file-of-a-repository)).
 
+### The width of a page, Zoom and Preview
+
+The column of the pages of products, projects, issues and reviews, of their lists and of Problems, Held back and the
+view of a linked file, the side column of an issue or a review within it, is 1240px wide up to a window of 1600px and
+grows with a wider window up to 1680px; Home's grows from 1340px to 1780px. The inbox keeps its own width, and the
+rendered view of a file in Files changed its column of 900px.
+
+**Zoom**, in the head of the text of an issue, a product, a project's brief and a review's description, lays that one
+text over the whole window, the page dimmed around it, with its threads, unfolded, and its editor while it is edited;
+`z` does the same on the page of an issue, on a project's Brief and on a review's Overview. The editor of a file and of
+a note, which are dialogs, have Zoom in their foot, which spreads the dialog across nearly the whole window. A second
+press, Escape or a click beside a zoomed text ends it, one layer at a time as Escape goes, and so does leaving the text
+or closing the dialog; an Escape on a zoomed dialog ends its zoom and leaves it open. While a text is zoomed the other
+keys of a review rest, and a link to a place outside the text ends the zoom. The page under it is where it was when the
+zoom ends. Zoom is the page's alone and kept nowhere.
+
+**Preview**, in the foot of every editor that shows its text beside a preview, hides the preview so that the Markdown
+takes the editor's whole width, and a second press shows it again. It is the reader's choice for every editor, kept in
+the browser's local storage as `coduck.preview`. The editor that mends a description whose save met another change has
+no Preview and keeps its preview, which shows the two sides of each conflict. Neither Zoom nor Preview changes what an
+editor saves. While the preview is hidden, a block run from the text shows its progress only once Preview is pressed
+again; the output it writes into the text comes as ever.
+
+A table of rendered Markdown is as wide as its cells need, up to its column, and scrolls sideways beyond it, keeping its
+place through a redraw. A cell breaks no word of its text, so a narrow column never breaks a short one, but a path or an
+address in code or a link breaks anywhere. A table that holds a thread on one of its rows, in the rendered view of a
+file or in the description, is at least as wide as its column, and the thread is as wide as the column and stays in view
+while the table scrolls.
+
 ### Help and keys
 
 A question mark beside a heading, a count or a control says what it means: its words show while the pointer is over
@@ -1622,12 +1651,12 @@ commits that the head opens is no such menu: a key acts while it is open, and a 
 On the pages of products, projects and issues the checkbox of a row is no field, and `?` opens the shortcuts from it
 too. There, a key held down repeats only to move, `j`, `k` and the arrows, and every other key acts once for each press;
 `Enter` on a focused button, link, checkbox or field is that control's own, so that the row of the mark opens only while
-no control has the focus. On a review a key held down repeats, but `v`, which acts once for each press; on the review
-list the keys act as they always did.
+no control has the focus. On a review a key held down repeats, but `v` and `z`, which act once for each press; on the
+review list the keys act as they always did.
 
 - **Every page**: `?`, the keyboard shortcuts; `Escape` closes what is on top, one at a time: the words of a question
-  mark, a menu, the search's list, a dialog, the settings menu. A menu closed so gives the focus back to the control
-  that opened it.
+  mark, a menu, the search's list, a dialog, the settings menu, a zoom. A menu closed so gives the focus back to the
+  control that opened it.
 - **A field, while the list of issues that `#` opened is shown** (see Linking an issue under [Comments on issues and
   projects](#comments-on-issues-and-projects)): the focus stays in the field; the arrows down and up, the next and the
   previous issue; `Enter` or `Tab`, put the issue marked in as a link; `Escape`, close the list alone, so that the
@@ -1647,6 +1676,7 @@ list the keys act as they always did.
   - `n`, `p`, `j` and `k` step through what the cards show, so they pass over the changes and threads of a folded
     file, a file marked viewed among them; `]` and `[` stop at its bar.
   - `v`: mark the file in view viewed, or unmark it, as its Viewed does.
+  - `z`: on Overview, Zoom of the description, or back.
   - `Esc`: close a dialog or a menu.
   - Ctrl or Cmd with `Enter`: submit the comment being typed.
   - `Shift` with `Enter` in the text of a comment being written: run the runnable block the caret is in; elsewhere
@@ -1664,8 +1694,10 @@ list the keys act as they always did.
 - **A project**: `1`, `2` and `3`, the tabs Board, Brief and Reviews; on the board `j` and `k`, the next and the
   previous row or card; `x`, check or uncheck it; `Enter`, open the issue marked; `s`, its state menu; `a`, accept it
   when it is proposed; Left and Right, fold and unfold its children, Left on a child going to its parent; `Shift+J`
-  and `Shift+K`, In order, move it down or up in its list; `n`, Add issue; `v`, the other layout.
-- An issue, Products, a product and Problems have no keys of their own.
+  and `Shift+K`, In order, move it down or up in its list; `n`, Add issue; `v`, the other layout; on Brief, `z`,
+  Zoom of the brief, or back.
+- **An issue**: `z`, Zoom of the text, or back.
+- Products, a product and Problems have no keys of their own.
 
 ## The command
 

@@ -46,8 +46,8 @@ From the top:
 - **Four tiles**, Inbox, Projects, Issues and Reviews, the same counts as the card, and under them how many of its
   issues are open, of all of them. Issues counts the open issues in no project and not in the inbox, and opens Issues at those; Reviews
   counts the open reviews, "open, of 3", and opens the Reviews list at the product.
-- **The text**, what the product is, in Markdown, with Edit. It takes what every text takes, as
-  [Writing](writing.md) shows.
+- **The text**, what the product is, in Markdown, with Edit and Zoom, which lays it over the whole window. It takes
+  what every text takes, as [Writing](writing.md) shows.
 - **The labels it offers**, below.
 
 A product has no state and no comments, and its page has no keys of its own.

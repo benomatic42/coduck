@@ -4,6 +4,7 @@ import { missingSpanHtml, topHtml, scroller, panePoints, keepPanes, cloneMissing
 import { itemsFor, wholeHtml, marked, itemHtml, looseHtml, threadHtml, draftThreadHtml } from "./threads.js";
 import { editCount, editOf, editsHtml } from "./edits.js";
 import { reveal, takingOn, gotoFile } from "./app.js";
+import { keepScrolls } from "./ui.js";
 
 export { blobHtml, renderMermaid, openDiagram, closeDiagram, fitDiagram, tabInDiagram, mountMarkdown, viewOf, release, fillCard, placeWhole, treeOffered, renderTree, refreshTree, foldDir, setWholeTree, openFromTree, blobModalHtml, renderFiles, showFromBadge, setFile, changedFile, isViewed, keepMark, ownFold, inView, showInView, followMark, endFollow };
 
@@ -755,6 +756,7 @@ function fillCard(i) {
   const card = document.getElementById(`card-${i}`);
   if (!f || !card) return;
   const panes = panePoints(card);
+  const scrolled = keepScrolls(card);
   release(card);
   const closed = S.fileClosed.has(f.path);
   card.classList.toggle("closed", closed);
@@ -779,6 +781,7 @@ function fillCard(i) {
     mountRendered(card, f);
   } else body.innerHTML = top + editsHtml(f.path) + (flat && changed(f) ? '<div class="card-note">No lines changed.</div>' : "") + diffHtml(f, rowsFor(f, flat ? "hunks" : extentOf(f), items), flat ? "compact" : layoutOf(f), items);
   keepPanes(card, panes);
+  scrolled();
   if (!filling) showInView();
 }
 

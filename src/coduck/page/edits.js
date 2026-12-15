@@ -5,7 +5,7 @@ import { syncButtons } from "./threads.js";
 import { STOPPED_BY_SAVE, branchOwns, abandonRuns } from "./runs.js";
 import { switchTab } from "./app.js";
 import { dropHeld } from "./things.js";
-import { attachButton, uploadingIn } from "./ui.js";
+import { attachButton, uploadingIn, previewButton, zoomButton } from "./ui.js";
 
 export { editCount, patchHtml, editOf, editsHtml, editorHtml, editorFootHtml, canSave, fileModalHtml, saveEditor, editStart, fileMark, takenNote, heldHtml, openFileEditor, openDescriptionEditor, mendHeld, syncEditor };
 
@@ -125,7 +125,7 @@ function editorFootHtml(c, place) {
   const k = esc(c.key);
   const attach = attachable(c) ? attachButton(`reviews/${S.name}`, `data-act="attach" data-key="${k}"`, "btn") : "";
   const scratch = (modeNow() === "scratch" && !savesNow(c)) || editsDraft(c);
-  return `<div class="${place || "cmp-foot"}${scratch ? " scratch" : ""}">${attach}<span class="cmp-hint">${editorHint(c)}</span><span class="grow"></span><button type="button" class="btn" data-act="editor-cancel" data-key="${k}">Cancel</button><button type="button" class="btn primary" data-act="editor-save" data-cd="editor-save" data-key="${k}"${c.sending ? ' data-state="sending"' : ""}${canSave(c) ? "" : " disabled"}>${saveLabel(c)}</button></div>`;
+  return `<div class="${place || "cmp-foot"}${scratch ? " scratch" : ""}">${attach}<span class="cmp-hint">${editorHint(c)}</span><span class="grow"></span>${mending(c) ? "" : previewButton(`data-act="editor-preview"`, "btn")}${c.kind === "file" ? zoomButton("dialog", `data-act="zoom"`, "btn") : ""}<button type="button" class="btn" data-act="editor-cancel" data-key="${k}">Cancel</button><button type="button" class="btn primary" data-act="editor-save" data-cd="editor-save" data-key="${k}"${c.sending ? ' data-state="sending"' : ""}${canSave(c) ? "" : " disabled"}>${saveLabel(c)}</button></div>`;
 }
 
 // Rule 488: the Sending state of an editor drawn in place, as its save starts and ends.

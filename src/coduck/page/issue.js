@@ -5,17 +5,24 @@
 // it again.
 // Takes CoDuck from core.js, esc and plural from state.js, the requests and names from things.js, the pieces and
 // behaviours from ui.js, the comments from comments.js and the origin of the way back from way.js. Offers mount,
-// refresh and keys.
+// refresh, keys and key.
 import { CoDuck as R } from "./core.js";
 import { esc, plural } from "./state.js";
 import { viewAt, rows, stars, loops, text, add, remove, move, create, href, pathOf, idOf, newest } from "./things.js";
-import { wrote, failed, IC, isOpen, pill, dot, chip, num, head, star, starClicked, facts, sideHead, problemBox, renderText, keepPlace, timeless, timesNow, failedRead, readWorked, nameHint, formError, productField, on, pick, dialog, editText, menu, closeMenu, closesOwn } from "./ui.js";
+import { wrote, failed, IC, isOpen, pill, dot, chip, num, head, star, starClicked, facts, sideHead, problemBox, renderText, keepPlace, timeless, timesNow, failedRead, readWorked, nameHint, formError, productField, on, pick, dialog, editText, menu, closeMenu, closesOwn, zoomButton, zoom } from "./ui.js";
 import { commentsFor, wireComments } from "./comments.js";
 import { opens, taken } from "./way.js";
 
-export { mount, refresh, keys };
+export { mount, refresh, keys, key };
 
-const keys = null;
+const keys = { title: "An issue", rows: [["z", "zoom the text, or go back"]] };
+
+// z: Zoom of the text, as the button in its head.
+function key(e) {
+  if (e.key !== "z") return false;
+  zoom("issue");
+  return true;
+}
 const KNOWN = new Set(["product", "state", "labels", "children", "reviews", "blocked-by", "pull-requests"]);
 const PRODUCT_NOTE = "Another product moves the issue: its file stays where it is, and it keeps its labels.";
 const PULL = /^([\w.-]+)\/([\w.-]+)#(\d+)$/;
@@ -194,7 +201,7 @@ function blockedHtml() {
 function textHtml() {
   if (v.unreadable) return "";
   const has = !!v.text.trim();
-  return `<section class="desc-card issue-text" data-cd="text" data-keep="text"><div class="desc-head">${IC.file}<code class="issue-path">${esc(v.path)}</code><span class="grow"></span><button type="button" class="btn sm" data-do="text-edit" data-cd="text-edit" title="Edit the text in Markdown, beside a preview">${IC.pencil}${has ? "Edit" : "Write a text"}</button></div><div data-f="text-body"></div></section>`;
+  return `<section class="desc-card issue-text" data-cd="text" data-keep="text"><div class="desc-head">${IC.file}<code class="issue-path">${esc(v.path)}</code><span class="grow"></span>${zoomButton("issue", `data-do="zoom"`, "btn sm", "z")}<button type="button" class="btn sm" data-do="text-edit" data-cd="text-edit" title="Edit the text in Markdown, beside a preview">${IC.pencil}${has ? "Edit" : "Write a text"}</button></div><div data-f="text-body"></div></section>`;
 }
 
 // Each block of the rendered text is a place the reader can be at, kept through a redraw.

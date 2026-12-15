@@ -11,6 +11,9 @@ linked below.
 A text is written in Markdown and shown rendered: headings, lists, tables, quotes, links and blocks of code,
 coloured by their language. A list item that starts with `[ ]` or `[x]` shows a checkbox, which cannot be ticked.
 Every editor has a preview beside it, or a tab Preview, so that you see the text as it will show before you save it.
+Zoom, in the head of a text, lays it over the whole window, its editor too, until a second press or Escape, and
+Preview, in the foot of an editor, hides the preview so that the Markdown takes the whole width. A wide table
+scrolls sideways in its column.
 
 ## Mermaid diagrams
 
