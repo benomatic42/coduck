@@ -414,11 +414,11 @@ table.diff tr.hunk td {
   font-size: inherit;
 }
 
-/* A table is as wide as its cells need, up to its column, and scrolls sideways beyond it. A cell breaks no word of
-   its text, so that a narrow column never breaks inside a short word, but a path or an address, in code or a link,
-   breaks anywhere, so that it never makes the table wider than its column. A table that holds a thread on one of its
-   rows, in a file's rendered view or in the description, is at least as wide as its column, and the thread is as wide
-   as the column and stays in view while the table scrolls. */
+/* A table is as wide as its cells need, up to its column, and scrolls sideways beyond it. A cell breaks no word, in
+   code and in a link neither, so that a narrow column never breaks inside a short word; a long path or address makes
+   its table scroll. A table that holds a thread on one of its rows, in a file's rendered view or in the description,
+   is at least as wide as its column, and the thread is as wide as the column and stays in view while the table
+   scrolls. */
 .cd-md table {
   display: block;
   width: max-content;
@@ -438,10 +438,6 @@ table.diff tr.hunk td {
   position: sticky;
   left: 11px;
   width: calc(100cqi - 22px);
-}
-
-.cd-md :is(th, td) :is(code, a) {
-  overflow-wrap: anywhere;
 }
 
 .cd-md th,

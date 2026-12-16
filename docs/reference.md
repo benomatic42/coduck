@@ -1634,10 +1634,10 @@ editor saves. While the preview is hidden, a block run from the text shows its p
 again; the output it writes into the text comes as ever.
 
 A table of rendered Markdown is as wide as its cells need, up to its column, and scrolls sideways beyond it, keeping its
-place through a redraw. A cell breaks no word of its text, so a narrow column never breaks a short one, but a path or an
-address in code or a link breaks anywhere. A table that holds a thread on one of its rows, in the rendered view of a
-file or in the description, is at least as wide as its column, and the thread is as wide as the column and stays in view
-while the table scrolls.
+place through a redraw. A cell breaks no word, in code and in a link neither, so a narrow column never breaks a short
+one, and a table with a long path or address scrolls. A table that holds a thread on one of its rows, in the rendered
+view of a file or in the description, is at least as wide as its column, and the thread is as wide as the column and
+stays in view while the table scrolls.
 
 ### Help and keys
 

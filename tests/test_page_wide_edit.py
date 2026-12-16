@@ -3,7 +3,7 @@ in the head of a text and in the foot of an editor's dialog, and z on the pages 
 text, with its editor, or that dialog over the whole window until a second press, Escape or the text leaving the page;
 it is kept nowhere. Preview hides the preview beside an editor's text, is kept in the browser for every editor and
 every tab, holds in memory where the browser keeps nothing, and spares the editor that mends a conflict. A table never
-breaks a short word, scrolls sideways beyond its column and keeps its place through a redraw, breaks a long path,
+breaks a word, in code and links neither, scrolls sideways beyond its column and keeps its place through a redraw,
 leaves room for the button that comments on it, and keeps its column's width around a thread on one of its rows."""
 
 import re
@@ -34,6 +34,7 @@ WIDE = "| " + " | ".join(f"column_number_{n}_of_a_wide_table" for n in range(12)
 PATHS = "| file | what |\n| - | - |\n| `src/coduck/page/a/very/long/path/that/goes/on/and/on/and/on/through/many/many/folders/of/a/deep/tree/to/a/file/named/like/this/one/whose/name/runs/on/as/well.js` | the page |\n"
 SHORT = "| key | value |\n| - | - |\n| a | b |\n"
 BOX = "(el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }"
+WORD_LINES = "(el) => { const x = document.createRange(); x.selectNodeContents(el); return new Set([...x.getClientRects()].map((q) => Math.round(q.top))).size; }"
 FOCUS = "(el) => [el === document.activeElement, el.hasAttribute('tabindex'), el.matches(':focus-visible')]"
 LINES = "(t) => [...t.querySelectorAll('tr')].map((r) => { const x = document.createRange(); x.selectNodeContents(r.lastElementChild); return new Set([...x.getClientRects()].map((q) => Math.round(q.top))).size; })"
 
@@ -299,13 +300,26 @@ def test_a_wide_table_scrolls_and_keeps_its_place_through_a_redraw(server, isola
     assert abs(text_card(tab).locator("table").first.evaluate("(t) => t.scrollLeft") - 400) <= 1
 
 
-def test_a_long_path_in_a_cell_breaks_so_the_table_fits_its_column(server, isolated, tab):
+def test_a_long_path_in_a_cell_stays_whole_and_its_table_scrolls(server, isolated, tab):
     seeded(isolated, text=PATHS)
     tab.set_viewport_size({"width": 1100, "height": 900})
     tab.goto(server.url(f"/issues/{ISSUE}"))
     table = text_card(tab).locator("table").first
     expect(table).to_be_visible()
-    assert table.evaluate("(t) => t.scrollWidth <= t.clientWidth + 1")
+    assert table.evaluate(f"(t) => ({WORD_LINES})(t.querySelector('code'))") == 1
+    assert table.evaluate("(t) => t.scrollWidth > t.clientWidth + 1")
+
+
+def test_a_short_word_in_code_or_in_a_link_stays_whole_beside_a_long_cell(server, isolated, tab):
+    long = "a description long enough to wrap over several lines in its cell, " * 4
+    seeded(isolated, text=f"| name | what it does |\n| - | - |\n| `to_parquet` | {long} |\n| [reference](https://example.test/reference) | {long} |\n")
+    for width in (1100, 1400, 1700):
+        tab.set_viewport_size({"width": width, "height": 900})
+        tab.goto(server.url(f"/issues/{ISSUE}"))
+        table = text_card(tab).locator("table").first
+        expect(table).to_be_visible()
+        assert table.evaluate(f"(t) => [t.querySelector('code'), t.querySelector('a')].map({WORD_LINES})") == [1, 1], width
+        assert table.evaluate("(t) => t.scrollWidth <= t.clientWidth + 1"), width
 
 
 def test_the_button_that_comments_on_a_table_covers_none_of_its_words(server, isolated, tab):
