@@ -1313,6 +1313,11 @@ textarea.ck-input {
   min-height: 0;
 }
 
+/* A drafted description clips what overflows it, so the zoomed card, a column of a fixed height, would squeeze it. */
+:root[data-zoom="desc"] #ov .desc-card > .desc-draft {
+  flex: none;
+}
+
 :root[data-zoom="dialog"] :is(.modal:has(> .modal-body > .editor), .modal.nt-modal) {
   width: calc(100vw - 24px);
   height: calc(100vh - 24px);

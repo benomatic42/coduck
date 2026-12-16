@@ -1620,8 +1620,11 @@ text over the whole window, the page dimmed around it, with its threads, unfolde
 a note, which are dialogs, have Zoom in their foot, which spreads the dialog across nearly the whole window. A second
 press, Escape or a click beside a zoomed text ends it, one layer at a time as Escape goes, and so does leaving the text
 or closing the dialog; an Escape on a zoomed dialog ends its zoom and leaves it open. While a text is zoomed the other
-keys of a review rest, and a link to a place outside the text ends the zoom. The page under it is where it was when the
-zoom ends. Zoom is the page's alone and kept nowhere.
+keys of a review rest, and a link to a place outside the text ends the zoom. A zoomed text stays under the reader
+through a redraw, whatever grew or went above the block or the thread at its top, and keeps the focus, so that the
+scroll keys reach it. When the zoom ends, the page under it is where it was and the text gives up the focus. A dialog of
+running that opens over a zoomed editor gives the editor back zoomed when it closes. Zoom is the page's alone and kept
+nowhere.
 
 **Preview**, in the foot of every editor that shows its text beside a preview, hides the preview so that the Markdown
 takes the editor's whole width, and a second press shows it again. It is the reader's choice for every editor, kept in

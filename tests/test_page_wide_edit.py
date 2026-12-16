@@ -34,6 +34,7 @@ WIDE = "| " + " | ".join(f"column_number_{n}_of_a_wide_table" for n in range(12)
 PATHS = "| file | what |\n| - | - |\n| `src/coduck/page/a/very/long/path/that/goes/on/and/on/and/on/through/many/many/folders/of/a/deep/tree/to/a/file/named/like/this/one/whose/name/runs/on/as/well.js` | the page |\n"
 SHORT = "| key | value |\n| - | - |\n| a | b |\n"
 BOX = "(el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }"
+FOCUS = "(el) => [el === document.activeElement, el.hasAttribute('tabindex'), el.matches(':focus-visible')]"
 LINES = "(t) => [...t.querySelectorAll('tr')].map((r) => { const x = document.createRange(); x.selectNodeContents(r.lastElementChild); return new Set([...x.getClientRects()].map((q) => Math.round(q.top))).size; })"
 
 
@@ -333,7 +334,7 @@ def test_a_table_with_a_thread_on_a_row_keeps_its_columns_width(repo, server, co
     assert width_of(table) >= width_of(section.locator(".cd-md").first) - 2
 
 
-# ==== what the reviews of this change found
+# ==== a zoom among the layers of the page, and what a redraw keeps
 
 
 CORNERS = "(pts) => pts.map(([x, y]) => { const el = document.elementFromPoint(x, y); return !el ? null : el.closest('.issue-text, #ov .desc-card') ? 'zoomed' : el.id || el.tagName; })"
@@ -496,7 +497,7 @@ def test_escape_closes_a_diagram_over_a_zoomed_description_first(repo, coduck, n
     pf.until(lambda: not covers_the_window(tab, card), what="the second Escape ends the zoom")
 
 
-# ==== the second round of reviews
+# ==== the page under a zoom, the focus, and threads on the rows of a table
 
 
 def test_the_page_under_a_zoomed_description_is_where_it_was_after_a_redraw(repo, server, coduck, note, tab):
@@ -578,3 +579,231 @@ def test_a_thread_on_a_row_of_a_wide_table_stays_in_view_as_wide_as_the_column(r
     table.evaluate("(t) => { t.scrollLeft = 900; }")
     left, _, right, _ = box_of(thread)
     assert left >= column[0] - 1 and right <= column[2] + 1
+
+
+# ==== the end of a zoom, the reader's place in a zoomed text, and a run over a zoomed editor
+
+
+def test_a_zoomed_text_keeps_the_focus_through_a_redraw_and_gives_it_up_at_the_end(server, isolated, tab):
+    seeded(isolated)
+    tab.goto(server.url(f"/issues/{ISSUE}"))
+    card = text_card(tab)
+    expect(card).to_be_visible()
+    tab.keyboard.press("z")
+    pf.until(lambda: covers_the_window(tab, card), what="the text over the window")
+    assert card.evaluate(FOCUS)[:2] == [True, True]
+    card.evaluate("(el) => { el.dataset.before = '1'; }")
+
+    server.new_comment("issues", ISSUE, "A comment that draws the page anew.")
+
+    pf.until(lambda: tab.evaluate("() => { const c = document.querySelector('.issue-text'); return !!c && !c.dataset.before; }"), what="the text drawn anew")
+    assert text_card(tab).evaluate(FOCUS)[:2] == [True, True]
+    tab.keyboard.press("Escape")
+    pf.until(lambda: not covers_the_window(tab, text_card(tab)), what="Escape ends the zoom")
+    assert text_card(tab).evaluate(FOCUS) == [False, False, False]
+
+
+def test_a_zoomed_text_stays_under_the_reader_when_a_thread_comes_above(server, isolated, tab):
+    seeded(isolated)
+    file = sf.issue("The board forgets its filter", state="todo", text=LONG)
+    above = file.splitlines().index("Paragraph 3 of a text long enough to be folded on its page.") + 1
+    tab.goto(server.url(f"/issues/{ISSUE}"))
+    card = text_card(tab)
+    expect(card).to_be_visible()
+    tab.keyboard.press("z")
+    pf.until(lambda: covers_the_window(tab, card), what="the text over the window")
+    read = card.locator("p", has_text="Paragraph 30 of a text")
+    read.evaluate("(p) => p.scrollIntoView({ block: 'center' })")
+    before = box_of(read)[1]
+    assert 100 < before < 800
+
+    thread = server.new_comment("issues", ISSUE, "A thread on a paragraph above the reader.", lines=(above, above), blob=server.comments("issues", ISSUE)["blob"])
+
+    expect(card.locator(f"[data-keep='thread:{thread}']")).to_be_visible()
+    assert abs(box_of(card.locator("p", has_text="Paragraph 30 of a text"))[1] - before) <= 2
+
+
+def test_an_item_of_a_long_list_stays_under_the_reader_when_a_thread_comes_above_in_the_list(server, isolated, tab):
+    items = "".join(f"- Item {n} of a list long enough to scroll in a zoomed text.\n" for n in range(60))
+    seeded(isolated, text=items)
+    file = sf.issue("The board forgets its filter", state="todo", text=items)
+    above = file.splitlines().index("- Item 3 of a list long enough to scroll in a zoomed text.") + 1
+    tab.set_viewport_size({"width": 1280, "height": 500})
+    tab.goto(server.url(f"/issues/{ISSUE}"))
+    card = text_card(tab)
+    expect(card).to_be_visible()
+    tab.keyboard.press("z")
+    pf.until(lambda: covers_the_window(tab, card), what="the text over the window")
+    read = card.locator("li", has_text="Item 30 of a list")
+    read.evaluate("(li) => li.scrollIntoView({ block: 'center' })")
+    before = box_of(read)[1]
+    assert 60 < before < 440
+
+    thread = server.new_comment("issues", ISSUE, "A thread on an item above the reader.", lines=(above, above), blob=server.comments("issues", ISSUE)["blob"])
+
+    expect(card.locator(f"[data-keep='thread:{thread}']")).to_be_visible()
+    assert abs(box_of(card.locator("li", has_text="Item 30 of a list"))[1] - before) <= 2
+
+
+def test_a_reply_in_the_thread_being_read_moves_nothing_in_a_zoomed_text(server, isolated, tab):
+    seeded(isolated)
+    file = sf.issue("The board forgets its filter", state="todo", text=LONG)
+    on = file.splitlines().index("Paragraph 10 of a text long enough to be folded on its page.") + 1
+    thread = server.new_comment("issues", ISSUE, "The first message of a thread.", lines=(on, on), blob=server.comments("issues", ISSUE)["blob"])
+    tab.set_viewport_size({"width": 1280, "height": 500})
+    tab.goto(server.url(f"/issues/{ISSUE}"))
+    card = text_card(tab)
+    expect(card).to_be_visible()
+    tab.keyboard.press("z")
+    pf.until(lambda: covers_the_window(tab, card), what="the text over the window")
+    shown = card.locator(f"[data-keep='thread:{thread}']")
+    expect(shown).to_be_visible()
+    # The paragraph of the thread is above the view, and the thread at its top.
+    card.evaluate("(el, key) => { const t = el.querySelector(`[data-keep='${key}']`); el.scrollTop += t.getBoundingClientRect().top - el.firstElementChild.getBoundingClientRect().bottom - 4; }", f"thread:{thread}")
+    before = box_of(shown)[1]
+
+    server.comment("issues", ISSUE, "reply", thread=thread, body="A reply in the thread being read.").expect_ok()
+
+    expect(card.locator(f"[data-keep='thread:{thread}']")).to_contain_text("A reply in the thread being read.")
+    assert abs(box_of(card.locator(f"[data-keep='thread:{thread}']"))[1] - before) <= 2
+
+
+def test_a_zoomed_description_stays_under_the_reader_when_a_thread_comes_above_and_a_draft_stands_over_it(repo, server, coduck, note, tab):
+    description = g.DESCRIPTION + "\n" + LONG
+    above = description.splitlines().index("Paragraph 3 of a text long enough to be folded on its page.") + 1
+    name = coduck.opened(coduck(repo.worktree, "review", "new", note(description)))
+    server.act_ok(name, "scratch", "describe", text=description + "\nA drafted last paragraph.\n")
+    tab.goto(server.url(f"/reviews/{name}"))
+    card = tab.locator("#ov .desc-card")
+    expect(card.locator(cd("describe-draft-change"))).to_be_visible()
+    tab.keyboard.press("z")
+    pf.until(lambda: covers_the_window(tab, card), what="z zooms the description")
+    # The zoomed card squeezes none of the draft, which clips what overflows it.
+    assert card.locator(cd("describe-draft-change")).evaluate("(el) => el.clientHeight >= el.scrollHeight - 1")
+    read = card.locator(".desc-inner p", has_text="Paragraph 30 of a text")
+    read.evaluate("(p) => p.scrollIntoView({ block: 'center' })")
+    before = box_of(read)[1]
+    assert 100 < before < 800
+
+    tid = server.new_thread(name, path=None, side="new", lines=(above, above), blob=server.review(name)["descriptionBlob"], body="A thread on a paragraph above the reader.")
+
+    expect(card.locator(f'[data-cd=thread][data-thread="{tid}"]')).to_be_visible()
+    assert abs(box_of(card.locator(".desc-inner p", has_text="Paragraph 30 of a text"))[1] - before) <= 2
+
+
+def test_a_draft_that_comes_over_a_zoomed_description_read_at_its_top_shows(repo, server, coduck, note, tab):
+    description = g.DESCRIPTION + "\n" + LONG
+    name = coduck.opened(coduck(repo.worktree, "review", "new", note(description)))
+    tab.goto(server.url(f"/reviews/{name}"))
+    card = tab.locator("#ov .desc-card")
+    expect(card).to_be_visible()
+    tab.keyboard.press("z")
+    pf.until(lambda: covers_the_window(tab, card), what="z zooms the description")
+
+    server.act_ok(name, "scratch", "describe", text=description + "\nA drafted last paragraph.\n")
+
+    expect(card.locator(cd("describe-draft"))).to_be_visible()
+    assert card.evaluate("(el) => el.scrollTop") == 0
+    assert box_of(card.locator(cd("describe-draft")))[1] < 200
+
+
+def test_a_zoomed_text_has_the_focus_after_a_comment_posted_from_inside_it(server, isolated, tab):
+    seeded(isolated)
+    tab.goto(server.url(f"/issues/{ISSUE}"))
+    card = text_card(tab)
+    expect(card).to_be_visible()
+    tab.keyboard.press("z")
+    pf.until(lambda: covers_the_window(tab, card), what="the text over the window")
+    card.locator(cd("passage-comment")).first.click(force=True)
+    field = card.locator(cd("cmp-text"))
+    expect(field).to_be_focused()
+    field.fill("A comment on a passage, posted from the zoomed text.")
+
+    field.press("Control+Enter")
+
+    expect(text_card(tab).locator(cd("thread"))).to_contain_text("A comment on a passage, posted from the zoomed text.")
+    expect(text_card(tab).locator(cd("cmp-text"))).to_have_count(0)
+    pf.until(lambda: text_card(tab).evaluate(FOCUS)[:2] == [True, True], what="the zoomed text has the focus again")
+
+
+def test_a_reply_in_a_thread_above_the_one_being_read_moves_nothing_in_a_zoomed_text(server, isolated, tab):
+    seeded(isolated)
+    file = sf.issue("The board forgets its filter", state="todo", text=LONG)
+    on = file.splitlines().index("Paragraph 10 of a text long enough to be folded on its page.") + 1
+    blob = server.comments("issues", ISSUE)["blob"]
+    first = server.new_comment("issues", ISSUE, "The first thread under the paragraph.", lines=(on, on), blob=blob)
+    second = server.new_comment("issues", ISSUE, "The second thread under the paragraph.", lines=(on, on), blob=blob)
+    tab.set_viewport_size({"width": 1280, "height": 500})
+    tab.goto(server.url(f"/issues/{ISSUE}"))
+    card = text_card(tab)
+    expect(card).to_be_visible()
+    tab.keyboard.press("z")
+    pf.until(lambda: covers_the_window(tab, card), what="the text over the window")
+    read = card.locator(f"[data-keep='thread:{second}']")
+    expect(read).to_be_visible()
+    card.evaluate("(el, key) => { const t = el.querySelector(`[data-keep='${key}']`); el.scrollTop += t.getBoundingClientRect().top - el.firstElementChild.getBoundingClientRect().bottom + 4; }", f"thread:{second}")
+    before = box_of(read)[1]
+
+    server.comment("issues", ISSUE, "reply", thread=first, body="A reply in the thread above the one being read.").expect_ok()
+
+    expect(card.locator(f"[data-keep='thread:{first}']")).to_contain_text("A reply in the thread above the one being read.")
+    assert abs(box_of(card.locator(f"[data-keep='thread:{second}']"))[1] - before) <= 2
+
+
+def test_a_zoomed_description_with_a_runnable_block_at_its_top_stays_through_redraws(repo, server, coduck, note, tab):
+    block = "```sql run\n" + "select 1;\n" * 12 + "```\n\n"
+    name = coduck.opened(coduck(repo.worktree, "review", "new", note(g.DESCRIPTION + "\n" + "".join(f"An opening paragraph, number {n}.\n\n" for n in range(10)) + block + LONG)))
+    tab.goto(server.url(f"/reviews/{name}"))
+    card = tab.locator("#ov .desc-card")
+    expect(card).to_be_visible()
+    tab.keyboard.press("z")
+    pf.until(lambda: covers_the_window(tab, card), what="z zooms the description")
+    card.evaluate("(el) => { const b = el.querySelector('.desc-inner .cd-run'); el.scrollTop += b.getBoundingClientRect().top - el.firstElementChild.getBoundingClientRect().bottom + 30; }")
+    read = card.locator(".desc-inner p", has_text="Paragraph 2 of a text")
+    before = box_of(read)[1]
+
+    for n in range(4):
+        coduck.ok(repo.worktree, "review", "reply", "conversation", note(f"Reply {n}, which draws the review anew."))
+        expect(tab.locator(".timeline")).to_contain_text(f"Reply {n}, which draws the review anew.")
+
+    assert abs(box_of(card.locator(".desc-inner p", has_text="Paragraph 2 of a text"))[1] - before) <= 1
+
+
+def test_a_zoomed_text_drawn_anew_while_the_focus_is_elsewhere_takes_it_by_a_click(server, isolated, tab):
+    seeded(isolated)
+    tab.goto(server.url(f"/issues/{ISSUE}"))
+    card = text_card(tab)
+    expect(card).to_be_visible()
+    tab.keyboard.press("z")
+    pf.until(lambda: covers_the_window(tab, card), what="the text over the window")
+    card.evaluate("(el) => { el.blur(); el.dataset.before = '1'; }")
+
+    server.new_comment("issues", ISSUE, "A comment that draws the page anew.")
+
+    pf.until(lambda: tab.evaluate("() => { const c = document.querySelector('.issue-text'); return !!c && !c.dataset.before; }"), what="the text drawn anew")
+    assert text_card(tab).evaluate(FOCUS)[1]
+    text_card(tab).locator("p", has_text="Paragraph 2 of a text").click()
+    assert text_card(tab).evaluate(FOCUS)[0]
+
+
+def test_a_dialog_of_running_over_a_zoomed_editor_gives_the_zoom_back(repo, server, coduck, note, tab):
+    name = coduck.opened(coduck(repo.worktree, "review", "new", note(g.DESCRIPTION)))
+    block = "```sql run\nselect 1;\n```\n"
+    tab.goto(server.url(f"/reviews/{name}"))
+    tab.locator(cd("note-add")).click()
+    dialog = tab.locator(cd("note-editor"))
+    text = dialog.locator(cd("note-text"))
+    text.fill(block)
+    dialog.locator(cd("zoom")).click()
+    pf.until(lambda: covers_the_window(tab, dialog), what="the note's dialog over the window")
+    text.evaluate("(f) => { f.focus(); f.selectionStart = f.selectionEnd = 14; }")
+    text.press("Shift+Enter")
+    over = tab.locator("[data-cd=key-dialog], [data-cd=run-picker], [data-cd=trust-dialog], [data-cd=spec-dialog]")
+    expect(over).to_be_visible()
+    expect(dialog).to_have_count(0)
+
+    tab.keyboard.press("Escape")
+
+    expect(over).to_have_count(0)
+    pf.until(lambda: covers_the_window(tab, dialog), what="the note's dialog zoomed again")
+    expect(text).to_have_value(block)

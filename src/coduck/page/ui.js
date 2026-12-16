@@ -1000,7 +1000,8 @@ function keepPlace(root, draw, o) {
 
 // What scrolls on its own in root, which a redraw draws anew: each table of rendered Markdown, sideways, and the text
 // zoomed. The returned function puts each back. A table is known by its place: the file or the text it stands in and
-// the line it starts at, else its order there, so that a table added above it takes nothing of its place.
+// the line it starts at, else its order there, so that a table added above it takes nothing of its place. A zoomed
+// text is put back by the reader's place in it, and drawn anew it has the focus again, so that the scroll keys reach it.
 function keepScrolls(root) {
   const tables = () => {
     const seen = new Map();
@@ -1017,12 +1018,47 @@ function keepScrolls(root) {
   };
   const was = new Map(tables().filter(([, t]) => t.scrollLeft).map(([k, t]) => [k, t.scrollLeft]));
   const card = zoomedElement();
-  const down = card && root.contains(card) ? card.scrollTop : 0;
+  const held = !!card && root.contains(card);
+  const down = held ? card.scrollTop : 0;
+  const point = held ? readingPlace(card) : null;
+  const focused = held && card.contains(document.activeElement);
   return () => {
     for (const [k, t] of tables()) if (was.has(k)) t.scrollLeft = was.get(k);
     const now = zoomedElement();
-    if (down && now && now !== card) now.scrollTop = down;
+    if (!held || !now) return;
+    if (now !== card) {
+      now.scrollTop = down;
+      if (zoomed !== "dialog") now.tabIndex = -1;
+      if (focused) now.focus({ preventScroll: true });
+    }
+    const place = point && placesIn(now).find((el) => placeKey(el) === point.key);
+    if (place) now.scrollTop += place.getBoundingClientRect().top - now.getBoundingClientRect().top - point.at;
   };
+}
+
+// The reader's place in a zoomed text: the block of the text itself, or the thread under one, that starts nearest at or
+// above the line under the head. Blocks of a drafted text or of a preview beside it carry the same lines and are none.
+const ZOOMED_TEXT = "[data-cd=text-body], .desc-inner";
+function placesIn(card) {
+  const text = card.querySelector(ZOOMED_TEXT);
+  return text ? Array.from(text.querySelectorAll("[data-ls], [data-cd=thread]")).filter((el) => !el.parentElement.closest("[data-cd=thread]")) : [];
+}
+const placeKey = (el) => (el.dataset.cd === "thread" ? `thread ${el.dataset.thread}` : `${el.tagName} ${el.dataset.ls}`);
+function readingPlace(card) {
+  const top = card.getBoundingClientRect().top;
+  const line = card.firstElementChild.getBoundingClientRect().bottom;
+  const places = placesIn(card);
+  let found = null;
+  for (const el of places) {
+    if (!el.getClientRects().length) continue;
+    const at = el.getBoundingClientRect().top;
+    if (at > line + 1) break;
+    if (!found || at >= found.at) found = { el, at };
+  }
+  if (!found) return null;
+  // A runnable block and its code share a key: the first of them is the one a redraw finds again.
+  const key = placeKey(found.el);
+  return { key, at: places.find((el) => placeKey(el) === key).getBoundingClientRect().top - top };
 }
 
 // Draws root with draw() and gives the focus back to the control in root that had it, found again by its place.
@@ -1203,7 +1239,9 @@ const zoomedNow = () => zoomed;
 function zoom(what) {
   const to = what && ZOOMS[what] && what !== zoomed ? what : null;
   if (to === zoomed) return;
-  // The page under a text that leaves its flow grows shorter; its place is given back when the zoom ends.
+  const was = zoomed === "dialog" ? null : zoomedElement();
+  // Read before the zoom ends: a box that scrolls no more loses the focus in some browsers.
+  const held = !!was && was === document.activeElement;
   // The page under a text that leaves its flow grows shorter; its place is given back when the zoom ends, found again
   // by what it is, since a redraw meanwhile may have drawn it anew.
   if (!zoomed && to && to !== "dialog") {
@@ -1218,6 +1256,11 @@ function zoom(what) {
     under = null;
     const box = document.querySelector(what);
     if (box) box.scrollTop = top;
+  }
+  // A text zoomed no more gives up the focus it took, so that no focus ring stays around it.
+  if (was) {
+    if (held) was.blur();
+    was.removeAttribute("tabindex");
   }
   // The keys of a zoomed text, the scroll keys among them, go to it.
   const el = zoomedElement();
