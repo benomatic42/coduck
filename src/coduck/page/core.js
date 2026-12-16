@@ -494,6 +494,15 @@ function links(state) {
       if (t.type !== "link_open") continue;
       open = t;
       const href = t.attrGet("href");
+      // A link written out is one as GitHub takes it: an address with its scheme, one that starts with www., or an
+      // email address. A bare name with a dot, as MORNING.md, notes.py or notes.py:42, whose ending is also a country's
+      // domain, stays text: markdown-it's linkify would send it to http://MORNING.md. So does a bare domain.
+      const written = kids[i + 1] && kids[i + 1].type === "text" ? kids[i + 1].content : "";
+      if (t.markup === "linkify" && !/^mailto:/i.test(href) && !/^(?:[a-z][a-z\d+.-]*:\/\/|www\.)/i.test(written)) {
+        t.tag = "span";
+        t.attrs = null;
+        continue;
+      }
       const asset = assetIn(state.env, href);
       if (asset) {
         t.attrSet("href", asset.address);
