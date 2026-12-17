@@ -6,7 +6,8 @@ value of a state row that is none of the seven states, a path of `create_in` tha
 lies in the archive, `comments` in `fields` of a sync config for files, and a sync attribute that this version does
 not build; and it answers the sync config as a sync run reads it. `syncconfig.clash` says which value two sync
 configs of one local issue store map differently, and `syncconfig.digest` is what a registered sync config is known
-by beside its name. None of these tests needs a repository, a database or GitHub."""
+by beside its name. None of these tests needs a repository or GitHub, and one alone a database: the last of rule
+627, which registers a sync config in the database of the GitHub sync and changes its file there."""
 
 import dataclasses
 import hashlib
@@ -20,7 +21,7 @@ from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError
 
 import syncconfigcases as sc
-from coduck import common, syncconfig, syncvalues
+from coduck import common, syncconfig, syncdb, syncvalues
 
 ROOT = Path(__file__).resolve().parents[2]
 FOLDER = ROOT / "src" / "coduck" / "stored" / "syncconfig" / "1"
@@ -285,6 +286,38 @@ def test_a_sync_config_is_known_by_the_digest_of_its_file(monkeypatch):
     assert syncconfig.digest(raw) == syncconfig.digest(bytes(raw)) != syncconfig.digest(raw + b"\n")
     assert syncconfig.digest(b"") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     assert first == again and first is not again
+
+
+def test_a_registered_sync_config_whose_file_changed_is_refused(monkeypatch):
+    """Rule 627: a registered sync config is read from its file as registered, configs/NAME.toml beside the database
+    of the GitHub sync, as the Config that was registered, a ~ of its paths the home folder of the user, with its
+    row, which holds its digest. Once that file holds other bytes or is gone, the sync config is refused, in words
+    that name it and the file and say what to type; with the bytes back as they were it is read again. A name that
+    is not registered is refused too."""
+    raw = sc.PRODUCT.encode()
+    config = config_of(sc.PRODUCT, sc.FIRST, monkeypatch)
+    files = syncconfig.checked(syncconfig.parsed(sc.PRODUCT_FILES), Path.home())
+    db = syncdb.Db()
+    db.register("work", raw, config, syncconfig.store_key(config, "default"), "default", None, {})
+    db.register("notes", sc.PRODUCT_FILES.encode(), files, syncconfig.store_key(files, None), None, None, {})
+    kept = syncdb.home() / "configs" / "work.toml"
+    row, read = db.config("work")
+    refused = []
+    for change in (lambda: kept.write_bytes(raw + b"\n"), lambda: kept.write_bytes(raw.replace(b"acme/coduck", b"acme/other")), kept.unlink):
+        change()
+        with pytest.raises(common.Refused) as said:
+            db.config("work")
+        refused.append(str(said.value))
+    kept.write_bytes(raw)
+    with pytest.raises(common.Refused) as unknown:
+        db.config("other")
+    changed = f"the sync config work is no longer as it was registered: {kept} changed since, and a sync config never changes; coduck gh sync new -r work NAME FILE registers a file under a new name in its place"
+
+    assert (read, row["digest"], row["name"]) == (config, syncconfig.digest(raw), "work")
+    assert refused == [changed, changed, f"the sync config work is gone from {kept}, where it was kept as registered; coduck gh sync new -r work NAME FILE registers its file again, under a new name in its place"]
+    assert db.config("work") == (row, config)
+    assert db.config("notes")[1] == files and files.glob == str(Path.home() / "work" / "issues" / "*.md") != config_of(sc.PRODUCT_FILES, sc.FIRST, monkeypatch).glob
+    assert str(unknown.value) == "there is no sync config other; coduck gh sync list lists them"
 
 
 # The local issue store of a sync config and the paths of one for files.
