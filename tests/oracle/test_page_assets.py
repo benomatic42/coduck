@@ -78,10 +78,10 @@ CARRY = """(files) => {
   }
   return data;
 }"""
-PASTE = f"""(field, [files, text, at]) => {{
+PASTE = f"""([files, text, at]) => {{
   const data = ({CARRY})(files);
   if (text !== null) data.setData("text/plain", text);
-  field.focus();
+  const field = document.activeElement;
   if (at !== null) field.setSelectionRange(at, at);
   return field.dispatchEvent(new ClipboardEvent("paste", {{ clipboardData: data, bubbles: true, cancelable: true }}));
 }}"""
@@ -96,8 +96,10 @@ DROP = f"""(field, [files, at]) => {{
 
 def paste(field: Locator, files: Sequence[list], text: str | None = None, at: int | None = None) -> bool:
     """Pastes the files, and the text when given, at the caret, at at when given; answers whether the page left the
-    paste to the browser."""
-    return field.evaluate(PASTE, [list(files), text, at])
+    paste to the browser. As a reader's paste, it goes to the field that has the focus when it happens, which a
+    redraw of the page keeps, never to the field as found a moment before, which a redraw may have replaced."""
+    field.focus()
+    return field.page.evaluate(PASTE, [list(files), text, at])
 
 
 def drop(field: Locator, files: Sequence[list], at: int | None = None) -> None:
