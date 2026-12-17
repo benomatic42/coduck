@@ -31,6 +31,11 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      # The tests of the upgrade run uv offline with a PATH of their own that ends in /usr/bin and /bin, so they find
+      # a Python 3.12 only there or among those uv manages. The macOS runner's is in /usr/local/bin: uv would take it
+      # for the project and fetch none.
+      - name: Install a Python that uv manages
+        run: uv python install "$UV_PYTHON"
       - name: Install the project and its test tools
         run: uv sync
       - name: Install the browser of the page tests

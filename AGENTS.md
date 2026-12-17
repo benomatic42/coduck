@@ -144,7 +144,10 @@ Chromium needs system libraries on a fresh Linux machine, which `uv run playwrig
 macOS `uv run playwright install chromium` is enough. The tests that build the package offline find the build backend
 only if uv's cache holds it: one `uv build -o SOMEFOLDER` outside the tree fetches it. The tests of `coduck upgrade`
 install each released version from its tag `vX.Y.Z` of this repository, from `v1.6.0` on, so a clone without its
-tags fails them, and the workflow checks the repository out with its whole history and its tags (rule 577).
+tags fails them, and the workflow checks the repository out with its whole history and its tags (rule 577). They run
+uv offline with a PATH of their own, the test's folders and then `/usr/bin` and `/bin`, so they also fail where no
+Python 3.12 is in those two or among the Pythons that uv manages: `uv python install 3.12` fetches one, as the
+workflow does.
 
 The suite keeps what every test wrote until it ends. With ten workers it took 1.5 GB of temporary space on macOS and
 3 GB on Linux, and about 24 minutes on a MacBook with an M3 Max and 6 minutes on a 12 core Linux machine, where the
