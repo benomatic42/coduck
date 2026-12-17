@@ -1,0 +1,347 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A sync config, format 1",
+  "description": "What a sync config holds once it is read from its TOML file. It holds exactly one of product and project, which says what the sync is rooted in.",
+  "type": "object",
+  "required": [ "format" ],
+  "additionalProperties": false,
+  "oneOf": [
+    {
+      "required": [ "product" ]
+    },
+    {
+      "required": [ "project" ]
+    }
+  ],
+  "properties": {
+    "format": {
+      "description": "The version of the format this sync config is written in.",
+      "const": 1
+    },
+    "product": {
+      "description": "A sync rooted in a product: the issues of one local product, or of the files of one pattern, and the issues of one repository on GitHub.",
+      "type": "object",
+      "required": [ "github" ],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [ "coduck" ]
+        },
+        {
+          "required": [ "files" ]
+        }
+      ],
+      "properties": {
+        "github": {
+          "description": "The side of GitHub.",
+          "type": "object",
+          "required": [ "repo" ],
+          "additionalProperties": false,
+          "properties": {
+            "repo": {
+              "description": "The repository whose issues are in the sync set, as OWNER/NAME.",
+              "$ref": "#/$defs/repo"
+            },
+            "create_in": {
+              "description": "The repository in which a new twin is made, as OWNER/NAME. Left out, it is repo.",
+              "$ref": "#/$defs/repo"
+            },
+            "username": { "$ref": "#/$defs/username" },
+            "poll_interval": { "$ref": "#/$defs/poll_interval" },
+            "filters": { "$ref": "#/$defs/filters-github" }
+          }
+        },
+        "coduck": {
+          "description": "The local side, for issues in CoDuck's state repository.",
+          "type": "object",
+          "required": [ "product" ],
+          "additionalProperties": false,
+          "properties": {
+            "product": {
+              "description": "The product whose issues are in the sync set.",
+              "type": "string",
+              "minLength": 1
+            },
+            "create_in": {
+              "description": "The product a new local issue gets. Left out, it is product.",
+              "type": "string",
+              "minLength": 1
+            },
+            "filters": { "$ref": "#/$defs/filters-coduck" }
+          }
+        },
+        "files": { "$ref": "#/$defs/files-of-a-product" }
+      }
+    },
+    "project": {
+      "description": "A sync rooted in a project: the issues of one local project, or of the files of one pattern, and the issues of one project on GitHub. Membership of that project is kept equal for every pair.",
+      "type": "object",
+      "required": [ "github" ],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [ "coduck" ]
+        },
+        {
+          "required": [ "files" ]
+        }
+      ],
+      "properties": {
+        "github": {
+          "description": "The side of GitHub.",
+          "type": "object",
+          "required": [ "project", "create_in" ],
+          "additionalProperties": false,
+          "properties": {
+            "project": {
+              "description": "The project on GitHub whose issues are in the sync set, as orgs/NAME/projects/NUMBER or users/NAME/projects/NUMBER.",
+              "type": "string",
+              "pattern": "^(orgs|users)/[^/\\s]+/projects/[1-9][0-9]*$"
+            },
+            "create_in": {
+              "description": "The repository in which a new twin is made, as OWNER/NAME. GitHub makes no issue without one.",
+              "$ref": "#/$defs/repo"
+            },
+            "username": { "$ref": "#/$defs/username" },
+            "poll_interval": { "$ref": "#/$defs/poll_interval" },
+            "filters": { "$ref": "#/$defs/filters-github" }
+          }
+        },
+        "coduck": {
+          "description": "The local side, for issues in CoDuck's state repository. A new local issue gets the product of the project.",
+          "type": "object",
+          "required": [ "project" ],
+          "additionalProperties": false,
+          "properties": {
+            "project": {
+              "description": "The project whose board holds the issues in the sync set.",
+              "type": "string",
+              "minLength": 1
+            },
+            "filters": { "$ref": "#/$defs/filters-coduck" }
+          }
+        },
+        "files": { "$ref": "#/$defs/files-of-a-project" }
+      }
+    },
+    "sync": {
+      "description": "What is synced and how a sync run behaves.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fields": {
+          "description": "The sync attributes that are synced. Left out, it is all of them.",
+          "$ref": "#/$defs/fields"
+        },
+        "excluded_fields": {
+          "description": "Sync attributes that are not synced. What is synced is fields without these.",
+          "$ref": "#/$defs/fields"
+        },
+        "value_mappings": {
+          "description": "The attribute value mappings, one list of rows per sync attribute.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "state": {
+              "description": "Which local states and which issue statuses on GitHub mean the same.",
+              "$ref": "#/$defs/rows"
+            },
+            "labels": {
+              "description": "Which local labels and which labels on GitHub mean the same.",
+              "$ref": "#/$defs/rows"
+            },
+            "assignees": {
+              "description": "Which local names and which logins on GitHub mean the same.",
+              "$ref": "#/$defs/rows"
+            },
+            "milestone": {
+              "description": "Which local milestones and which milestones on GitHub mean the same.",
+              "$ref": "#/$defs/rows"
+            }
+          }
+        },
+        "filters": {
+          "description": "The filter of both sides, written with local values. The sync translates it for GitHub through value_mappings.",
+          "$ref": "#/$defs/filters-both"
+        },
+        "since": {
+          "description": "An issue without a twin that was last changed before this date gets none.",
+          "type": "string",
+          "format": "date"
+        },
+        "text_merge": {
+          "description": "What happens to a text that both sides changed and that merges by lines: auto writes the merge, confirm waits for the user.",
+          "enum": [ "auto", "confirm" ],
+          "default": "auto"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "repo": {
+      "description": "A repository on GitHub, as OWNER/NAME.",
+      "type": "string",
+      "pattern": "^[^/\\s]+/[^/\\s]+$"
+    },
+    "username": {
+      "description": "The login on GitHub that the local user's name stands for. Left out, it is the login that gh runs as.",
+      "type": "string",
+      "minLength": 1
+    },
+    "poll_interval": {
+      "description": "The number of seconds between two requests to GitHub for changes.",
+      "type": "integer",
+      "minimum": 60,
+      "default": 300
+    },
+    "files-of-a-product": {
+      "description": "The local side of a product sync, for issues as Markdown files.",
+      "type": "object",
+      "required": [ "glob", "create_in" ],
+      "additionalProperties": false,
+      "properties": {
+        "glob": {
+          "description": "The pattern of the paths of the files in the sync set, which may hold *.",
+          "type": "string",
+          "minLength": 1
+        },
+        "create_in": {
+          "description": "The path of a file the sync creates, with {number} for the number of the GitHub issue and {slug} for the words of its title. It must match glob.",
+          "type": "string",
+          "minLength": 1
+        },
+        "filters": { "$ref": "#/$defs/filters-both" }
+      }
+    },
+    "files-of-a-project": {
+      "description": "The local side of a project sync, for issues as Markdown files. The files that glob matches are the project.",
+      "type": "object",
+      "required": [ "glob", "create_in", "archive" ],
+      "additionalProperties": false,
+      "properties": {
+        "glob": {
+          "description": "The pattern of the paths of the files in the sync set, which may hold *.",
+          "type": "string",
+          "minLength": 1
+        },
+        "create_in": {
+          "description": "The path of a file the sync creates, with {number} for the number of the GitHub issue and {slug} for the words of its title. It must match glob.",
+          "type": "string",
+          "minLength": 1
+        },
+        "archive": {
+          "description": "The folder a file is moved to when its twin is taken out of the project on GitHub, and moved back from when the twin is put back. A file in it is not in the sync set, whatever glob says, and create_in must not lie in it.",
+          "type": "string",
+          "minLength": 1
+        },
+        "filters": { "$ref": "#/$defs/filters-both" }
+      }
+    },
+    "field": {
+      "description": "A sync attribute.",
+      "enum": [
+        "title",
+        "text",
+        "state",
+        "labels",
+        "assignees",
+        "milestone",
+        "projects",
+        "comments"
+      ]
+    },
+    "fields": {
+      "description": "A list of sync attributes, none of them twice.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/field" },
+      "uniqueItems": true
+    },
+    "values": {
+      "description": "A list of values, none of them twice.",
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "all-or-any": {
+      "description": "A filter over a set of values: an issue must hold all of them, or any one of them.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "all": { "$ref": "#/$defs/values" },
+        "any": { "$ref": "#/$defs/values" }
+      }
+    },
+    "filters-both": {
+      "description": "Filters on sync attributes that have values on both sides.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "description": "An issue must be in one of these states.",
+          "$ref": "#/$defs/values"
+        },
+        "milestone": {
+          "description": "An issue must have one of these milestones.",
+          "$ref": "#/$defs/values"
+        },
+        "labels": { "$ref": "#/$defs/all-or-any" },
+        "assignees": { "$ref": "#/$defs/all-or-any" }
+      }
+    },
+    "filters-coduck": {
+      "description": "Filters of the local side alone, written with local values. Left out, state is every state but inbox and proposed.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "state": { "$ref": "#/$defs/values" },
+        "milestone": { "$ref": "#/$defs/values" },
+        "labels": { "$ref": "#/$defs/all-or-any" },
+        "assignees": { "$ref": "#/$defs/all-or-any" },
+        "projects": {
+          "description": "On the local projects whose boards hold the issue.",
+          "$ref": "#/$defs/all-or-any"
+        }
+      }
+    },
+    "filters-github": {
+      "description": "Filters of GitHub alone, written with the values of GitHub.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "state": { "$ref": "#/$defs/values" },
+        "milestone": { "$ref": "#/$defs/values" },
+        "labels": { "$ref": "#/$defs/all-or-any" },
+        "assignees": { "$ref": "#/$defs/all-or-any" },
+        "projects": {
+          "description": "On the projects on GitHub that the issue is in, each as orgs/NAME/projects/NUMBER or users/NAME/projects/NUMBER.",
+          "$ref": "#/$defs/all-or-any"
+        },
+        "author": {
+          "description": "The author of an issue must be one of these logins.",
+          "$ref": "#/$defs/values"
+        }
+      }
+    },
+    "side": {
+      "description": "One value, or a list of values, of one side. The first is the one the sync writes.",
+      "oneOf": [ { "type": "string", "minLength": 1 }, { "$ref": "#/$defs/values" } ]
+    },
+    "rows": {
+      "description": "The rows of one attribute value mapping.",
+      "type": "array",
+      "items": {
+        "description": "The values of the two sides that mean the same.",
+        "type": "object",
+        "required": [ "local", "github" ],
+        "additionalProperties": false,
+        "properties": {
+          "local": { "$ref": "#/$defs/side" },
+          "github": { "$ref": "#/$defs/side" }
+        }
+      }
+    }
+  }
+}
