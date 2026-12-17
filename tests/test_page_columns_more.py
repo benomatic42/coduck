@@ -34,6 +34,8 @@ def test_the_second_click_of_a_double_click_on_a_choice_lands_on_nothing_beneath
     name = rp.opened(coduck, repo.worktree, note)
     sent: list[str] = []
     tab.on("request", lambda r: sent.append(urlsplit(r.url).path) if r.method == "POST" else None)
+    # A window with room for the picker under its control, where it stands over the column and not above it.
+    tab.set_viewport_size({"width": 1400, "height": 1100})
     tab.goto(rp.address(server, name))
     expect(rp.part_of(tab).locator(cd("hold-project"))).to_be_visible()
     # The second of two choices, so that it stands over the changed files of the column under About this review.
