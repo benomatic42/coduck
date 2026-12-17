@@ -395,7 +395,8 @@ What each fixtures file holds, and what a test must do so that it does not fail 
 - A test that compares the state folder or every ref before and after a read first waits with `Server.settled()` until
   the pusher has nothing left to record, since an accepted push writes the log, the signal and the copies after the
   write was answered; and a fixture that makes the state repository anew takes its log away with it
-  (`statefixtures.started_over`), as a person who starts over does.
+  (`statefixtures.started_over`), as a person who starts over does, under the one write lock, so that no step of a
+  server of the test writes the log of the repository taken away beside the one made next.
 - `tests/readycases.py` is the table of the remote branch a ready signal checks, rules 456 to 458: what the caller read
   in the clone (the remote `-o` names, the remote the record names, the branch's upstream and the remotes whose branch
   holds the approved commit), with the remote `model.ready_remote` chooses and whether the record follows it, or the

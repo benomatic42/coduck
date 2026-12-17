@@ -3,6 +3,7 @@ would, cloned and pushed to, and read back; and the files of products, projects 
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import importlib
 import json
@@ -155,16 +156,21 @@ LOG_FILES = ("actions.log", "actions.log.new")
 
 def started_over(path: Path) -> None:
     """Takes the state repository at path away with its log of actions, as a person who starts over does, so that no
-    log is left that names a repository no longer there."""
-    # A server of the test may write a ref there in the same moment, which leaves a folder that is not empty.
-    for _ in range(50):
-        shutil.rmtree(path, ignore_errors=True)
-        if not path.exists():
-            break
-        time.sleep(0.02)
-    assert not path.exists(), f"{path} could not be taken away"
-    for name in LOG_FILES:
-        (path.parent / name).unlink(missing_ok=True)
+    log is left that names a repository no longer there; under the one write lock, rule 382, so that a step of a
+    server of the test, as the record of a push its remote took, ends before or starts after, and never writes the
+    log of the repository taken away beside the one made next."""
+    with open(path.parent / "write.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        # A fetch of a server of the test, which takes no lock, may write a ref there in the same moment, which leaves a
+        # folder that is not empty.
+        for _ in range(50):
+            shutil.rmtree(path, ignore_errors=True)
+            if not path.exists():
+                break
+            time.sleep(0.02)
+        assert not path.exists(), f"{path} could not be taken away"
+        for name in LOG_FILES:
+            (path.parent / name).unlink(missing_ok=True)
 
 
 def seeded_remote(isolated: Isolated) -> Path:
