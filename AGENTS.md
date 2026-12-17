@@ -1,91 +1,28 @@
 # Working on CoDuck
 
-CoDuck keeps reviews in a state repository, apart from code clones. Authors use `coduck`; reviewers use a page
-on localhost. Read `docs/concepts.md` and `docs/reference.md` for behavior and words.
+CoDuck is a local code review tool: the author of a branch, usually an agent, opens a review with the `coduck`
+command, and the reviewer reads and answers it in a web page served on localhost. Each review lives in CoDuck's own
+git repository, the state repository, as the ref `refs/coduck/branches/PRODUCT/BRANCH/@N`, or
+`refs/coduck/reviews/NAME` for one opened before 1.5.0, and the clones of its branch hold nothing of it. `README.md` is
+the opening and the quickstart of the user documentation, and `docs/reference.md` the description of every feature;
+read the reference first for what CoDuck does and the words it uses.
 
-## Where the truth is
-
-- **`tests/oracle/` is the specification.** Propose expectation changes to the maintainer; never change one to
-  get a test to pass. For a case no test decides, stop with a recommendation.
-- **Rules** are cited by number ("Rule 383"). When `plan.md` is present, read the rule and its tests before
-  changing code; otherwise search `src/` and `tests/` for the number.
-- **`INVARIANTS.md`** holds detailed rules by subject, routed below. Code and oracle tests prevail over it and
-  `plan.md`; report differences to the maintainer.
-- **Docstrings** describe modules and fixtures; read them and a page module's imports and exports. Keep them current.
-- **Schemas**: `src/coduck/schema/<format>/` for reviews, `src/coduck/stored/<what>/` for comments and pins;
-  the state repository's format is its file `format` on `main`.
-
-## What must stay true everywhere
-
-**Where state lives**
-
-- Read both `state.REVIEW_PREFIXES`: `refs/coduck/branches/PRODUCT/BRANCH/@N` and, for reviews opened before
-  1.5.0, `refs/coduck/reviews/NAME`; encode branch refs with `names.py`.
-  Products, projects and issues are Markdown files on `main`, read from commits, never a worktree.
-  Comments have their own refs and pins one ref; neither moves `main`.
-- Use `review.Place` to keep review state in the store and code reads in the clone (`tests/test_seam.py`).
-  Clone choice is this machine's (`clones.py`, `review.chosen`), never the record's.
-- The server never writes to a clone or merges, pushes or fetches its branches. `coduck worktree add`,
-  `coduck clone` and `coduck gh pr checkout` run git or gh as typed; `coduck review pull` writes the worktree,
-  index and merge blobs, and commits nothing in the clone.
-- Take repository paths from `common.repository_dir` and scope caches to that repository; a server stays with
-  the repository it started on.
-- Git is the record; keep no database, queue or change feed for state. The log holds unaccepted actions.
-  Treat `changed` as a hint, with a fallback for refs moved by hand.
-
-**How a write is made**
-
-- For a logged write, append durably under `actions.locked()`, move refs by compare and swap through
-  `git.update_ref` or `git.transaction`, then mark. Only `actions.py` touches `actions.log`.
-  On a clash with a hand, withdraw the entry and make a fresh write.
-- The same entry on the same parent must build the same commit: commit builders read no clock, clone or setting.
-  A new kind of review write needs a maker, a row of `review.CHANGES` and a landing rule in `model.py`.
-- A part that changes nothing makes no entry. Compare `over` under the lock; merge texts with `git.merge_file`.
-  Hold back a replayed action that cannot land; only an unasked head recording may be dropped automatically.
-- Action words are behavior: a new one goes on purpose into `NO_WRITE`, `NO_NEWS` and `NO_ACTIVITY` of
-  `review.py`, and stored words do not follow command spellings (`state.ACTIONS`). Read recorded sides,
-  never names against settings; derive review state from record and history (`model.review_state`).
-- Use action versions for identities that must survive replay, accepting the older commit-id form where versions
-  are read; replay can change a commit's hash without changing its action.
-
-**Keep what was stored**
-
-- Never delete, rename or move files on `main`; change only the named field or text, keeping every other byte.
-  Files under `assets/` never change. Thread logs only grow; migrations add commits.
-- Keep unreadable files and refs intact: report them without repairing them or blocking unrelated reads.
-- A change to a valid review or state repository format needs a new format and a step in `migrations.py`;
-  update the affected schemas. Review readers know the current format only.
-- Ids are made once, in the entry of their create; replay keeps them.
-
-**Git, network, processes, code**
-
-- Run git only through `git.py`; its plumbing pins settings, disables hooks and makes writes durable, while
-  `git.passed` and `git.clone_passed` keep the user's settings and hooks. Read objects through `git.Batch` by full
-  id. Build trees of `main` with `git.tree_with`, never `write_tree`.
-  Never configure a fetch into `refs/coduck/`.
-- Keep network work on existing paths. Only the sync, a remote's test and a join push the state repository,
-  never by force; never hold the write lock across the network.
-- The server listens on 127.0.0.1 and runs review code only on an explicit request with the key, within limits.
-  Bound waits for runs and remote processes, and stop their whole process groups and any run scope.
-- Scrub copied and displayed URLs with `issues.without_secrets` and `remote.unsecret`; compare them with
-  `issues.origin_key`. Read settings from the state repository's git configuration, never a clone's
-  (`common.settings` for single values). Add no CoDuck environment variables.
-  Read constants tests change from their module at use.
-- Server: standard library only. Page: plain JavaScript, no build; `page/vendor/` copied unchanged. Modules import
-  only those before them: `git`, `common`, `names`, `model`, `tasks`, `actions`, `state`, `clones`, `assets`,
-  `pins`, `issues`, `review`, `links`, `comments`, `watch`, `remote`, `migrations`, `runs`, `server`, `wrappers`,
-  `gh`, `herdr`, `upgrade`, `cli`. `model.py` reads no git, file, clock or setting.
-- Change paired Python and page readers with their shared cases: headers, forges, linked and attached files and
-  review names; keep host comparison in `issues.origin_key` and `page/products.js`'s `originKey` in step.
+This file is read at the start of every session, so it holds only what every change needs: how to work here, and
+where the rest is written. The rules that each part of CoDuck must keep are in `INVARIANTS.md`, by subject, and the
+map of the modules, the files of the page and the tests is in `LAYOUT.md`. Neither is loaded for you: read the parts
+that the next section names before you change code.
 
 ## Before you change an area
 
-Read each named part of `INVARIANTS.md`, module docstrings and tests, plus those of the affected view.
-Modules are under `src/coduck/`; `test_NAME` means `tests/oracle/test_NAME.py`.
+Find the lines below whose modules you are about to change. For each, read the section of `INVARIANTS.md` of that
+name, the entries of those modules in `LAYOUT.md` and their docstrings, and the oracle tests it names: `test_NAME`
+is `tests/oracle/test_NAME.py`, and the modules are under `src/coduck/`. `grep -n '^## ' INVARIANTS.md` lists the
+sections with their lines. A change of any file of the page, whichever it is, also reads "The page: structure" and
+"The page: reads, writes and their draw", and a new or changed test "The tests" in `LAYOUT.md`.
 
-- **Reviews: where they live, their clone and their name**: `review.py`, `clones.py`, `names.py`;
-  `test_review_store`, `test_clones`, `test_registry`, `test_review_names_by_branch`, `test_tree`.
-- **Writes of a review and its state**: `review.py`, `model.py`; `test_review_entries`, `test_model_landing`,
+- **Reviews: where they live, their clone and their name**: `review.py`, `clones.py`, `names.py`; `test_review_store`,
+  `test_clones`, `test_registry`, `test_review_names_by_branch`, `test_tree`.
+- **Writes of a review and its state**: `review.py`, `model.py`, `cli.py`; `test_review_entries`, `test_model_landing`,
   `test_model_machines`, `test_states`, `test_ready_remote`, `test_recorded_head`, `test_versions`, `test_drafts`.
 - **Threads and anchors**: `review.py`, `comments.py`; `test_anchors`, `test_follow`, `test_places`,
   `test_file_threads`, `test_answered`.
@@ -95,18 +32,20 @@ Modules are under `src/coduck/`; `test_NAME` means `tests/oracle/test_NAME.py`.
   `test_comment_entries`.
 - **Pins and stars**: `pins.py`, `model.py`; `test_pins_ref`, `test_pinned_views`, `test_stars`.
 - **Attached files**: `assets.py`, `page/core.js`; `test_assets`, `test_page_assets`.
-- **The log of actions and recovery**: `actions.py`; `test_log_of_actions`, `test_held_back`.
-- **Git as the record**: `server.py`, `common.py`, `issues.py`, `watch.py`, `cli.py`;
-  `test_latency`, `test_watch`, `test_wait`, `test_state_repositories`.
-- **The sync, the remote, instances and their ids**: `remote.py`, `model.py`, `common.py`, `issues.py`;
-  `test_sync`, `test_sync_cases`, `test_remote`, `test_letters`, `test_state_repositories`.
-- **Formats and migration**: `migrations.py`; `test_format`, `test_moving_in`, `test_migration_to_9`,
-  `test_stored_form`.
-- **Git**: `git.py`; `test_git_starts`.
-- **Settings, screen names and addresses**: `common.py`, `issues.py`, `links.py`, `page/products.js`;
-  `test_settings`, `test_names`, `test_linked_files`, `test_link_command`.
-- **The server, the network and runs**: `server.py`, `runs.py`, `driver.py`, `page/blocks.js`;
-  `test_server`, `test_runs`, `test_runtimes`, `test_page_blocks`.
+- **The log of actions and recovery**: `actions.py`, and any module that gains a write of a ref of the state repository;
+  `test_log_of_actions`, `test_held_back`.
+- **Git as the record: the server's memory, the signal, the catalog and `coduck watch`**: `server.py`, `common.py`,
+  `issues.py`, `watch.py`, `cli.py`; `test_latency`, `test_watch`, `test_wait`, `test_state_repositories`.
+- **The sync, the remote, instances and their ids**: `remote.py`, `model.py`, `common.py`, `issues.py`; `test_sync`,
+  `test_sync_cases`, `test_remote`, `test_letters`, `test_state_repositories`.
+- **Formats and migration**: `migrations.py`, `schema/`, `stored/`; `test_format`, `test_moving_in`,
+  `test_migration_to_9`, `test_stored_form`.
+- **Git**: `git.py`, and any module that starts to read objects or refs, or to build a tree, through it;
+  `test_git_starts`.
+- **Settings, screen names and addresses**: `common.py`, `issues.py`, `links.py`, `cli.py`, `page/core.js`,
+  `page/products.js`; `test_settings`, `test_names`, `test_linked_files`, `test_link_command`.
+- **The server, the network and runs**: `server.py`, `runs.py`, `driver.py`, `page/blocks.js`; `test_server`,
+  `test_runs`, `test_runtimes`, `test_page_blocks`.
 - **Integrations: gh and herdr**: `wrappers.py`, `gh.py`, `herdr.py`; `test_integrations`, `test_worktree_command`,
   `test_clone_command`, `test_pr_command`, `test_gh`, `test_herdr_marks`, `test_herdr_discuss`.
 - **`coduck upgrade`**: `upgrade.py`; `test_upgrade`; root: `deploy/install.md`.
@@ -115,61 +54,73 @@ Modules are under `src/coduck/`; `test_NAME` means `tests/oracle/test_NAME.py`.
   `test_page_way_back`.
 - **The page: reads, writes and their draw**: `page/ui.js`, `page/things.js`, `page/review.js`, `page/comments.js`;
   `test_page_latency`, `test_page_selection`, `test_page_board_moves`, `test_page_sends_what_it_showed`.
-- **The page: boxes of a text**: `page/ui.js`, `page/issuefinder.js`, `page/threads.js`, `page/comments.js`;
-  `test_page_assets`, `test_page_issue_finder`.
+- **The page: boxes of a text of the state repository**: `page/ui.js`, `page/issuefinder.js`, `page/threads.js`,
+  `page/comments.js`; `test_page_assets`, `test_page_issue_finder`.
 - **The page: comments**: `page/comments.js`, `page/threads.js`; `test_page_comments`.
 
-## The page
+## What holds in every module
 
-- Enter through `app.js`; each address loads the page. New views offer `mount`, `refresh` and `keys`, redrawing
-  with `keepPlace`. Add modules to `index.html`'s preloads and stylesheets to its cascade.
-  `.appbar` is the top bar; `.topbar` is the review's.
-- Modules of other pages and the top bar read no imported values at load; review modules may read `blocks.js`, `core.js`
-  and `state.js`, and `app.js` builds its view table last. Register a view's `data-do` handlers with `on()` in
-  `mount`, never at load.
-- Review controls use `data-act`; its head, labels and About controls and other pages use `data-do`.
-  The top bar uses `shell.js`. Keep `data-cd` hooks and give new controls one; new rows never carry `data-cd=row`.
-- Keep a write `data-state="sending"` through the read after its answer and the draw of its result, then toast;
-  no older read replaces it (Rule 488). End busy states on failure too. Keep unsent text through redraws and
-  refusals, including typing during a write.
-- Batch changes through `commit` in `ui.js` and `POST /api/changes`; build Undo from the write's answer, never
-  a read, and hold the control's lock until `drawn()` completes.
-- Use `getJson`, full review names and `reviewUrl` and its siblings; key saved review state by opening version.
-  The server writes state file headers (`tasks.with_field`).
-- Page tests read through `expect`, which waits, never at once after `goto` or a click.
+Two rules belong to no single part and hold wherever you write code:
+
+- Every git call goes through `git.py`, which runs git with hooks and replacement objects off and a pinned diff
+  format, so that a repo's own configuration cannot change what a review reads or writes, and with
+  `core.fsync=committed,reference` and `core.fsyncMethod=fsync` (`git.DURABLE`), so that the objects and the ref files
+  it writes are durable; `git.update_ref` and `git.transaction` then make durable the folder of each loose ref they
+  moved and each folder git made on its way to it (`git.settled`, `git.standing`), rule 381, and fail with
+  `git.NotDurable` where one cannot be. The one exception is
+  `git.passed` and `git.clone_passed`, which run the user's own `git worktree add` and `git clone` as typed, with the
+  user's hooks, settings, environment and terminal; read nothing from their output. Do not call git from another
+  module.
+- The server side uses the Python standard library alone. The page is plain JavaScript with no build step; the
+  files in `src/coduck/page/vendor/` are copied unchanged from their projects, each library with its licence
+  beside it, which `pyproject.toml` names so that the package carries them.
+
+The order in which the modules may import each other is in the entry of `common.py` in `LAYOUT.md`.
 
 ## Keep the documentation current
 
-A behavior change is done when the affected documentation agrees:
+A change to how CoDuck behaves is not done until all of these say what CoDuck now does:
 
-- `README.md`, `docs/reference.md` and affected pages of `docs/`, including `docs/cli.md` for commands.
-  A new page needs `src/coduck/docs/NAME.md` linked to `../../../docs/NAME.md` to ship with `coduck docs`.
-- `INVARIANTS.md` for the area, and this file where an invariant changes.
-- Help in `src/coduck/cli.py` (`COMMANDS`, `GROUPS` and argument builders): run `uv run coduck -h` and the `-h`
-  of each command touched; read them against the reference.
-- `src/coduck/SKILL.md` (`coduck skill`) and `src/coduck/CHANGELOG.md` (`coduck changes`).
-- `deploy/install.md` for installing, upgrading, settings, backup or archive; keep `docs/upgrading.md` in step
-  with its section "Upgrading".
+- **`README.md`**, for the opening and the quickstart, and **`docs/reference.md`**, for the description of every
+  feature, with the other pages of `docs/` beside it.
+- **The help output**, `coduck -h`, `coduck THING -h` and the `-h` of each command, all built in
+  `src/coduck/cli.py`: the one line of each command in its row of `COMMANDS`, the one line and the description of
+  each thing and each group of verbs in `GROUPS`, and each command's description and argument help in the function of
+  its row that adds its arguments.
+- **`src/coduck/SKILL.md`**, the instructions for agents that use CoDuck, printed by `coduck skill`.
+- **`src/coduck/CHANGELOG.md`**, what changed for someone who runs the command, printed by `coduck changes`: the
+  section of the version being made says what to type now where a command changed, what is new and what is refused.
+- **`deploy/install.md`**, when the change touches installing, upgrading, the settings, the backup or the archive;
+  for upgrading also **`docs/upgrading.md`**, whose steps are those of the section "Upgrading", in the same order.
+- **The pages of `docs/`**, which `coduck docs` prints: `docs/cli.md` for a change of a command, and every page
+  whose words the change makes untrue. A new page gets its link in the package, `src/coduck/docs/NAME.md` to
+  `../../../docs/NAME.md`, or it does not ship.
+- **`INVARIANTS.md` and `LAYOUT.md`**, when the change makes a rule or an entry there untrue. A new module, page file
+  or fixtures file gets its entry in `LAYOUT.md`; a new subject gets its section in `INVARIANTS.md` and its line
+  under "Before you change an area".
 
-Commands use `coduck THING VERB`, the same verb for the same action.
-Add commands to `cli.COMMANDS` and `TREE` in `tests/commandcases.py`, and to `READS` when they print a thing or
-list; keep the `-w` coverage in `tests/oracle/test_through.py` complete. Put removed spellings in `GONE` and the
-version's changelog table. Mark commands that poll or recheck refs with `loop=True` in `cli.COMMANDS`, so they
-do not reuse one operation's cached refs.
+Check them for every change of a command, an option, an exit code, a default, a page control or label, a file
+format or a setting, and after the change run `uv run coduck -h` and the `-h` of each command you touched and
+read the output against the reference. A command names its thing first and its verb second, `coduck THING VERB`, and
+the same action has the same verb on every thing. A new command is one row of `COMMANDS` in `src/coduck/cli.py`,
+from which the parser, the help, the refusal of a word that is no command and every rule keyed on a command are
+built; it also goes into `TREE` in `tests/commandcases.py`,
+which the lists of commands in `tests/oracle/test_source.py` follow, into `READS` there when it prints a thing or a
+list, and into `others` in `tests/oracle/test_through.py`; a spelling that stops being a command goes into `GONE`
+there, with the version it went in as `since`, and into the table of that version's section of
+`src/coduck/CHANGELOG.md`.
 
-## Rules on text and form
+## The specification
 
-- No double hyphen in `src/` or `tests/`, except non-docstring string literals in `PASSED_ARGUMENT_FILES` of
-  `tests/oracle/test_source.py`, the two front matter fences of `SKILL.md`, and vendor files. Build a needed run
-  of hyphens in a test as `"-" * 3`.
-- In `docs/` and `deploy/`, another tool's long option may appear in a fenced `sh` command, or in a shell command
-  in `deploy/`, only with the explanation just above that `tests/hyphens.py` requires, including "long option".
-- Hold `README.md`, `INVARIANTS.md` and this file to the rule by hand; no test checks their double hyphens.
-  Use Markdown lists in place of tables.
-- CoDuck options are single letters or plain words; help is `-h`. Arguments after `add` in `coduck worktree add`,
-  and gh's arguments after CoDuck's options in `coduck gh pr checkout`, pass as given.
-- The former name belongs only in the historical passages of `INVARIANTS.md` and the places allowed by
-  `tests/oracle/test_source.py`.
+The tests in `tests/oracle/` are the specification. Changing what one of them expects is a change of design:
+propose it to the maintainer, and do not make it to get a test to pass. When the work meets a case that no test
+decides, stop and bring it to the maintainer with a recommendation.
+
+Docstrings cite rules by number, such as "Rule 5". The rules are in `plan.md`, the maintainer's untracked notes on
+the design, present in some checkouts; when it is there, read the rule and the tests it names before you change the
+code under it. `plan.md` also holds the history of the design, and parts of it no longer hold: CoDuck no longer
+merges, for one. Where it differs from the code and the tests in `tests/oracle/`, the code and the tests hold, and
+the difference goes to the maintainer.
 
 ## Checks
 
@@ -179,26 +130,90 @@ uv run ty check
 uvx ruff check
 ```
 
-All three must be clean; each code change gets a test that fails without it. Run a failure seen only in parallel
-alone before calling it flaky. CI tests Linux and macOS; use `tests/system.py` for process and socket checks.
-Page tests need Chromium (`uv run playwright install chromium`); upgrade tests need repository tags and offline
-build tools in uv's cache. Run tests use stand-ins or installed runtimes, never fetch or build a runtime.
-The suite keeps gigabytes until it ends; put pytest's `basetemp` on disk where `/tmp` is small.
+All three must be clean before a change is ready. The suite takes about three minutes with twelve workers and
+about half an hour one test at a time (`uv run pytest -q`); every test has a home folder, a repo and a server of
+its own, so they run side by side. A test that fails only when run in parallel is run alone before it is called
+flaky: a failure that depends on load is worth knowing. The page tests drive Chromium through Playwright; where it is
+missing, `uv run playwright install chromium` fetches it. Each change of code gets a test that fails without it.
 
-`tests/conftest.py` checks ref schemas and placement after each test. Invalid review or comments refs opt out by
-name in `INVALID_ON_PURPOSE`; unreadable pins use `UNREADABLE_PINS_ON_PURPOSE`.
-Leave no run's process, scope or folder behind.
+The suite runs on Linux and on macOS, and CI runs it on both, every night on `main` and by hand
+(`.github/workflows/tests.yml`). `tests/system.py` is the one place that asks the system about processes and sockets:
+`/proc` on Linux, `ps` and `lsof` on macOS, so a test that needs such an answer calls it and reads no `/proc` itself.
+The tests that need systemd's user manager or a DuckDB release are skipped where the machine has none, as on macOS.
+Chromium needs system libraries on a fresh Linux machine, which `uv run playwright install-deps chromium` installs; on
+macOS `uv run playwright install chromium` is enough. The tests that build the package offline find the build backend
+only if uv's cache holds it: one `uv build -o SOMEFOLDER` outside the tree fetches it. The tests of `coduck upgrade`
+install each released version from its tag `vX.Y.Z` of this repository, from `v1.6.0` on, so a clone without its
+tags fails them, and the workflow checks the repository out with its whole history and its tags (rule 577).
 
-For manual trials, set `XDG_STATE_HOME` to a scratch folder, use a scratch repo and the checkout's explicit path,
-`<checkout>/.venv/bin/coduck` (`uv sync` makes it), with `server run -p 0`. A bare `coduck` may run the installed
-release and, without scratch state, write to the real state repository. Run `coduck state migrate` by hand from
-outside every git repository.
+The suite keeps what every test wrote until it ends. With ten workers it took 1.5 GB of temporary space on macOS and
+3 GB on Linux, and about 24 minutes on a MacBook with an M3 Max and 6 minutes on a 12 core Linux machine, where the
+page tests could not start Chromium. Where `/tmp` is in memory and small, point pytest's base temp option, `basetemp`,
+at a folder on disk (`uv run pytest -h` names its flag).
+
+The tests of runs use stand-in programs for DuckDB and `uv` (`tests/runfixtures.py`); the ones that need the real
+thing run when the machine has it and are skipped with a reason otherwise: DuckDB 1.5.6 and 2.0.1 under
+`~/.duckdb/cli/` in the real home, and for a run specification what `uv` holds in its cache. No test fetches or
+builds anything, and after every test nothing of a run may be left: no process, no scope, no folder.
+
+After every test, every review ref the test left in a repo must be valid in the schemas of its format, those of the
+state repository and those an older version left in a clone alike, every comments ref in the schemas of comments of
+its format, under `src/coduck/stored/comments/`, every pins ref the one of rule 415, `refs/coduck/pins/home`, whose
+tree holds `pins.json` alone in a format CoDuck reads, and nothing may be kept where it does not belong: no review
+of format 8 or later in a clone, and no ref under `refs/coduck/` of the state repository that is no review, under
+`refs/coduck/reviews/` or `refs/coduck/branches/`, no comments ref and no pins ref (rule 415). A test that writes an
+invalid review or comments ref on purpose opts out by name, in `INVALID_ON_PURPOSE` in `tests/conftest.py`, and one
+that leaves pins this version cannot read in `UNREADABLE_PINS_ON_PURPOSE`.
+
+The tests run in a home and a state folder of their own. When you try CoDuck by hand, do the same: set
+`XDG_STATE_HOME` to a scratch folder, work in a scratch repo, and run the checkout's own command there by its full
+path, `<checkout>/.venv/bin/coduck`, which `uv sync` makes; start the server with its `server run -p 0`. A bare
+`coduck` is the installed release, not this checkout, and so is a server that runs as the service. Without the
+scratch state folder, a command writes into the real state repository: an open makes a review there, which the
+server pushes to its remote. Run `coduck state migrate` by hand from a folder inside no git repository, or it brings the
+reviews of the repo it runs in along.
+
+## Rules on text and form
+
+Tests enforce these, except where a line says otherwise.
+
+- **No double hyphen** anywhere in `src/` and `tests/`, in code, comments, CSS, JavaScript or text. The exceptions:
+  string literals that are no docstrings in `src/coduck/git.py`, `src/coduck/wrappers.py`, `src/coduck/gh.py`,
+  `src/coduck/herdr.py`, `src/coduck/upgrade.py`, `tests/gitfixtures.py`, `tests/ghfixtures.py` and
+  `tests/herdrfixtures.py`, which hold the arguments passed to git, gh, herdr, uv, systemctl and launchctl
+  (`PASSED_ARGUMENT_FILES`, rules 547 and 576); the two lines of three hyphens around the front matter of `SKILL.md`;
+  and the vendored
+  libraries. In `deploy/` and in the pages of `docs/`, another tool's long option may stand in a command line inside
+  a fenced `sh` block, and in `deploy/` in a line of a shell file that is no comment, when the paragraph just above
+  the block, or the comment just above the line, holds the words "long option" and says why; `tests/hyphens.py` holds
+  that one check for both (rule 575). Build such a string in a test as `"-" * 3`.
+- **`README.md`, this file, `INVARIANTS.md` and `LAYOUT.md`** are checked for double hyphens by no test: hold them to
+  the same rule by hand.
+  Write Markdown lists where a table would need a row of hyphens, and describe a header's lines of three hyphens in
+  words.
+- **The command has no long options.** Options are single letters or plain words, and help is `-h` only. What
+  follows `add` in `coduck worktree add` is git's, and what follows CoDuck's options after `checkout` in
+  `coduck gh pr checkout` is gh's, from the first word that is none of them and no value of one (rule 525), passed as
+  given, long options among them.
+- **The page's test hooks** are `data-cd` attributes. Keep them when you change the page, and give a new control
+  one.
+- **Headers are read twice**, by `tasks.py` for the command and by `core.js` for the page, and both are tested on
+  the table `HEADERS` in `tests/statecases.py`. Change the two readers together, with a case in the table.
 
 ## Releasing
 
-The live server runs a tagged release, never this checkout. Set `version` in `pyproject.toml`, add its section in
-`src/coduck/CHANGELOG.md`, update versions in `deploy/install.md` and the quickstart, and tag with a message
-(`git tag -m "coduck 1.7.1" v1.7.1`). Follow `deploy/install.md`: stop the service before installing and migrating,
-then restart it and refresh the installed skill. Pushing a matching release tag publishes to PyPI through
-`.github/workflows/publish.yml`; that version cannot be uploaded again.
-Committing, tagging, pushing and installing each need the maintainer's word.
+The live server runs a release installed from a tag, never this checkout. A release sets `version` in `pyproject.toml`
+and writes that version's section of `src/coduck/CHANGELOG.md`, which a test asks for and which is the notice to the
+sessions that use CoDuck, tags that commit with a message (`git tag -m "coduck 1.7.1" v1.7.1`; where git signs tags, a
+tag without a message fails), stops the service, installs from the tag, takes the steps that `deploy/install.md` gives
+for that version, as `coduck state migrate` and the new command of the service for 1.6.0, starts the service, and
+refreshes the copy of the skill that agents read with `coduck skill`. The service is stopped first so that no server of
+the older version writes into a review of the new format. The steps are in `deploy/install.md`; update the version
+numbers in its examples and in the quickstart of `README.md`. Committing, tagging, pushing and installing each need the
+maintainer's word.
+
+Pushing a release tag publishes: the workflow `.github/workflows/publish.yml` builds the package from a pushed tag
+`vX.Y.Z` and uploads it to PyPI as `coduck`, by trusted publishing, with no token stored anywhere. It refuses a tag
+that is not the version in `pyproject.toml`. A version on PyPI can never be uploaded again or taken back, only
+yanked, so a tag is pushed only when the release is meant for everyone. The same workflow can be run by hand for a
+tag that is already there.

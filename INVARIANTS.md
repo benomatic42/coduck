@@ -1,12 +1,9 @@
 # CoDuck invariants
 
-What must stay true of CoDuck, and what is easy to get wrong, in prose and by subject. `AGENTS.md` says which
-part to read for which change. The specification is `tests/oracle/`, and the rules by number are in `plan.md`:
-where this file differs from the code and the oracle tests, those hold, and the difference goes to the maintainer.
-Keep the part you touch true when you change what it says.
-
-Each bullet stands as it stood in `AGENTS.md` at 56c0eff, moved here unchanged but for one cross reference, the
-bullets of the page's structure from its section "Layout" among them.
+What must stay true of CoDuck, and what is easy to get wrong, by subject. `AGENTS.md` says which part to read for
+which change, and `LAYOUT.md` where each module, page file and test is. The specification is `tests/oracle/`, and
+the rules by number are in `plan.md`: where this file differs from the code and the oracle tests, those hold, and
+the difference goes to the maintainer. Keep the part you touch true when you change what it says.
 
 ## Reviews: where they live, their clone and their name
 
@@ -171,7 +168,12 @@ bullets of the page's structure from its section "Layout" among them.
   The remote it checked is recorded by an entry `remote` just before the `ready`, the two judged together before
   either enters the log (the first maker of `review.written`), and a refused ready records none, so a ready records
   no remote of the upstream first as the other writes of the author's side do; a head it recorded first stays.
-
+- What a command stores never comes from the word typed. The five writes to a review that go through `review.act`,
+  `review text`, `review comment`, `review reply`, `review resolve` and `review reopen`, store the word that `stores`
+  of their row in `cli.COMMANDS` gives, the word 1.5.0 stored (`review text` stores `describe`), and every other write
+  of a review stores the word its own function in `review.py` names; a verb of an issue, a project or a product takes
+  its kind from its row; and the folders of the state repository stay `issues`, `projects` and `products`, so that a
+  review written by one version reads the same on the other.
 ## Threads and anchors
 
 - A thread's log only grows, and no write is lost: every write is a ref update on the condition of the ref's old
@@ -622,24 +624,9 @@ bullets of the page's structure from its section "Layout" among them.
   review, then one transaction for all the reviews of a repo that creates each ref under the new name and deletes
   the old one. A commit written before it keeps its `Redline` trailer, which nothing reads: no version trailer is
   read back.
-- What a command stores never comes from the word typed. The five writes to a review that go through `review.act`,
-  `review text`, `review comment`, `review reply`, `review resolve` and `review reopen`, store the word that `stores`
-  of their row in `cli.COMMANDS` gives, the word 1.5.0 stored (`review text` stores `describe`), and every other write
-  of a review stores the word its own function in `review.py` names; a verb of an issue, a project or a product takes
-  its kind from its row; and the folders of the state repository stay `issues`, `projects` and `products`, so that a
-  review written by one version reads the same on the other.
 
 ## Git
 
-- Every git call goes through `git.py`, which runs git with hooks and replacement objects off and a pinned diff
-  format, so that a repo's own configuration cannot change what a review reads or writes, and with
-  `core.fsync=committed,reference` and `core.fsyncMethod=fsync` (`git.DURABLE`), so that the objects and the ref files
-  it writes are durable; `git.update_ref` and `git.transaction` then make durable the folder of each loose ref they
-  moved and each folder git made on its way to it (`git.settled`, `git.standing`), rule 381, and fail with
-  `git.NotDurable` where one cannot be. The one exception is
-  `git.passed` and `git.clone_passed`, which run the user's own `git worktree add` and `git clone` as typed, with the
-  user's hooks, settings, environment and terminal; read nothing from their output. Do not call git from another
-  module.
 - The batch of a repository (`git.Batch`, rule 426) is given an object's full id, with a path after a colon or none, and
   never a ref's name, which a git of its own reads, so that no reader sees a ref the batch holds an old copy of. It
   answers for the repository as it is: it is ended and started anew when its folder was replaced or a pack it may have
@@ -751,9 +738,6 @@ bullets of the page's structure from its section "Layout" among them.
   a released version by its number, the branch's `.venv`, a run specification), every request about runs carries
   the key (`key` in the state folder, readable by the user alone, printed by `coduck server key`), a run stays within
   its limits, and a run can always be stopped, with every process of it.
-- The server side uses the Python standard library alone. The page is plain JavaScript with no build step; the
-  files in `src/coduck/page/vendor/` are copied unchanged from their projects, each library with its licence
-  beside it, which `pyproject.toml` names so that the package carries them.
 - The form of a runnable block and of an output block is read by the page alone (`blocks.js`), on the table of cases
   in `tests/outputcases.py`; the server never reads Markdown for it. It returns the fields of an output's header
   and the text, and the page writes the block. Change the form with a case in the table.
@@ -854,6 +838,20 @@ bullets of the page's structure from its section "Layout" among them.
 
 ## The page: structure
 
+- Every address is a load of the page of its own: `app.js` asks `router.js` which view the address shows, draws
+  the top bar and starts that one view, and nothing goes from one view to another without a load. The top bar is
+  `header#appbar.appbar` in `index.html`, outside `#app`, and `shell.js` draws it on every page. The Reviews list
+  and a review draw `#app`. A review keeps its own bar under the top bar, in `#chrome`: its first line,
+  `.topbar`, which holds after the state's pill the mark of how the code here stands to the recorded head
+  (`review-relation`), whose words give way after the word Comments (`fitTopbar`), and under it the tab row,
+  `nav.tabs` (`review-tabs`), which is no `.topbar`; both stay, and the head of two lines, where the review belongs
+  and where it lands, scrolls with the body, in `#rv-top` at the top of `#ov` on Overview and of `#col` on Files
+  changed, fitted to its width (`fitHead`) whenever that changes, by the window or by the file tree, which a
+  `ResizeObserver` on `#rv-top` follows, since no event of the window tells of the tree.
+  `renderChrome` draws the bar from the page's state alone, the words of the last step from `S.navWords`, and
+  nothing before the review is read, since it also runs when the stars answer. Every other view draws into
+  `main#ck-main` inside `#app`. On the page of an issue and of a review, `way.js` puts the line of the way back,
+  `nav#ck-way`, between the notices under the top bar and `#app`, outside both.
 - A view offers `mount(root, params)`, `refresh(change)` and `keys`, the literal table of its keys for the
   shortcuts dialog, and may offer `key(event)`, which gets the keys no field, menu or dialog took. `app.js`
   mounts the one view of the address and calls its `refresh` after every change the watch hears of, by anyone,
@@ -939,6 +937,19 @@ bullets of the page's structure from its section "Layout" among them.
 
 ## The page: reads, writes and their draw
 
+- A post of a comment or a reply, a Resolve and an Open again are drawn from the comments read once the write and
+  the page's watch read after it have answered (`readNow` in `comments.js`), never from the view's refresh that the
+  write starts, and only then said in the toast; the composer keeps its words until that draw, which empties it.
+  When that read fails the composer is emptied all the same, since the server holds the words, and the failure is
+  said as every failed read is. Each write owes its toast (`owe` and `paid`), and every toast owed is kept until it
+  is given, once, in the order written: by the first draw of comments that hold its write, those kept from its read
+  or a later one, or, when its own read was kept, right after that read also where its thing is not shown; toasts
+  given at one moment show as the last of them. `take` drops the
+  answer of a read that began before the one it kept last, and only a read whose comments or refusal it keeps counts,
+  never one that failed, so that an older read that answers late cannot take the post away again. While a post is on
+  its way its composer carries `data-state="sending"` and its button says Sending and is off, through every redraw
+  and a press of its paragraph's button, which leaves a composer on its way as it is; its field stays open to
+  typing, and what is typed there meanwhile stays after the post.
 - That is the case of comments of the rule of every write of the page (rule 488): while it goes, its composer or
   control carries `data-state="sending"` and its button says Sending and is off, through every redraw, and its field
   stays open to typing; once it is answered, which gives `version` and the signal and no view, the page reads at
@@ -1019,19 +1030,6 @@ bullets of the page's structure from its section "Layout" among them.
   and `data-key`, its field's `data-keep` is `cmp KIND NAME KEY`, and its field is looked up by that identity, so
   that the press-once rule, `keepPlace` and a post on one issue never take the composer of another for its own,
   also where the inbox's preview moves from one issue to the next.
-- A post of a comment or a reply, a Resolve and an Open again are drawn from the comments read once the write and
-  the page's watch read after it have answered (`readNow` in `comments.js`), never from the view's refresh that the
-  write starts, and only then said in the toast; the composer keeps its words until that draw, which empties it.
-  When that read fails the composer is emptied all the same, since the server holds the words, and the failure is
-  said as every failed read is. Each write owes its toast (`owe` and `paid`), and every toast owed is kept until it
-  is given, once, in the order written: by the first draw of comments that hold its write, those kept from its read
-  or a later one, or, when its own read was kept, right after that read also where its thing is not shown; toasts
-  given at one moment show as the last of them. `take` drops the
-  answer of a read that began before the one it kept last, and only a read whose comments or refusal it keeps counts,
-  never one that failed, so that an older read that answers late cannot take the post away again. While a post is on
-  its way its composer carries `data-state="sending"` and its button says Sending and is off, through every redraw
-  and a press of its paragraph's button, which leaves a composer on its way as it is; its field stays open to
-  typing, and what is typed there meanwhile stays after the post.
 - What is typed in a composer and not sent is kept for the tab in session storage, one entry per composer,
   `coduck.comment KIND NAME|KEY`, until it is posted or cancelled; a redraw, a reload, a link and the inbox moving
   on all read it back from there. A refused why of the inbox's Cancel goes there too, as the text of a new comment.
@@ -1057,3 +1055,8 @@ bullets of the page's structure from its section "Layout" among them.
   address and every open, keystroke, post and cancel of its reply box put it, and never while its reply box is open,
   words or none, so that no box is ever hidden and `inText` counts only boxes shown; the reader's Resolve takes it
   out of `unfolded` and closes an empty reply box, so it folds at once, but keeps it there while the box holds words.
+  An open thread folds from its chat icon (`thread-fold-open`) into `folded`, with the number of its comments then,
+  and never while its reply box is open; the reader's last fold or unfold wins across a resolve and a reopen by
+  another writer: a fold, of an open thread or of a resolved row, puts the thread in `folded` and takes it out of
+  `unfolded`, and an unfold does the reverse. The reader's own Resolve is no fold: it folds the thread at once, as
+  above, and a reopen by another writer shows it unfolded.
