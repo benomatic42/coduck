@@ -3,6 +3,35 @@
 What changed in each version for someone who runs the `coduck` command, newest first. `coduck changes` prints the
 section of the version installed, and `coduck changes -s X.Y.Z` every section after version X.Y.Z.
 
+## 1.7.2, 2026-12-17
+
+The page reads and writes long texts better, and threads of comments on issues and projects gained a fold and an
+address. No command changed and nothing stored changed: 1.7.1 and 1.7.2 read and write the same state, and the skill
+is the same.
+
+**The page:**
+
+- Zoom, in the head of the text of an issue, of a product, of a project's brief and of a review's description, or
+  the key `z`, lays that text over the whole window, its editor too, until a second press or Escape. The editors of
+  a file and of a note have Zoom in their foot.
+- Preview, in the foot of an editor, hides the editor's preview, so that the Markdown takes the whole width. The
+  choice holds for every editor and is kept in the browser.
+- The pages are wider: their column is 1240 px up to a window of 1600 px and grows with a wider window.
+- A table breaks no word in a cell, and a table wider than its column scrolls sideways.
+- An open thread of comments on an issue's text or a project's brief folds from its chat icon to one row, as a
+  resolved one does, and the row unfolds it. Your last fold or unfold of a thread holds when someone else resolves or
+  reopens it.
+- A thread of an issue or a project has an address, `/issues/NAME/thread/ID` or `/projects/NAME/thread/ID`, with
+  `/N` after it for one comment. A link to it in a text or a comment opens that thread, and Back leads to the link
+  that was clicked.
+- A name with a dot that is no address stays text: `MORNING.md`, `notes.py:42` and `example.com` are links no more.
+  An address is a link when it starts with `http://`, `https://`, `ftp://` or `www.`, or is an email address; write
+  `https://` before a bare domain to link it.
+- A diagram that was drawn before shows at once when the page draws again, so that a post below a diagram keeps
+  your place.
+
+**The command:** nothing changed. `coduck upgrade` brings a machine to 1.7.2 as to any version.
+
 ## 1.7.1, 2026-12-11
 
 `coduck upgrade` upgrades CoDuck on this machine in one command. Nothing stored changed: 1.7.0 and 1.7.1 read and

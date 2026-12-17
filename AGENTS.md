@@ -204,7 +204,7 @@ Tests enforce these, except where a line says otherwise.
 
 The live server runs a release installed from a tag, never this checkout. A release sets `version` in `pyproject.toml`
 and writes that version's section of `src/coduck/CHANGELOG.md`, which a test asks for and which is the notice to the
-sessions that use CoDuck, tags that commit with a message (`git tag -m "coduck 1.7.1" v1.7.1`; where git signs tags, a
+sessions that use CoDuck, tags that commit with a message (`git tag -m "coduck 1.7.2" v1.7.2`; where git signs tags, a
 tag without a message fails), stops the service, installs from the tag, takes the steps that `deploy/install.md` gives
 for that version, as `coduck state migrate` and the new command of the service for 1.6.0, starts the service, and
 refreshes the copy of the skill that agents read with `coduck skill`. The service is stopped first so that no server of
