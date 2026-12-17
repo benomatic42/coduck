@@ -807,6 +807,40 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   registered sync config keeps those bytes and reads no others under that name. Two sync configs of one local issue
   store, which `syncconfig.store_key` names, map no value of a sync attribute differently (rule 626):
   `syncconfig.clash` gives the first value they do, by what a sync run writes to the other side for it under each.
+- What the GitHub sync keeps on a machine lives in `gh-sync/` of the state folder (`syncdb.home`), the machine's as
+  the folders of runs are and of no state repository, whichever is current and whether there is one (rule 675): one
+  SQLite database, `sync.db`, for every sync config and every local issue store, which `syncdb.Db` alone opens, and
+  beside it the sync configs as registered, `configs/NAME.toml`, the lock of a sync run, `lock`, and the folder of
+  open items, `open/NAME/`. `syncdb.py` runs no program, reads no state repository and loads no module that reads one,
+  so that a user who syncs files needs neither a state repository nor git for it. No backup, upgrade or migration
+  takes or touches that folder (rule 676): `coduck state backup`, the backup that `coduck upgrade` takes, which is the
+  same function, and `deploy/backup.sh` copy named files of the folder of a state repository alone, and nothing backs
+  the database up. Losing it is accepted and costs the sync log, the sync bases, the choices not written yet with the
+  time up to which each sync config read GitHub, and the pair of a file whose twin field cannot be read;
+  `deploy/install.md` says so. The database has a format, its `user_version`, `syncdb.FORMAT`, 1 today: opening it
+  brings an older one to this format step by step in one transaction (`syncdb.STEPS`), with no command of the user's,
+  and refuses a newer one, which it leaves as it is. A change to what the database holds is a new step and a new
+  format, never a change of a step that was released, and a new format of a sync config brings the registered ones
+  along as such a step does, since nothing else migrates what the GitHub sync keeps. Whoever makes or raises the
+  database holds an `fcntl` lock on its folder meanwhile, since SQLite fails the change to a write ahead log at once
+  where two processes make it; a database that stands takes no lock. It keeps a write ahead log, so that a writer
+  never keeps a reader out. The sync log, its table `log`, only grows (rule 677): triggers refuse every UPDATE and
+  DELETE on it, for any connection; a step is the entries that share its `step_id`, the largest so far plus one;
+  `begin` writes the first entry and `note` each next one, which repeats what the last one held but for what it is
+  given; and what became of a step is read from its last entry, a step being open while that says neither `done` nor
+  `failed`. Since no entry ever leaves the log, it takes no text whole: its writer gives the number of lines and the
+  digest, and a text given as the value of the sync attribute `text` is refused. Writes of several tables that must
+  hold together, as the entry that says a step is done and the pair it leaves, are made inside one `Db.transaction()`,
+  of which every writing method called inside is a part. One sync run goes at a time on a machine (rule 678), through
+  `syncdb.lock`, an `fcntl` lock on `lock`, which holds nothing and which the thread that holds it takes again; a
+  command that only reads takes no lock and reads what was committed, also while a sync run has a transaction open.
+  The issue statuses of each repository are kept as they were last listed, with id, number, name and category (rule
+  679), and a sync config stays bound, in `config_statuses`, to the id that the name of a status had when it was first
+  read: at registration for the repository it names, and through `bind` for another one when a sync run first meets
+  it, which never replaces a binding that exists. A registered sync config never changes (rule 627): `register`
+  refuses a name that exists, retired or not, and writes the file before the row, inside the row's transaction, so
+  that a stop leaves no row without its file, and `config` refuses a sync config whose file is gone or no longer has
+  the digest it was registered with.
 
 ## `coduck upgrade`
 

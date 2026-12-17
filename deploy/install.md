@@ -722,7 +722,28 @@ coduck-backup FOLDER
   and exits 1. While there is no state repository, as before the first change, it says that there is nothing to back
   up and exits 0.
 - A relative path for the folder is read from the folder it starts in.
-- It takes nothing else of `~/.local/state/coduck/`: not the key, not `current`, and no clone, which holds no review.
+- It takes nothing else of `~/.local/state/coduck/`: not the key, not `current`, not `gh-sync/`, which the GitHub
+  sync keeps, and no clone, which holds no review.
+
+The GitHub sync, `coduck gh sync`, keeps what it knows in `gh-sync/` of the state folder,
+`~/.local/state/coduck/gh-sync/`: one database, `sync.db`, for every sync config of this machine, the sync configs as
+they were registered, in `configs/`, the lock that one sync run holds at a time, and the folder of open items, `open/`.
+That folder is the machine's and no part of a state repository, so no backup takes it: not this script, not `coduck
+state backup`, and not the backup that `coduck upgrade` takes before it installs. Neither `coduck upgrade` nor `coduck
+state migrate` changes it either: the sync brings its own database to a newer format when one of its commands first
+opens it, and a database that a newer version wrote is refused by an older one and left as it is. Losing the folder is
+accepted, and costs four things:
+
+- the sync log, the record of what every sync run did;
+- the sync bases, the values that each pair of issues last had in common: the pairs come back from the `twin` fields
+  of the local issues, and the first sync run after the loss makes a conflict, once, of every sync attribute that
+  differs between two paired issues;
+- a choice made with `coduck gh sync take` that no sync run had written yet, and the time up to which each sync config
+  had read GitHub, so that its next sync run reads the whole list again;
+- the pair of a file whose `twin` field cannot be read, whose twin then gets a new file.
+
+The registered sync configs are lost with it. The file a sync config was registered from is yours to keep, and
+registering it again brings the sync config back.
 
 To run it every hour, give it a service and a timer of your user's manager, with your folder in place of the example
 one in the `ExecStart` line. The service, as `~/.config/systemd/user/coduck-backup.service`:
