@@ -321,12 +321,39 @@ const threadName = (to) => `review ${idOf(to.name)} thread ${to.thread}${to.mess
 
 // Rule 499: the kind and the name of the page of a product, a project or an issue that a root relative address names,
 // its name one segment, decoded, with nothing after it but an anchor, or null. A name with .md is the path of the
-// thing's file, which a text of a thing links by its path.
+// thing's file, which a text of a thing links by its path. The address of a thread of an issue or a project, and of
+// one comment in it, names the page with the thread and the comment's number, as the server serves it.
 const PAGE_KINDS = { products: "product", projects: "project", issues: "issue" };
 function thingPage(href) {
   const m = /^\/(products|projects|issues)\/([^/?#]+)(?:#.*)?$/s.exec(href || "");
   const name = m && decoded(m[2]);
   return name && !name.endsWith(".md") ? { kind: PAGE_KINDS[m[1]], name } : null;
+}
+
+// The thread of an issue or a project, and the comment in it, that the path of an address names, as the router reads
+// it: each segment decoded after the split, with no more segments after the comment's number; a query, as the
+// project's ?tab=brief, and an anchor do not count.
+function thingThread(path) {
+  const [top, name, word, thread, number, ...rest] = path.split("/").slice(1).map(decoded);
+  if ((top !== "issues" && top !== "projects") || !name || word !== "thread" || !thread || rest.length) return null;
+  if (number !== undefined && !/^\d{1,6}$/.test(number)) return null;
+  return { kind: PAGE_KINDS[top], name, thread, message: number === undefined ? null : Number(number) };
+}
+
+// The page of a thing that a root relative address names, or a thread of one that an address of this server names,
+// root relative or in full.
+function thingHere(href) {
+  const full = SCHEME.test(href || "");
+  if (!full && !(href || "").startsWith("/")) return null;
+  let url;
+  try {
+    url = new URL(href, location.href);
+  } catch {
+    return null;
+  }
+  const here = !full || url.origin === location.origin || (url.protocol === location.protocol && url.port === location.port && LOCAL.includes(url.hostname) && LOCAL.includes(location.hostname));
+  if (!here) return null;
+  return thingThread(url.pathname) || (full ? null : thingPage(href));
 }
 
 // The review the page shows, whose thread addresses move in place; any other opens in a tab of its own.
@@ -521,17 +548,28 @@ function links(state) {
           continue;
         }
       }
-      if (to || SCHEME.test(href)) {
+      const page = thingHere(href);
+      if (!to && page && page.thread) {
+        const text = kids[i + 1];
+        if ((t.markup === "linkify" || t.markup === "autolink") && text && text.type === "text") text.content = `${page.kind} ${idOf(page.name)} thread ${page.thread}${page.message == null ? "" : `, comment ${page.message}`}`;
+      }
+      if (to || (SCHEME.test(href) && !(page && page.thread))) {
         t.attrSet("target", "_blank");
         t.attrSet("rel", "noopener noreferrer");
         if (!to && githubFile(href)) t.attrSet("data-cd", "gh-link");
         continue;
       }
-      const page = thingPage(href);
       if (page) {
         t.attrSet("data-cd", "thing-link");
         t.attrSet("data-kind", page.kind);
         t.attrSet("data-name", page.name);
+        if (page.thread) {
+          // A thread of a thing is linked by its address on this server, however the text wrote it.
+          const url = new URL(href, location.href);
+          t.attrSet("href", url.pathname + url.hash);
+          t.attrSet("data-thread", page.thread);
+          if (page.message != null) t.attrSet("data-message", String(page.message));
+        }
         // A review keeps what is not sent in its memory alone, so a thing's page opens in a tab of its own from there.
         if (!state.env.things) {
           t.attrSet("target", "_blank");
@@ -1092,6 +1130,7 @@ const CoDuck = {
   decoded,
   idOf,
   threadAddress,
+  thingHere,
   FORGES,
   defaultForge,
   forgeAddress,

@@ -281,8 +281,12 @@ def test_a_star_whose_watch_read_fails_tells_no_move_of_main_on_the_next_poll(qu
     star.click()
     # The page's clock stands, so the draw that follows the write runs when the clock moves on by a moment.
     rp.pumped(tab, lambda: len(failed) == 1, what="the watch's read after the star failed")
-    lp.step(tab, asked, 1)
-    expect(star).to_have_attribute("aria-pressed", "true")
+
+    def drawn() -> bool:
+        lp.step(tab, asked, 1)
+        return star.get_attribute("aria-pressed") == "true"
+
+    pf.until(drawn, what="the star drawn once the page took the failed read")
     reads = asked.count(f"/api/issues/{ISSUE}")
 
     lp.steps(tab, asked, 4, SHOWN_MS)

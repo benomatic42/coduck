@@ -1143,8 +1143,15 @@ why.
   file's own header is one. Edit, or Write a text when there is none, opens the Markdown beside its preview, under
   the captions Markdown and Preview: Save, or Ctrl or Cmd with Enter, commits it, and Cancel gives it up. A link in
   the text to a file of `issues/`, `projects/` or `products/` opens its page, and so does a link to the address of
-  such a page, as `/issues/NAME`, the link that `#` puts in; a link to any other path is plain text marked "not in
-  the state repository", and a web address stays a link.
+  such a page, as `/issues/NAME`, the link that `#` puts in. A link to the address of a thread of an issue or a project,
+  or of a comment in it, as `/issues/NAME/thread/ID` or `/issues/NAME/thread/ID/2`, or to that address in full on this
+  server, opens that thread; on the page of that issue or project, not in the inbox's preview, a plain click moves to it
+  in place, marking it as its address does, and Back puts the page back as the reader left it, the text and the
+  threads folded as they were and the link where it stood; a click on a link to the thread the address names already
+  marks it again and adds no step to go back over; a link by the thing's full name does, by its short name it opens
+  the address. On a project the address of a thread shows the brief, whatever tab was shown, and on another tab the
+  address is the project's own. A bare address in full shows as "issue ID thread T". A link to any other path is
+  plain text marked "not in the state repository", and a web address stays a link.
 - "The header of the file, as written", folded: every field, a field the format does not name too.
 - The comments on the issue, under its text and its header; see [Comments on issues and
   projects](#comments-on-issues-and-projects). A long text is folded above them.

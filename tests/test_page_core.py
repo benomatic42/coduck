@@ -576,7 +576,7 @@ THING_LINKS = """(hrefs) => {
     description: (md) => R.renderMarkdown(md, undefined, { assets: true }),
     message: (md) => inside(R.renderBody(md, [], { assets: true })),
   };
-  const read = (el) => el && { tag: el.tagName.toLowerCase(), cd: el.dataset.cd || null, kind: el.dataset.kind || null, name: el.dataset.name || null, href: el.getAttribute("href"), target: el.getAttribute("target"), path: el.dataset.path || null, note: el.dataset.note || null };
+  const read = (el) => el && { tag: el.tagName.toLowerCase(), cd: el.dataset.cd || null, kind: el.dataset.kind || null, name: el.dataset.name || null, thread: el.dataset.thread || null, message: el.dataset.message || null, href: el.getAttribute("href"), target: el.getAttribute("target"), path: el.dataset.path || null, note: el.dataset.note || null };
   return Object.fromEntries(Object.entries(texts).map(([text, render]) => [text, hrefs.map((href) => read(render(`[it](${href})`).querySelector("a, span.cd-nolink")))]));
 }"""
 THING_TEXTS = ("thing", "comment")
@@ -589,26 +589,44 @@ PAGES = {
     "/projects/1-the-feed": ("project", "1-the-feed", "/projects/1-the-feed"),
     "/products/1-coduck": ("product", "1-coduck", "/products/1-coduck"),
 }
+# The address of a thread of an issue or a project, and of a comment in it, root relative or in full on this server,
+# with the kind, the name, the thread and the comment's number it names and the address of the link it is.
+THREADS = {
+    "/issues/12-a/thread/5b": ("issue", "12-a", "5b", None, "/issues/12-a/thread/5b"),
+    "/issues/12-a/thread/5b/3": ("issue", "12-a", "5b", "3", "/issues/12-a/thread/5b/3"),
+    "/projects/1-the-feed/thread/5b": ("project", "1-the-feed", "5b", None, "/projects/1-the-feed/thread/5b"),
+    "/issues/a%2Fb/thread/5b#x": ("issue", "a/b", "5b", None, "/issues/a%2Fb/thread/5b#x"),
+    "LOCAL/issues/12-a/thread/5b": ("issue", "12-a", "5b", None, "/issues/12-a/thread/5b"),
+    "/projects/1-the-feed/thread/5b?tab=brief": ("project", "1-the-feed", "5b", None, "/projects/1-the-feed/thread/5b"),
+    "LOCAL/projects/1-the-feed/thread/5b?tab=brief": ("project", "1-the-feed", "5b", None, "/projects/1-the-feed/thread/5b"),
+    "/issues/12-a/thread/5b/%31": ("issue", "12-a", "5b", "1", "/issues/12-a/thread/5b/%31"),
+}
 # An address that is no thing's page and stays as it was: what a text of a thing makes of it, the address of the
 # page of its file or None where it leads nowhere, and the path of the file of the branch it names in a review's text.
 PATHS = {
-    "/issues/12-a/thread/5b": (None, "issues/12-a/thread/5b"),
+    "/products/1-coduck/thread/5b": (None, "products/1-coduck/thread/5b"),
     "issues/12-a": (None, "issues/12-a"),
     "/issues/12-a.md": ("/issues/12-a", "issues/12-a.md"),
 }
 # Addresses no text reads as a thing's page.
-NO_PAGES = ["/issues/12-a?tab=brief", "/issues/12-a/b", "/issues/", "/reviews/12-a", "https://example.test/issues/12-a"]
+NO_PAGES = ["/issues/12-a?tab=brief", "/issues/12-a/b", "/issues/", "/reviews/12-a", "https://example.test/issues/12-a", "https://example.test/issues/12-a/thread/5b", "/issues/12-a/thread/5b/x", "/issues/12-a/thread/"]
 
 
 def test_the_address_of_a_things_page_is_read_before_the_path(core):
-    hrefs = [*PAGES, *PATHS, *NO_PAGES]
+    here = core.evaluate("() => location.origin")
+    threads = {href.replace("LOCAL", here): want for href, want in THREADS.items()}
+    hrefs = [*PAGES, *threads, *PATHS, *NO_PAGES]
 
     found = core.evaluate(THING_LINKS, hrefs)
 
     wrong = {}
     for text, links in found.items():
         for href, got in zip(hrefs, links, strict=True):
-            if href in PAGES:
+            if href in threads:
+                kind, name, tid, number, address = threads[href]
+                want = {"cd": "thing-link", "kind": kind, "name": name, "thread": tid, "message": number, "href": address, "target": None if text in THING_TEXTS else "_blank"}
+                ok = got is not None and all(got[key] == value for key, value in want.items())
+            elif href in PAGES:
                 kind, name, address = PAGES[href]
                 want = {"cd": "thing-link", "kind": kind, "name": name, "href": address, "target": None if text in THING_TEXTS else "_blank"}
                 ok = got is not None and all(got[key] == value for key, value in want.items())
@@ -623,6 +641,9 @@ def test_the_address_of_a_things_page_is_read_before_the_path(core):
                 ok = ok and got["cd"] != "thing-link"
             else:
                 ok = got is None or got["cd"] != "thing-link"
+                # An address of another server stays a link of its own, opened in a tab of its own.
+                if href.startswith("https://"):
+                    ok = got is not None and got["tag"] == "a" and got["href"] == href and got["target"] == "_blank"
             if not ok:
                 wrong[f"{href} in a {text}"] = got
     assert wrong == {}
