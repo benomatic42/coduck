@@ -73,14 +73,19 @@
 }
 
 /* The chat icon of an open thread is the control that folds it: under the pointer or the keyboard's focus it shows the
-   arrow of a fold, where a resolved thread's row has its arrow. */
-.comments-foldicon {
+   arrow of a fold, where a resolved thread's row has its arrow. The icon of a thread that offers no fold stands in a
+   box of the same size, so that the head keeps its place when a reply box opens. */
+.comments-foldicon,
+.comments-icon {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
   width: 16px;
   height: 16px;
+}
+
+.comments-foldicon {
   margin: 0;
   padding: 0;
   border: 0;

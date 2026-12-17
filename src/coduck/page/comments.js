@@ -52,8 +52,9 @@ function commentsFor(kind, name) {
 // quote, and the blob of the thing's file and the line of the file where the text began when it was opened, rule 482.
 // unfolded holds the threads that show unfolded once resolved: those the reader unfolded, opened the address of, or
 // opened, typed in, posted from or cancelled a reply box of, until the reader folds them or resolves them with no
-// reply box open. folded holds the open threads the reader folded, with the number of comments each held then, until
-// the reader unfolds them or opens their address; a new comment in one leaves it folded, its row marked new.
+// reply box open. folded holds the threads the reader folded, open or resolved, with the number of comments each held
+// then, until the reader unfolds them or opens their address; a new comment in an open one leaves it folded, its row
+// marked new. A thread is in one of the two at most: the reader's last fold or unfold.
 function made(kind, name, id) {
   const c = { kind, name, id, got: null, problem: null, failure: null, textAt: undefined, source: null, composers: new Map([["new", { text: "", error: null }]]), whole: false, mark: null, scrolled: false, unfolded: new Set(), folded: new Map() };
   restore(c);
@@ -215,29 +216,27 @@ function wireComments(redraw) {
       if (field) field.focus();
     }),
   );
+  // The reader's last fold or unfold of a thread holds whoever resolves or reopens it afterwards.
+  const turn = (c, id, fold) => {
+    const t = c.got && c.got.threads.find((x) => x.id === id);
+    if (fold) {
+      c.folded.set(id, t ? messagesOf(t).length : 0);
+      c.unfolded.delete(id);
+    } else {
+      c.folded.delete(id);
+      c.unfolded.add(id);
+    }
+    redraw(c);
+  };
   on(
     "thread-fold",
-    click((c, el) => {
-      // The reader's last fold or unfold wins: an unfold of a resolved thread ends a fold made while it was open, so
-      // that Open again, which only an unfolded thread offers, shows it unfolded.
-      c.folded.delete(el.dataset.thread);
-      if (!c.unfolded.delete(el.dataset.thread)) c.unfolded.add(el.dataset.thread);
-      redraw(c);
-    }),
+    click((c, el) => turn(c, el.dataset.thread, c.unfolded.has(el.dataset.thread))),
   );
   // An open thread folds from its chat icon, which shows the fold's arrow while the pointer or the focus is on it,
   // and unfolds from its folded row.
   on(
     "thread-fold-open",
-    click((c, el) => {
-      const t = c.got && c.got.threads.find((x) => x.id === el.dataset.thread);
-      // A fold is the reader's last word on the thread, also once it is resolved; an unfold leaves it to its state.
-      if (!c.folded.delete(el.dataset.thread)) {
-        c.folded.set(el.dataset.thread, t ? messagesOf(t).length : 0);
-        c.unfolded.delete(el.dataset.thread);
-      }
-      redraw(c);
-    }),
+    click((c, el) => turn(c, el.dataset.thread, !c.folded.has(el.dataset.thread))),
   );
   // A reply box that holds words keeps its thread unfolded through the resolve; one that holds none closes with it,
   // unless words were typed in it while the resolve was on its way, and the thread folds.
@@ -705,7 +704,7 @@ function keptHtml(c, key, s) {
 
 function passageHtml(c, key, s) {
   const quote = s.quote ? `<span class="comments-on" data-cd="thread-quote"><span class="th-loc">On</span><span class="th-quote" title="${esc(s.quote)}">"${esc(s.quote)}"</span></span>` : `<span class="th-loc">On ${esc(lineWords(s.lines[0] + s.textLine - 1, s.lines[1] + s.textLine - 1))}</span>`;
-  return `<div class="comments-passage" data-cd="passage"><div class="thread comments-thread comments-new-thread"><div class="th-head static">${IC.comment}${quote}<span class="grow"></span><span class="th-n">a new thread</span></div><div class="comments-pcmp">${composerHtml(c, key, s)}</div></div></div>`;
+  return `<div class="comments-passage" data-cd="passage"><div class="thread comments-thread comments-new-thread"><div class="th-head static"><span class="comments-icon">${IC.comment}</span>${quote}<span class="grow"></span><span class="th-n">a new thread</span></div><div class="comments-pcmp">${composerHtml(c, key, s)}</div></div></div>`;
 }
 
 function composerHtml(c, key, s) {
@@ -744,7 +743,7 @@ function threadHtml(c, t, aim) {
   const count = `<span class="grow"></span><span class="th-n">${esc(plural(messagesOf(t).length, "comment"))}</span>`;
   const fold = `${owner(c)} data-thread="${id}"`;
   const said = t.anchor && t.quote ? `on "${t.quote}"` : at ? `on ${lineWords(at.startLine, at.endLine)}` : "on the whole";
-  const icon = resolved || rc ? IC.comment : `<button type="button" class="comments-foldicon" data-cd="thread-fold-open" data-do="thread-fold-open" ${fold} aria-expanded="true" aria-label="${esc(`Fold the thread ${said}`)}" title="Fold the thread"><span class="comments-fi-talk">${IC.comment}</span><span class="comments-fi-fold">${I.down}</span></button>`;
+  const icon = resolved || rc ? `<span class="comments-icon">${IC.comment}</span>` : `<button type="button" class="comments-foldicon" data-cd="thread-fold-open" data-do="thread-fold-open" ${fold} aria-expanded="true" aria-label="${esc(`Fold the thread ${said}`)}" title="Fold the thread"><span class="comments-fi-talk">${IC.comment}</span><span class="comments-fi-fold">${I.down}</span></button>`;
   let head = `<div class="th-head static">${icon}${where}${labels.join("")}${count}</div>`;
   if (folds) head = foldHead(t, open, `data-cd="thread-fold" data-do="thread-fold" ${fold}`, `${where}${labels.join("")}${open ? count : ""}`, "comment");
   // A comment of the agent's side that came in since the reader folded the thread marks its row, as a review marks a

@@ -749,3 +749,49 @@ def test_a_fold_of_an_open_thread_in_the_inbox_lasts_while_another_issue_shows(s
     expect(thread(tab, tid)).to_have_class(COLLAPSED)
     expect(icon_of(tab, tid)).to_contain_text("3 comments")
     expect(icon_of(tab, tid).locator(cd("thread-new"))).to_have_count(1)
+
+
+def test_an_unfold_of_a_folded_open_thread_holds_when_it_is_resolved_elsewhere(state, server, coduck, note, tmp_path, tab):
+    tid = asked(state, server, coduck, note, tmp_path, ON_ISSUE, resolved=False)
+    opened(tab, server, ON_ISSUE)
+    icon_of(tab, tid).click()
+    expect(thread(tab, tid)).to_have_class(COLLAPSED)
+    icon_of(tab, tid).click()
+    expect(thread(tab, tid)).not_to_have_class(COLLAPSED)
+
+    server.comment("issues", ISSUE, "resolve", thread=tid).expect_ok()
+
+    expect_unfolded(tab, tid, 2)
+
+
+def test_a_fold_of_a_resolved_thread_holds_when_it_is_reopened_elsewhere(state, server, coduck, note, tmp_path, tab):
+    tid = asked(state, server, coduck, note, tmp_path, ON_ISSUE)
+    opened(tab, server, ON_ISSUE)
+    fold_of(tab, tid).click()
+    expect_unfolded(tab, tid, 2)
+    fold_of(tab, tid).click()
+    expect_folded(tab, tid)
+
+    coduck.ok(tmp_path, "issue", "reopen", ISSUE, tid)
+
+    expect(thread(tab, tid)).to_have_attribute("data-state", "open")
+    expect(thread(tab, tid)).to_have_class(COLLAPSED)
+    expect(icon_of(tab, tid)).to_have_attribute("aria-expanded", "false")
+
+
+def test_the_head_of_an_open_thread_stays_in_place_when_its_reply_box_opens(state, server, coduck, note, tmp_path, tab):
+    tid = asked(state, server, coduck, note, tmp_path, ON_ISSUE, resolved=False)
+    opened(tab, server, ON_ISSUE)
+    # What follows the icon in a head: the place the thread is on, or the quote of a passage being commented.
+    left = "(el) => el.querySelector('.th-head > :is(.comments-foldicon, .comments-icon)').nextElementSibling.getBoundingClientRect().left"
+    before = thread(tab, tid).evaluate(left)
+
+    thread(tab, tid).locator(cd("thread-reply")).click()
+
+    expect(reply_box(tab, tid)).to_be_visible()
+    assert abs(thread(tab, tid).evaluate(left) - before) < 0.5
+    # The head of a comment being written on a passage stands in line with it.
+    tab.locator(cd("text")).locator(cd("passage-comment")).first.click(force=True)
+    expect(tab.locator(cd("passage"))).to_be_visible()
+    assert abs(tab.locator(cd("passage")).evaluate(left) - tab.locator(cd("passage")).evaluate("(el) => el.querySelector('.th-head').getBoundingClientRect().left") - (before - thread(tab, tid).evaluate("(el) => el.querySelector('.th-head').getBoundingClientRect().left"))) < 0.5
+

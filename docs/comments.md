@@ -84,8 +84,10 @@ reply and Resolve.](pictures/comments-on-passages.png)
   the pointer or the keyboard's focus; a click, Enter or Space folds the thread to one row like a resolved one's,
   without "Resolved", and a click on the row unfolds it. It stays folded until you unfold it, open its address or
   load the page again, also when it is resolved and when a comment comes in, which its row counts; a comment of the
-  agent's side marks the row with the dot of news, as a review marks a thread. Open again shows a thread unfolded. A
-  thread whose reply field is open offers no fold.
+  agent's side marks the row with the dot of news, as a review marks a thread. Your last fold or unfold of a thread
+  holds when someone else resolves or reopens it after: a thread you unfolded stays unfolded when they resolve it, and
+  a resolved one you folded again stays folded when they reopen it. Your own Resolve folds the thread at once, as
+  above. Open again shows a thread unfolded. A thread whose reply field is open offers no fold.
 - **Waiting for you.** An open thread whose last word is an agent's says "waiting for you". The rows of the inbox
   and the rows and cards of a board show "N open threads" and "N waiting for you", and a row of Issues and of Home
   "N threads waiting".

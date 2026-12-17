@@ -1550,8 +1550,10 @@ Tests enforce these, except where a line says otherwise.
   words or none, so that no box is ever hidden and `inText` counts only boxes shown; the reader's Resolve takes it
   out of `unfolded` and closes an empty reply box, so it folds at once, but keeps it there while the box holds words.
   An open thread folds from its chat icon (`thread-fold-open`) into `folded`, with the number of its comments then,
-  and never while its reply box is open; the reader's last fold or unfold wins across a resolve and a reopen: a fold
-  takes the thread out of `unfolded`, an unfold of its resolved row and Open again take it out of `folded`.
+  and never while its reply box is open; the reader's last fold or unfold wins across a resolve and a reopen by
+  another writer: a fold, of an open thread or of a resolved row, puts the thread in `folded` and takes it out of
+  `unfolded`, and an unfold does the reverse. The reader's own Resolve is no fold: it folds the thread at once, as
+  above, and a reopen by another writer shows it unfolded.
 - A new action on many things goes through `commit` in `ui.js` and `POST /api/changes`, one change per row: one
   commit, its message, its Undo and its turn. Never write many things by a loop of single writes.
 - An Undo, and every inverse change, is built from the answer of the write, the results' `wrote`, `was` and `items`

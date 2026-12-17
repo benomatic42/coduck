@@ -1389,8 +1389,11 @@ thing's latest activity.
   cancelled. An open thread folds from its chat icon, which shows the arrow of a fold under the pointer or the
   keyboard's focus, to the same row without "Resolved", and the row unfolds it; it stays folded until it is unfolded,
   its address is opened or the page is loaded again, also when it is resolved and when a comment comes in, which the
-  row counts, a comment of the agent's side marking it with the dot of news; Open again shows it unfolded, and a
-  thread whose reply field is open offers no fold. The thread shows a resolve and a reopen each as a line,
+  row counts, a comment of the agent's side marking it with the dot of news; the reader's last fold or unfold of a
+  thread holds when another writer resolves or reopens it after, so a thread unfolded stays unfolded when another
+  resolves it and a resolved one folded again stays folded when another reopens it, while the reader's own Resolve
+  folds it at once, as above; Open again shows it unfolded, and a thread whose reply field is open offers no fold. The
+  thread shows a resolve and a reopen each as a line,
   "NAME resolved the thread" or "NAME reopened the thread". Ctrl or Cmd with Enter in a field posts it, and every one of
   these acts once for each press. Folding writes nothing: the counts of the head, what
   `coduck issue comments` and `coduck project comments` print and the comments ref stay as they are. A comment of
