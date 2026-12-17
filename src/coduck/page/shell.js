@@ -664,7 +664,7 @@ function registerKeys(id, table, handler) {
   if (handler) keyHandlers.set(id, handler);
 }
 
-const EVERYWHERE = { title: "On every page", rows: [["?", "these shortcuts"], ["Escape", "close a menu, a panel or a dialog, or end a zoom"]] };
+const EVERYWHERE = { title: "On every page", rows: [["?", "these shortcuts"], ["Alt+/ Ctrl+Q", "the commands of the page, found by a part of their name; Option+/ on a Mac, and Alt+/ in Firefox on Linux, which keeps Ctrl+Q"], ["Escape", "close a menu, a panel or a dialog, or end a zoom"]] };
 function openShortcuts() {
   const kbd = (k) => k.split(" ").map((x) => `<kbd>${esc(x)}</kbd>`).join(" ");
   const table = (rows) => `<table class="ck-keys-t">${rows.map(([k, w]) => `<tr data-cd="shortcut" data-keys="${esc(k)}"><th>${kbd(k)}</th><td>${esc(w)}</td></tr>`).join("")}</table>`;

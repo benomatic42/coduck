@@ -1736,9 +1736,9 @@ too. There, a key held down repeats only to move, `j`, `k` and the arrows, and e
 no control has the focus. On a review a key held down repeats, but `v` and `z`, which act once for each press; on the
 review list the keys act as they always did.
 
-- **Every page**: `?`, the keyboard shortcuts; `Escape` closes what is on top, one at a time: the words of a question
-  mark, a menu, the search's list, a dialog, the settings menu, a zoom. A menu closed so gives the focus back to the
-  control that opened it.
+- **Every page**: `?`, the keyboard shortcuts; `Alt+/` or `Ctrl+Q`, the palette of commands, above; `Escape`
+  closes what is on top, one at a time: the words of a question mark, a menu, the search's list, a dialog, the
+  settings menu, a zoom. A menu closed so gives the focus back to the control that opened it.
 - **A field, while the list of issues that `#` opened is shown** (see Linking an issue under [Comments on issues and
   projects](#comments-on-issues-and-projects)): the focus stays in the field; the arrows down and up, the next and the
   previous issue; `Enter` or `Tab`, put the issue marked in as a link; `Escape`, close the list alone, so that the
