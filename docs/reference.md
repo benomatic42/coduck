@@ -3195,9 +3195,10 @@ text; a file without a title line is text throughout.
   value.
 
 `assignees`, `milestone` and `twin` came with 1.8.0 and made no new format: an older version keeps them as written
-and shows them with the fields it does not name. They are what the GitHub sync keeps equal to an issue on GitHub,
-and it writes the `twin` itself. `coduck issue set` and `unset` write the twin and `coduck issue add` and `remove`
-the assignees; the milestone has no command, and is written by hand or by the GitHub sync.
+and shows them with the fields it does not name, and a file that held a field of one of these names before is read
+by the rules above from 1.8.0 on. They are what the GitHub sync keeps equal to an issue on GitHub, and it writes the
+`twin` itself. `coduck issue set` and `unset` write the twin and `coduck issue add` and `remove` the assignees; the
+milestone has no command, and is written by hand or by the GitHub sync.
 
 The seven states are the same for every product. Five are open: `inbox`, reported and not triaged yet; `proposed`,
 written as a part of planned work and not accepted yet; `todo`, accepted, with work not started; `in progress`; and
@@ -4625,11 +4626,12 @@ A change to what a thing holds already writes nothing and answers the version th
   it, `created`, `changed` and `activity`, and `problems`, which counts what is wrong with it.
 - **Its view** adds `fields` (each `{"key", "line"}` with `value` or `items`, every field as written), `text`, `raw`
   (the file), `board` (the rows of its children), `blockedBy` (each `{"name", "title", "state", "open", "missing",
-  "unreadable"}`), `blocks` (names), `pullRequests`, `twin` and `milestone` (each its value, or null where the issue
-  holds none), `assignees` (the items), `reviews` (each `{"name", "here"}`, with `title`, `state` and
+  "unreadable"}`), `blocks` (names), `pullRequests`, `reviews` (each `{"name", "here"}`, with `title`, `state` and
   `product` where `here` is true, the name being a review of the state repository that this version reads), `partOf`
   with `{"name", "title", "state"}` for each holder, `problems` (the list) and `offered`, the labels its product
-  offers.
+  offers. Where the issue holds them, it also adds `twin` and `milestone`, each its value, and `assignees`, its
+  items; the view of an issue that holds none of the three has none of these keys, so that it is what a version
+  before 1.8.0 answered.
 - **A project's row** holds `name`, `path`, `title`, `product`, `state`, `labels`, `counts` (how many distinct issues of
   its board are in each of the seven states, `unreadable` and `missing`), `issueCount`, `blocked` (how many distinct
   open issues of its board are blocked), `created`, `changed`, `active` (the newest change of the project or of an issue

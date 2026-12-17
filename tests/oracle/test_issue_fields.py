@@ -23,6 +23,7 @@ TWIN = "owner/repo#12"
 OTHER_TWIN = "other-owner/the.repo_x#3"
 MILESTONE = "1.8.0"
 ASSIGNEES = ["ada", "grace hopper"]
+THREE = ("twin", "milestone", "assignees")
 X = {PATH: sf.issue(TITLE, text="The text.")}
 WITH_THE_THREE = sf.issue(TITLE, labels=["defect"], twin=TWIN, milestone=MILESTONE, assignees=ASSIGNEES, owner="someone", text="The text.")
 # A word that starts with a hyphen is the value only after the two hyphens that end the options.
@@ -57,7 +58,8 @@ def problems_of(file: str) -> list[tuple[str, str, str | None]]:
 def subjects_since(path, before: str | None) -> list[str]:
     """The subjects of the commits on main after the commit given, the oldest first."""
     found = sf.log(path)
-    return [commit.message.split("\n", 1)[0] for commit in reversed(found[: [commit.sha for commit in found].index(before)])]
+    newer = found[: next(at for at, commit in enumerate(found) if commit.sha == before)]
+    return [commit.message.split("\n", 1)[0] for commit in reversed(newer)]
 
 
 def usage_error(result) -> tuple[int, str, bool]:
@@ -261,7 +263,8 @@ def test_assignees_are_added_and_removed(coduck, isolated, tmp_path):
 
 def test_show_prints_the_three_as_fields_of_their_own(coduck, server, isolated, tmp_path):
     """Rule 588: each on a line of its own where it holds a value, none of them among the other fields, and in the
-    JSON each under its own key beside the fields as written."""
+    JSON each under its own key beside the fields as written; the JSON of an issue that holds none of the three has
+    none of the keys, and so is what it was before the fields came."""
     sf.seed(isolated, sf.PRODUCTS | {PATH: WITH_THE_THREE, "issues/20-y.md": sf.issue("Without them", owner="someone")})
     path = sf.state_path(isolated)
 
@@ -295,7 +298,9 @@ def test_show_prints_the_three_as_fields_of_their_own(coduck, server, isolated, 
         "",
     )
     assert without.out.split("\n")[:5] == ["issue 20-y: Without them", "product: 1-coduck (CoDuck)", "state: inbox", "other fields:", "  owner: someone"]
-    assert [(view["twin"], view["milestone"], view["assignees"]) for view in views.values()] == [(TWIN, MILESTONE, ASSIGNEES), (None, None, [])]
+    assert {key: views["19"].get(key) for key in THREE} == {"twin": TWIN, "milestone": MILESTONE, "assignees": ASSIGNEES}
+    assert [key for key in THREE if key in views["20"]] == []
+    assert sorted(set(views["19"]) - set(views["20"])) == sorted(THREE)
     assert views["19"]["fields"] == [
         {"key": "product", "line": 2, "value": "1-coduck"},
         {"key": "state", "line": 3, "value": "inbox"},

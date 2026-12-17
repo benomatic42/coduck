@@ -1317,6 +1317,9 @@ def entry_of(cat: Catalog, kind: str, name: str) -> dict:
 
 
 def issue_view(cat: Catalog, name: str, said: Said = UNSAID) -> dict:
+    """An issue as show gives it. Rule 588: its twin, its milestone and its assignees are fields of their own where
+    it holds them and are left out where it holds none, so that the view of an issue without them is what it was
+    before 1.8.0, which an upgrade keeps, rule 578."""
     thing = found_thing(cat, "issue", name)
     issues = cat.things["issue"]
     blockers = []
@@ -1325,7 +1328,8 @@ def issue_view(cat: Catalog, name: str, said: Said = UNSAID) -> dict:
         state = None if blocker is None else blocker.value("state")
         blockers.append({"name": item, "title": None if blocker is None else blocker.title, "state": state, "open": state in OPEN, "missing": blocker is None, "unreadable": blocker is not None and not blocker.usable})
     holders = part_of(cat, name)
-    return issue_row(cat, name, said) | {
+    held = {"twin": thing.value("twin"), "milestone": thing.value("milestone"), "assignees": thing.items("assignees")}
+    view = issue_row(cat, name, said) | {
         "partOf": {"projects": [entry_of(cat, "project", n) for n in holders["projects"]], "issues": [entry_of(cat, "issue", n) for n in holders["issues"]]},
         "problems": [problem.as_dict() for problem in thing.problems],
         "fields": fields_of(thing),
@@ -1335,12 +1339,10 @@ def issue_view(cat: Catalog, name: str, said: Said = UNSAID) -> dict:
         "blockedBy": blockers,
         "blocks": list(cat.blocking.get(name, [])),
         "pullRequests": thing.items("pull-requests"),
-        "twin": thing.value("twin"),
-        "milestone": thing.value("milestone"),
-        "assignees": thing.items("assignees"),
         "reviews": [review_row(cat, item) for item in thing.items("reviews")],
         "offered": offered(cat, thing.value("product")),
     }
+    return view | {key: value for key, value in held.items() if value}
 
 
 def project_parts(cat: Catalog, name: str, said: Said = UNSAID) -> tuple[Thing, dict, list[dict] | None]:

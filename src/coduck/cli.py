@@ -1787,9 +1787,9 @@ def issue_lines(view: dict) -> list[str]:
     lines = [product_line(view), f"state: {state_words(view)}"]
     if view["labels"]:
         lines.append(f"labels: {', '.join(view['labels'])}")
-    if view["assignees"]:
+    if "assignees" in view:
         lines.append(f"assignees: {', '.join(view['assignees'])}")
-    if view["milestone"]:
+    if "milestone" in view:
         lines.append(f"milestone: {view['milestone']}")
     holders = [f"project {p['name']} ({p['title']})" for p in view["partOf"]["projects"]] + [f"issue {p['name']} ({p['title']})" for p in view["partOf"]["issues"]]
     if holders:
@@ -1804,7 +1804,7 @@ def issue_lines(view: dict) -> list[str]:
         lines.append(f"blocks: {', '.join(view['blocks'])}")
     if view["pullRequests"]:
         lines.append(f"pull requests: {', '.join(view['pullRequests'])}")
-    if view["twin"]:
+    if "twin" in view:
         lines.append(f"twin: {view['twin']}")
     return lines
 
