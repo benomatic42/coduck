@@ -639,6 +639,8 @@ WRITTEN_OUT = {
     "http://127.0.0.1:8090/x": "http://127.0.0.1:8090/x",
 }
 BARE = ["MORNING.md", "notes.py", "run.sh", "lib.rs", "example.com", "AGENTS.md", "notes.py:42", "MORNING.md:12", "example.com:8080/x", "duckdb.org/docs"]
+# A bare name with a percent escape is text too, but shows as markdown-it's linkify spells it, the escape decoded.
+RESPELLED = {"example.com/a%20b.pdf": "example.com/a b.pdf", "x.io/a%5Fb": "x.io/a_b"}
 LINKIFIED = """(texts) => {
   const R = window.CoDuck;
   const inside = (html) => Object.assign(document.createElement("div"), { innerHTML: html });
@@ -647,19 +649,20 @@ LINKIFIED = """(texts) => {
     (md) => inside(R.renderBody(md, [], { doc: "issues/1-a-thing.md", things: true, assets: true })),
     (md) => R.renderMarkdown(md, undefined, { assets: true }),
     (md) => inside(R.renderBody(md, [], { assets: true })),
+    (md) => inside(R.renderInline(md, md)),
   ];
-  return texts.map((text) => renders.map((render) => { const el = render(`Read ${text} today.`); const a = el.querySelector("a"); return [a ? a.getAttribute("href") : null, el.textContent.includes(text)]; }));
+  return texts.map((text) => renders.map((render) => { const el = render(`Read ${text} today.`); const a = el.querySelector("a"); return [a ? a.getAttribute("href") : null, el.textContent]; }));
 }"""
 
 
 def test_a_bare_name_with_a_dot_is_text_and_a_written_out_address_a_link(core):
-    texts = [*WRITTEN_OUT, *BARE]
+    texts = [*WRITTEN_OUT, *BARE, *RESPELLED]
 
     found = core.evaluate(LINKIFIED, texts)
 
     wrong = {}
     for text, seen in zip(texts, found, strict=True):
         want = WRITTEN_OUT.get(text)
-        if any(href != want or not kept for href, kept in seen):
+        if any(href != want or RESPELLED.get(text, text) not in shown for href, shown in seen):
             wrong[text] = seen
     assert wrong == {}

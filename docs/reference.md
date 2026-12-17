@@ -751,6 +751,7 @@ not sent; a link to a file at such a path, as `/issues/NAME.md`, still names the
 An address written out in any text the page renders is a link, as on GitHub, when it starts with `http://`,
 `https://`, `ftp://` or `www.`, or is an email address. Any other name with a dot stays text: a file's name, as
 `MORNING.md` or `notes.py:42`, though `.md` and `.py` are countries' domains, and a bare domain, as `example.com`.
+Such a name with a percent escape in it shows with the escape decoded, `a%20b.pdf` as `a b.pdf`.
 
 ### What is new since you last looked
 
