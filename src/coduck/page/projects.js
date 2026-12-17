@@ -1,13 +1,14 @@
 // The view Projects, at /projects: the pinned projects as tiles, then every project in one flat list by latest
 // activity, each with the bar of its issues by state and how many of them are blocked; and what the page of one
 // project shares with it: that bar, the blocked count and the pin.
-// Takes esc and plural from state.js, the requests from things.js, the pieces from ui.js and the list pattern from
-// listbar.js. Offers mount, refresh, keys, key, and progressHtml, blockedHtml, pinButton, wirePins and pinsTold for
-// project.js and board.js.
+// Takes esc and plural from state.js, the requests from things.js, the pieces from ui.js, the list pattern from
+// listbar.js and command from commands.js, which it gives its keys as commands of the palette. Offers mount,
+// refresh, keys, key, and progressHtml, blockedHtml, pinButton, wirePins and pinsTold for project.js and board.js.
 import { esc, plural } from "./state.js";
 import { rows, pins, problems, create, pin, href, newest } from "./things.js";
 import { failed, wrote, look, productField, IC, ISSUE_STATES, OPEN_STATES, MEANS, matchesWords, chip, pill, num, person, time, help, empty, dialog, toast, keepPlace, failedRead, readWorked, nameHint, formError, on, productWords } from "./ui.js";
 import { listSearch, listBar, readParams, writeParams, passes, counts, step, productKey, productChoices } from "./listbar.js";
+import { command } from "./commands.js";
 
 export { mount, refresh, keys, key, progressHtml, blockedHtml, pinButton, wirePins, pinsTold };
 
@@ -114,6 +115,11 @@ async function mount(el) {
   if (!["open", "closed"].includes(f.state)) f.state = DEFAULTS.state;
   wirePins();
   on("new-project", (b, e) => e.type === "click" && newProject());
+  command({ id: "projects-new", where: "Projects", title: "New project", words: "create add", keys: "n", run: () => keyed("n") });
+  command({ id: "projects-search", where: "Projects", title: "Search the projects", words: "filter find", keys: "/", when: () => !!root.querySelector("[data-cd=list-search]"), run: () => keyed("/") });
+  const row = () => !!root.querySelector("[data-f=card] [data-cd=project-row][aria-current=true]");
+  command({ id: "projects-open", where: "Projects", title: "Open the project marked", words: "row cursor page", keys: "Enter", when: row, run: () => keyed("Enter") });
+  command({ id: "projects-pin", where: "Projects", title: "Pin the project marked, or unpin it", words: "row cursor home", keys: "p", when: row, run: () => keyed("p") });
   on("project-open", (row, e) => {
     if (e.type !== "click" || e.target.closest("a, button, input, select, textarea")) return;
     location.href = href("project", row.dataset.name);
@@ -294,28 +300,32 @@ function newProject() {
 }
 
 function key(e) {
+  return keyed(e.key);
+}
+// What a key does, which the palette's commands run too.
+function keyed(k) {
   const list = [...root.querySelectorAll("[data-f=card] [data-cd=project-row]")];
   const at = list.find((r) => r.getAttribute("aria-current") === "true");
-  if (e.key === "j" || e.key === "k") {
-    const now = step(list, e.key === "j" ? 1 : -1);
+  if (k === "j" || k === "k") {
+    const now = step(list, k === "j" ? 1 : -1);
     if (now) cur = now.dataset.name;
     return !!now;
   }
-  if (e.key === "Enter" && at) {
+  if (k === "Enter" && at) {
     location.href = href("project", at.dataset.name);
     return true;
   }
-  if (e.key === "p" && at) {
+  if (k === "p" && at) {
     const b = at.querySelector("[data-cd=pin]");
     if (b) setPin(b.dataset.name, b.dataset.title, b.getAttribute("aria-pressed") !== "true");
     return !!b;
   }
   const search = root.querySelector("[data-cd=list-search]");
-  if (e.key === "/" && search) {
+  if (k === "/" && search) {
     search.focus();
     return true;
   }
-  if (e.key === "n") {
+  if (k === "n") {
     newProject();
     return true;
   }

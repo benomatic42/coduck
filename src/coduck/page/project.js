@@ -3,7 +3,8 @@
 // what is wrong with its file and no board.
 // Takes CoDuck from core.js, esc and plural from state.js, the requests from things.js, the pieces from ui.js, the bar,
 // the blocked count, the pin and the pins from projects.js, the board from board.js, the comments on the brief and
-// the word that the address moved from comments.js and the way back from way.js. Offers mount, refresh, keys, key.
+// the word that the address moved from comments.js, the way back from way.js and command and clicking from
+// commands.js, for its commands in the palette. Offers mount, refresh, keys, key.
 import { CoDuck as R } from "./core.js";
 import { esc, plural } from "./state.js";
 import { viewAt, rows, set, text, add, remove, href, idOf, newest } from "./things.js";
@@ -12,6 +13,7 @@ import { progressHtml, blockedHtml, pinButton, wirePins, pinsTold } from "./proj
 import { readBoard, boardQuery, setBoard, wireBoard, boardHtml, boardKey, onlyBlocked, boardOrigin, landBoard, boardNames, moreMark } from "./board.js";
 import { commentsFor, wireComments, readMarks, addressMoved } from "./comments.js";
 import { opens, taken } from "./way.js";
+import { command, clicking } from "./commands.js";
 
 export { mount, refresh, keys, key };
 
@@ -84,6 +86,7 @@ async function mount(el, params) {
   }
   if (back && back.kind === "review" && tab === "reviews") marked = landing = back.name;
   opens(root, origin);
+  projectCommands();
   wirePins();
   wireBoard(root, redraw);
   wireComments(redraw, fromAddress);
@@ -375,14 +378,38 @@ function reviewsHtml() {
 }
 
 function key(e) {
+  return keyed(e.key);
+}
+// What a key does, which the palette's commands run too.
+function keyed(k) {
   if (!v || v.unreadable) return false;
-  if (e.key === "z" && tab === "brief") {
+  if (k === "z" && tab === "brief") {
     zoom("brief");
     return true;
   }
-  if (["1", "2", "3"].includes(e.key)) {
-    setTab(TABS[Number(e.key) - 1]);
+  if (["1", "2", "3"].includes(k)) {
+    setTab(TABS[Number(k) - 1]);
     return true;
   }
-  return tab === "board" ? boardKey(e) : false;
+  return tab === "board" ? boardKey(k) : false;
+}
+
+// The commands of a project in the palette, each its key or a control of the page.
+function projectCommands() {
+  const one = (k, id, title, words, when, field = false) => command({ id: `project-${id}`, where: "A project", title, words, keys: k, field, when: () => !!v && !v.unreadable && when(), run: () => keyed(k) });
+  one("1", "board", "Board", "tab issues", () => tab !== "board");
+  one("2", "brief", "Brief", "tab text comments", () => tab !== "brief");
+  one("3", "reviews", "Reviews of the project", "tab", () => tab !== "reviews");
+  one("n", "add-issue", "Add an issue to the board", "new create", () => tab === "board");
+  one("v", "layout", "Switch the layout of the board", "order state columns cards", () => tab === "board");
+  one("z", "zoom", "Zoom the brief, or go back", "full window wide", () => tab === "brief", true);
+  const row = () => tab === "board" && !!root.querySelector("[data-cd=board-row][aria-current=true], [data-cd=board-card][aria-current=true]");
+  one("Enter", "open", "Open the issue marked", "row cursor page", row);
+  one("s", "state", "The state of the issue marked", "row cursor", row);
+  one("a", "accept", "Accept the issue marked", "row cursor proposed triage", () => row() && !!root.querySelector("[aria-current=true] [data-cd=accept]"));
+  one("x", "check", "Select the issue marked, or let it go", "row cursor check", row);
+  command({ id: "project-accept-all", where: "A project", title: "Accept all the proposed issues", words: "triage todo", ...clicking("[data-cd=accept-all]") });
+  command({ id: "project-pin", where: "A project", title: "Pin the project, or unpin it", words: "home", ...clicking("[data-cd=head] [data-cd=pin]") });
+  command({ id: "project-title", where: "A project", title: "Change the title", words: "rename", ...clicking("[data-cd=head] [data-cd=title-edit]") });
+  command({ id: "project-edit", where: "A project", title: "Edit the brief", words: "text markdown write", ...clicking("[data-cd=brief] [data-cd=text-edit]") });
 }

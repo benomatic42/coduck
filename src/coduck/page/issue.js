@@ -4,14 +4,15 @@
 // never one click. A row of a section that opens a thing records where it was opened from, and the way back marks
 // it again.
 // Takes CoDuck from core.js, esc and plural from state.js, the requests and names from things.js, the pieces and
-// behaviours from ui.js, the comments from comments.js and the origin of the way back from way.js. Offers mount,
-// refresh, keys and key.
+// behaviours from ui.js, the comments from comments.js, the origin of the way back from way.js and command and
+// clicking from commands.js, for its commands in the palette. Offers mount, refresh, keys and key.
 import { CoDuck as R } from "./core.js";
 import { esc, plural } from "./state.js";
 import { viewAt, rows, stars, loops, text, add, remove, move, create, href, pathOf, idOf, newest } from "./things.js";
 import { wrote, failed, IC, isOpen, pill, dot, chip, num, head, star, starClicked, facts, sideHead, problemBox, renderText, keepPlace, timeless, timesNow, failedRead, readWorked, nameHint, formError, productField, on, pick, dialog, editText, menu, closeMenu, closesOwn, zoomButton, zoom } from "./ui.js";
 import { commentsFor, wireComments } from "./comments.js";
 import { opens, taken } from "./way.js";
+import { command, clicking } from "./commands.js";
 
 export { mount, refresh, keys, key };
 
@@ -19,7 +20,11 @@ const keys = { title: "An issue", rows: [["z", "zoom the text, or go back"]] };
 
 // z: Zoom of the text, as the button in its head.
 function key(e) {
-  if (e.key !== "z") return false;
+  return keyed(e.key);
+}
+// What a key does, which the palette's commands run too.
+function keyed(k) {
+  if (k !== "z") return false;
   zoom("issue");
   return true;
 }
@@ -90,6 +95,10 @@ async function mount(el, params) {
   }
   opens(root, originOf);
   on("star", starClicked);
+  command({ id: "issue-zoom", where: "An issue", title: "Zoom the text, or go back", words: "full window wide", keys: "z", field: true, when: () => !!v && !v.unreadable, run: () => keyed("z") });
+  command({ id: "issue-star", where: "An issue", title: "Star the issue, or unstar it", words: "favorite", ...clicking("[data-cd=head] [data-cd=star]") });
+  command({ id: "issue-title", where: "An issue", title: "Change the title", words: "rename", ...clicking("[data-cd=head] [data-cd=title-edit]") });
+  command({ id: "issue-edit", where: "An issue", title: "Edit the text", words: "markdown write", ...clicking("[data-cd=text-edit]") });
   wire();
   wireComments(() => v && keepPlace(root, draw));
   try {

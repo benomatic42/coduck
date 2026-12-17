@@ -2,7 +2,7 @@ import { CoDuck as R } from "./core.js";
 import { NAV_OFFSET, HEAD_ROOM, PANE_OFFSET, POLL_MS, CONVERSATION, S, threadUrl, apiUrl, blobUrl, linkedUrl, fileIndex, fileOf, isMd, cssEsc, docOf, newKey, getJson, markSeen, toast, threadById, draftById, composersOf } from "./state.js";
 import { loadListing, pollListing, patchTitle, patchList, renderList, REVIEWS_KEYS, listKey } from "./list.js";
 import { TABS, wireReview, syncNoteEditor, saveNote, renderOverview, canChangeBase, renderModal, changeBase, renderChrome, fitTopbar, renderBody, renderReview, scroller, nameOf, rerender, renderFailure, shownOf, reload, queued } from "./review.js";
-import { closeDiagram, tabInDiagram, viewOf, fillCard, renderFiles, endFollow } from "./files.js";
+import { closeDiagram, tabInDiagram, viewOf, fillCard, renderFiles, endFollow, inView, changedFile } from "./files.js";
 import { sitting, marked, messageNumbers, submitComposer, openNewComment, syncSubmit, tookUpload } from "./threads.js";
 import { keptUpload } from "./comments.js";
 import { syncEditor } from "./edits.js";
@@ -12,6 +12,7 @@ import { ACT } from "./actions.js";
 import { route, resolve, nothingHtml } from "./router.js";
 import { mountShell, registerKeys, overPage } from "./shell.js";
 import { listen, attachFiles, zoom, zoomedNow, zoomedElement } from "./ui.js";
+import { command, clicking } from "./commands.js";
 import "./issuefinder.js";
 import { watch, watchSignal, href } from "./things.js";
 import { drawWay } from "./way.js";
@@ -651,31 +652,37 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (e.ctrlKey || e.metaKey || e.altKey || S.modal || overPage()) return;
-  // Rule 318: a held key repeats, but v, which marks or unmarks once for each press.
-  if (e.key === "v") {
+  // Rule 318: a held key repeats, but v and z, which act once for each press.
+  if ((e.key === "v" || e.key === "z") && e.repeat) {
     e.preventDefault();
-    if (!e.repeat && ACT["mark-in-view"]) ACT["mark-in-view"]();
     return;
   }
-  if (e.key === "z") {
-    e.preventDefault();
-    if (!e.repeat && S.tab === "overview") zoom("desc");
-    return;
+  if (reviewKeyed(e.key)) e.preventDefault();
+});
+
+// What a key of a review does, which the palette's commands run too; it answers whether the key was the review's.
+const TAB_KEYS = { o: "overview", f: "files" };
+const STEP_KEYS = { n: ["change", 1], p: ["change", -1], j: ["thread", 1], k: ["thread", -1], "]": ["file", 1], "[": ["file", -1] };
+function reviewKeyed(k) {
+  if (k === "v") {
+    if (ACT["mark-in-view"]) ACT["mark-in-view"]();
+    return true;
+  }
+  if (k === "z") {
+    if (S.tab === "overview") zoom("desc");
+    return true;
   }
   // Under a zoomed text the review's other keys rest, as under a dialog.
-  if (zoomedNow()) return;
-  const tabs = { o: "overview", f: "files" };
-  if (tabs[e.key]) {
-    e.preventDefault();
-    switchTab(tabs[e.key]);
-    return;
+  if (zoomedNow()) return false;
+  if (TAB_KEYS[k]) {
+    switchTab(TAB_KEYS[k]);
+    return true;
   }
-  const keys = { n: ["change", 1], p: ["change", -1], j: ["thread", 1], k: ["thread", -1], "]": ["file", 1], "[": ["file", -1] };
-  const m = keys[e.key];
-  if (!m) return;
-  e.preventDefault();
+  const m = STEP_KEYS[k];
+  if (!m) return false;
   navigate(m[0], m[1]);
-});
+  return true;
+}
 
 // Rule 80: the strip under a composer's text names the block its caret is in, wherever keys, the pointer or the page
 // put the caret. Most browsers fire a text control's selection changes at the control; one that fires them at the
@@ -852,6 +859,33 @@ function startList() {
   followListing();
 }
 
+// The commands of a review in the palette: its keys, each run as the key runs it, and the controls of the review
+// that a command presses while the page shows them.
+function reviewCommands() {
+  const one = (id, title, words, keys, o) => command({ id: `review-${id}`, where: "A review", title, words, keys, ...o });
+  const key = (id, title, words, k, when, field = false) => one(id, title, words, k, { field, when: () => !!S.rv && when(), run: () => reviewKeyed(k) });
+  const read = () => !zoomedNow();
+  key("overview", "Overview", "tab description conversation", "o", () => read() && S.tab !== "overview");
+  key("files", "Files changed", "tab diff code", "f", () => read() && S.tab !== "files");
+  key("next-change", "Next change", "diff hunk", "n", read);
+  key("previous-change", "Previous change", "diff hunk", "p", read);
+  key("next-thread", "Next thread", "comment conversation", "j", read);
+  key("previous-thread", "Previous thread", "comment conversation", "k", read);
+  key("next-file", "Next file", "", "]", read);
+  key("previous-file", "Previous file", "", "[", read);
+  key("viewed", "Mark the file in view viewed, or unmark it", "seen", "v", () => {
+    const path = S.tab === "files" ? inView() : null;
+    return path != null && changedFile(path);
+  });
+  key("zoom", "Zoom the description, or go back", "full window wide", "z", () => S.tab === "overview", true);
+  one("star", "Star the review, or unstar it", "favorite", "", clicking("#chrome [data-cd=star]"));
+  one("post-all", "Post all", "drafts submit verdict approve", "", clicking("[data-cd=post-all]"));
+  one("edit-description", "Edit the description", "text", "", clicking("[data-cd=edit-description]"));
+  one("note", "Add a note", "fact", "", clicking("[data-cd=note-add]"));
+  one("record-head", "Record this head", "branch commit", "", clicking("[data-cd=record-head]"));
+  one("done", "Done", "finish close merge", "", clicking("[data-cd=done]"));
+}
+
 // Rule 487: the listing's version is read every POLL_MS while the tab is shown, for a branch moved in a clone, which
 // moves no signal, and whenever the watch's signal moved.
 function followListing() {
@@ -876,6 +910,7 @@ async function startReview(at) {
   R.showReview({ name });
   listen(app);
   wireReview();
+  reviewCommands();
   setInterval(poll, POLL_MS);
   watchSignal(heardSignal);
   try {

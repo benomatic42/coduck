@@ -5,11 +5,12 @@
 // the keys of the page that is shown, and Escape, which closes the topmost menu, panel or dialog before the page sees
 // the key.
 // Takes S, esc, plural and LOGO from state.js, the count of what is new and New for you from list.js, the pieces
-// from ui.js and the requests from things.js. Offers mountShell, drawNewCount, searchAgain, registerKeys,
-// openShortcuts, overPage.
+// from ui.js, the requests from things.js and command from commands.js, which it gives the commands of every page.
+// Offers mountShell, drawNewCount, searchAgain, registerKeys, openShortcuts, overPage.
 import { S, esc, plural, LOGO } from "./state.js";
 import { newCount, showNew } from "./list.js";
 import { IC, pill, num, time, dialog, closeDialog, dialogOpen, menuOpen, escape, matchesWords, formError, toast, failed, on, listen } from "./ui.js";
+import { command } from "./commands.js";
 import { feed, search, href, watch, watchRemote, watchLost, newest, remote, setRemote, dropRemote, pushAgain, held, about } from "./things.js";
 
 export { mountShell, drawNewCount, searchAgain, registerKeys, openShortcuts, overPage };
@@ -69,6 +70,45 @@ function mountShell(onTab, thisPage) {
   watchLost(drawLost);
   readFeed();
   drawNewCount();
+  wireCommands();
+}
+
+// The commands of every page in the palette: the pages of the bar, the search, and the items of the settings.
+function wireCommands() {
+  const go = (to) => () => {
+    location.href = to;
+  };
+  const pages = [
+    ["home", "Home", "start"],
+    ["reviews", "Reviews", "list"],
+    ["projects", "Projects", "boards"],
+    ["issues", "Issues", "list"],
+    ["products", "Products", ""],
+    ["inbox", "the inbox", "triage"],
+  ];
+  for (const [id, title, words] of pages) command({ id: `go-${id}`, title: `Go to ${title}`, words: `open page ${words}`, when: () => page !== id, run: go(href(id)) });
+  command({ id: "search", title: "Search by title or name", words: "find issue project review product", run: () => bar().querySelector("[data-cd=search]").focus() });
+  command({
+    id: "remote",
+    title: "The remote",
+    words: "settings backup push fetch sync",
+    run: () => {
+      closeSettings();
+      openRemote();
+    },
+  });
+  command({ id: "go-held", title: "Go to Held back", words: "settings actions retry drop", when: () => page !== "held", run: go("/held") });
+  command({ id: "go-problems", title: "Go to Problems", words: "settings broken files", when: () => page !== "problems", run: go(href("problems")) });
+  command({
+    id: "shortcuts",
+    title: "Keyboard shortcuts",
+    words: "keys help",
+    keys: "?",
+    run: () => {
+      closeSettings();
+      openShortcuts();
+    },
+  });
 }
 
 const SETTINGS_TITLE = "Settings: the remote, held back actions, problems and keyboard shortcuts";

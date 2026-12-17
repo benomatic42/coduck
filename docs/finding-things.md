@@ -122,3 +122,9 @@ review the issue or the project that names it.
 `?`, anywhere but in a field, opens the dialog Keyboard shortcuts, with the keys of the page shown first. On the
 lists, `j` and `k` move the cursor over the rows, `Enter` opens the row under it, `s` sets its star, `/` goes to the
 search field, and on Issues `x` checks a row and `n` opens New issue. Escape closes what is open, one at a time.
+
+`Alt+/` (`Option+/` on a Mac) or `Ctrl+Q`, anywhere, a field too, opens the palette of commands, as the Tool finder
+of Google Docs: every command of the page shown, then those of every page, each with its key where it has one. Type
+a part of a name to narrow it, as `z` finds Zoom or `proj` Go to Projects, then press Enter, or click a command. It
+holds the keys of the page, the pages of the top bar, the search, the settings and some controls, as Post all and
+Done on a review or the star of an issue. Firefox on Linux keeps `Ctrl+Q` to quit; `Alt+/` works there.

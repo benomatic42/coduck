@@ -1693,6 +1693,40 @@ it or the keyboard's focus is on it, and a click keeps them until a second click
 settings menu open the dialog "Keyboard shortcuts": the keys of the page shown first, then those of every page,
 then those of the other pages. In a field, `?` is typed as it is.
 
+`Alt+/` (`Option+/` on a Mac) or `Ctrl+Q` (the Control key on a Mac too), the keys of the Tool finder of Google
+Docs, typed anywhere, in a field too, while no dialog or large diagram is open, open the palette of commands at the
+top of the window, and either key closes it again. `Alt+/` is the key that types `/`, with Shift where the layout
+needs it, or on a Mac the one where Option types `÷`; `Ctrl+Q` is the key of the letter Q. So a layout keeps what
+it types or does at those places, as `Ctrl+A` on a French keyboard, and over a dialog the keys are the field's.
+Firefox on Linux keeps `Ctrl+Q` to quit; `Alt+/` works there.
+
+The palette lists the commands that apply to the page as it is shown, those of the page first, in the order the page
+gives them, then those of every page, each with the page it belongs to and its key where it has one: a command that
+would do nothing here is left out, as Files changed while Files changed is shown, Go to Issues on Issues, or a
+command of a row while no row is marked. Typing narrows the list: first the commands whose title starts with what is
+typed, then those where each typed word starts a word of the title or of the other names the command is found by,
+then those whose names hold each typed word, then those whose title holds the typed letters in their order, as `zm`
+finds Zoom; ties keep the list's order. The arrows move the mark, Enter runs the command marked, a click runs a
+command, and Escape, the key again or a click elsewhere closes the palette. A command runs once the palette is
+closed and the focus is back where it was, with no scroll, as its key does or a click on its control, and only
+where it still applies. A command of a key runs from no field, as the key does, so that the next key typed is a key
+and not text in a field the command moved away from; a zoom keeps the field, which it zooms with its text:
+
+- **Every page**: Go to Home, Reviews, Projects, Issues, Products, the inbox, Held back and Problems; Search by title
+  or name, which puts the focus in the search of the top bar; The remote, its dialog; Keyboard shortcuts.
+- **The review list**: Filter the reviews, and open or star the review marked.
+- **A review**: its keys, and its star, Post all, Edit the description, Add a note, Record this head and Done while
+  the page shows their control, it is not off and no zoomed text covers it.
+- **Issues** and **Projects**: New issue or New project, the search of the list, and the keys of the row marked:
+  open it, star it or pin it, and on Issues select it.
+- **The inbox**: the keys of triage, on the issues checked while some are, else on the issue shown; Open the issue
+  and select it; Undo the last triage while there is one; Filter the inbox; Report an issue.
+- **A project**: the tabs; on Board, Add an issue to the board, Switch the layout and the keys of the row marked
+  (open it, its state, accept it, select it), and Accept all; on Brief, Zoom the brief; and Pin the project, Change
+  the title and Edit the brief while the page shows their control.
+- **An issue**: Zoom the text; and Star the issue, Change the title and Edit the text while the page shows their
+  control.
+
 A key of a page acts while no field has the keyboard's focus and nothing stands over the page: a dialog, the large
 diagram, a menu, picker or panel that a control opened over the page, or the settings menu. On a review the list of
 commits that the head opens is no such menu: a key acts while it is open, and a key that shows the other tab closes it.
@@ -1709,8 +1743,8 @@ review list the keys act as they always did.
   projects](#comments-on-issues-and-projects)): the focus stays in the field; the arrows down and up, the next and the
   previous issue; `Enter` or `Tab`, put the issue marked in as a link; `Escape`, close the list alone, so that the
   dialog, the editor or the panel around the field stays open. Every other key types and narrows the list. A key
-  with Ctrl, Cmd or Alt is the field's own and closes the list, so Ctrl or Cmd with `Enter` still posts or saves what
-  you typed, and keys typed while an input method composes are the input method's.
+  with Ctrl, Cmd or Alt, but the two keys of the palette, is the field's own and closes the list, so Ctrl or Cmd with
+  `Enter` still posts or saves what you typed, and keys typed while an input method composes are the input method's.
 - **The review list**: `j` and `k`, the next and the previous row; `Enter`, open the review marked; `/`, the search
   field.
 - **A review**:

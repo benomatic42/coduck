@@ -1013,6 +1013,32 @@ a.ck-ref:hover {
   text-align: right;
 }
 
+/* The palette of commands, Alt+/ or Ctrl+Q: at the top of the window in its middle, each command with the page it
+   belongs to and its key at the right. */
+.ck-menu.ck-palette {
+  width: min(560px, calc(100vw - 16px));
+}
+
+.ck-palette .tk-find {
+  padding: 8px 10px;
+  font-size: 14px;
+}
+
+.ck-palette .tk-mlist {
+  max-height: min(420px, 60vh);
+}
+
+.ck-cmd-where,
+.ck-cmd-keys {
+  flex: none;
+  padding-left: 10px;
+}
+
+.ck-palette .tk-mi.on .ck-cmd-where,
+.ck-palette .tk-mi.on .ck-cmd-keys {
+  font-weight: 400;
+}
+
 .tk-menu .tk-cap.grp {
   padding-top: 8px;
   color: #8a94a3;

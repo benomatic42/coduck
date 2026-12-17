@@ -13,7 +13,7 @@ import { CoDuck as R } from "./core.js";
 import { esc, plural, fmtDate, cssEsc, STATE, STATUSES } from "./state.js";
 import { rows, set, add, remove, change, changes, drawn, readAgain, href, pathOf, idOf, nameFor, above, below, newest, star as starWrite, attach as attachTo } from "./things.js";
 
-export { commit, MOST, pending, inTurn, wrote, unwritten, failed, failedLine, failedRead, readWorked, edited, problemsMark, look, productField, closesOwn, controlOf, keepFocus, IC, ISSUE_STATES, OPEN_STATES, PROJECT_STATES, MEANS, isOpen, words, matchesWords, ago, time, timeless, timesNow, productWords, nameHint, formError, readFailed, labelsFieldHtml, labelsField, num, nameBox, help, RELATION_WORDS, relationWords, pill, dot, chip, person, issueRow, issueLine, star, starClicked, empty, stub, head, fact, facts, sideHead, problemBox, labelsEditor, renderText, menu, closeMenu, menuOpen, finder, pick, stateMenu, dialog, closeDialog, dialogOpen, toast, editTitle, editText, keepPlace, copy, keepScrolls, attachButton, previewButton, zoomButton, togglePreview, zoom, zoomedNow, zoomedElement, attachFiles, pickFiles, uploadingIn, swap, on, listen, escape };
+export { commit, MOST, pending, inTurn, wrote, unwritten, failed, failedLine, failedRead, readWorked, edited, problemsMark, look, productField, closesOwn, controlOf, keepFocus, IC, ISSUE_STATES, OPEN_STATES, PROJECT_STATES, MEANS, isOpen, words, matchesWords, ago, time, timeless, timesNow, productWords, nameHint, formError, readFailed, labelsFieldHtml, labelsField, num, nameBox, help, RELATION_WORDS, relationWords, pill, dot, chip, person, issueRow, issueLine, star, starClicked, empty, stub, head, fact, facts, sideHead, problemBox, labelsEditor, renderText, menu, closeMenu, menuOpen, finder, pick, stateMenu, dialog, closeDialog, dialogOpen, toast, editTitle, editText, keepPlace, copy, keepScrolls, attachButton, previewButton, zoomButton, togglePreview, zoom, zoomedNow, zoomedElement, attachFiles, pickFiles, uploadingIn, swap, on, listen, escape, closeMenuBack, hideHelp, swallowSecond };
 
 function svg(body, size) {
   const s = size || 14;
@@ -1514,6 +1514,17 @@ function listen(root) {
   });
 }
 
+// The popover closes, with the focus back on the control whose press opened it or where the focus was, found again
+// by its place where a redraw drew it anew, with no scroll; says whether one was open.
+function closeMenuBack() {
+  dropPicks();
+  if (!menuOpen()) return false;
+  const back = menuFrom && !menuFrom.isConnected && menuFromAt ? foundAt(document.body, menuFromAt) : menuFrom;
+  closeMenu();
+  if (back && back.isConnected && back !== document.body) back.focus({ preventScroll: true });
+  return true;
+}
+
 // Escape closes the topmost of the help, a popover and a dialog, and says whether it closed one.
 function escape() {
   dropPicks();
@@ -1523,12 +1534,7 @@ function escape() {
     if (was.isConnected) was.focus();
     return true;
   }
-  if (menuOpen()) {
-    const back = menuFrom && !menuFrom.isConnected && menuFromAt ? foundAt(document.body, menuFromAt) : menuFrom;
-    closeMenu();
-    if (back && back.isConnected && back !== document.body) back.focus();
-    return true;
-  }
+  if (closeMenuBack()) return true;
   if (dialogOpen()) {
     closeDialog();
     return true;

@@ -3,13 +3,15 @@
 // the head of the list offers the actions on them, and the keys of triage act on them, each as one commit.
 // Takes esc and plural from state.js, the requests from things.js, the pieces and behaviours from ui.js, the
 // search, the address, the counts of the list pattern and the actions on the rows checked from listbar.js, the
-// comments of the issue shown from comments.js and the way back from way.js. Offers mount, refresh, keys, key.
+// comments of the issue shown from comments.js, the way back from way.js and command from commands.js, which it
+// gives its keys as commands of the palette. Offers mount, refresh, keys, key.
 import { esc, plural } from "./state.js";
 import { rows, view, viewAt, set, add, remove, create, comment, change, readAgain, href, newest } from "./things.js";
 import { IC, chip, person, num, nameBox, help, fact, time, problemBox, labelsEditor, renderText, empty, matchesWords, pick, finder, closesOwn, keepFocus, keepPlace, dialog, toast, wrote, unwritten, failed, commit, pending, inTurn, productField, failedRead, readWorked, nameHint, formError, labelsFieldHtml, labelsField, timesNow, on } from "./ui.js";
 import { listSearch, listBar, readParams, writeParams, passes, counts, NO_PRODUCT, productKey, rowCheck, selectAll, checked, toggleCheck, clearChecks, openAction, stateAction, labelAction, projectAction, parentAction } from "./listbar.js";
 import { commentsFor, wireComments, threadMarks, readMarks } from "./comments.js";
 import { record, opens, taken } from "./way.js";
+import { command } from "./commands.js";
 
 export { mount, refresh, keys, key };
 
@@ -83,6 +85,7 @@ async function mount(r) {
   follow = true;
   fetchRows = newest(() => Promise.all([rows("issue"), rows("product"), rows("project"), readMarks()]));
   wire();
+  inboxCommands();
   opens(root, (link, thing) => (link.matches("[data-cd=open-issue]") && thing.name === f.issue ? origin() : null));
   wireComments(repaintComments);
   root.innerHTML = skeleton();
@@ -92,6 +95,24 @@ async function mount(r) {
     if (e.key === "Enter" || e.key === "Escape") el.q.blur();
   });
   await reread(false);
+}
+
+// The commands of the inbox in the palette, each its key: on the issues checked while some are, else on the issue
+// shown.
+function inboxCommands() {
+  const one = (k, id, title, words, when) => command({ id: `inbox-${id}`, where: "Inbox", title, words, keys: k, when, run: () => keyed(k) });
+  const some = () => !!chosen() || checkedRows().length > 0;
+  one("a", "accept", "Accept", "triage todo", some);
+  one("c", "cancel", "Cancel the issue", "triage reject drop", some);
+  one("l", "label", "Add a label", "tag", some);
+  one("L", "unlabel", "Take a label away", "tag remove", () => checkedRows().length > 0 || (!!chosen() && chosen().labels.length > 0));
+  one("p", "project", "Add to a project", "board", some);
+  one("m", "child", "Add to an issue, as a child", "parent", some);
+  one("o", "open", "Open the issue", "page", () => !!chosen());
+  one("x", "check", "Select the issue shown, or let it go", "check", () => !!chosen());
+  one("u", "undo", "Undo the last triage", "back", () => undos.length > 0);
+  one("/", "filter", "Filter the inbox", "search find", null);
+  one("n", "report", "Report an issue", "new create", null);
 }
 
 // Every write by anyone lands here; the rows are read first, so that the redraw itself is one step.
@@ -963,8 +984,11 @@ const MANY = {
 };
 
 function key(e) {
+  return keyed(e.key);
+}
+// What a key does, which the palette's commands run too.
+function keyed(k) {
   if (!el || !f) return false;
-  const k = e.key;
   const many = checkedRows();
   // Escape, once no menu or dialog took it, lets every issue checked go.
   if (k === "Escape") {

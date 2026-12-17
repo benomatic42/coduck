@@ -370,7 +370,13 @@ How the page is put together, its views, its controls, its keys and the order it
     the page has drawn the write), `issuefinder.js`
     (the finder of issues that `#` opens at the caret of every box of a text of the state repository, which every page
     loads through one import of `app.js`: `BOXES`, the boxes it works in, `queryAt`, where typing opens it, `ranked`,
-    its rows, `caretRect`, where it stands, and its listeners on the document), `listbar.js` (the list pattern: the
+    its rows, `caretRect`, where it stands, and its listeners on the document), `commands.js` (the commands of the
+    page and the palette over them, Alt+/ or Ctrl+Q as the Tool finder of Google Docs has them: `command`, which a
+    view calls in its `mount`, `app.js` for a review and the top bar in `mountShell`, each command with its title,
+    its other names, its key, its page, `when` and `run`, a key's command running the view's own `keyed(k)`, which
+    its `key(e)` calls too; `clicking`, a command that presses a control while the page shows it; `ranked`, the
+    order typing gives; `isPaletteKey`, the two keys by the character they type; and its listener on the window,
+    which takes the two keys before any field or page), `listbar.js` (the list pattern: the
     search field, the bar with its states, toggles, filter menus and sort, the facets in a panel at the left that folds
     (`listFacets`), the sections Starred and Everything else with their pagers (`listSections` and `pageOf`), the
     filters read from the address or from a view's query and written to the address, `queryOf`, the query of the address

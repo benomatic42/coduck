@@ -5,7 +5,8 @@
 // lands on it again, rules 193 and 197.
 // Takes esc and plural from state.js, the requests, names and stars from things.js, the pieces from ui.js, the list
 // pattern, the actions on the rows checked and the pinned views from listbar.js, the marks of open threads from
-// comments.js and the origin of the way back from way.js. Offers mount, refresh, keys, key and keptBy, which Home's
+// comments.js, the origin of the way back from way.js and command from commands.js, which it gives its keys as
+// commands of the palette. Offers mount, refresh, keys, key and keptBy, which Home's
 // segments of the views of Issues read.
 import { esc, plural } from "./state.js";
 import { rows, stars, create, href, newest } from "./things.js";
@@ -13,6 +14,7 @@ import { IC, ISSUE_STATES, MEANS, isOpen, issueLine, star, starClicked, help, ke
 import { listSearch, listBar, listFacets, facetsFolded, listSections, pageOf, PER, readParams, queryOf, writeParams, pinnedViews, pinnedOf, viewPin, viewPinClicked, viewPencil, viewRenameClicked, viewsOff, passes, counts, step, NO_PRODUCT, NO_PROJECT, productKey, rowCheck, toggleCheck, stateAction, labelAction, projectAction } from "./listbar.js";
 import { readMarks } from "./comments.js";
 import { record, opens, taken } from "./way.js";
+import { command } from "./commands.js";
 
 export { mount, refresh, keys, key, keptBy };
 
@@ -112,6 +114,12 @@ async function mount(el) {
   f = fix(readParams(DEFAULTS));
   landing = taken();
   on("new-issue", (b, e) => e.type === "click" && newIssue());
+  command({ id: "issues-new", where: "Issues", title: "New issue", words: "create report add", keys: "n", run: () => keyed("n") });
+  command({ id: "issues-search", where: "Issues", title: "Search the issues", words: "filter find", keys: "/", when: () => !!root.querySelector("[data-cd=list-search]"), run: () => keyed("/") });
+  const row = () => !!root.querySelector("[data-cd=issue-row][aria-current=true]");
+  command({ id: "issues-open", where: "Issues", title: "Open the issue marked", words: "row cursor page", keys: "Enter", when: row, run: () => keyed("Enter") });
+  command({ id: "issues-star", where: "Issues", title: "Star the issue marked, or unstar it", words: "row cursor favorite", keys: "s", when: () => !!root.querySelector("[data-cd=issue-row][aria-current=true] [data-cd=star]:not([disabled])"), run: () => keyed("s") });
+  command({ id: "issues-check", where: "Issues", title: "Select the issue marked, or let it go", words: "row cursor check", keys: "x", when: row, run: () => keyed("x") });
   on("view-pin", (b, e) => (e.type === "click" ? viewPinClicked(b, "issues", queryOf(f, VIEW), pinned) : undefined));
   on("view-rename", viewRenameClicked);
   on("star", starClicked);
@@ -323,17 +331,21 @@ function change(to) {
 }
 
 function key(e) {
+  return keyed(e.key);
+}
+// What a key does, which the palette's commands run too.
+function keyed(k) {
   const list = [...root.querySelectorAll("[data-cd=issue-row]")];
-  if (e.key === "j" || e.key === "k") {
-    const now = step(list, e.key === "j" ? 1 : -1);
+  if (k === "j" || k === "k") {
+    const now = step(list, k === "j" ? 1 : -1);
     if (now) cursor = now.dataset.name;
     return true;
   }
-  if (e.key === "Enter" || e.key === "x" || e.key === "s") {
+  if (k === "Enter" || k === "x" || k === "s") {
     const now = list.find((r) => r.getAttribute("aria-current") === "true");
     if (!now) return false;
-    if (e.key === "x") toggleCheck("issues", now.dataset.name);
-    else if (e.key === "s") {
+    if (k === "x") toggleCheck("issues", now.dataset.name);
+    else if (k === "s") {
       const b = now.querySelector("[data-cd=star]");
       if (b && !b.disabled) b.click();
     } else {
@@ -343,11 +355,11 @@ function key(e) {
     }
     return true;
   }
-  if (e.key === "/") {
+  if (k === "/") {
     root.querySelector("[data-cd=list-search]").focus();
     return true;
   }
-  if (e.key === "n") {
+  if (k === "n") {
     newIssue();
     return true;
   }

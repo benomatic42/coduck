@@ -5,7 +5,7 @@
 // Takes CoDuck from core.js, the state, the icons and the requests of the review page from state.js, the count of the
 // Reviews tab and the search from shell.js, the list pattern from listbar.js, the rows of the state repository, the
 // listing it shares, the stars and its watch from things.js, the pieces from ui.js and the origin of the way back from
-// way.js. Offers choiceOf, loadListing, pollListing, newCount, showNew, shortAge, patchTitle, patchList, renderList,
+// way.js, and command from commands.js, which it gives its keys as commands of the palette. Offers choiceOf, loadListing, pollListing, newCount, showNew, shortAge, patchTitle, patchList, renderList,
 // REVIEWS_KEYS, listKey and keptBy, which Home's segments of the views of the Reviews list read.
 import { CoDuck as R } from "./core.js";
 import { esc, S, I, plural, baseRef, reviewUrl, apiUrl, cssEsc, fmtDate, getJson, readSeen, seenQuery } from "./state.js";
@@ -14,6 +14,7 @@ import { keysLine, step, listSearch, listBar, listFacets, facetsFolded, listSect
 import { rows, stars, listing, listed, watch, idOf, newest } from "./things.js";
 import { IC, chip, num, help, pill, star, starClicked, keepPlace, matchesWords, on, listen } from "./ui.js";
 import { record, opens, taken } from "./way.js";
+import { command } from "./commands.js";
 
 export { choiceOf, loadListing, pollListing, newCount, showNew, shortAge, patchTitle, patchList, renderList, REVIEWS_KEYS, listKey, keptBy };
 
@@ -541,26 +542,32 @@ async function readThings() {
 const REVIEWS_KEYS = { title: "Reviews", rows: [["j k", "move"], ["Enter", "open the review"], ["s", "star or unstar it"], ["/", "filter"]] };
 let cursor = null;
 function listKey(e) {
-  if (e.key === "/") {
+  // s acts once for each press, as on the other lists; the shell lets a held key of this list repeat. Enter on a
+  // focused link or button is that control's.
+  if (e.key === "s" && e.repeat) return true;
+  if (e.key === "Enter" && document.activeElement && document.activeElement.closest("a, button")) return false;
+  return listKeyed(e.key);
+}
+// What a key of the list does, which the palette's commands run too.
+function listKeyed(k) {
+  if (k === "/") {
     const field = document.querySelector("[data-cd=list-search]");
     if (field) field.focus();
     return !!field;
   }
   const list = Array.from(document.querySelectorAll("#lists [data-cd=row]")).filter((r) => r.getClientRects().length);
-  if (e.key === "j" || e.key === "k") {
-    const at = step(list, e.key === "j" ? 1 : -1);
+  if (k === "j" || k === "k") {
+    const at = step(list, k === "j" ? 1 : -1);
     cursor = at ? at.dataset.name : null;
     return !!at;
   }
   const now = list.find((r) => r.getAttribute("aria-current") === "true");
-  if (e.key === "s") {
-    // s acts once for each press, as on the other lists; the shell lets a held key of this list repeat.
-    if (e.repeat) return true;
+  if (k === "s") {
     const b = now && now.querySelector("[data-cd=star]");
     if (b && !b.disabled) b.click();
     return !!now;
   }
-  if (e.key !== "Enter" || (document.activeElement && document.activeElement.closest("a, button"))) return false;
+  if (k !== "Enter") return false;
   if (now) {
     const origin = originOf(now.closest("[data-cd=section]"));
     if (origin) record(origin);
@@ -581,6 +588,10 @@ function renderList() {
   on("view-rename", viewRenameClicked);
   on("star", starClicked);
   on("label-filter", labelFilter);
+  const marked = () => document.querySelector("#lists [data-cd=row][aria-current=true]");
+  command({ id: "reviews-filter", where: "Reviews", title: "Filter the reviews", words: "search find", keys: "/", when: () => !!document.querySelector("[data-cd=list-search]"), run: () => listKeyed("/") });
+  command({ id: "reviews-open", where: "Reviews", title: "Open the review marked", words: "row cursor page", keys: "Enter", when: () => !!marked(), run: () => listKeyed("Enter") });
+  command({ id: "reviews-star", where: "Reviews", title: "Star the review marked, or unstar it", words: "row cursor favorite", keys: "s", when: () => !!marked() && !!marked().querySelector("[data-cd=star]:not([disabled])"), run: () => listKeyed("s") });
   opens(app, (a, t) => (t.kind === "review" ? originOf(a.closest("[data-cd=section]")) : null));
   renderLists();
   loadListing().catch((err) => {

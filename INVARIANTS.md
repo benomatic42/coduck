@@ -1857,9 +1857,10 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   neither handles the other's controls. A `data-do`
   control whose handler gives a promise ignores another click or Enter until it ends, and a control is known
   across a redraw by `controlOf`: its tag and its `data-` attributes but the count it shows.
-- Keys: the shell stops no key event and changes nothing of the keys of a review or of the review list, which act
-  as they always did. On the other pages a key held down reaches the view once, but for `j`, `k` and the arrows,
-  and Enter on a focused control is that control's.
+- Keys: the shell stops no key event but the two keys of the palette, which `commands.js` takes before anything
+  else, and changes nothing of the keys of a review or of the review list, which act as they always did. On the
+  other pages a key held down reaches the view once, but for `j`, `k` and the arrows, and Enter on a focused control
+  is that control's.
 - A name a file imports is read only there, so a variable lives in the file whose code changes it.
 - The files load in one order, which follows from the imports starting at `app.js`: `blocks.js`, `core.js`,
   `state.js`, then the rest, `app.js` last. Functions may call across files freely, since a call
@@ -1879,6 +1880,10 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
 - No top level value of a view, or of any module of the top bar and the other pages, reads another module: their
   tables are literals, and `IC`, the lists of states and the like are read inside functions. `app.js` imports
   every view, so every view module loads on every page, in an order the imports decide.
+- A view registers its commands of the palette with `command()` in its `mount`, as its `on()` handlers, never
+  while the module loads: the registry is one list for the page. A key's command runs the view's `keyed(k)`, the
+  function its `key(e)` calls, so that the key and the command never part; a new key of a page that acts gets its
+  command, while the keys that move the cursor, `j`, `k` and the arrows, have none.
 - A view registers its `data-do` handlers with `on()` in its `mount`, never while the module loads. `on` keeps one
   table for the whole page, so a handler registered at load would take a name over on every page, and the last
   module to load would win; registered in `mount`, a view replaces a shared default of `ui.js`, as `title-edit`,

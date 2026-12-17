@@ -656,11 +656,11 @@ function wireBoard(el, again) {
   wireDrags(el);
 }
 
-function boardKey(e) {
+// k: the key pressed, or the key of the palette's command.
+function boardKey(k) {
   const order = f.layout === "order";
   const list = [...root.querySelectorAll(order ? "[data-cd=board-row]" : "[data-cd=board-card]")];
   const at = list.find((x) => x.getAttribute("aria-current") === "true");
-  const k = e.key;
   if (k === "j" || k === "k") {
     const now = step(list, k === "j" ? 1 : -1);
     if (now) cur = now.dataset.name;
