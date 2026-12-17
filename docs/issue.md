@@ -28,9 +28,10 @@ The text below the head is the issue's own, in Markdown, with what every text ca
 attach, links to other issues, links to files of a repository. [Writing](writing.md) shows them.
 
 **Edit**, or Write a text when there is none, opens the Markdown beside its preview. Save, or Ctrl or Cmd with
-Enter, writes it, and Cancel gives it up. Where another writer changed other lines while you edited, Save merges the
-two; where they changed the same lines, it writes nothing and keeps your words, with Show the stored text beside
-them.
+Enter, writes it, and Cancel gives it up. Zoom in the head of the text, or `z`, lays the text over the whole window,
+its editor too, and Preview hides the editor's preview ([Writing](writing.md)). Where another writer changed other
+lines while you edited, Save merges the two; where they changed the same lines, it writes nothing and keeps your
+words, with Show the stored text beside them.
 
 Under the text, "The header of the file, as written" unfolds the fields of the issue's file as they stand. A text
 longer than about 2,400 characters folds, with "Show the whole text", so that the comments stay in reach.

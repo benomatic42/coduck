@@ -483,7 +483,7 @@ kbd {
   align-items: flex-end;
   justify-content: space-between;
   column-gap: 16px;
-  padding: 0 max(20px, calc((100% - 1184px) / 2));
+  padding: 0 max(20px, calc((100% - clamp(1184px, 100vw - 416px, 1624px)) / 2));
   border-bottom: 1px solid #e3e7ec;
   background: #fff;
 }
@@ -583,7 +583,7 @@ kbd {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 290px;
   gap: 40px;
-  max-width: 1240px;
+  max-width: clamp(1240px, 100vw - 360px, 1680px);
   margin: 0 auto;
   padding: 24px 28px 80px;
 }
@@ -706,7 +706,7 @@ kbd {
   gap: 12px;
   height: auto;
   min-height: 60px;
-  padding: 10px max(20px, calc((100% - 1184px) / 2));
+  padding: 10px max(20px, calc((100% - clamp(1184px, 100vw - 416px, 1624px)) / 2));
   border-bottom: 0;
 }
 
@@ -769,7 +769,7 @@ kbd {
 }
 
 .rv-top {
-  max-width: 1240px;
+  max-width: clamp(1240px, 100vw - 360px, 1680px);
   margin: 0 auto;
   padding: 4px 28px 12px;
 }

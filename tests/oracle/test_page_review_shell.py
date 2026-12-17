@@ -180,7 +180,7 @@ def test_review_keys_work_and_the_shortcuts_list_them(repo, coduck, note, server
     first = shortcuts.locator(cd("shortcut-section")).first
     expect(first).to_have_attribute("data-page", "review")
     expect(first).to_contain_text("On this page: A review")
-    assert first.locator(cd("shortcut")).evaluate_all("(found) => found.map((el) => el.dataset.keys)") == ["o f", "n p", "j k", "] [", "v"]
+    assert first.locator(cd("shortcut")).evaluate_all("(found) => found.map((el) => el.dataset.keys)") == ["o f", "n p", "j k", "] [", "v", "z"]
     expect(first.locator(cd("shortcut", keys="n p"))).to_contain_text("the next or the previous change")
     expect(first.locator(cd("shortcut", keys="j k"))).to_contain_text("the next or the previous thread")
     expect(first.locator(cd("shortcut", keys="o f"))).to_contain_text("Overview or Files changed")

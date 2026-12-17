@@ -3,7 +3,8 @@
 // box, the labels editor, an issue row and an issue in one line, a star, an empty state, the select of a product;
 // menus, finders and pickers, the
 // state menu, dialogs, the toast, the editors of a title and of a text, keeping the reader's place across a redraw,
-// the button Attach and the files attached from every box of a text, on the review too, and the dispatcher of data-do
+// the button Attach and the files attached from every box of a text, on the review too, Preview in the foot of every
+// editor beside a preview and Zoom of a text or an editor's dialog, and the dispatcher of data-do
 // controls. A piece returns HTML; a behaviour draws into #ck-layer.
 // Takes esc, plural, fmtDate, cssEsc, STATE and STATUSES from state.js, CoDuck from core.js, and rows, set, add,
 // remove, change, changes, drawn, readAgain, href, pathOf, idOf, nameFor, above, below, newest, star and attach from
@@ -12,7 +13,7 @@ import { CoDuck as R } from "./core.js";
 import { esc, plural, fmtDate, cssEsc, STATE, STATUSES } from "./state.js";
 import { rows, set, add, remove, change, changes, drawn, readAgain, href, pathOf, idOf, nameFor, above, below, newest, star as starWrite, attach as attachTo } from "./things.js";
 
-export { commit, MOST, pending, inTurn, wrote, unwritten, failed, failedLine, failedRead, readWorked, edited, problemsMark, look, productField, closesOwn, controlOf, keepFocus, IC, ISSUE_STATES, OPEN_STATES, PROJECT_STATES, MEANS, isOpen, words, matchesWords, ago, time, timeless, timesNow, productWords, nameHint, formError, readFailed, labelsFieldHtml, labelsField, num, nameBox, help, RELATION_WORDS, relationWords, pill, dot, chip, person, issueRow, issueLine, star, starClicked, empty, stub, head, fact, facts, sideHead, problemBox, labelsEditor, renderText, menu, closeMenu, menuOpen, finder, pick, stateMenu, dialog, closeDialog, dialogOpen, toast, editTitle, editText, keepPlace, copy, attachButton, attachFiles, pickFiles, uploadingIn, swap, on, listen, escape };
+export { commit, MOST, pending, inTurn, wrote, unwritten, failed, failedLine, failedRead, readWorked, edited, problemsMark, look, productField, closesOwn, controlOf, keepFocus, IC, ISSUE_STATES, OPEN_STATES, PROJECT_STATES, MEANS, isOpen, words, matchesWords, ago, time, timeless, timesNow, productWords, nameHint, formError, readFailed, labelsFieldHtml, labelsField, num, nameBox, help, RELATION_WORDS, relationWords, pill, dot, chip, person, issueRow, issueLine, star, starClicked, empty, stub, head, fact, facts, sideHead, problemBox, labelsEditor, renderText, menu, closeMenu, menuOpen, finder, pick, stateMenu, dialog, closeDialog, dialogOpen, toast, editTitle, editText, keepPlace, copy, keepScrolls, attachButton, previewButton, zoomButton, togglePreview, zoom, zoomedNow, zoomedElement, attachFiles, pickFiles, uploadingIn, swap, on, listen, escape };
 
 function svg(body, size) {
   const s = size || 14;
@@ -25,6 +26,7 @@ const IC = {
   check: svg('<path d="M3 8.5l3 3 7-7"/>', 13),
   x: svg('<path d="M4 4l8 8M12 4l-8 8"/>', 14),
   plus: svg('<path d="M8 3.5v9M3.5 8h9"/>'),
+  zoom: svg('<path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/>', 13),
   search: svg('<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/>', 15),
   project: svg('<path d="M8 2l6 3-6 3-6-3z"/><path d="M2 8l6 3 6-3"/><path d="M2 11l6 3 6-3"/>', 13),
   bot: svg('<rect x="3" y="5.5" width="10" height="7.5" rx="2"/><path d="M8 3.2v2.3"/><circle cx="8" cy="2.6" r="0.9" fill="currentColor" stroke="none"/><circle cx="6.2" cy="9.2" r="1" fill="currentColor" stroke="none"/><circle cx="9.8" cy="9.2" r="1" fill="currentColor" stroke="none"/>', 13),
@@ -862,7 +864,7 @@ function editText(el, o, focus = true) {
   const box = document.createElement("div");
   box.className = "ck-texted";
   box.dataset.cd = "text-editor";
-  box.innerHTML = `<div class="ck-texted-conflict" data-cd="text-conflict" hidden></div><div class="ck-texted-panes"><div class="ck-texted-cap">Markdown</div><div class="ck-texted-cap">Preview</div><textarea class="ck-texted-src" data-cd="text-input"${attaching} spellcheck="false" aria-label="The text, as Markdown"></textarea><div class="ck-texted-preview prose" data-cd="text-preview"></div></div><div class="ck-texted-foot">${thing ? attachButton(thing, 'data-do="attach"') : ""}<span class="cmp-hint">Markdown. Saving commits ${esc(o.path)}.</span><span class="grow"></span><button type="button" class="btn sm" data-cd="text-cancel">Cancel</button><button type="button" class="btn sm primary" data-cd="text-save">Save</button></div>`;
+  box.innerHTML = `<div class="ck-texted-conflict" data-cd="text-conflict" hidden></div><div class="ck-texted-panes"><div class="ck-texted-cap">Markdown</div><div class="ck-texted-cap">Preview</div><textarea class="ck-texted-src" data-cd="text-input"${attaching} spellcheck="false" aria-label="The text, as Markdown"></textarea><div class="ck-texted-preview prose" data-cd="text-preview"></div></div><div class="ck-texted-foot">${thing ? attachButton(thing, 'data-do="attach"') : ""}<span class="cmp-hint">Markdown. Saving commits ${esc(o.path)}.</span><span class="grow"></span>${previewButton('data-do="editor-preview"')}<button type="button" class="btn sm" data-cd="text-cancel">Cancel</button><button type="button" class="btn sm primary" data-cd="text-save">Save</button></div>`;
   const ta = box.querySelector("textarea");
   const preview = box.querySelector("[data-cd=text-preview]");
   const conflict = box.querySelector("[data-cd=text-conflict]");
@@ -944,7 +946,9 @@ function keepPlace(root, draw, o) {
   const scroller = scrollerOf();
   const top = scroller.getBoundingClientRect().top;
   let point = null;
+  const zoomedCard = zoomedElement();
   for (const el of root.querySelectorAll("[data-keep]")) {
+    if (zoomedCard && zoomedCard.contains(el)) continue;
     const at = el.getBoundingClientRect().top - top;
     if (at <= 1 && el.getClientRects().length && (!point || at > point.at)) point = { key: el.dataset.keep, at };
   }
@@ -954,7 +958,9 @@ function keepPlace(root, draw, o) {
   const typed = new Map(Array.from(root.querySelectorAll("input[data-keep], textarea[data-keep]"), (f) => [f.dataset.keep, f.value]));
   const open = [...editors].filter((e) => root.contains(e.box)).map((e) => ({ e, value: e.field.value, start: e.field.selectionStart, end: e.field.selectionEnd, focused: active === e.field, scroll: e.field.scrollTop }));
   const back = focusKept(root);
+  const scrolled = keepScrolls(root);
   draw();
+  scrolled();
   const keyed = (key) => Array.from(root.querySelectorAll("[data-keep]")).find((x) => x.dataset.keep === key);
   for (const [key, value] of typed) {
     const again = keyed(key);
@@ -990,6 +996,69 @@ function keepPlace(root, draw, o) {
     f.scrollTop = field.scroll;
   }
   back();
+}
+
+// What scrolls on its own in root, which a redraw draws anew: each table of rendered Markdown, sideways, and the text
+// zoomed. The returned function puts each back. A table is known by its place: the file or the text it stands in and
+// the line it starts at, else its order there, so that a table added above it takes nothing of its place. A zoomed
+// text is put back by the reader's place in it, and drawn anew it has the focus again, so that the scroll keys reach it.
+function keepScrolls(root) {
+  const tables = () => {
+    const seen = new Map();
+    const of = (t, at, field) => {
+      const el = t.closest(at);
+      return el ? el.dataset[field] : "";
+    };
+    return Array.from(root.querySelectorAll(".cd-md table"), (t) => {
+      const scope = [of(t, "[data-path]", "path"), of(t, "[data-cd^=split-]", "cd"), of(t, "[data-thread]", "thread"), of(t, "[data-keep]", "keep"), t.closest(".desc-inner") ? "desc" : ""].join("|");
+      const n = seen.get(scope) || 0;
+      seen.set(scope, n + 1);
+      return [`${scope}|${t.dataset.ls == null ? `#${n}` : t.dataset.ls}`, t];
+    });
+  };
+  const was = new Map(tables().filter(([, t]) => t.scrollLeft).map(([k, t]) => [k, t.scrollLeft]));
+  const card = zoomedElement();
+  const held = !!card && root.contains(card);
+  const down = held ? card.scrollTop : 0;
+  const point = held ? readingPlace(card) : null;
+  const focused = held && card.contains(document.activeElement);
+  return () => {
+    for (const [k, t] of tables()) if (was.has(k)) t.scrollLeft = was.get(k);
+    const now = zoomedElement();
+    if (!held || !now) return;
+    if (now !== card) {
+      now.scrollTop = down;
+      if (zoomed !== "dialog") now.tabIndex = -1;
+      if (focused) now.focus({ preventScroll: true });
+    }
+    const place = point && placesIn(now).find((el) => placeKey(el) === point.key);
+    if (place) now.scrollTop += place.getBoundingClientRect().top - now.getBoundingClientRect().top - point.at;
+  };
+}
+
+// The reader's place in a zoomed text: the block of the text itself, or the thread under one, that starts nearest at or
+// above the line under the head. Blocks of a drafted text or of a preview beside it carry the same lines and are none.
+const ZOOMED_TEXT = "[data-cd=text-body], .desc-inner";
+function placesIn(card) {
+  const text = card.querySelector(ZOOMED_TEXT);
+  return text ? Array.from(text.querySelectorAll("[data-ls], [data-cd=thread]")).filter((el) => !el.parentElement.closest("[data-cd=thread]")) : [];
+}
+const placeKey = (el) => (el.dataset.cd === "thread" ? `thread ${el.dataset.thread}` : `${el.tagName} ${el.dataset.ls}`);
+function readingPlace(card) {
+  const top = card.getBoundingClientRect().top;
+  const line = card.firstElementChild.getBoundingClientRect().bottom;
+  const places = placesIn(card);
+  let found = null;
+  for (const el of places) {
+    if (!el.getClientRects().length) continue;
+    const at = el.getBoundingClientRect().top;
+    if (at > line + 1) break;
+    if (!found || at >= found.at) found = { el, at };
+  }
+  if (!found) return null;
+  // A runnable block and its code share a key: the first of them is the one a redraw finds again.
+  const key = placeKey(found.el);
+  return { key, at: places.find((el) => placeKey(el) === key).getBoundingClientRect().top - top };
 }
 
 // Draws root with draw() and gives the focus back to the control in root that had it, found again by its place.
@@ -1130,6 +1199,151 @@ async function copy(text) {
 // The button Attach in the foot of a box of a text of the state repository, whose field carries the same thing,
 // FOLDER/NAME; attrs are what its page dispatches it by.
 const attachButton = (thing, attrs, cls = "btn sm") => `<button type="button" class="${cls}" data-cd="attach" ${attrs} data-attach="${esc(thing)}" title="Attach a file; or paste or drop it into the text">Attach</button>`;
+
+// Preview, in the foot of every editor beside a preview, shows or hides that preview, and is the reader's choice for
+// every editor: kept in the browser as coduck.preview, and in memory where the browser keeps nothing, and shown as the
+// class ck-edit-nopreview of the root element, so that a redraw, which draws an editor anew, keeps it.
+const LAYOUT_ITEM = "coduck.preview";
+let layout = null;
+function editorLayout() {
+  if (layout) return layout;
+  let v = {};
+  try {
+    v = JSON.parse(localStorage.getItem(LAYOUT_ITEM) || "{}") || {};
+  } catch {
+    v = {};
+  }
+  layout = { preview: v.preview !== false };
+  return layout;
+}
+function togglePreview() {
+  layout = { preview: !editorLayout().preview };
+  try {
+    localStorage.setItem(LAYOUT_ITEM, JSON.stringify(layout));
+  } catch {
+    // A browser that keeps nothing still shows the choice on this page.
+  }
+  showLayout();
+}
+
+// Zoom lays one text over the whole window, the page dimmed around it: the text of an issue, a product, a project's
+// brief or a review's description, with its editor while it is edited, or the dialog of an editor, which then takes
+// nearly the whole window. It is the page's alone and kept nowhere: a second press, Escape, a click beside it, or the
+// text or dialog leaving the page ends it, and the page under it is where it was. It is shown as the attribute
+// data-zoom of the root element, which names what is zoomed, so that a redraw keeps it.
+const ZOOMS = { issue: ".issue-text", product: ".products-text", brief: ".ck-card.project-brief", desc: "#ov .desc-card", dialog: ".modal:has(> .modal-body > .editor), .modal.nt-modal" };
+let zoomed = null;
+let under = null;
+const zoomedElement = () => (zoomed ? document.querySelector(ZOOMS[zoomed]) : null);
+const zoomedNow = () => zoomed;
+function zoom(what) {
+  const to = what && ZOOMS[what] && what !== zoomed ? what : null;
+  if (to === zoomed) return;
+  const was = zoomed === "dialog" ? null : zoomedElement();
+  // Read before the zoom ends: a box that scrolls no more loses the focus in some browsers.
+  const held = !!was && was === document.activeElement;
+  // The page under a text that leaves its flow grows shorter; its place is given back when the zoom ends, found again
+  // by what it is, since a redraw meanwhile may have drawn it anew.
+  if (!zoomed && to && to !== "dialog") {
+    const el = document.querySelector(ZOOMS[to]);
+    const box = el && el.parentElement.closest(UNDER);
+    under = box ? { what: UNDER.split(", ").find((s) => box.matches(s)), top: box.scrollTop } : null;
+  }
+  zoomed = to;
+  showLayout();
+  if (!zoomed && under) {
+    const { what, top } = under;
+    under = null;
+    const box = document.querySelector(what);
+    if (box) box.scrollTop = top;
+  }
+  // A text zoomed no more gives up the focus it took, so that no focus ring stays around it.
+  if (was) {
+    if (held) was.blur();
+    was.removeAttribute("tabindex");
+  }
+  // The keys of a zoomed text, the scroll keys among them, go to it.
+  const el = zoomedElement();
+  if (el && zoomed !== "dialog" && !el.contains(document.activeElement)) {
+    el.tabIndex = -1;
+    el.focus({ preventScroll: true });
+  }
+}
+const UNDER = "#body .ov, #body .col, .ck-main";
+
+// The pressed state of the two kinds of buttons, set on the page after each draw, so that the HTML a view draws does
+// not change with them, and the backdrop of a zoomed text, which takes the clicks beside it.
+function showLayout() {
+  const root = document.documentElement;
+  root.classList.toggle("ck-edit-nopreview", !editorLayout().preview);
+  if (zoomed) root.dataset.zoom = zoomed;
+  else delete root.dataset.zoom;
+  for (const b of document.querySelectorAll(".ck-layout")) {
+    const pressed = b.dataset.cd === "editor-preview" ? editorLayout().preview : b.dataset.zoom === zoomed;
+    if (b.getAttribute("aria-pressed") !== String(pressed)) b.setAttribute("aria-pressed", String(pressed));
+  }
+  let back = document.getElementById("ck-zoom-back");
+  if (zoomed && zoomed !== "dialog" && !back) {
+    back = document.createElement("div");
+    back.id = "ck-zoom-back";
+    back.dataset.cd = "zoom-back";
+    back.addEventListener("click", () => {
+      if (backPress) zoom(null);
+    });
+    document.body.append(back);
+  } else if ((!zoomed || zoomed === "dialog") && back) back.remove();
+}
+
+// The foot of an editor beside its preview: Preview, and Zoom where the editor is a dialog, since an editor in the
+// page is zoomed with its text from the head of the text. attrs dispatch them, data-do or data-act by the caller, as
+// for attachButton.
+const previewButton = (attrs, cls = "btn sm") =>
+  `<button type="button" class="${cls} ck-layout" data-cd="editor-preview" ${attrs} title="Show the preview beside the text, or hide it">Preview</button>`;
+// what is a key of ZOOMS; key, the key that does the same on the page, where there is one.
+const zoomButton = (what, attrs, cls = "btn sm", key = "") =>
+  `<button type="button" class="${cls} ck-layout" data-cd="zoom" data-zoom="${what}" ${attrs} title="Zoom: show this ${what === "dialog" ? "editor" : "text"} across the whole window; press again or Escape to go back${key ? ` (${key})` : ""}">${IC.zoom}Zoom</button>`;
+
+// A press keeps the focus and the caret in the text. A press beside a zoomed text that closes a popover or the words of
+// a question mark does that alone, one at a time, as Escape does: this runs before the press closes them.
+let backPress = false;
+document.addEventListener("mousedown", (e) => {
+  if (e.target.closest && e.target.closest(".ck-layout")) e.preventDefault();
+});
+document.addEventListener(
+  "mousedown",
+  (e) => {
+    backPress = e.target.id === "ck-zoom-back" && !document.getElementById("ck-menu") && !helpPinned;
+  },
+  true,
+);
+// Escape closes what is on top, one at a time: a popover of the shell first, which takes the key before this, then a
+// layer over the zoom (a dialog over a zoomed text, the large diagram, a menu), and only then the zoom, a zoomed
+// dialog's too, which stays open. The review's list of commits, which the zoom covers, waits under it.
+const OVER_ZOOM = "[data-cd=diagram-backdrop], .menu:not(.commits-menu)";
+document.addEventListener(
+  "keydown",
+  (e) => {
+    if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || e.keyCode === 229 || !zoomed) return;
+    if (dialogOpen() || menuOpen() || document.querySelector(OVER_ZOOM)) return;
+    if (zoomed !== "dialog" && document.querySelector(".modal-back")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    zoom(null);
+  },
+  true,
+);
+window.addEventListener("storage", (e) => {
+  if (e.key !== LAYOUT_ITEM) return;
+  layout = null;
+  showLayout();
+});
+// After a draw that adds the buttons, their pressed states; and the end of a zoom whose text or dialog is gone.
+const drawsButtons = (n) => n.nodeType === 1 && (n.matches(".ck-layout") || !!n.querySelector(".ck-layout"));
+new MutationObserver((records) => {
+  if (zoomed && !zoomedElement()) zoom(null);
+  else if (records.some((r) => Array.prototype.some.call(r.addedNodes, drawsButtons))) showLayout();
+}).observe(document.documentElement, { childList: true, subtree: true });
+showLayout();
 
 // The placeholders of the uploads under way, so that two of one name at once never stand for each other.
 const uploading = new Set();
@@ -1550,6 +1764,12 @@ function productField(products, o) {
 on("copy", (el, e) => e.type === "click" && copy(el.dataset.text));
 on("attach", (el, e) => {
   if (e.type === "click") pickFiles(el);
+});
+on("editor-preview", (el, e) => {
+  if (e.type === "click") togglePreview();
+});
+on("zoom", (el, e) => {
+  if (e.type === "click") zoom(el.dataset.zoom);
 });
 on("product-open", (el, e) => {
   if (e.type === "click" || e.type === "keydown") location.href = el.dataset.href;

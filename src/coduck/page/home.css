@@ -1,7 +1,7 @@
 /* Home, rules 214 to 233: three sections across the page that fold, the pinned projects as cards with their two
    lists, and the segments of the pinned views and of the other open items, every row one line. */
 .home-page {
-  max-width: 1340px;
+  max-width: clamp(1340px, 100vw - 260px, 1780px);
 }
 
 .home-sec {

@@ -8,7 +8,7 @@ import { S, esc, plural } from "./state.js";
 import { rows, view, problems, create, set, text, add, remove, href, idOf, newest } from "./things.js";
 import { loadListing } from "./list.js";
 import { productKey } from "./listbar.js";
-import { wrote, failed, closesOwn, IC, num, help, chip, head, facts, problemBox, renderText, empty, dialog, pick, keepPlace, editText, failedRead, readWorked, nameHint, formError, on } from "./ui.js";
+import { wrote, failed, closesOwn, IC, num, help, chip, head, facts, problemBox, renderText, empty, dialog, pick, keepPlace, editText, failedRead, readWorked, nameHint, formError, on, zoomButton } from "./ui.js";
 
 export { mount, refresh, keys };
 
@@ -251,7 +251,7 @@ function tiles(v) {
 
 function textCard(v) {
   const edit = `<button type="button" class="btn xs" data-do="text-edit" data-cd="text-edit">${IC.pencil}${v.text && v.text.trim() ? "Edit" : "Write a text"}</button>`;
-  return `<section class="ck-card products-text" data-cd="text"><div class="ck-card-head">${IC.file}<code class="products-path">${esc(v.path)}</code>${help("What the product is: the text below the title of its file.", "About the text")}<span class="grow"></span>${edit}</div><div class="ck-card-body" data-cd="text-body"></div></section>`;
+  return `<section class="ck-card products-text" data-cd="text"><div class="ck-card-head">${IC.file}<code class="products-path">${esc(v.path)}</code>${help("What the product is: the text below the title of its file.", "About the text")}<span class="grow"></span>${zoomButton("product", `data-do="zoom"`, "btn xs")}${edit}</div><div class="ck-card-body" data-cd="text-body"></div></section>`;
 }
 
 function labelsCard(v) {

@@ -1,6 +1,7 @@
 import { CoDuck as R } from "./core.js";
 import { esc, S, I, apiUrl, cssEsc, getJson, send, toast, andList } from "./state.js";
 import { renderModal, rerender, reload, queued } from "./review.js";
+import { zoom, zoomedNow } from "./ui.js";
 import { KEY_ITEM, KEY_FORM, VERSION_FORM, UV_INSTALL, DUCKDB_INSTALL, RUN, RUN_DIALOGS, onKey, store, scriptAt, refreshScript, confirmRun, pump, settle, listRuns, cancelOther } from "./runs.js";
 
 export { loadRuntimes, chosenFor, nothingFor, onLabel, runLabel, outputWords, openRunDialog, closeRunDialog, openPicker, pickedScript, choose, addTyped, pickerHtml, openSpec, specHtml, saveSpec, trustHtml, askKey, keyHtml, saveKey, giveUpKey };
@@ -116,7 +117,7 @@ function outputWords(o) {
 }
 
 // A dialog of running opens over the dialog that was open, and closing it gives that one back as it was: its text,
-// caret and scroll.
+// caret and scroll, and its zoom, which ends when the dialog leaves the page.
 function openRunDialog(kind) {
   if (!RUN_DIALOGS.includes(S.modal)) RUN.under = { modal: S.modal, back: keptView() };
   S.modal = kind;
@@ -140,6 +141,7 @@ function fieldSelector(el) {
 }
 
 function keptView() {
+  const zoomedDialog = zoomedNow() === "dialog";
   const active = document.activeElement;
   const field = fieldSelector(active) ? active : RUN.lastField && RUN.lastField.isConnected ? RUN.lastField : null;
   const selector = fieldSelector(field);
@@ -150,6 +152,7 @@ function keptView() {
     return el ? el.scrollTop : null;
   });
   return () => {
+    if (zoomedDialog && zoomedNow() !== "dialog") zoom("dialog");
     SCROLLED.forEach((s, n) => {
       const el = document.querySelector(s);
       if (el && tops[n] != null) el.scrollTop = tops[n];

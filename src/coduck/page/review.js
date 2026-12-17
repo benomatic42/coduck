@@ -9,7 +9,7 @@ import { pickerHtml, specHtml, trustHtml, keyHtml } from "./picker.js";
 import { ACT } from "./actions.js";
 import { flash, switchTab, taking } from "./app.js";
 import { rows, stars, set, add, remove, watch, idOf, href, newest, held as heldEntries } from "./things.js";
-import { IC, RELATION_WORDS, relationWords, pill, chip, help, time, star, starClicked, sideHead, labelsEditor, on, pick, closesOwn, controlOf, wrote, failed, toast as tell, attachButton, uploadingIn } from "./ui.js";
+import { IC, RELATION_WORDS, relationWords, pill, chip, help, time, star, starClicked, sideHead, labelsEditor, on, pick, closesOwn, controlOf, wrote, failed, toast as tell, attachButton, uploadingIn, previewButton, zoomButton, keepScrolls, zoomedElement } from "./ui.js";
 
 export { TABS, wireReview, whereEntries, topHtml, cloneMissing, baseShown, syncNoteEditor, openNoteEditor, saveNote, removeNote, missingSpanHtml, renderOverview, renderNotes, canChangeBase, renderModal, changeBase, focusBaseInput, markDone, focusDone, renderChrome, fitTopbar, renderBody, renderReview, scroller, nameOf, panePoints, keepPanes, rerender, focusComposer, refreshPlace, renderFailure, shownOf, reload, queued, HELD, write, act, syncFinish, hidePush, showPushed };
 
@@ -453,8 +453,8 @@ function descHtml() {
       return `<div class="th-event pending" data-cd="describe-draft"><span class="lbl lbl-draft">Draft</span><span>A new description is drafted and replaces this one when you post: its changes, then the text as it will read</span><span class="grow"></span>${editDraft}<button type="button" class="btn xs danger" data-act="draft-delete" data-id="${esc(d.id)}">Delete</button></div>${change}`;
     })
     .join("");
-  const edit = c || finished() ? "" : `<span class="grow"></span><button type="button" class="btn sm" data-act="edit-description" data-cd="edit-description" title="Edit the description">${I.pencil}Edit</button>`;
-  const head = `<header class="desc-head"><span class="av av-agent sm" title="Agent">${I.bot}</span><span class="who">${esc(rv.review.author)}</span><span class="muted">wrote the description</span>${edit}</header>`;
+  const edit = c || finished() ? "" : `<button type="button" class="btn sm" data-act="edit-description" data-cd="edit-description" title="Edit the description">${I.pencil}Edit</button>`;
+  const head = `<header class="desc-head"><span class="av av-agent sm" title="Agent">${I.bot}</span><span class="who">${esc(rv.review.author)}</span><span class="muted">wrote the description</span><span class="grow"></span>${zoomButton("desc", `data-act="zoom"`, "btn sm", "z")}${edit}</header>`;
   if (c) return `<section class="desc-card editing">${head}${editorHtml(c)}${editorFootHtml(c)}</section>`;
   return `<section class="desc-card">${head}${heldDescHtml()}${note}<div class="ren-inner desc-inner"></div></section>`;
 }
@@ -666,7 +666,7 @@ function noteModalHtml() {
   const head = `<div class="ne-head"><span class="nt-ic">${I.note}</span><b>${title}</b><span class="muted">on review ${esc(S.name)}</span><span class="grow"></span><button type="button" class="icon-btn" data-act="modal-close" title="Close without saving">${I.x}</button></div>`;
   const area = `<textarea class="cmp-text mono ne-text" data-cd="note-text" data-attach="reviews/${esc(S.name)}" spellcheck="false" placeholder="A fact about the review: a link, where the work went, what it waits for.">${esc(ed.text)}</textarea>`;
   const cols = `<div class="ne-cols"><div class="ne-col"><div class="de-cap">Markdown</div>${area}</div><div class="ne-col"><div class="de-cap">Preview</div><div class="ne-preview prose" data-cd="note-preview">${preview}</div></div></div>`;
-  const foot = `<div class="ne-foot">${attachButton(`reviews/${S.name}`, 'data-act="attach"', "btn")}<span class="cmp-hint">Saves at once, also in Scratch mode. A note asks nobody for an answer and wakes nobody.</span><span class="grow"></span><button type="button" class="btn" data-act="modal-close">Cancel</button><button type="button" class="btn nt-save" data-act="note-save" data-cd="note-save"${canSaveNote() ? "" : " disabled"}>${ed.sending ? "Sending" : "Save note"}</button></div>`;
+  const foot = `<div class="ne-foot">${attachButton(`reviews/${S.name}`, 'data-act="attach"', "btn")}<span class="cmp-hint">Saves at once, also in Scratch mode. A note asks nobody for an answer and wakes nobody.</span><span class="grow"></span>${previewButton(`data-act="editor-preview"`, "btn")}${zoomButton("dialog", `data-act="zoom"`, "btn")}<button type="button" class="btn" data-act="modal-close">Cancel</button><button type="button" class="btn nt-save" data-act="note-save" data-cd="note-save"${canSaveNote() ? "" : " disabled"}>${ed.sending ? "Sending" : "Save note"}</button></div>`;
   const sending = ed.sending ? ' data-state="sending" aria-busy="true"' : "";
   return `<div class="modal-back" data-act="modal-bg"><div class="modal nt-modal" role="dialog" aria-modal="true" aria-label="${title}" data-cd="note-editor"${sending}><div class="nt-editor ne-split">${head}${cols}${error}${foot}</div></div></div>`;
 }
@@ -1215,8 +1215,10 @@ const scroller = () => document.querySelector("#body .col, #body .ov");
 // The element at the top of the view: the nearest one starting at or above it.
 function readingPoint(box) {
   const top = box.getBoundingClientRect().top;
+  const zoomedBox = zoomedElement();
   let best = null;
   for (const { el, key } of named(box)) {
+    if (zoomedBox && zoomedBox.contains(el)) continue;
     const at = el.getBoundingClientRect().top - top;
     if (at <= 1 && (!best || at > best.at) && el.getClientRects().length) best = { key, at };
   }
@@ -1255,8 +1257,10 @@ function rerender() {
   const field = keepField();
   const menu = keepMenu();
   const control = holdFocus();
+  const scrolled = keepScrolls(document);
   renderChrome();
   renderBody();
+  scrolled();
   menu();
   field();
   control();

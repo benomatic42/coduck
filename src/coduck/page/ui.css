@@ -17,7 +17,7 @@
 }
 
 .ck-wrap {
-  max-width: 1240px;
+  max-width: clamp(1240px, 100vw - 360px, 1680px);
   margin: 0 auto;
   padding: 0 28px;
 }
@@ -1222,6 +1222,133 @@ textarea.ck-input {
 
 :where([data-cd="text"], [data-cd="brief"]) .ck-texted-cap {
   border-radius: 0;
+}
+
+/* Preview and Zoom (previewButton and zoomButton in ui.js), pressed. */
+.btn.ck-layout[aria-pressed="true"] {
+  border-color: #54aeff;
+  background: #ddf4ff;
+  color: #0969da;
+}
+
+/* Zoom: one text over the whole window, the page dimmed around it by a backdrop that takes the clicks beside it, its
+   head at the top while it scrolls, and an editor's dialog across nearly the whole window. Each rule names the zoom it
+   is for, so that nothing of a text changes while another thing is zoomed. */
+:is(:root[data-zoom="issue"] .issue-text, :root[data-zoom="product"] .products-text, :root[data-zoom="brief"] .ck-card.project-brief, :root[data-zoom="desc"] #ov .desc-card):focus {
+  outline: none;
+}
+
+#ck-zoom-back {
+  position: fixed;
+  inset: 0;
+  z-index: 54;
+  background: rgba(31, 35, 40, 0.4);
+}
+
+:is(:root[data-zoom="issue"] .issue-text, :root[data-zoom="product"] .products-text, :root[data-zoom="brief"] .ck-card.project-brief, :root[data-zoom="desc"] #ov .desc-card) {
+  position: fixed;
+  inset: 12px;
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  overflow: auto;
+  border: 1px solid #d0d7de;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.22);
+}
+
+:is(:root[data-zoom="issue"] .issue-text, :root[data-zoom="product"] .products-text, :root[data-zoom="brief"] .ck-card.project-brief, :root[data-zoom="desc"] #ov .desc-card) > :first-child {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  flex: none;
+  background: #f6f8fa;
+}
+
+:is(:root[data-zoom="issue"] .issue-text, :root[data-zoom="product"] .products-text, :root[data-zoom="brief"] .ck-card.project-brief, :root[data-zoom="desc"] #ov .desc-card) .comments-folded {
+  max-height: none;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+:is(:root[data-zoom="issue"] .issue-text, :root[data-zoom="product"] .products-text, :root[data-zoom="brief"] .ck-card.project-brief, :root[data-zoom="desc"] #ov .desc-card) > .comments-fold {
+  display: none;
+}
+
+/* An editor of the zoomed text fills the window under the head. */
+:is(:root[data-zoom="issue"] .issue-text, :root[data-zoom="product"] .products-text, :root[data-zoom="brief"] .ck-card.project-brief, :root[data-zoom="desc"] #ov .desc-card) .ck-card-body:has(> .ck-texted) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+:is(:root[data-zoom="issue"] .issue-text, :root[data-zoom="product"] .products-text, :root[data-zoom="brief"] .ck-card.project-brief, :root[data-zoom="desc"] #ov .desc-card) .ck-texted {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+:is(:root[data-zoom="issue"] .issue-text, :root[data-zoom="product"] .products-text, :root[data-zoom="brief"] .ck-card.project-brief, :root[data-zoom="desc"] #ov .desc-card) .ck-texted-panes {
+  flex: 1;
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+:is(:root[data-zoom="issue"] .issue-text, :root[data-zoom="product"] .products-text, :root[data-zoom="brief"] .ck-card.project-brief, :root[data-zoom="desc"] #ov .desc-card) .ck-texted-src {
+  height: 100%;
+  min-height: 0;
+  resize: none;
+}
+
+:root[data-zoom="desc"] #ov .desc-card.editing > .editor {
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+:root[data-zoom="desc"] #ov .desc-card.editing :is(.de-text, .de-preview) {
+  min-height: 0;
+}
+
+/* A drafted description clips what overflows it, so the zoomed card, a column of a fixed height, would squeeze it. */
+:root[data-zoom="desc"] #ov .desc-card > .desc-draft {
+  flex: none;
+}
+
+:root[data-zoom="dialog"] :is(.modal:has(> .modal-body > .editor), .modal.nt-modal) {
+  width: calc(100vw - 24px);
+  height: calc(100vh - 24px);
+  max-height: none;
+}
+
+:root[data-zoom="dialog"] .modal.nt-modal > .nt-editor {
+  flex: 1;
+}
+
+:root[data-zoom="dialog"] :is(.modal .editor .de-text, .modal.nt-modal .ne-text) {
+  min-height: 0;
+}
+
+/* Preview hidden gives an editor's text its whole width, but for the mending editor of the description, whose preview
+   shows the two sides of each conflict. */
+.ck-edit-nopreview :is(.ck-texted-panes, .editor:not(.cf-strip + .editor), .ne-cols) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ck-edit-nopreview :is(.ck-texted-cap + .ck-texted-cap, .ck-texted-preview, .editor:not(.cf-strip + .editor) > .de-col + .de-col, .ne-col + .ne-col) {
+  display: none;
+}
+
+.ck-edit-nopreview .ck-texted-src,
+.ck-edit-nopreview .ck-texted-cap:first-child {
+  border-right: 0;
+}
+
+.ck-edit-nopreview .ck-texted-cap:first-child {
+  border-radius: 10px 10px 0 0;
 }
 
 /* A review's state where a row or a picker shows it; the first line of a review draws it larger. */

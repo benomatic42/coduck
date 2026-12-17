@@ -722,7 +722,7 @@
 
 /* Rule 125: the Reviews list, in the column of the other lists. */
 .list.rl-page {
-  max-width: 1240px;
+  max-width: clamp(1240px, 100vw - 360px, 1680px);
   margin: 0 auto;
   padding: 4px 28px 80px;
 }
