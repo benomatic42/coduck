@@ -186,8 +186,9 @@ function renderMermaid(root) {
   return mermaidScript
     .then(() => R.renderMermaid(root, false))
     .then(() => {
-      // Mermaid cannot finish a drawing in a block that left the page meanwhile, as a redraw takes away the old blocks.
-      for (const [pre, key] of fresh) if (pre.isConnected && pre.childElementCount === 1) drawings.set(key, pre.firstElementChild);
+      // Mermaid cannot finish a drawing in a block that a redraw took away meanwhile, and a copy is kept so that the
+      // map holds the drawing alone and not the whole page it was drawn in, once a redraw replaced that page.
+      for (const [pre, key] of fresh) if (pre.isConnected && pre.childElementCount === 1) drawings.set(key, pre.firstElementChild.cloneNode(true));
       offerLarge(root);
     })
     .catch(() => {});
