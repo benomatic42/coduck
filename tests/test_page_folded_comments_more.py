@@ -1,12 +1,15 @@
-"""A resolved thread of the comments on an issue or a project folds to one row, as a resolved thread of a review
-does, wherever it shows: under a passage of the text, in the comments section, in the inbox's preview and on the tab
-Brief. A click on the row, or Enter or Space on it, unfolds it in place and folds it again, and what the reader
-unfolded stays so until the page loads again, through every read of the comments. Resolve folds a thread at once and
-Open again shows it; the address of a thread or of a comment in it shows it unfolded; a thread whose reply box is open
+"""A resolved thread of the comments on an issue or a project folds to one row, as a resolved thread of a review does,
+wherever it shows: under a passage of the text, in the comments section, in the inbox's preview and on the tab Brief.
+A click on the row, or Enter or Space on it, unfolds it in place and folds it again, and what the reader unfolded
+stays so until the page loads again, through every read of the comments. Resolve folds a thread at once and Open
+again shows it; the address of a thread or of a comment in it shows it unfolded; a thread whose reply box is open
 never folds, and opening, typing in, posting from or cancelling a reply box keeps its thread unfolded after, so a
 resolve by another writer folds only a thread the reader left alone; the reader's own Resolve closes an empty reply
 box and folds, and leaves one that holds words open; and the counts, what the command prints, what is stored and a
-review's own folded row stay as they were."""
+review's own folded row stay as they were. An open thread folds from its chat icon, which shows the arrow of a fold
+under the pointer or the keyboard's focus, to a row of its own, which unfolds it; a comment that comes in leaves it
+folded, its row counting it and marked new as a review marks a thread with news, its address unfolds it, a thread
+whose reply box is open offers no fold, and the fold writes nothing and lasts until the page loads again."""
 
 import re
 from dataclasses import dataclass
@@ -582,3 +585,213 @@ def test_an_unfold_lasts_until_the_page_loads_again(state, server, coduck, note,
     tab.reload()
 
     expect_folded(tab, on_brief)
+
+
+# ==== an open thread folds from its chat icon
+
+
+def icon_of(page, tid: str):
+    """The chat icon of an open thread, the control that folds it, and its folded row, which unfolds it."""
+    return thread(page, tid).locator(cd("thread-fold-open"))
+
+
+ARROW = "M4 6l4 4 4-4"
+
+
+def shown_icon(page, tid: str) -> str:
+    """What the chat icon of an open thread shows: the arrow of a fold, the same as a folded row's, or the chat icon."""
+    return icon_of(page, tid).evaluate(f"(b) => [...b.children].filter((c) => getComputedStyle(c).display !== 'none').map((c) => c.innerHTML.includes('{ARROW}') ? 'arrow' : c.className).join(' ')")
+
+
+@pytest.mark.parametrize("where", WHERE)
+def test_an_open_threads_chat_icon_turns_into_a_fold_and_folds_it(where, state, server, coduck, note, tmp_path, tab):
+    place = WHERE[where]
+    tid = asked(state, server, coduck, note, tmp_path, place, resolved=False)
+    opened(tab, server, place)
+    icon = icon_of(tab, tid)
+    expect(icon).to_have_attribute("aria-expanded", "true")
+    expect(fold_of(tab, tid)).to_have_count(0)
+    assert shown_icon(tab, tid) == "comments-fi-talk"
+    size = "(b) => [b.getBoundingClientRect().width, b.getBoundingClientRect().height]"
+    assert icon.evaluate(size) == [16, 16]
+    icon.hover()
+    pf.until(lambda: shown_icon(tab, tid) == "arrow", what="the arrow of a fold under the pointer")
+    assert icon.evaluate(size) == [16, 16]
+    # The arrow is the one a folded row draws.
+    assert icon.locator(".comments-fi-fold svg").get_attribute("width") == "16"
+
+    icon.click()
+
+    expect(thread(tab, tid)).to_have_attribute("data-state", "open")
+    expect(thread(tab, tid)).to_have_class(COLLAPSED)
+    row = icon_of(tab, tid)
+    expect(row).to_have_attribute("aria-expanded", "false")
+    expect(thread(tab, tid).locator(cd("message"))).to_have_count(0)
+    for words in (pf.REVIEWER, ASKED, "2 comments"):
+        expect(row).to_contain_text(words)
+    expect(row).not_to_contain_text("Resolved")
+
+    row.click()
+
+    expect(thread(tab, tid)).not_to_have_class(COLLAPSED)
+    expect(thread(tab, tid).locator(cd("message"))).to_have_count(2)
+    expect(thread(tab, tid).locator(cd("thread-resolve"))).to_be_visible()
+
+
+def test_the_keyboard_folds_an_open_thread_and_shows_the_arrow_on_focus(state, server, coduck, note, tmp_path, tab):
+    tid = asked(state, server, coduck, note, tmp_path, ON_ISSUE, resolved=False)
+    opened(tab, server, ON_ISSUE)
+    icon = icon_of(tab, tid)
+    icon.focus()
+    tab.keyboard.press("Tab")
+    tab.keyboard.press("Shift+Tab")
+    pf.until(lambda: shown_icon(tab, tid) == "arrow", what="the arrow of a fold under the keyboard's focus")
+    tab.keyboard.press("Enter")
+    expect(thread(tab, tid)).to_have_class(COLLAPSED)
+    # The focus stays on the control, the folded row now, through the redraw.
+    expect(icon_of(tab, tid)).to_be_focused()
+    tab.keyboard.press("Space")
+    expect(thread(tab, tid)).not_to_have_class(COLLAPSED)
+    expect(icon_of(tab, tid)).to_be_focused()
+    expect(icon_of(tab, tid)).to_have_attribute("aria-label", re.compile(r"^Fold the thread on "))
+
+
+def test_a_folded_open_thread_stays_folded_when_a_comment_comes_and_its_address_unfolds_it(state, server, coduck, note, tmp_path, tab):
+    tid = asked(state, server, coduck, note, tmp_path, ON_ISSUE, resolved=False)
+    opened(tab, server, ON_ISSUE)
+    icon_of(tab, tid).click()
+    expect(thread(tab, tid)).to_have_class(COLLAPSED)
+    expect(icon_of(tab, tid).locator(cd("thread-new"))).to_have_count(0)
+
+    coduck.ok(tmp_path, "issue", "reply", ISSUE, tid, note("A third comment while it is folded."))
+
+    expect(icon_of(tab, tid)).to_contain_text("3 comments")
+    expect(thread(tab, tid)).to_have_class(COLLAPSED)
+    expect(icon_of(tab, tid)).to_contain_text("waiting for you")
+    expect(icon_of(tab, tid).locator(cd("thread-new"))).to_have_count(1)
+    # Unfolded and folded again, it holds nothing new.
+    icon_of(tab, tid).click()
+    expect(thread(tab, tid)).not_to_have_class(COLLAPSED)
+    icon_of(tab, tid).click()
+    expect(thread(tab, tid)).to_have_class(COLLAPSED)
+    expect(icon_of(tab, tid).locator(cd("thread-new"))).to_have_count(0)
+
+    tab.goto(server.url(f"/issues/{ISSUE}/thread/{tid}"))
+    expect(thread(tab, tid)).not_to_have_class(COLLAPSED)
+    expect(thread(tab, tid).locator(cd("message"))).to_have_count(3)
+
+
+def test_an_open_thread_with_its_reply_box_open_offers_no_fold(state, server, coduck, note, tmp_path, tab):
+    tid = asked(state, server, coduck, note, tmp_path, ON_ISSUE, resolved=False)
+    opened(tab, server, ON_ISSUE)
+    thread(tab, tid).locator(cd("thread-reply")).click()
+    expect(field_of(tab, tid)).to_be_visible()
+    expect(icon_of(tab, tid)).to_have_count(0)
+    reply_box(tab, tid).locator(cd("cmp-cancel")).click()
+    expect(icon_of(tab, tid)).to_have_count(1)
+
+
+def test_a_fold_of_an_open_thread_writes_nothing_and_lasts_until_the_page_loads_again(state, server, coduck, note, tmp_path, tab):
+    tid = asked(state, server, coduck, note, tmp_path, ON_BRIEF, resolved=False)
+    before = server.comments(ON_BRIEF.folder, ON_BRIEF.name)
+    opened(tab, server, ON_BRIEF)
+    icon_of(tab, tid).click()
+    expect(thread(tab, tid)).to_have_class(COLLAPSED)
+    tab.locator(cd("project-tab", tab="board")).click()
+    tab.locator(cd("project-tab", tab="brief")).click()
+    expect(thread(tab, tid)).to_have_class(COLLAPSED)
+    assert server.comments(ON_BRIEF.folder, ON_BRIEF.name) == before
+    tab.reload()
+    expect(thread(tab, tid)).not_to_have_class(COLLAPSED)
+
+
+def test_the_readers_last_fold_or_unfold_wins_across_a_resolve_and_a_reopen(state, server, coduck, note, tmp_path, tab):
+    tid = asked(state, server, coduck, note, tmp_path, ON_ISSUE, resolved=False)
+    tab.goto(server.url(f"/issues/{ISSUE}/thread/{tid}"))
+    expect(thread(tab, tid).locator(cd("message"))).to_have_count(2)
+    # Opened from its address, and so unfolded once resolved, the thread folded from its icon stays folded.
+    icon_of(tab, tid).click()
+    expect(thread(tab, tid)).to_have_class(COLLAPSED)
+    server.comment("issues", ISSUE, "resolve", thread=tid).expect_ok()
+    expect_folded(tab, tid)
+    # Unfolded as a resolved thread, Open again shows it unfolded.
+    fold_of(tab, tid).click()
+    expect_unfolded(tab, tid, 2)
+    thread(tab, tid).locator(cd("thread-reopen")).click()
+    expect(thread(tab, tid)).to_have_attribute("data-state", "open")
+    expect(thread(tab, tid)).not_to_have_class(COLLAPSED)
+    expect(thread(tab, tid).locator(cd("message"))).to_have_count(2)
+
+
+def test_only_a_comment_of_the_agents_side_marks_a_folded_open_thread(state, server, coduck, note, tmp_path, tab):
+    tid = asked(state, server, coduck, note, tmp_path, ON_ISSUE, resolved=False)
+    opened(tab, server, ON_ISSUE)
+    icon_of(tab, tid).click()
+    expect(thread(tab, tid)).to_have_class(COLLAPSED)
+    server.comment("issues", ISSUE, "reply", thread=tid, body="The reviewer's own word, from another tab.").expect_ok()
+    expect(icon_of(tab, tid)).to_contain_text("3 comments")
+    expect(icon_of(tab, tid).locator(cd("thread-new"))).to_have_count(0)
+    coduck.ok(tmp_path, "issue", "reply", ISSUE, tid, note("The agent's word."))
+    expect(icon_of(tab, tid)).to_contain_text("4 comments")
+    expect(icon_of(tab, tid).locator(cd("thread-new"))).to_have_count(1)
+
+
+def test_a_fold_of_an_open_thread_in_the_inbox_lasts_while_another_issue_shows(state, server, coduck, note, tmp_path, tab):
+    tid = asked(state, server, coduck, note, tmp_path, IN_INBOX, resolved=False)
+    asked(state, server, coduck, note, tmp_path, Place(f"/inbox?group=off&issue={NEXT}", "issues", NEXT), resolved=False)
+    opened(tab, server, IN_INBOX)
+    icon_of(tab, tid).click()
+    expect(thread(tab, tid)).to_have_class(COLLAPSED)
+    tab.locator(cd("inbox-row", name=NEXT)).click()
+    expect(thread(tab, tid)).to_have_count(0)
+    coduck.ok(tmp_path, "issue", "reply", INBOXED, tid, note("The agent's word while another issue shows."))
+    tab.locator(cd("inbox-row", name=INBOXED)).click()
+    expect(thread(tab, tid)).to_have_class(COLLAPSED)
+    expect(icon_of(tab, tid)).to_contain_text("3 comments")
+    expect(icon_of(tab, tid).locator(cd("thread-new"))).to_have_count(1)
+
+
+def test_an_unfold_of_a_folded_open_thread_holds_when_it_is_resolved_elsewhere(state, server, coduck, note, tmp_path, tab):
+    tid = asked(state, server, coduck, note, tmp_path, ON_ISSUE, resolved=False)
+    opened(tab, server, ON_ISSUE)
+    icon_of(tab, tid).click()
+    expect(thread(tab, tid)).to_have_class(COLLAPSED)
+    icon_of(tab, tid).click()
+    expect(thread(tab, tid)).not_to_have_class(COLLAPSED)
+
+    server.comment("issues", ISSUE, "resolve", thread=tid).expect_ok()
+
+    expect_unfolded(tab, tid, 2)
+
+
+def test_a_fold_of_a_resolved_thread_holds_when_it_is_reopened_elsewhere(state, server, coduck, note, tmp_path, tab):
+    tid = asked(state, server, coduck, note, tmp_path, ON_ISSUE)
+    opened(tab, server, ON_ISSUE)
+    fold_of(tab, tid).click()
+    expect_unfolded(tab, tid, 2)
+    fold_of(tab, tid).click()
+    expect_folded(tab, tid)
+
+    coduck.ok(tmp_path, "issue", "reopen", ISSUE, tid)
+
+    expect(thread(tab, tid)).to_have_attribute("data-state", "open")
+    expect(thread(tab, tid)).to_have_class(COLLAPSED)
+    expect(icon_of(tab, tid)).to_have_attribute("aria-expanded", "false")
+
+
+def test_the_head_of_an_open_thread_stays_in_place_when_its_reply_box_opens(state, server, coduck, note, tmp_path, tab):
+    tid = asked(state, server, coduck, note, tmp_path, ON_ISSUE, resolved=False)
+    opened(tab, server, ON_ISSUE)
+    # What follows the icon in a head: the place the thread is on, or the quote of a passage being commented.
+    left = "(el) => el.querySelector('.th-head > :is(.comments-foldicon, .comments-icon)').nextElementSibling.getBoundingClientRect().left"
+    before = thread(tab, tid).evaluate(left)
+
+    thread(tab, tid).locator(cd("thread-reply")).click()
+
+    expect(reply_box(tab, tid)).to_be_visible()
+    assert abs(thread(tab, tid).evaluate(left) - before) < 0.5
+    # The head of a comment being written on a passage stands in line with it.
+    tab.locator(cd("text")).locator(cd("passage-comment")).first.click(force=True)
+    expect(tab.locator(cd("passage"))).to_be_visible()
+    assert abs(tab.locator(cd("passage")).evaluate(left) - tab.locator(cd("passage")).evaluate("(el) => el.querySelector('.th-head').getBoundingClientRect().left") - (before - thread(tab, tid).evaluate("(el) => el.querySelector('.th-head').getBoundingClientRect().left"))) < 0.5
+
