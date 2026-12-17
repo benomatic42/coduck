@@ -3,6 +3,7 @@
 from urllib.parse import urlencode
 
 import gitfixtures as g
+import gitstarts as gs
 import statefixtures as sf
 from conftest import Server
 
@@ -64,7 +65,9 @@ MALFORMED = {
 }
 
 
-def test_the_place_of_an_anchor_is_read_without_writing(repo, coduck, server, note, isolated):
+def test_the_place_of_an_anchor_is_read_without_writing(repo, coduck, start_server, note, isolated):
+    # A server whose sync takes no turn, so that it pushes nothing and records no head the branch moved to, rule 354.
+    server = start_server(argv=gs.quiet_server())
     name = coduck.opened(coduck(repo.worktree, "review", "new", note(g.DESCRIPTION)))
     store = sf.state_path(isolated)
     first = g.head(repo.worktree)
@@ -120,7 +123,6 @@ def test_the_place_of_an_anchor_is_read_without_writing(repo, coduck, server, no
         "the description on a text it never had": urlencode(Server.anchor(None, "new", (1, 1), blob=g.git(repo.root, "rev-parse", f"{head}:doc.md").strip()) | now),
         "the description by a commit": urlencode(Server.anchor(None, "new", (1, 1), gone) | now),
     }
-    server.settled()
     refs_before = (g.refs(repo.root), g.refs(store))
     state_before = state_files(isolated)
 

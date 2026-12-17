@@ -3,6 +3,7 @@
 from datetime import datetime
 
 import gitfixtures as g
+import gitstarts as gs
 import statefixtures as sf
 from conftest import AGENT, REVIEWER
 
@@ -150,7 +151,9 @@ def test_pull_clash_leaves_conflict_markers_and_marks_taken(repo, coduck, server
     assert g.read_review(store, name).edits[edit]["state"] == "taken"
 
 
-def test_pull_that_cannot_apply_leaves_the_edit_pending(repo, coduck, server, isolated, note):
+def test_pull_that_cannot_apply_leaves_the_edit_pending(repo, coduck, start_server, isolated, note):
+    # A server whose sync takes no turn, since a turn records the head the branch moves to, rule 354, beside the pull.
+    server = start_server(argv=gs.quiet_server())
     name = coduck.opened(coduck(repo.worktree, "review", "new", note(g.DESCRIPTION)))
     store = sf.state_path(isolated)
     edit = pending_edit(server, repo, name, "notes.txt", g.NOTES_ON_BRANCH + "epsilon\n")
