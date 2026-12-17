@@ -753,9 +753,12 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   (rule 547), whose code is one module named after it, `src/coduck/gh.py` and `src/coduck/herdr.py`, the one module
   that runs that program, with the standard library and CoDuck's own modules and no dependency: it runs its program
   for the user and reads CoDuck as the page and the command do, so nothing the server, the stored state or any other
-  command does depends on whether that program is installed. No module the server imports reaches either (rule 548,
-  `tests/test_seam.py`). A command that runs its program refuses without it, exit 1, after its own usage errors,
-  exit 2, and before anything else (rule 549); `gh pr link` and `herdr marks line` run none and need none.
+  command does depends on whether that program is installed. An integration may have more modules beside that one,
+  as the GitHub sync has beside `gh.py`: they run no program, and reach the integration's program through the module
+  named after it alone (rule 580, under "The GitHub sync"). No module the server imports reaches either, or a module
+  of the GitHub sync (rules 548 and 581, `tests/test_seam.py`). A command that runs its program refuses without it,
+  exit 1, after its own usage errors, exit 2, and before anything else (rule 549); `gh pr link` and
+  `herdr marks line` run none and need none.
   `gh pr link`, `gh pr watch` and the three commands
   of `herdr marks` read no state repository and no screen name and run with `recovers=False`, so that a status line
   that runs `herdr marks line` at each refresh never takes the lock of the log (rule 550). What the integration with
@@ -770,6 +773,21 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   no answer and an answer of another shape alike, asks nothing of herdr and leaves `marks.json` as it is (rule 534).
   The label of a review in the line is its short form as the page's `idOf` gives it (`herdr.id_of`): the branch with
   its round for a name by its branch, the id for a name of before 1.5.0.
+
+## The GitHub sync
+
+- The GitHub sync, `coduck gh sync`, is a part of the integration with gh, and its code is eight modules of its own
+  beside `gh.py`: `syncconfig.py`, `syncvalues.py`, `syncplan.py`, `syncdb.py`, `syncstores.py`, `syncgithub.py`,
+  `syncrun.py` and `synccommands.py`. The documentation, the docstrings and the tests call it the GitHub sync, never
+  the sync alone, which is that of a state repository with its remote. `gh.py` stays the one module that runs gh
+  (rule 580): the modules of the GitHub sync start no process, look no program up and open no connection, and of the
+  functions of `gh.py` that run gh they name `gh.api` alone, so that every request to GitHub is one that `gh api`
+  carries with the login the user gave gh, and the GitHub sync holds no credential. No module of the server imports
+  a module of the GitHub sync, itself or through another, and the server has no route for it (rule 581,
+  `tests/test_seam.py`). `syncconfig.py`, `syncvalues.py` and `syncplan.py` are pure, as `model.py` is (rule 582):
+  of CoDuck's modules each imports `common`, without its names that run git, `model`, `tasks` and those of the three
+  that stand before it alone, so that their tests read tables with no repository, no database and no GitHub. So
+  `syncvalues.STATES` repeats `issues.ISSUE_STATES`, and `tests/test_seam.py` holds the two equal.
 
 ## `coduck upgrade`
 

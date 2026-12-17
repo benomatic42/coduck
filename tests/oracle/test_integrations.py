@@ -2,7 +2,12 @@
 whose code is the one module of that name, the only one that runs the program, using the standard library and
 CoDuck's own modules alone; a command that runs its program refuses without it before anything else, and one that
 runs none needs none; a command of an integration that reads no state repository finishes nothing of the log of
-actions and reads no screen name; and the help says what each integration runs."""
+actions and reads no screen name; and the help says what each integration runs.
+
+Rules 580 to 582: the GitHub sync, coduck gh sync, is a part of the integration with gh whose code is modules of its
+own beside gh.py. They run no program and open no connection, and of what in gh.py runs gh they name its api alone;
+no module of the server imports one of them; and the pure ones among them import, of CoDuck's modules, common without
+its names that run git, model, tasks and each other alone."""
 
 import ast
 import importlib
@@ -10,6 +15,7 @@ import os
 import select
 import signal
 import socket
+import subprocess
 import sys
 import time
 import tomllib
@@ -27,7 +33,13 @@ from conftest import CLIUSER, WEBUSER, git_config
 ROOT = Path(__file__).resolve().parents[2]
 MODULES = ROOT / "src" / "coduck"
 PROGRAMS = ("gh", "herdr")
-GROUPS = (("gh",), ("gh", "pr"), ("herdr",), ("herdr", "marks"))
+GROUPS = (
+    ("gh",),
+    ("gh", "pr"),
+    # K1: the group gh sync.
+    ("herdr",),
+    ("herdr", "marks"),
+)
 # The calls that start a program or look one up on the PATH, by the name of their function.
 STARTERS = {"run", "Popen", "call", "check_call", "check_output", "which", "bounded", "execv", "execvp", "execvpe", "spawnv", "spawnvp", "create_subprocess_exec"}
 NO_GH = "runs gh, GitHub's command line program, which is not on the PATH; install it from https://cli.github.com and log in with gh auth login"
@@ -42,9 +54,25 @@ DESCRIPTIONS = {
 ONE_LINES = {
     (): {"gh": "work with pull requests on GitHub through gh", "herdr": "show reviews in herdr and discuss a thread in a new tab"},
     ("gh", "pr"): {"checkout": "check out a pull request with gh and open its review", "link": "print the address that opens a pull request filled in", "watch": "say how a branch's pull request stands, or wait for news on it"},
+    # The one lines of the commands of gh sync, in the order of its help, each under the line of its work stream.
+    # P: setup.
+    # K1: new, list and show.
+    # K2: plan and run.
+    # N: watch.
+    # K3: status, diff, take and retry.
+    # K2: log.
+    # K1: retire.
     ("herdr",): {"discuss": "discuss one thread in a new tab of herdr"},
     ("herdr", "marks"): {"watch": "keep the marks of the reviews in herdr current", "once": "set the marks once", "line": "print the reviews of a session for its status line"},
 }
+# The modules of the GitHub sync in the order they may import each other, and the pure ones among them.
+SYNC = ("syncconfig", "syncvalues", "syncplan", "syncdb", "syncstores", "syncgithub", "syncrun", "synccommands")
+PURE = ("syncconfig", "syncvalues", "syncplan")
+# What starts a process or looks a program up, by the start of its dotted name: modules of the standard library,
+# functions of os and of shutil, and the two functions of git.py that run a program their caller names.
+STARTS = ("subprocess", "pty", "multiprocessing", "asyncio", "os.system", "os.popen", "os.startfile", "os.exec", "os.spawn", "os.posix_spawn", "os.fork", "shutil.which", "coduck.git.bounded", "coduck.git.waited")
+# What opens a connection, by the start of its dotted name.
+CONNECTS = ("socket", "ssl", "http.client", "http.server", "urllib.request", "ftplib", "smtplib", "xmlrpc", "webbrowser")
 # A herdr that notes each start and refuses it, so that a command that runs herdr gets past its check and on.
 HERDR = """#!{python} -sS
 import sys
@@ -109,6 +137,60 @@ def programs_run(path: Path) -> set[str]:
         head = first.elts[0] if isinstance(first, ast.List | ast.Tuple) and first.elts else first
         if isinstance(head, ast.Constant) and isinstance(head.value, str) and head.value in PROGRAMS and (isinstance(first, ast.List) or function in STARTERS):
             found.add(head.value)
+    return found
+
+
+def reached(path: Path) -> set[str]:
+    """Every name a module reaches through an import, dotted from its top package: each module it imports, each name
+    it imports from one, and each attribute it reads of either, under whatever name the import binds it to."""
+    tree = ast.parse(path.read_text())
+    found: set[str] = set()
+    bound: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                found.add(alias.name)
+                bound[alias.asname or alias.name.partition(".")[0]] = alias.name if alias.asname else alias.name.partition(".")[0]
+        elif isinstance(node, ast.ImportFrom):
+            package = ".".join(part for part in ("coduck" if node.level else "", node.module or "") if part)
+            for alias in node.names:
+                found.add(f"{package}.{alias.name}")
+                bound[alias.asname or alias.name] = f"{package}.{alias.name}"
+    for node in ast.walk(tree):
+        chain: list[str] = []
+        root = node
+        while isinstance(root, ast.Attribute):
+            chain.insert(0, root.attr)
+            root = root.value
+        if chain and isinstance(root, ast.Name) and root.id in bound:
+            found.add(".".join([bound[root.id], *chain]))
+    return found
+
+
+def modules_of(names: set[str]) -> set[str]:
+    """The modules of CoDuck among the names a module reaches."""
+    return {parts[1] for parts in (name.split(".") for name in names) if parts[0] == "coduck" and len(parts) > 1 and (MODULES / f"{parts[1]}.py").is_file()}
+
+
+def naming(path: Path, first: set[str]) -> set[str]:
+    """The names given and every function and class at the top of a module that names one of them, itself or through
+    another of the module's."""
+    named = {node.name: {n.id for n in ast.walk(node) if isinstance(n, ast.Name)} for node in ast.parse(path.read_text()).body if isinstance(node, ast.FunctionDef | ast.ClassDef)}
+    found = set(first)
+    while more := {name for name, names in named.items() if names & found} - found:
+        found |= more
+    return found
+
+
+def given_a_list_of(path: Path, program: str) -> set[str]:
+    """The functions at the top of a module that give a call a list whose first element is the program's name."""
+    found: set[str] = set()
+    for function in ast.parse(path.read_text()).body:
+        if not isinstance(function, ast.FunctionDef):
+            continue
+        lists = [arg for node in ast.walk(function) if isinstance(node, ast.Call) for arg in node.args if isinstance(arg, ast.List) and arg.elts]
+        if any(isinstance(one.elts[0], ast.Constant) and one.elts[0].value == program for one in lists):
+            found.add(function.name)
     return found
 
 
@@ -252,3 +334,61 @@ def test_the_help_of_an_integration_says_what_it_runs(coduck, tmp_path):
 
     assert {group: flat(text) in flat(described[group].out) for group, text in DESCRIPTIONS.items()} == dict.fromkeys(DESCRIPTIONS, True)
     assert {(group, word): f"{word} {line}" in flat(listing[group].out) for group, lines in ONE_LINES.items() for word, line in lines.items()} == {(group, word): True for group, lines in ONE_LINES.items() for word in lines}
+
+
+# Rule 580.
+
+
+def test_the_modules_of_the_github_sync_run_no_program_and_reach_github_through_the_api_of_gh_alone():
+    """Each module of the GitHub sync is a module of the package with a docstring. None imports a module of the
+    standard library that starts a process or opens a connection, names a function of os or shutil that starts or
+    looks up a program, or names one of the two functions of git.py that run a program their caller names. Of the
+    functions of gh.py that run gh, itself or through another, they name api alone, so that every request to GitHub
+    is one that gh.py makes. The search finds each in a module that does it: gh.py runs gh through git.bounded, as
+    its pr_checkout does, and herdr.py opens a connection."""
+    paths = {module: MODULES / f"{module}.py" for module in SYNC}
+    missing = [module for module, path in paths.items() if not path.is_file()]
+    assert missing == [], "the package has every module of the GitHub sync"
+    names = {module: reached(path) for module, path in paths.items()}
+    running_gh = naming(MODULES / "gh.py", given_a_list_of(MODULES / "gh.py", "gh"))
+
+    assert [module for module, path in paths.items() if not ast.get_docstring(ast.parse(path.read_text()))] == []
+    assert "coduck.git.bounded" in reached(MODULES / "gh.py") and "pr_checkout" in running_gh
+    assert [name for name in reached(MODULES / "herdr.py") if name.startswith(CONNECTS)] != []
+    assert {module: found for module, reaches in names.items() if (found := sorted(name for name in reaches if name.startswith(STARTS)))} == {}
+    assert {module: found for module, reaches in names.items() if (found := sorted(name for name in reaches if name.startswith(CONNECTS)))} == {}
+    assert {module: found for module, reaches in names.items() if (found := sorted(reaches & {f"coduck.gh.{name}" for name in running_gh - {"api"}}))} == {}
+    assert {path.name: programs for path in paths.values() if (programs := programs_run(path))} == {}
+
+
+# Rule 581.
+
+
+def test_the_server_loads_no_module_of_the_github_sync():
+    """The modules of the GitHub sync are those of the package whose names start with sync, and the server, loaded
+    with every module it imports, has loaded none of them."""
+    listed = "import sys, coduck.server; print(sorted(name for name in sys.modules if name.startswith('coduck.sync')))"
+    served = subprocess.run([sys.executable, "-c", listed], capture_output=True, text=True, timeout=60, check=False)
+
+    assert sorted(path.stem for path in MODULES.glob("sync*.py")) == sorted(SYNC)
+    assert (served.returncode, served.stdout) == (0, "[]\n"), served.stderr
+
+
+# Rule 582.
+
+
+def test_the_pure_modules_of_the_github_sync_import_no_module_that_runs_git():
+    """Of CoDuck's modules, each of syncconfig, syncvalues and syncplan imports common, model, tasks and those of
+    the three that stand before it alone, and none names common's git or a function or class of common that runs
+    git, itself or through another of common's, as its settings do, under whatever name an import binds it to."""
+    paths = {module: MODULES / f"{module}.py" for module in PURE}
+    assert [module for module, path in paths.items() if not path.is_file()] == []
+    names = {module: reached(path) for module, path in paths.items()}
+    allowed = {module: {"common", "model", "tasks", *PURE[: PURE.index(module)]} for module in PURE}
+    running = naming(MODULES / "common.py", {"git"})
+    forbidden = tuple(f"coduck.common.{name}" for name in running)
+
+    assert PURE == SYNC[: len(PURE)]
+    assert "settings" in running and "Refused" not in running
+    assert {module: found for module, reaches in names.items() if (found := sorted(modules_of(reaches) - allowed[module]))} == {}
+    assert {module: found for module, reaches in names.items() if (found := sorted(name for name in reaches if any(name == one or name.startswith(f"{one}.") for one in forbidden)))} == {}

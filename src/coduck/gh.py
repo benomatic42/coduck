@@ -18,6 +18,7 @@ import sys
 import time
 import urllib.parse
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from coduck import common, git, issues, names, review, wrappers
@@ -57,6 +58,21 @@ class Misused(Exception):
 
 class Unread(Exception):
     """A look at a pull request that failed: gh ended with another code than 0, printed no JSON or lacked a field."""
+
+
+@dataclass(frozen=True)
+class ApiAnswer:
+    """The answer of GitHub's API to one request that gh carried: the HTTP status of the status line gh prints, 304
+    among them, the headers with their names in lower case, and the JSON of the body, None where it has none."""
+
+    status: int
+    headers: Mapping[str, str]
+    body: object | None
+
+
+class Unreached(Exception):
+    """A request to GitHub's API that got no answer: gh could not run, printed no status line or ran out of time. It
+    is a failure that goes away."""
 
 
 def gh_on_path(words: tuple[str, ...]) -> None:

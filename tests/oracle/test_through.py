@@ -334,6 +334,14 @@ def test_only_messages_can_be_posted_for_the_reviewer(repo, coduck, server, isol
         ("upgrade",): (repo.worktree, ("-p", "0")),
         ("gh", "pr", "link"): (repo.worktree, ("-R", "owner/lantern", "-b", "main", "-H", "owner:feature", "-t", "Read the record once", note("Read the record once.\n"))),
         ("gh", "pr", "watch"): (repo.worktree, ("-R", "owner/lantern", "-H", "owner:feature")),
+        # The commands of coduck gh sync, in the order of its help, each under the line of its work stream.
+        # P: gh sync setup.
+        # K1: gh sync new, list and show.
+        # K2: gh sync plan and run.
+        # N: gh sync watch.
+        # K3: gh sync status, diff, take and retry.
+        # K2: gh sync log.
+        # K1: gh sync retire.
         ("herdr", "marks", "watch"): (repo.worktree, ("-p", "0")),
         ("herdr", "marks", "once"): (repo.worktree, ("-p", "0")),
         ("herdr", "marks", "line"): (repo.worktree, (SESSION, "120", "0")),
