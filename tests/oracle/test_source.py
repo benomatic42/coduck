@@ -76,7 +76,7 @@ FORMATS_UNDER_THE_OLD_NAME = [ROOT / "src" / "coduck" / "schema" / str(number) f
 # The code that names what the versions through format 5 left behind, with its number of lines that do, and the
 # documents that tell how to move from them.
 OLD_NAME_IN_CODE = {"src/coduck/migrations.py": 2, "src/coduck/cli.py": 1, "tests/gitfixtures.py": 3}
-OLD_NAME_IN_TEXT = {"src/coduck/docs/reference.md", "AGENTS.md", "deploy/install.md", "src/coduck/SKILL.md"}
+OLD_NAME_IN_TEXT = {"src/coduck/docs/reference.md", "INVARIANTS.md", "deploy/install.md", "src/coduck/SKILL.md"}
 STRING_TOKENS = {tokenize.STRING, tokenize.FSTRING_MIDDLE}
 
 
@@ -216,7 +216,7 @@ def test_old_name_stays_only_where_it_is_history():
     in the few lines of code that name where those versions kept a review, its version trailer and its state
     folder, and in the documents that tell how to move; it is in no path and in no other line of the source, the
     tests, the documentation or the deployment files."""
-    beside = [ROOT / "README.md", ROOT / "AGENTS.md", ROOT / "pyproject.toml", *sorted(path for path in (ROOT / "deploy").rglob("*") if path.is_file())]
+    beside = [ROOT / "README.md", ROOT / "AGENTS.md", ROOT / "INVARIANTS.md", ROOT / "LAYOUT.md", ROOT / "pyproject.toml", *sorted(path for path in (ROOT / "deploy").rglob("*") if path.is_file())]
     files = [path for path in [*checked_files(), *beside] if not any(path.is_relative_to(kept) for kept in FORMATS_UNDER_THE_OLD_NAME)]
 
     def lines(path: Path) -> list[str]:
