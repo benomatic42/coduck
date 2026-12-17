@@ -767,6 +767,30 @@ def test_the_plus_of_a_block_taller_than_the_view_sits_in_its_visible_part(repo,
     expect(card.locator("[data-cd=composer]")).to_contain_text("Lines 3 to 204 at")
 
 
+def test_the_plus_of_a_tall_block_is_not_above_its_visible_part_where_the_file_stands_at_a_part_of_a_pixel(repo, server, name, page):
+    code = "".join(f"line {n} of the listing\n" for n in range(1, 201))
+    g.commit_files(repo.worktree, {"listing.md": f"# Listing\n\n```\n{code}```\n\nAfter the listing.\n"}, "Add a listing")
+    open_files(page, server, name)
+    card = page.locator('[data-cd=file][data-path="listing.md"]')
+    card.locator("[data-cd=view][data-view=rendered]").click()
+    block = card.locator(".ren-inner pre")
+    block.evaluate("(el) => el.scrollIntoView({ block: 'center' })")
+    col = page.locator("#col").bounding_box()
+    # Other fonts than this machine's put the top of the file a quarter of a pixel under a whole one, as this does.
+    inner = card.locator(".ren-inner")
+    inner.evaluate("(el, top) => { el.style.position = 'relative'; el.style.top = `${(((top - el.getBoundingClientRect().top - 0.25) % 1) + 1) % 1}px`; }", col["y"] if col else 0)
+    box, top = block.bounding_box(), inner.bounding_box()
+    assert col is not None and box is not None and top is not None and box["y"] < col["y"]
+    assert (col["y"] - top["y"]) % 1 == 0.25
+
+    page.mouse.move(box["x"] + 40, col["y"] + col["height"] / 2)
+
+    plus = card.locator(".hovertool [data-act=block-comment]")
+    expect(plus).to_be_visible()
+    at = plus.bounding_box()
+    assert at is not None and col["y"] <= at["y"] <= col["y"] + col["height"] - at["height"]
+
+
 def test_a_refresh_keeps_the_text_being_read_in_a_drafted_description(repo, server, name, page):
     text = "# A long description\n\n" + LONG
     draft = server.act_ok(name, "scratch", "describe", text=text).json["id"]

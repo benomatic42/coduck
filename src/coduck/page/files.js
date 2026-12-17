@@ -455,7 +455,7 @@ function mountMarkdown(inner, text, place, rows, split) {
     }
     const [ls, le] = R.lineRange(b);
     const view = (inner.closest(".split-pane") || scroller() || document.documentElement).getBoundingClientRect();
-    tool.style.top = `${Math.round(Math.max(b.getBoundingClientRect().top, view.top) - inner.getBoundingClientRect().top)}px`;
+    tool.style.top = `${Math.ceil(Math.max(b.getBoundingClientRect().top, view.top) - inner.getBoundingClientRect().top)}px`;
     // An output beside another has its plus on its own left edge, where the pointer reaches it from inside the output.
     const left = b.getBoundingClientRect().left - root.getBoundingClientRect().left;
     tool.style.left = `${left > 1 && b.matches(".cd-cmp-cols > [data-ls]") ? root.offsetLeft + left - 14 : root.offsetLeft - 52}px`;

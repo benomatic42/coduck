@@ -456,12 +456,16 @@ function menu(anchor, html, o) {
   m.setAttribute("role", "menu");
   m.innerHTML = html;
   layer().appendChild(m);
-  const r = opts.at || anchor.getBoundingClientRect();
-  m.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8))}px`;
-  m.style.top = `${r.bottom + 4 + m.offsetHeight > innerHeight ? Math.max(8, r.top - m.offsetHeight - 4) : r.bottom + 4}px`;
+  placed(m, opts.at || anchor.getBoundingClientRect());
   const input = m.querySelector("input");
   if (input) input.focus();
   return m;
+}
+// A popover stands inside the window: under r, the place of its control, where its height fits there, else above it.
+function placed(m, r, height) {
+  const h = height || m.offsetHeight;
+  m.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8))}px`;
+  m.style.top = `${r.bottom + 4 + h > innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4}px`;
 }
 function closeMenu() {
   const m = document.getElementById("ck-menu");
@@ -491,7 +495,9 @@ const layer = () => document.getElementById("ck-layer") || document.body;
 // item's part is the words of a line that stands before the first item of that part shown; o.ordered keeps the
 // items in their order while words are typed, where else those whose name the words begin come first.
 function finder(anchor, o) {
-  const m = menu(anchor, `${o.caption ? `<div class="tk-cap">${o.caption}</div>` : ""}<input class="tk-find" data-cd="ck-find" placeholder="${esc(o.placeholder || "Filter")}" autocomplete="off" spellcheck="false"><div class="tk-mlist"></div>`, { id: o.id, cls: `wide ck-finder ${o.cls || ""}` });
+  const control = anchor.getBoundingClientRect();
+  let tallest = 0;
+  const m = menu(anchor, `${o.caption ? `<div class="tk-cap">${o.caption}</div>` : ""}<input class="tk-find" data-cd="ck-find" placeholder="${esc(o.placeholder || "Filter")}" autocomplete="off" spellcheck="false"><div class="tk-mlist"></div>`, { id: o.id, cls: `wide ck-finder ${o.cls || ""}`, at: control });
   const input = m.querySelector("input");
   const list = m.querySelector(".tk-mlist");
   if (o.typed) {
@@ -513,6 +519,10 @@ function finder(anchor, o) {
       shown.map((x, k) => `${line(x, k)}<button type="button" class="tk-mi${k === 0 ? " on" : ""}" data-cd="ck-choice" data-value="${esc(x.it.value)}" data-i="${x.i}"${x.it.checked == null ? "" : ` aria-checked="${!!x.it.checked}"`}>${x.it.html}</button>`).join("") +
       (extra ? `<button type="button" class="tk-mi${shown.length ? "" : " on"}" data-cd="ck-new">${IC.plus}${extra}</button>` : "") +
       (!shown.length && !extra ? '<div class="tk-cap" data-cd="ck-none">Nothing matches.</div>' : "");
+    // The finder was placed before it had rows. It stands by the tallest it has been, so that it moves only where
+    // its rows would end outside the window, and not as the reader's words make its list shorter.
+    tallest = Math.max(tallest, m.offsetHeight);
+    placed(m, control, tallest);
   };
   const choose = (b) => {
     if (!b) return;
