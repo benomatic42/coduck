@@ -27,7 +27,7 @@ FOLDER = ROOT / "src" / "coduck" / "stored" / "syncconfig" / "1"
 SCHEMA = json.loads((FOLDER / "syncconfig.schema.json").read_text())
 # The schema as jsonschema reads it, with the check of the format of a date, which since asks for.
 VALIDATOR = Draft202012Validator(SCHEMA, format_checker=Draft202012Validator.FORMAT_CHECKER)
-ASKED_OF_THE_SCHEMA = (*sc.EXAMPLES, *sc.TAKEN, *sc.WRONG)
+ASKED_OF_THE_SCHEMA = (*sc.EXAMPLES, *sc.TAKEN, *sc.TAKEN_ALL_THE_SAME, *sc.WRONG)
 
 
 def named(cases) -> list[str]:
@@ -106,7 +106,7 @@ def test_the_table_holds_the_examples_and_the_wrong_sync_configs_of_the_design()
     tables = (ASKED_OF_THE_SCHEMA, sc.UNREADABLE, sc.BEYOND, sc.MEANINGS, sc.CLASHES, sc.PATHS)
 
     assert len(sc.EXAMPLES) == 5
-    assert [case.name for case in (*sc.EXAMPLES, *sc.TAKEN) if case.key is not None or case.words is not None] == []
+    assert [case.name for case in (*sc.EXAMPLES, *sc.TAKEN, *sc.TAKEN_ALL_THE_SAME) if case.key is not None or case.words is not None] == []
     assert len(sc.WRONG) >= 22
     assert tuple(named(sc.WRONG)[: len(sc.NAMED_BY_THE_DESIGN)]) == sc.NAMED_BY_THE_DESIGN
     assert len(sc.NAMED_BY_THE_DESIGN) == 12

@@ -350,7 +350,10 @@ def states_of_coduck(mapping: tuple[Row, ...]) -> None:
 
 
 def expanded(path: str, home: Path) -> str:
-    return f"{home}{path[1:]}" if path == "~" or path.startswith("~/") else path
+    """A path of a sync config for files in one form, so that one folder is one local issue store however it is
+    written: a `~` that starts it is the home folder, and a slash written twice, a slash at its end and a folder
+    written as one dot are left out."""
+    return str(home / path[2:].lstrip("/") if path.startswith("~/") else home if path == "~" else Path(path))
 
 
 def made(create_path: str, number: int, slug: str) -> Path:

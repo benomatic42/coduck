@@ -1,8 +1,9 @@
 """The table of the sync configs of the GitHub sync, rules 620 to 627, which `tests/oracle/test_gh_sync_config.py`
 reads with no repository, no database and no GitHub. Data alone: each sync config is the text of its TOML file.
 
-`EXAMPLES`, `TAKEN` and `WRONG` are the sync configs that the schema of format 1 is asked about: the five examples of
-the design, more that it takes, and those it refuses, each with the key and the words of its refusal. `UNREADABLE` are
+`EXAMPLES`, `TAKEN`, `TAKEN_ALL_THE_SAME` and `WRONG` are the sync configs that the schema of format 1 is asked about:
+the five examples of the design, more that it takes, those it takes that say no more than a smaller sync config
+does, and those it refuses, each with the key and the words of its refusal. `UNREADABLE` are
 texts that are no TOML, each with the line its refusal names. `BEYOND` are the sync configs that the schema takes and
 that the checks beyond it judge, rules 621 to 625, each with the sync attributes this version is taken to build.
 `MEANINGS` give what a sync config reads as, `CLASHES` two sync configs of one local issue store with the words of
@@ -273,21 +274,27 @@ github = "1.8.0"
 
 # More sync configs that the schema takes.
 TAKEN = (
-    Case("the format written as 1.0", "format = 1.0\n" + CODUCK + GITHUB),
     Case("the least poll_interval", PRODUCT + "poll_interval = 60\n"),
-    Case("a poll_interval written as 60.0", PRODUCT + "poll_interval = 60.0\n"),
     Case("another repository for a new twin", PRODUCT + 'create_in = "acme/triage"\n'),
     Case("every filter of every side, for CoDuck", PRODUCT + EVERY_FILTER),
     Case("a local filter for files", PRODUCT_FILES + '\n[product.files.filters]\nstate = ["doing"]\nlabels = { any = ["bug"] }\n'),
     Case("a project sync with every key of the side of GitHub", PROJECT + 'username = "ada"\npoll_interval = 3600\n\n[project.github.filters]\nauthor = ["ada"]\n\n[project.coduck.filters]\nstate = ["todo"]\n'),
+    Case("every sync attribute excluded", PRODUCT + '\n[sync]\nexcluded_fields = ["title", "text", "state", "labels", "assignees", "milestone", "projects", "comments"]\n'),
+    Case("rows of every mapped sync attribute, a side as one value and as a list", PRODUCT + EVERY_MAPPING),
+    Case("a text merged without a question", PRODUCT + '\n[sync]\ntext_merge = "auto"\n'),
+    Case("a GitHub Project of a user", FORMAT + PROJECT_CODUCK + GITHUB_OF_PROJECT_FILES),
+    Case("the sync table before the product, which TOML reads alike", 'format = 1\n\n[sync]\ntext_merge = "confirm"\n' + CODUCK + GITHUB),
+)
+
+# Sync configs that the schema takes and that say no more than a smaller one does: a whole number written with a
+# fraction of zero, and a table or a list that holds nothing.
+TAKEN_ALL_THE_SAME = (
+    Case("the format written as 1.0", "format = 1.0\n" + CODUCK + GITHUB),
+    Case("a poll_interval written as 60.0", PRODUCT + "poll_interval = 60.0\n"),
     Case("a sync table that holds nothing", PRODUCT + "\n[sync]\n"),
     Case("filters and mappings that hold nothing", PRODUCT + "\n[sync.filters]\n\n[sync.value_mappings]\n\n[product.coduck.filters]\n"),
     Case("no sync attribute in fields", PRODUCT + "\n[sync]\nfields = []\n"),
-    Case("every sync attribute excluded", PRODUCT + '\n[sync]\nexcluded_fields = ["title", "text", "state", "labels", "assignees", "milestone", "projects", "comments"]\n'),
-    Case("rows of every mapped sync attribute, a side as one value and as a list", PRODUCT + EVERY_MAPPING),
     Case("a mapping without rows", PRODUCT + "\n[sync.value_mappings]\nstate = []\n"),
-    Case("a text merged without a question", PRODUCT + '\n[sync]\ntext_merge = "auto"\n'),
-    Case("a GitHub Project of a user", FORMAT + PROJECT_CODUCK + GITHUB_OF_PROJECT_FILES),
 )
 
 # The sync configs that the schema refuses, each with the key and the words of its refusal. The first twelve are
@@ -317,6 +324,18 @@ WRONG = (
     Case("two keys the schema does not name, of which the first in the file is named", "format = 1\nzeta = 1\nalpha = 2\n" + CODUCK + GITHUB, "zeta", f"zeta {NO_KEY}"),
     Case("no format and a key the schema does not name, of which the format is named", 'name = "coduck"\n' + CODUCK + GITHUB, "format", "format is missing"),
     Case("a product that is no table", 'format = 1\nproduct = "3-coduck"\n', "product", "product must be a table"),
+    Case(
+        "a wrong repository and a wrong text_merge, of which the repository is named, wherever the file has it",
+        'format = 1\n\n[sync]\ntext_merge = "ask"\n' + CODUCK + '\n[product.github]\nrepo = "coduck"\n',
+        "product.github.repo",
+        f'product.github.repo {NO_REPO}: "coduck"',
+    ),
+    Case(
+        "a login that is empty and a key the schema does not name, of which the key is named",
+        PRODUCT + 'username = ""\ncolour = "green"\n',
+        "product.github.colour",
+        f"product.github.colour {NO_KEY}",
+    ),
     Case("neither coduck nor files", FORMAT + GITHUB, "product", "product holds one of coduck and files, and this one holds neither"),
     Case("a project with both coduck and files", FORMAT + PROJECT_CODUCK + PROJECT_FILES_TABLE + PROJECT_GITHUB, "project", "project holds one of coduck and files, and this one holds both"),
     Case("no side of GitHub", FORMAT + CODUCK, "product.github", "product.github is missing"),
@@ -669,6 +688,11 @@ MEANINGS = (
                 "milestone": ((("next",), ("1.8.0",)),),
             }
         },
+    ),
+    Meaning(
+        "paths written with a slash too many, a folder that is the same folder and a slash at the end",
+        FORMAT + '\n[project.files]\nglob = "~//work/./launch/*.md"\ncreate_in = "/home/ada/work//launch/{number}.md"\narchive = "~/work/launch/archive/"\n' + GITHUB_OF_PROJECT_FILES,
+        {"glob": "/home/ada/work/launch/*.md", "create_path": "/home/ada/work/launch/{number}.md", "archive": "/home/ada/work/launch/archive"},
     ),
     Meaning(
         "a pattern that starts in no home folder, and a ~ that starts no path",
