@@ -20,6 +20,7 @@ FILES = sf.PRODUCTS | {
     f"projects/{PROJECT}.md": sf.project("A sync that keeps everything", text="Every field and label goes both ways."),
 }
 ADDRESSED = re.compile(r"\baddressed\b")
+COLLAPSED = re.compile(r"\bcollapsed\b")
 PARAGRAPH = "Paragraph {n} of a text long enough that the page folds it above its comments."
 FOLDED = "".join(PARAGRAPH.format(n=n) + "\n\n" for n in range(1, 41))
 LONG = "".join(f"Line {n} of a comment long enough to push the next thread below the fold.\n\n" for n in range(30))
@@ -219,6 +220,24 @@ def test_back_from_a_thread_in_a_folded_text_returns_to_the_link_that_was_clicke
 
     expect(tab).to_have_url(re.compile(rf"/issues/{ISSUE}$"))
     pf.until(lambda: abs(top() - before) <= 2, what="the link where it stood before the move")
+
+
+def test_a_link_to_an_open_thread_the_reader_folded_unfolds_it_and_back_folds_it_again(isolated, server, tab):
+    sf.seed(isolated, FILES)
+    target = server.new_comment("issues", ISSUE, "The question.")
+    linking = server.new_comment("issues", ISSUE, f"See [the question](/issues/{ISSUE}/thread/{target}).")
+    tab.goto(server.url(f"/issues/{ISSUE}"))
+    thread(tab, target).locator(cd("thread-fold-open")).click()
+    expect(thread(tab, target)).to_have_class(COLLAPSED)
+
+    thread(tab, linking).locator(cd("thing-link", kind="issue", name=ISSUE)).click()
+
+    expect(thread(tab, target)).to_have_class(ADDRESSED)
+    expect(thread(tab, target)).not_to_have_class(COLLAPSED)
+    tab.go_back()
+    expect(tab).to_have_url(re.compile(rf"/issues/{ISSUE}$"))
+    expect(thread(tab, target)).to_have_class(COLLAPSED)
+    expect(thread(tab, target)).not_to_have_class(ADDRESSED)
 
 
 def test_a_second_click_on_the_link_of_the_thread_shown_adds_no_step_back(isolated, server, tab):

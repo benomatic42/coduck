@@ -233,7 +233,9 @@ function wireComments(redraw, arrive) {
         const box = scroller();
         const address = a.getAttribute("href");
         const link = box ? { address, n: linksTo(address).indexOf(a), at: a.getBoundingClientRect().top - box.getBoundingClientRect().top } : null;
-        const left = { top: box ? box.scrollTop : 0, whole: c.whole, opened: c.unfolded.has(a.dataset.thread) ? null : a.dataset.thread, link };
+        const to = a.dataset.thread;
+        const folded = c.folded.has(to) ? { thread: to, held: c.folded.get(to) } : null;
+        const left = { top: box ? box.scrollTop : 0, whole: c.whole, opened: c.unfolded.has(to) ? null : to, folded, link };
         history.replaceState({ ...(history.state || {}), left }, "");
         history.pushState({ thread: true }, "", address);
         at = location.pathname;
@@ -254,6 +256,7 @@ function wireComments(redraw, arrive) {
         // The reader comes back to where they left, not to the thread the address names, which is marked.
         c.whole = left.whole;
         if (left.opened && left.opened !== page.thread) c.unfolded.delete(left.opened);
+        if (left.folded && left.folded.thread !== page.thread) c.folded.set(left.folded.thread, left.folded.held);
         c.scrolled = true;
         const rest = { ...e.state };
         delete rest.left;
