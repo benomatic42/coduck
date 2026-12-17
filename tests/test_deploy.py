@@ -476,3 +476,14 @@ def test_the_test_workflow_checks_out_the_whole_history_and_its_tags_on_both_pla
     assert len(checkouts) == 1
     assert {key: step_settings(lines, checkouts[0]).get(key) for key in ("fetch-depth", "fetch-tags")} == {"fetch-depth": "0", "fetch-tags": "true"}
     assert [line.strip() for line in lines if line.strip().startswith(("os:", "runs-on:"))] == ["os: [ubuntu-latest, macos-latest]", "runs-on: ${{ matrix.os }}"]
+
+
+def test_the_test_workflow_installs_a_python_that_uv_manages_before_the_project():
+    """The tests of the upgrade run uv offline with a PATH of their own, which ends in /usr/bin and /bin, so the Python
+    they install with is there or one that uv manages: the workflow fetches one before uv makes the project's
+    environment, which then takes it too."""
+    lines = (ROOT / ".github" / "workflows" / "tests.yml").read_text().splitlines()
+    runs = [line.split("run:", 1)[1].strip() for line in lines if line.strip().startswith("run:")]
+
+    assert 'UV_PYTHON: "3.12"' in [line.strip() for line in lines]
+    assert runs[:2] == ['uv python install "$UV_PYTHON"', "uv sync"]
