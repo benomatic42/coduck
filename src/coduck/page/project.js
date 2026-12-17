@@ -1,15 +1,16 @@
 // The view of one project, at /projects/NAME: its head, with its state, title, product, labels, name, history, pin
 // and the bar of its issues by state; then the tabs Board, Brief and Reviews. A project CoDuck cannot read shows
 // what is wrong with its file and no board.
-// Takes esc and plural from state.js, the requests from things.js, the pieces from ui.js, the bar, the blocked
-// count, the pin and the pins from projects.js, the board from board.js, the comments on the brief from comments.js
-// and the way back from way.js. Offers mount, refresh, keys, key.
+// Takes CoDuck from core.js, esc and plural from state.js, the requests from things.js, the pieces from ui.js, the bar,
+// the blocked count, the pin and the pins from projects.js, the board from board.js, the comments on the brief and
+// the word that the address moved from comments.js and the way back from way.js. Offers mount, refresh, keys, key.
+import { CoDuck as R } from "./core.js";
 import { esc, plural } from "./state.js";
 import { viewAt, rows, set, text, add, remove, href, idOf, newest } from "./things.js";
 import { wrote, failed, IC, ISSUE_STATES, OPEN_STATES, pill, chip, num, head, facts, help, empty, problemBox, renderText, editText, keepPlace, timeless, timesNow, readFailed, failedRead, readWorked, on, pick, closesOwn, zoomButton, zoom } from "./ui.js";
 import { progressHtml, blockedHtml, pinButton, wirePins, pinsTold } from "./projects.js";
 import { readBoard, boardQuery, setBoard, wireBoard, boardHtml, boardKey, onlyBlocked, boardOrigin, landBoard, boardNames, moreMark } from "./board.js";
-import { commentsFor, wireComments, readMarks } from "./comments.js";
+import { commentsFor, wireComments, readMarks, addressMoved } from "./comments.js";
 import { opens, taken } from "./way.js";
 
 export { mount, refresh, keys, key };
@@ -85,7 +86,7 @@ async function mount(el, params) {
   opens(root, origin);
   wirePins();
   wireBoard(root, redraw);
-  wireComments(redraw);
+  wireComments(redraw, fromAddress);
   const click = (fn) => (b, e) => e.type === "click" && fn(b, e);
   on(
     "project-tab",
@@ -199,12 +200,36 @@ function gone(err) {
 
 const redraw = () => v && keepPlace(root, draw);
 
+// The query of the address as syncUrl wrote it last.
+let written = "";
 function syncUrl() {
   const q = new URLSearchParams();
   if (tab !== "board") q.set("tab", tab);
   boardQuery(q);
   const query = q.toString();
-  history.replaceState(history.state, "", `${location.pathname}${query ? `?${query}` : ""}${location.hash}`);
+  // A thread's address names the brief; on another tab the address is the project's own, with no thread marked and
+  // no anchor of the thread's.
+  const page = R.thingHere(location.pathname);
+  const leaves = tab !== "brief" && !!(page && page.thread);
+  if (leaves) talk.address(null);
+  written = query ? `?${query}` : "";
+  history.replaceState(history.state, "", `${leaves ? href("project", name) : location.pathname}${written}${leaves ? "" : location.hash}`);
+  addressMoved();
+}
+
+// Back and Forward within the page come to an address as a load does: the tab it names, the brief for a thread, and
+// the board as the address filters it. An address whose tab and query are those drawn needs no draw. The comments call
+// this before they mark the thread and put the reader's place back.
+function fromAddress() {
+  if (!root || !root.isConnected || !v || v.unreadable) return;
+  const p = new URLSearchParams(location.search);
+  const page = R.thingHere(location.pathname);
+  const to = page && page.thread ? "brief" : TABS.includes(p.get("tab")) ? p.get("tab") : "board";
+  if (to === tab && location.search === written) return;
+  readBoard(p);
+  if (page && page.thread) talk.address(page.thread, page.message);
+  tab = to;
+  redraw();
 }
 
 function setTab(to) {

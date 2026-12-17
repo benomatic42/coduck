@@ -7,14 +7,14 @@
 // Takes CoDuck from core.js, esc, plural, lineWords, messagesOf and the icons from state.js, the shell of a message,
 // its time, the line of a resolve or a reopen, the lines an outdated thread was written on, the numbers of a thread's
 // messages, the head of a thread that folds from threads.js, the requests and FOLDER from things.js and the pieces and
-// behaviours from ui.js. Offers commentsFor, wireComments, threadMarks, readMarks, keptUpload.
+// behaviours from ui.js. Offers commentsFor, wireComments, threadMarks, readMarks, keptUpload and addressMoved.
 import { CoDuck as R } from "./core.js";
 import { esc, plural, lineWords, messagesOf, I } from "./state.js";
 import { messageShell, messageLink, stateEventHtml, outdatedHtml, messageNumbers, foldHead } from "./threads.js";
 import { comments as readComments, summary, comment, readAgain, href, newest, FOLDER } from "./things.js";
 import { IC, toast, copy, failed, failedLine, failedRead, edited, on, attachButton, uploadingIn } from "./ui.js";
 
-export { commentsFor, wireComments, threadMarks, readMarks, keptUpload };
+export { commentsFor, wireComments, threadMarks, readMarks, keptUpload, addressMoved };
 
 // A text longer than this many characters is folded, so that the comments below it stay in reach.
 const LONG = 2400;
@@ -35,7 +35,13 @@ const STORED = "coduck.comment ";
 // The comments of each thing the page showed, by kind and name, and what redraws the view that holds them.
 const things = new Map();
 let redrawHost = () => {};
+let arriveHost = () => {};
 let wired = false;
+// The path of the address as the comments last knew it: a move of the history that keeps it is the browser's own.
+let at = location.pathname;
+const addressMoved = () => {
+  at = location.pathname;
+};
 // The selection as it was when a passage's button was pressed, before the press could change it.
 let pressed = null;
 
@@ -175,8 +181,19 @@ const fieldOf = (c, key) => document.querySelector(`textarea[data-keep="${CSS.es
 const owner = (c) => `data-thing="${esc(c.id)}"`;
 
 // redraw(c) draws the view again with the comments c, keeping the reader's place.
-function wireComments(redraw) {
+// redraw draws the view anew; arrive, where a view gives it, shows what the address names after a step of the
+// history, before the comments mark the thread it names.
+function wireComments(redraw, arrive) {
   redrawHost = redraw;
+  arriveHost = arrive || (() => {});
+  // A view wires once in a load, after the router wrote a name given short in full: the address known is the one
+  // shown, and a place an entry kept for the Back of the page that left it is no place of this load.
+  at = location.pathname;
+  if (history.state && history.state.left) {
+    const rest = { ...history.state };
+    delete rest.left;
+    history.replaceState(rest, "");
+  }
   if (!wired) {
     wired = true;
     document.addEventListener(
@@ -198,32 +215,58 @@ function wireComments(redraw) {
     window.addEventListener("keydown", unmark, true);
     // A plain click on the address of a thread of a thing whose comments the page shows moves to it in place, as a
     // review's thread does on its review, and Back comes back; any other opens the address.
-    // The entry left keeps where the page stood, which Back brings back; a move within the page to an anchor, which
-    // keeps the path, is the browser's own.
-    let at = location.pathname;
+    // The entry left keeps what the move changes and where the reader stood, and the Back that follows undoes the one
+    // and puts back the other, once: the move may unfold a long text or a thread, after which the same scroll alone
+    // is another place. The place is the link itself, by its address and its order among the links to it, with the
+    // scroll for a link that is gone. A move within the page to an anchor, which keeps the path and leaves no such
+    // entry, is the browser's own.
     const scroller = () => document.querySelector(".ck-main");
+    const linksTo = (address) => Array.from(document.querySelectorAll("a[data-cd=thing-link][data-thread]")).filter((x) => x.getAttribute("href") === address);
     document.addEventListener("click", (e) => {
       const a = e.target.closest && e.target.closest("a[data-cd=thing-link][data-thread]");
       if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || a.target === "_blank") return;
       const c = shownThing(a.dataset.kind, a.dataset.name);
       if (!c) return;
       e.preventDefault();
-      const box = scroller();
-      history.replaceState({ ...(history.state || {}), top: box ? box.scrollTop : 0 }, "");
-      history.pushState({ thread: true }, "", a.getAttribute("href"));
-      at = location.pathname;
+      // A link to the thread the address names already marks it again and leaves no step to go back over.
+      if (new URL(a.getAttribute("href"), location.href).pathname !== location.pathname) {
+        const box = scroller();
+        const address = a.getAttribute("href");
+        const link = box ? { address, n: linksTo(address).indexOf(a), at: a.getBoundingClientRect().top - box.getBoundingClientRect().top } : null;
+        const left = { top: box ? box.scrollTop : 0, whole: c.whole, opened: c.unfolded.has(a.dataset.thread) ? null : a.dataset.thread, link };
+        history.replaceState({ ...(history.state || {}), left }, "");
+        history.pushState({ thread: true }, "", address);
+        at = location.pathname;
+      }
       moveTo(c, a.dataset.thread, a.dataset.message == null ? null : Number(a.dataset.message));
     });
     window.addEventListener("popstate", (e) => {
-      if (location.pathname === at) return;
+      // The view first shows what the address names, as a project its brief for a thread.
+      arriveHost();
+      const left = e.state && e.state.left;
+      if (location.pathname === at && !left) return;
       at = location.pathname;
       const page = R.thingHere(location.pathname);
       const c = page && shownThing(page.kind, page.name);
       if (!c) return;
-      moveTo(c, page.thread || null, page.message == null ? null : page.message);
-      const top = e.state && e.state.top;
+      c.address(page.thread || null, page.message == null ? null : page.message);
+      if (left) {
+        // The reader comes back to where they left, not to the thread the address names, which is marked.
+        c.whole = left.whole;
+        if (left.opened && left.opened !== page.thread) c.unfolded.delete(left.opened);
+        c.scrolled = true;
+        const rest = { ...e.state };
+        delete rest.left;
+        history.replaceState(rest, "");
+      }
+      redrawHost(c);
       const box = scroller();
-      if (!page.thread && top != null && box) requestAnimationFrame(() => (box.scrollTop = top));
+      if (!left || !box) return;
+      requestAnimationFrame(() => {
+        const link = left.link && linksTo(left.link.address)[left.link.n];
+        if (link && link.getClientRects().length) box.scrollTop += link.getBoundingClientRect().top - box.getBoundingClientRect().top - left.link.at;
+        else box.scrollTop = left.top;
+      });
     });
   }
   const thingOf = (el) => things.get(el.dataset.thing);
