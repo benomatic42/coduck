@@ -158,14 +158,17 @@ let mermaidScript = null;
 // What Mermaid drew of each source in a block of each width, which a redraw puts back at once: Mermaid draws only
 // after a promise, once the reader's place has been put back, and a Gantt chart takes the width of its block.
 const drawings = new Map();
+const KEPT = 50;
+// Mermaid hangs the handlers of a diagram's click lines on what it draws, and a copy carries none.
+const BINDS = /^\s*click\s/m;
 let copies = 0;
 function renderMermaid(root) {
   if (!root.querySelector("pre.mermaid")) return Promise.resolve();
   // Every width is read before any copy goes in, so that the copies cost one layout and not one each.
-  const undrawn = Array.from(root.querySelectorAll("pre.mermaid:not([data-processed])"), (pre) => [pre, `${pre.clientWidth} ${pre.textContent}`]);
+  const undrawn = Array.from(root.querySelectorAll("pre.mermaid:not([data-processed])"), (pre) => [pre, BINDS.test(pre.textContent) ? null : `${pre.clientWidth} ${pre.textContent}`]);
   const fresh = [];
   for (const [pre, key] of undrawn) {
-    const drawn = drawings.get(key);
+    const drawn = key && drawings.get(key);
     if (!drawn) {
       fresh.push([pre, key]);
       continue;
@@ -188,7 +191,11 @@ function renderMermaid(root) {
     .then(() => {
       // Mermaid cannot finish a drawing in a block that a redraw took away meanwhile, and a copy is kept so that the
       // map holds the drawing alone and not the whole page it was drawn in, once a redraw replaced that page.
-      for (const [pre, key] of fresh) if (pre.isConnected && pre.childElementCount === 1) drawings.set(key, pre.firstElementChild.cloneNode(true));
+      for (const [pre, key] of fresh) {
+        if (!key || !pre.isConnected || pre.childElementCount !== 1) continue;
+        drawings.set(key, pre.firstElementChild.cloneNode(true));
+        if (drawings.size > KEPT) drawings.delete(drawings.keys().next().value);
+      }
       offerLarge(root);
     })
     .catch(() => {});

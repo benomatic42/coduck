@@ -197,6 +197,26 @@ def test_a_diagram_shown_in_a_block_of_another_width_is_drawn_for_that_width(rep
     assert drawn_narrow == narrow < wide
 
 
+LINKED = "```mermaid\ngantt\n  dateFormat YYYY-MM-DD\n  section Work\n  Read the change :a1, 2026-01-01, 3d\n  click a1 href \"https://example.invalid/plan\"\n```\n"
+OPENS = "() => { window.opened = []; window.open = (address) => { window.opened.push(address); return null; }; }"
+CLICKED = "(pre) => { window.opened.length = 0; pre.querySelector('rect[id$=a1]').dispatchEvent(new MouseEvent('click')); return window.opened; }"
+
+
+def test_a_diagram_with_a_link_on_a_task_keeps_the_link_through_a_redraw(repo, coduck, note, server, tab):
+    name = review_of(repo, coduck, note, guide(LINKED))
+    card = shown(tab, server, name, "rendered", direct=True)
+    diagrams_drawn(card, 1)
+    tab.evaluate(OPENS)
+    drawn = card.locator(".ren-inner pre.mermaid")
+    assert drawn.evaluate(CLICKED) == ["https://example.invalid/plan"]
+
+    server.new_thread(name, path=PATH, side="new", lines=(1, 1), commit=g.head(repo.worktree), body="A comment.")
+
+    expect(card.locator(cd("thread"))).to_have_count(1)
+    diagrams_drawn(card, 1)
+    assert drawn.evaluate(CLICKED) == ["https://example.invalid/plan"]
+
+
 def test_a_diagram_taken_off_the_page_before_mermaid_drew_it_is_drawn_when_it_comes_back(repo, coduck, note, server, tab):
     name = review_of(repo, coduck, note, guide())
     script = rp.held(tab, "GET", "/static/vendor/mermaid.min.js")
