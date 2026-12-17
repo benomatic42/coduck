@@ -1,0 +1,838 @@
+"""Rules 685 to 698: the side of GitHub of the GitHub sync. Every request to GitHub is a start of gh api with the
+user's own environment, read whatever gh exits with, and the sync holds no credential (685). No request deletes an
+issue, a comment or an item of a GitHub Project, and none transfers an issue: the sync takes away a label or
+assignees of an issue and nothing else (686, 687). A twin that was transferred is read at its new place and named
+as moved, one that was deleted is gone, one that a list lacks is read by its number, and one the login may not read
+is named with GitHub's answer and left alone (688 to 690). A look lists what changed since a time, in every state
+and with no other filter (691); its first page carries the tag of the last answer, and an answer of 304 costs none
+of the requests left (692); a changed answer names the time of its newest change (693). Requests go one at a time,
+with a pause after each write (694). Labels and assignees go as additions and removals (695). A create names no
+issue status and no state, an issue status is written by its node id in a request of its own, and Duplicate is
+never written (696). Every request is one of the list the stand-in knows (697). The comments of an issue are read
+by a request of their own, and a new comment moves the update time of its issue (698).
+
+The tests call syncgithub.GitHub in their own process, with the stand-in of tests/ghfixtures.py first on the
+PATH, whose gh api runs the stand-in for GitHub of tests/ghapi.py; no test sends a request to GitHub. What a rule
+says of a sync run, which reads a config and writes locally, is a test of that run, run in the child Python of
+ghfixtures.syncing and marked as expected to fail until the sync run is built."""
+
+from __future__ import annotations
+
+import inspect
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+import ghapi
+import ghfixtures as gh
+import statefixtures as sf
+import system
+from coduck import gh as coduck_gh
+from coduck import syncgithub
+from coduck.syncplan import Remote
+from conftest import Result
+
+DOUBLE = "-" * 2
+REPO = "pond/ducks"
+OTHER = "pond/geese"
+PROJECT = "orgs/pond/projects/7"
+MODULES = Path(coduck_gh.__file__).parent
+# The requests the GitHub sync sends, as the stand-in for GitHub notes each.
+OPS = {
+    "user",
+    "repository",
+    "issues",
+    "created",
+    "issue",
+    "create",
+    "update",
+    "add-labels",
+    "remove-label",
+    "add-assignees",
+    "remove-assignees",
+    "assignable",
+    "milestones",
+    "comments",
+    "post",
+    "statuses",
+    "set-status",
+    "project",
+    "items",
+    "items-of",
+    "add-item",
+    "archive-item",
+    "unarchive-item",
+}
+# The smallest sync config of a product in CoDuck, and the name the tests of a sync run register it under.
+NAME = "ducks"
+CONFIG = f'format = 1\n\n[product.coduck]\nproduct = "1-coduck"\n\n[product.github]\nrepo = "{REPO}"\n'
+LOCAL = "1-keep-the-split"
+# The child Python of a sync run that waits after each write, rule 694.
+PAUSE = 0.4
+PAUSED = f"import sys\nfrom coduck import cli, syncrun\nsyncrun.WRITE_PAUSE = {PAUSE}\nsyncrun.DOUBT_SECONDS = 0\nsys.exit(cli.main(sys.argv[1:]))\n"
+
+
+@pytest.fixture
+def stand_in(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> gh.Gh:
+    """The stand-in for gh, first on the PATH of the test's own process, with git alone behind it."""
+    made = gh.stand_in(tmp_path / "gh")
+    for name, value in made.env().items():
+        monkeypatch.setenv(name, value)
+    return made
+
+
+@pytest.fixture
+def hub(stand_in: gh.Gh) -> gh.GitHub:
+    """The GitHub behind the stand-in, with one repository that has issue statuses."""
+    made = gh.GitHub(stand_in.folder)
+    made.repo(REPO)
+    return made
+
+
+@pytest.fixture
+def github(hub: gh.GitHub) -> syncgithub.GitHub:
+    return syncgithub.GitHub()
+
+
+def sent(hub: gh.GitHub, *ops: str) -> list[gh.Request]:
+    return [one for one in hub.requests() if one.op in ops]
+
+
+def program(folder: Path, body: str) -> None:
+    """A gh of the test's own in the folder: a Python script of the body given."""
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "gh").write_text(f"#!{sys.executable} -sS\n{body}")
+    (folder / "gh").chmod(0o755)
+
+
+# gh.api: one request that gh api carries.
+
+
+def test_api_gives_the_status_the_headers_in_lower_case_and_the_json_of_the_body(hub):
+    hub.issue(REPO, "Keep the split")
+
+    answer = coduck_gh.api("GET", f"repos/{REPO}/issues/1")
+
+    assert answer.status == 200
+    assert isinstance(answer.body, dict) and answer.body["title"] == "Keep the split"
+    assert answer.headers["x-oauth-scopes"] == gh.SCOPES
+    assert answer.headers["etag"].startswith('W/"')
+    assert [name for name in answer.headers if name != name.lower()] == []
+
+
+def test_api_starts_gh_api_with_the_method_the_headers_and_the_body_on_standard_input(stand_in, hub):
+    hub.issue(REPO, "Keep the split")
+
+    coduck_gh.api("GET", f"repos/{REPO}/issues/1", headers={"If-None-Match": 'W/"none"'})
+    coduck_gh.api("POST", f"repos/{REPO}/issues", {"title": "Keep the height, too", "body": "It was lost.\n"})
+
+    read, create = stand_in.starts()
+    assert read.args == ["api", "-i", "-X", "GET", "-H", 'If-None-Match: W/"none"', f"repos/{REPO}/issues/1"]
+    assert create.args == ["api", "-i", "-X", "POST", DOUBLE + "input", "-", f"repos/{REPO}/issues"]
+    assert hub.requests()[-1].body == {"title": "Keep the height, too", "body": "It was lost.\n"}
+    assert hub.requests()[0].headers == {"if-none-match": 'W/"none"'}
+
+
+def test_api_reads_an_answer_of_304_which_has_no_body_though_gh_ends_with_1(hub):
+    hub.issue(REPO, "Keep the split")
+    tag = coduck_gh.api("GET", f"repos/{REPO}/issues/1").headers["etag"]
+
+    answer = coduck_gh.api("GET", f"repos/{REPO}/issues/1", headers={"If-None-Match": tag})
+
+    assert (answer.status, answer.body, answer.headers["etag"]) == (304, None, tag)
+
+
+def test_api_reads_an_answer_of_404_with_its_body_though_gh_ends_with_1(hub):
+    answer = coduck_gh.api("GET", f"repos/{REPO}/issues/5")
+
+    assert answer.status == 404
+    assert isinstance(answer.body, dict) and answer.body["message"] == "Not Found"
+
+
+def test_api_gives_no_body_for_an_answer_that_has_none(hub):
+    answer = coduck_gh.api("GET", f"repos/{REPO}/assignees/{gh.LOGIN}")
+
+    assert (answer.status, answer.body) == (204, None)
+
+
+@pytest.mark.parametrize(
+    ("out", "code", "expected"),
+    [
+        # What gh api -i was seen to print for an answer of 304 and for one of 404, each with exit 1.
+        ('HTTP/2.0 304 Not Modified\r\nEtag: "a1"\r\nX-Ratelimit-Remaining: 4999\r\n\r\n', 1, (304, {"etag": '"a1"', "x-ratelimit-remaining": "4999"}, None)),
+        ('HTTP/2.0 404 Not Found\r\nContent-Type: application/json; charset=utf-8\r\n\r\n{"message":"Not Found","status":"404"}', 1, (404, {"content-type": "application/json; charset=utf-8"}, {"message": "Not Found", "status": "404"})),
+        ('HTTP/1.1 201 Created\nLocation: there\n\n{"number": 4}\n', 0, (201, {"location": "there"}, {"number": 4})),
+        ("HTTP/2.0 204 No Content\r\n\r\n", 0, (204, {}, None)),
+    ],
+)
+def test_api_reads_the_status_line_whatever_gh_ends_with(tmp_path, monkeypatch, out: str, code: int, expected: tuple):
+    program(tmp_path / "bin", f"import sys\nsys.stdout.write({out!r})\nsys.stderr.write('gh: HTTP\\n')\nsys.exit({code})\n")
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+
+    answer = coduck_gh.api("GET", "user")
+
+    assert (answer.status, dict(answer.headers), answer.body) == expected
+
+
+def test_a_gh_that_cannot_start_is_unreached(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", str(gh.only_git(tmp_path / "git")))
+
+    with pytest.raises(coduck_gh.Unreached, match="gh api could not run"):
+        coduck_gh.api("GET", "user")
+
+
+def test_a_gh_that_prints_no_status_line_is_unreached_in_its_own_words(hub):
+    hub.refuse("user", 0, "error connecting to api.github.com")
+
+    with pytest.raises(coduck_gh.Unreached, match="error connecting to api.github.com"):
+        coduck_gh.api("GET", "user")
+
+
+def test_a_gh_that_outlives_its_time_is_stopped_with_its_group_and_unreached(tmp_path, monkeypatch):
+    program(tmp_path / "bin", f"import os, time\nopen({str(tmp_path / 'pid')!r}, 'w').write(str(os.getpid()))\ntime.sleep(60)\n")
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+    monkeypatch.setattr(coduck_gh, "API_SECONDS", 1)
+    began = time.monotonic()
+
+    with pytest.raises(coduck_gh.Unreached, match="did not end within 1 seconds"):
+        coduck_gh.api("GET", "user")
+
+    assert time.monotonic() - began < 30
+    assert not system.alive(int((tmp_path / "pid").read_text()))
+
+
+# Rule 685.
+
+
+def test_every_request_is_a_start_of_gh_api_in_the_users_environment_and_carries_no_credential(stand_in, hub, github, isolated, monkeypatch):
+    """Each method sends its requests by starting gh api, which finds the user's configuration of gh and whatever
+    token the user's environment holds; no argument and no header of a request holds a token."""
+    monkeypatch.setenv("GH_TOKEN", "the-token-of-the-user")
+    hub.project(PROJECT, "Ducks")
+
+    github.login()
+    github.repository(REPO)
+    made = github.create(REPO, "Keep the split", "It was lost.", ["bug"], [gh.LOGIN], None)
+    github.update(made.address, {"title": "Keep the split's height"})
+    github.changed(REPO, None, None)
+    github.statuses(REPO)
+    github.items(github.project(PROJECT)[0])
+
+    starts = stand_in.starts()
+    assert len(starts) == len(hub.requests()) >= 8
+    assert {tuple(start.args[:2]) for start in starts} == {("api", "-i")}
+    assert {start.env.get("GH_CONFIG_DIR") for start in starts} == {str(isolated.home / ".config" / "gh")}
+    assert {start.env.get("GH_TOKEN") for start in starts} == {"the-token-of-the-user"}
+    assert [start.args for start in starts if "the-token-of-the-user" in json.dumps(start.args)] == []
+    assert [one.headers for one in hub.requests() if one.headers] == []
+
+
+def test_the_github_sync_names_no_credential():
+    """Neither a module of the GitHub sync nor the function of gh.py that carries its requests names a token of gh,
+    a header that carries one, or the command of gh that prints one."""
+    words = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "Authorization", "auth token", "hosts.yml")
+    texts = {path.name: path.read_text() for path in sorted(MODULES.glob("sync*.py"))} | {"gh.api": inspect.getsource(coduck_gh.api)}
+
+    assert len(texts) == 9
+    assert {name: found for name, text in texts.items() if (found := [word for word in words if word.casefold() in text.casefold()])} == {}
+
+
+# Rules 686 and 687.
+
+
+def test_no_request_deletes_an_issue_a_comment_or_an_item_and_none_transfers_an_issue(hub, github):
+    """Every write the side of GitHub has, made once: the only requests that take something away are the removal
+    of a label and of assignees of an issue, and the only mutations those that set an issue status, put an item in,
+    archive it and bring it back. The issue, its comment and its item are all still there."""
+    hub.repo(OTHER, assignable=(gh.LOGIN, "mallard"))
+    project = hub.project(PROJECT, "Ducks")
+    made = github.create(OTHER, "Keep the split", "It was lost.", ["bug", "page"], [gh.LOGIN], None)
+    github.update(made.address, {"title": "Keep the split's height", "body": "Lost on every row."})
+    github.set_status(made.node_id, "S_3")
+    github.add_labels(made.address, ["urgent"])
+    github.remove_label(made.address, "bug")
+    github.add_assignees(made.address, ["mallard"])
+    github.remove_assignees(made.address, [gh.LOGIN])
+    posted = github.post(made.address, "Seen on the board as well.")
+    item = github.add_item(project, made.node_id)
+    github.archive_item(project, item)
+    github.unarchive_item(project, item)
+
+    writes = [one for one in hub.requests() if one.method != "GET"]
+    mutations = [str(one.body["query"]).split("{")[1].split("(")[0].strip() for one in writes if isinstance(one.body, dict) and str(one.body.get("query", "")).startswith("mutation")]
+    assert [(one.op, one.path) for one in writes if one.method == "DELETE"] == [("remove-label", "repos/pond/geese/issues/1/labels/bug"), ("remove-assignees", "repos/pond/geese/issues/1/assignees")]
+    assert mutations == ["updateIssue", "addProjectV2ItemById", "archiveProjectV2Item", "unarchiveProjectV2Item"]
+    assert hub.unsent() == []
+    held = hub.state_of(made.address)
+    assert (held["deleted"], held["moved_to"], held["repo"]) == (False, None, OTHER)
+    assert [comment["id"] for comment in held["comments"]] == [posted.id]
+    assert [(one["id"], one["archived"]) for one in hub.items_of(PROJECT)] == [(item, False)]
+
+
+# Rules 688 to 690.
+
+
+@pytest.mark.parametrize("raw", [False, True])
+def test_a_twin_that_was_transferred_is_read_at_its_new_place_and_named_as_moved(hub, github, raw: bool):
+    """gh follows GitHub to the new place, so the answer is the issue of another repository than the one asked
+    for; where the answer is GitHub's own 301, the issue is read at the place that answer names."""
+    hub.repo(OTHER)
+    twin = hub.issue(REPO, "Keep the split", "It was lost.")
+    moved = hub.transfer(twin, OTHER, raw=raw)
+
+    read = github.issue(twin, None)
+
+    assert (read.kind, read.moved_to) == ("moved", moved)
+    assert read.issue is not None and (read.issue.address, read.issue.values["title"]) == (moved, "Keep the split")
+    assert read.etag == github.issue(moved, None).etag
+    assert [one.status for one in sent(hub, "issue")][:1] == [301 if raw else 200]
+
+
+def test_a_twin_that_was_deleted_is_gone(hub, github):
+    twin = hub.issue(REPO, "Keep the split")
+    hub.delete(twin)
+
+    assert github.issue(twin, None) == syncgithub.Read("gone", None, None, None)
+    assert [one.status for one in hub.requests()] == [410]
+
+
+def test_a_new_twin_that_a_list_lacks_is_read_by_its_number(hub, github):
+    """Rule 689: GitHub's list holds a new issue only some seconds after it was made, while a read by its number
+    finds it at once."""
+    hub.lag(3)
+    made = github.create(REPO, "Keep the split", "It was lost.", [], [], None)
+
+    listed = github.changed(REPO, None, None)
+    read = github.issue(made.address, None)
+
+    assert [one.address for one in listed.issues] == []
+    assert (read.kind, read.moved_to) == ("ok", None)
+    assert read.issue is not None and (read.issue.address, read.issue.values["title"]) == (made.address, "Keep the split")
+
+
+@pytest.mark.parametrize("status", [404, 403])
+def test_a_twin_the_login_may_not_read_is_unreadable_with_the_answer_of_github(hub, github, status: int):
+    """Rule 690: GitHub answers 404 for a repository the login may not read and 403 for one it may not reach for
+    another reason; neither says that the twin is gone, and no request follows the read."""
+    twin = hub.issue(REPO, "Keep the split")
+    if status == 404:
+        hub.hide(REPO)
+    else:
+        hub.refuse("issue", 403, "Resource protected by organization SAML enforcement.")
+
+    read = github.issue(twin, 'W/"the-tag-of-the-last-read"')
+
+    assert (read.kind, read.issue, read.etag, read.moved_to, read.status) == ("unreadable", None, None, None, status)
+    assert read.answer == ("Not Found" if status == 404 else "Resource protected by organization SAML enforcement.")
+    assert [(one.method, one.op) for one in hub.requests()] == [("GET", "issue")]
+
+
+def test_a_twin_read_with_the_tag_of_its_last_read_is_the_same_while_it_did_not_change(hub, github):
+    twin = hub.issue(REPO, "Keep the split")
+    first = github.issue(twin, None)
+    left = hub.remaining()
+
+    again = github.issue(twin, first.etag)
+    hub.edit(twin, title="Keep the split's height")
+    changed = github.issue(twin, first.etag)
+
+    assert again == syncgithub.Read("same", None, first.etag, None)
+    assert hub.remaining() == left - 1
+    assert changed.kind == "ok" and changed.etag != first.etag
+    assert changed.issue is not None and changed.issue.values["title"] == "Keep the split's height"
+
+
+# Rules 691 to 693.
+
+
+def test_a_look_lists_what_changed_since_a_time_in_every_state_and_with_no_other_filter(hub, github):
+    """The request names the time and asks for open and closed issues alike, oldest change first; it names no
+    label, assignee, milestone or issue status, so a twin that lost its label or was closed is in the answer."""
+    old = hub.issue(REPO, "Told long ago", labels=["page"])
+    kept = hub.issue(REPO, "Keep the split", labels=["page"], assignees=[gh.LOGIN], milestone="1.8.0")
+    closed = hub.issue(REPO, "Done with", labels=["page"])
+    since = hub.state_of(kept)["updated_at"]
+    hub.edit(kept, labels=[])
+    hub.edit(closed, status="Done")
+
+    listing = github.changed(REPO, since, None)
+
+    (request,) = sent(hub, "issues")
+    assert (request.method, request.path) == ("GET", f"repos/{REPO}/issues")
+    assert request.query == {"state": "all", "per_page": "100", "sort": "updated", "direction": "asc", "page": "1", "since": since}
+    assert request.headers == {}
+    assert [one.address for one in listing.issues] == [kept, closed] and old not in [one.address for one in listing.issues]
+    assert listing.issues[0] == Remote(kept, {"title": "Keep the split", "text": "", "state": "S_2", "labels": frozenset(), "assignees": frozenset({gh.LOGIN}), "milestone": "1.8.0"}, hub.state_of(kept)["node_id"], gh.LOGIN, hub.state_of(kept)["updated_at"], frozenset())
+    assert listing.issues[1].values["state"] == "S_6"
+    assert (listing.same, listing.etag is not None) == (False, True)
+
+
+def test_the_first_look_reads_the_whole_list_page_by_page_and_leaves_pull_requests_out(hub, github):
+    made = [hub.issue(REPO, f"Issue {number}") for number in range(1, 102)]
+    pull = hub.pull_request(REPO)
+
+    listing = github.changed(REPO, None, None)
+
+    assert [one.query for one in sent(hub, "issues")] == [{"state": "all", "per_page": "100", "sort": "updated", "direction": "asc", "page": page} for page in ("1", "2")]
+    assert [one.address for one in listing.issues] == made
+    assert pull not in [one.address for one in listing.issues]
+    assert listing.newest == hub.state_of(pull)["updated_at"]
+
+
+def test_page_1_is_sent_again_with_its_tag_and_an_answer_of_304_is_the_same_list_at_no_cost(hub, github):
+    """Rule 692: the tag goes with page 1 alone. While nothing changed the answer is 304, which is read as the same
+    list and is not counted against the requests left; once something changed, every page is read again."""
+    made = [hub.issue(REPO, f"Issue {number}") for number in range(1, 102)]
+    since = hub.state_of(made[0])["updated_at"]
+    first = github.changed(REPO, since, None)
+    left = hub.remaining()
+
+    again = github.changed(REPO, since, first.etag)
+    once_more = github.changed(REPO, since, first.etag)
+
+    assert (again, once_more) == (syncgithub.Listing(True, (), first.etag, None),) * 2
+    assert hub.remaining() == left
+    assert [(one.query["page"], one.headers, one.status) for one in sent(hub, "issues")[2:]] == [("1", {"if-none-match": first.etag}, 304)] * 2
+
+    hub.edit(made[4], title="Keep the split")
+    changed = github.changed(REPO, since, first.etag)
+
+    assert [(one.query["page"], one.headers, one.status) for one in sent(hub, "issues")[4:]] == [("1", {"if-none-match": first.etag}, 200), ("2", {}, 200)]
+    assert (changed.same, len(changed.issues), changed.issues[-1].address) == (False, 101, made[4])
+    assert changed.etag not in (None, first.etag)
+    assert hub.remaining() == left - 2
+
+
+def test_a_changed_listing_names_the_time_of_its_newest_change(hub, github):
+    """Rule 693: the half the side of GitHub holds. The sync run moves the time it reads from to one minute before
+    this one."""
+    first, second = hub.issue(REPO, "Keep the split"), hub.issue(REPO, "Keep the height")
+    hub.edit(first, title="Keep the split's height")
+
+    listing = github.changed(REPO, None, None)
+
+    assert listing.newest == hub.state_of(first)["updated_at"] > hub.state_of(second)["updated_at"]
+    assert github.changed(REPO, None, listing.etag).newest is None
+    assert syncgithub.GitHub().changed(REPO, listing.newest, None).issues[0].address == first
+
+
+# Rule 694.
+
+
+def test_a_pause_follows_each_write_and_no_read(hub, monkeypatch):
+    """The call that the sync run wraps around gh.api waits after each request that writes, for as long as the
+    pause it is given says at that moment: after a create, an update, a removal and a mutation of GraphQL, and
+    neither after a read nor after a query of GraphQL."""
+    pause = [0.3]
+    slept: list[float] = []
+    monkeypatch.setattr(syncgithub, "time", SimpleNamespace(sleep=slept.append))
+    github = syncgithub.GitHub(syncgithub.paced(coduck_gh.api, lambda: pause[0]))
+
+    github.login()
+    github.statuses(REPO)
+    github.changed(REPO, None, None)
+    github.assignable(REPO, gh.LOGIN)
+    assert slept == []
+    made = github.create(REPO, "Keep the split", "", ["bug"], [], None)
+    github.issue(made.address, None)
+    github.update(made.address, {"title": "Keep the split's height"})
+    github.set_status(made.node_id, "S_3")
+    github.remove_label(made.address, "bug")
+    pause[0] = 0.1
+    github.post(made.address, "Fixed in the next release.")
+    github.comments(made.address)
+
+    assert slept == [0.3, 0.3, 0.3, 0.3, 0.1]
+    assert [one.op for one in hub.requests() if one.method != "GET" and one.op != "statuses"] == ["create", "update", "set-status", "remove-label", "post"]
+
+
+def test_requests_go_one_at_a_time_and_the_next_one_starts_no_sooner_than_the_pause_after_a_write(hub):
+    """Each request has been answered before the next one starts, and the one after a write comes to GitHub no
+    sooner than the pause after that write was answered."""
+    github = syncgithub.GitHub(syncgithub.paced(coduck_gh.api, lambda: 0.3))
+
+    made = github.create(REPO, "Keep the split", "", [], [], None)
+    github.update(made.address, {"title": "Keep the split's height"})
+    github.set_status(made.node_id, "S_3")
+    github.issue(made.address, None)
+
+    create, _, update, status, read = hub.requests()
+    assert [one.op for one in (create, update, status, read)] == ["create", "update", "set-status", "issue"]
+    assert min(update.at - create.at, status.at - update.at, read.at - status.at) >= 0.3
+    assert [one.at for one in hub.requests()] == sorted(one.at for one in hub.requests())
+
+
+def test_the_pause_follows_a_write_that_got_no_answer(hub):
+    """A write that gh did not finish may have reached GitHub all the same, so the next request waits as well."""
+    github = syncgithub.GitHub(syncgithub.paced(coduck_gh.api, lambda: 0.3))
+    hub.refuse("create", 0, "error connecting to api.github.com")
+    began = time.monotonic()
+
+    with pytest.raises(syncgithub.Passing):
+        github.create(REPO, "Keep the split", "", [], [], None)
+
+    assert time.monotonic() - began >= 0.3
+
+
+# Rule 695.
+
+
+def test_labels_and_assignees_go_as_additions_and_removals(hub, github):
+    """One request adds a set of labels, one takes one label away, one adds a set of assignees and one takes a set
+    of them away, each answered with what the issue holds then; an update of an issue carries neither."""
+    hub.repo(OTHER, assignable=(gh.LOGIN, "mallard", "teal"))
+    twin = hub.issue(OTHER, "Keep the split", labels=["bug", "page", "old"], assignees=[gh.LOGIN, "teal"])
+
+    assert github.add_labels(twin, ["urgent", "split/height"]) == {"bug", "page", "old", "urgent", "split/height"}
+    assert github.remove_label(twin, "old") == {"bug", "page", "urgent", "split/height"}
+    assert github.remove_label(twin, "split/height") == {"bug", "page", "urgent"}
+    assert github.add_assignees(twin, ["mallard"]) == {gh.LOGIN, "teal", "mallard"}
+    assert github.remove_assignees(twin, [gh.LOGIN, "teal"]) == {"mallard"}
+    with pytest.raises(ValueError, match="labels"):
+        github.update(twin, {"labels": ["bug"]})
+    with pytest.raises(ValueError, match="assignees"):
+        github.update(twin, {"title": "Keep the split's height", "assignees": []})
+
+    assert [(one.method, one.path, one.body) for one in hub.requests()] == [
+        ("POST", "repos/pond/geese/issues/1/labels", {"labels": ["urgent", "split/height"]}),
+        ("DELETE", "repos/pond/geese/issues/1/labels/old", None),
+        ("DELETE", "repos/pond/geese/issues/1/labels/split%2Fheight", None),
+        ("POST", "repos/pond/geese/issues/1/assignees", {"assignees": ["mallard"]}),
+        ("DELETE", "repos/pond/geese/issues/1/assignees", {"assignees": [gh.LOGIN, "teal"]}),
+    ]
+    assert (hub.state_of(twin)["labels"], hub.state_of(twin)["assignees"], hub.state_of(twin)["title"]) == (["bug", "page", "urgent"], ["mallard"], "Keep the split")
+
+
+# Rule 696.
+
+
+def test_a_create_names_no_issue_status_and_no_state_and_the_new_issue_is_open(hub, github):
+    made = github.create(REPO, "Keep the split", "It was lost.", ["bug"], [gh.LOGIN], None)
+
+    (request,) = sent(hub, "create")
+    assert (request.method, request.path) == ("POST", f"repos/{REPO}/issues")
+    assert request.body == {"title": "Keep the split", "body": "It was lost.", "labels": ["bug"], "assignees": [gh.LOGIN]}
+    assert made.values == {"title": "Keep the split", "text": "It was lost.", "state": "S_2", "labels": frozenset({"bug"}), "assignees": frozenset({gh.LOGIN}), "milestone": None}
+    assert (hub.state_of(made.address)["state"], hub.state_of(made.address)["status"]) == ("open", "Backlog")
+
+
+def test_an_issue_status_is_written_by_its_node_id_in_a_request_of_its_own(hub, github):
+    """Done closes the issue as completed and Todo opens it again, each by the one request that sets the issue
+    status: no update names a state."""
+    made = github.create(REPO, "Keep the split", "", [], [], None)
+
+    github.set_status(made.node_id, "S_6")
+    closed = hub.state_of(made.address)
+    github.set_status(made.node_id, "S_3")
+
+    assert [one.body["variables"] for one in sent(hub, "set-status") if isinstance(one.body, dict)] == [{"issue": made.node_id, "status": "S_6"}, {"issue": made.node_id, "status": "S_3"}]
+    assert [one.body for one in sent(hub, "update")] == []
+    assert (closed["state"], closed["state_reason"], closed["status"]) == ("closed", "completed", "Done")
+    assert (hub.state_of(made.address)["state"], hub.state_of(made.address)["status"]) == ("open", "Todo")
+    assert github.issue(made.address, None).issue == Remote(made.address, made.values | {"state": "S_3"}, made.node_id, gh.LOGIN, hub.state_of(made.address)["updated_at"], frozenset())
+
+
+def test_an_update_carries_what_it_was_given_and_a_state_only_when_asked(hub, github):
+    hub.repo(OTHER, statuses=False, milestones=("1.8.0",))
+    twin = hub.issue(OTHER, "Keep the split", "It was lost.")
+
+    renamed = github.update(twin, {"title": "Keep the split's height"})
+    planned = github.update(twin, {"milestone": 1})
+    closed = github.update(twin, {"state": "closed", "state_reason": "not_planned"})
+    cleared = github.update(twin, {"body": "", "milestone": None})
+
+    assert [one.body for one in hub.requests()] == [{"title": "Keep the split's height"}, {"milestone": 1}, {"state": "closed", "state_reason": "not_planned"}, {"body": "", "milestone": None}]
+    assert (renamed.values["title"], renamed.values["state"], planned.values["milestone"]) == ("Keep the split's height", "open", "1.8.0")
+    assert closed.values["state"] == "closed:not_planned"
+    assert (cleared.values["text"], cleared.values["milestone"], cleared.values["state"]) == ("", None, "closed:not_planned")
+    with pytest.raises(ValueError, match="status"):
+        github.update(twin, {"status": "S_6"})
+
+
+def test_the_issue_status_duplicate_is_never_sent(hub, github):
+    """Duplicate needs the issue that this one duplicates, which the sync does not know: once the side of GitHub
+    has read the issue statuses of a repository, it refuses to set one of that category and sends nothing."""
+    made = github.create(REPO, "Keep the split", "", [], [], None)
+    duplicate = next(one.id for one in github.statuses(REPO) or () if one.category == "duplicate")
+    before = len(hub.requests())
+
+    with pytest.raises(syncgithub.Refusal, match="never written") as refused:
+        github.set_status(made.node_id, duplicate)
+
+    assert refused.value.status == 422
+    assert len(hub.requests()) == before
+    assert hub.state_of(made.address)["status"] == "Backlog"
+
+
+# Rule 697.
+
+
+def test_every_request_the_side_of_github_sends_is_one_the_stand_in_knows(hub, github):
+    """Each method of the side of GitHub, called once: the stand-in takes every request for one of the list, and
+    between them they are the whole list."""
+    hub.repo(OTHER, milestones=("1.8.0",))
+    project = hub.project(PROJECT, "Ducks")
+    hub.project("users/drake/projects/2", "Mine")
+    twin = hub.issue(OTHER, "Keep the split", labels=["old"])
+    hub.comment(twin, "Seen on the board as well.", by="mallard")
+
+    github.login()
+    github.scopes()
+    github.repository(OTHER)
+    github.statuses(OTHER)
+    github.changed(OTHER, None, None)
+    read = github.issue(twin, None)
+    github.created_by(OTHER, gh.LOGIN, hub.state_of(twin)["created_at"])
+    made = github.create(OTHER, "Keep the height", "", [], [], 1)
+    github.update(made.address, {"title": "Keep the height, too"})
+    github.set_status(made.node_id, "S_3")
+    github.add_labels(twin, ["bug"])
+    github.remove_label(twin, "old")
+    github.add_assignees(twin, [gh.LOGIN])
+    github.remove_assignees(twin, [gh.LOGIN])
+    github.assignable(OTHER, "mallard")
+    github.milestones(OTHER)
+    github.comments(twin)
+    github.post(twin, "Fixed in the next release.")
+    github.project("users/drake/projects/2")
+    assert read.issue is not None
+    item = github.add_item(project, read.issue.node_id)
+    github.items(project)
+    github.items_of(read.issue.node_id)
+    github.archive_item(project, item)
+    github.unarchive_item(project, item)
+
+    assert [one.op for one in hub.requests() if one.op == "unknown"] == []
+    assert {one.op for one in hub.requests()} == OPS
+    assert hub.unsent() == []
+
+
+# Rule 698.
+
+
+def test_the_comments_of_an_issue_are_read_and_a_new_one_moves_its_update_time(hub, github):
+    """The comments come by a request of their own, in the order they were made. A new comment moves the update
+    time of its issue, so a look finds the issue changed, which is when the sync run reads its comments."""
+    twin, quiet = hub.issue(REPO, "Keep the split"), hub.issue(REPO, "Keep the height")
+    first = hub.comment(twin, "Seen on the board as well.", by="mallard")
+    seen = github.changed(REPO, None, None)
+    second = hub.comment(twin, "And in the list.", by="teal")
+
+    comments = github.comments(twin)
+    posted = github.post(twin, "Fixed in the next release.\n")
+    look = github.changed(REPO, seen.newest, seen.etag)
+
+    held = hub.state_of(twin)["comments"]
+    assert comments == (
+        syncgithub.Comment(first, f"https://github.com/{REPO}/issues/1#issuecomment-{first}", "mallard", held[0]["created_at"], held[0]["updated_at"], "Seen on the board as well."),
+        syncgithub.Comment(second, f"https://github.com/{REPO}/issues/1#issuecomment-{second}", "teal", held[1]["created_at"], held[1]["updated_at"], "And in the list."),
+    )
+    assert posted == syncgithub.Comment(held[2]["id"], f"https://github.com/{REPO}/issues/1#issuecomment-{held[2]['id']}", gh.LOGIN, held[2]["created_at"], held[2]["updated_at"], "Fixed in the next release.\n")
+    assert github.comments(quiet) == ()
+    assert [one.address for one in look.issues] == [twin]
+    assert [(one.method, one.path, one.query) for one in sent(hub, "comments")][:1] == [("GET", f"repos/{REPO}/issues/1/comments", {"per_page": "100", "page": "1"})]
+    assert [(one.method, one.path, one.body) for one in sent(hub, "post")] == [("POST", f"repos/{REPO}/issues/1/comments", {"body": "Fixed in the next release.\n"})]
+
+
+# What the rules say of a sync run, each expected to fail until the sync run is built.
+
+
+class Synced:
+    """A state repository with the product 1-coduck and the issues given, a sync config of that product and the
+    repository of the stand-in, and coduck gh sync run in the child Python of ghfixtures.syncing."""
+
+    def __init__(self, tmp_path: Path, isolated, stand_in: gh.Gh) -> None:
+        self.folder = tmp_path / "anywhere"
+        self.folder.mkdir()
+        self.isolated = isolated
+        self.stand_in = stand_in
+
+    def seed(self, **issues: str) -> None:
+        """Makes the state repository: the product, and each issue under the name of its keyword, with its
+        underscores read as hyphens."""
+        sf.seed(self.isolated, {"products/1-coduck.md": sf.product("CoDuck")} | {f"issues/{name.replace('_', '-')}.md": text for name, text in issues.items()})
+
+    def sync(self, *args: object, child: str | None = None) -> Result:
+        line = gh.syncing("gh", "sync", *args) if child is None else [sys.executable, "-c", child, "gh", "sync", *map(str, args)]
+        done = subprocess.run(line, cwd=self.folder, env=os.environ | self.stand_in.env(), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120, check=False)
+        return Result(done.returncode, done.stdout, done.stderr)
+
+    def register(self) -> None:
+        (self.folder / "ducks.toml").write_text(CONFIG)
+        done = self.sync("new", NAME, self.folder / "ducks.toml")
+        assert done.status == 0, done.err
+
+    def run(self) -> dict:
+        """One sync run that writes without asking; answers its report."""
+        done = self.sync("run", "-j", "-y", NAME)
+        assert done.status in (0, 3), done.err
+        return json.loads(done.out)
+
+    def open_items(self) -> list[dict]:
+        done = self.sync("status", "-j", NAME)
+        assert done.status in (0, 3), done.err
+        return json.loads(done.out)["open_items"]
+
+    def issue(self, name: str = LOCAL) -> str:
+        return sf.file_at(sf.state_path(self.isolated), f"issues/{name}.md")
+
+
+@pytest.fixture
+def synced(tmp_path, isolated, stand_in) -> Synced:
+    return Synced(tmp_path, isolated, stand_in)
+
+
+@pytest.mark.xfail(strict=True, reason="waits for the sync run, which writes the new place of a twin that moved into the twin field and names the move in its report")
+def test_a_sync_run_follows_a_twin_that_moved_into_the_twin_field_and_reports_the_move(hub, synced):
+    """Rule 688."""
+    hub.repo(OTHER)
+    twin = hub.issue(REPO, "Keep the split", status="Todo")
+    synced.seed(**{LOCAL: sf.issue("Keep the split", state="todo", twin=twin)})
+    synced.register()
+    synced.run()
+    moved = hub.transfer(twin, OTHER)
+
+    report = synced.run()
+
+    assert report["moved"] == [{"local": LOCAL, "from": twin, "to": moved}]
+    assert f"twin: {moved}\n" in synced.issue()
+    assert sent(hub, "create") == [] and hub.unsent() == []
+
+
+@pytest.mark.xfail(strict=True, reason="waits for the sync run, which leaves a local issue whose twin was deleted alone, creates no new twin and keeps an open item for it")
+def test_a_sync_run_gives_a_local_issue_whose_twin_was_deleted_no_new_twin(hub, synced):
+    """Rule 688."""
+    twin = hub.issue(REPO, "Keep the split", status="Todo")
+    before = sf.issue("Keep the split", state="todo", twin=twin)
+    synced.seed(**{LOCAL: before})
+    synced.register()
+    synced.run()
+    hub.delete(twin)
+
+    synced.run()
+
+    assert [(one["kind"], one["local"], one["github"]) for one in synced.open_items()] == [("gone", LOCAL, twin)]
+    assert synced.issue() == before
+    assert sent(hub, "create") == []
+    assert synced.sync("status", NAME).status == 3
+
+
+@pytest.mark.xfail(strict=True, reason="waits for the sync run, which reads a twin by its number before it takes it as gone")
+def test_a_sync_run_does_not_take_a_twin_as_gone_because_a_list_lacks_it(hub, synced):
+    """Rule 689."""
+    synced.seed(**{LOCAL: sf.issue("Keep the split", state="todo")})
+    synced.register()
+    hub.lag(4)
+
+    synced.run()
+    synced.run()
+
+    (created,) = sent(hub, "create")
+    twin = f"{REPO}#1"
+    assert isinstance(created.body, dict) and created.body["title"] == "Keep the split"
+    assert f"twin: {twin}\n" in synced.issue()
+    assert synced.open_items() == []
+    assert hub.state_of(twin)["title"] == "Keep the split"
+    assert [one for one in sent(hub, "issue") if one.address == twin] != []
+
+
+@pytest.mark.parametrize("status", [404, 403])
+@pytest.mark.xfail(strict=True, reason="waits for the sync run, which reports a twin that the login of gh may not read and leaves its pair alone")
+def test_a_sync_run_reports_a_twin_the_login_may_not_read_and_leaves_the_pair_alone(hub, synced, status: int):
+    """Rule 690."""
+    hub.repo(OTHER)
+    twin = hub.issue(OTHER, "Keep the split", status="Todo")
+    before = sf.issue("Keep the split's height", state="todo", twin=twin)
+    synced.seed(**{LOCAL: before})
+    synced.register()
+    if status == 404:
+        hub.hide(OTHER)
+    else:
+        hub.refuse({"op": "issue", "address": twin}, 403, "Resource protected by organization SAML enforcement.", times=20)
+
+    synced.run()
+
+    assert [(one["kind"], one["local"], one["github"]) for one in synced.open_items()] == [("failure", LOCAL, twin)]
+    assert synced.issue() == before
+    assert [one for one in hub.requests() if one.method != "GET" and one.path != "graphql"] == []
+    assert synced.sync("status", NAME).status == 3
+
+
+@pytest.mark.xfail(strict=True, reason="waits for the sync run, which keeps the time it read GitHub up to: one minute before the newest change of the last answer that changed")
+def test_the_next_look_of_a_sync_run_reads_from_one_minute_before_the_newest_change(hub, synced):
+    """Rule 693."""
+    twin = hub.issue(REPO, "Keep the split", status="Todo")
+    synced.seed()
+    synced.register()
+    synced.run()
+    newest = hub.state_of(twin)["updated_at"]
+    looks = len(sent(hub, "issues"))
+
+    synced.run()
+
+    (look,) = sent(hub, "issues")[looks:]
+    assert ghapi.seconds(look.query["since"]) == ghapi.seconds(newest) - 60
+    assert look.query["page"] == "1"
+
+
+@pytest.mark.xfail(strict=True, reason="waits for the sync run, which sends one request at a time and waits at least its pause after each write")
+def test_a_sync_run_waits_after_each_write_before_its_next_request(hub, synced):
+    """Rule 694."""
+    synced.seed(**{LOCAL: sf.issue("Keep the split", state="todo"), "2-keep-the-height": sf.issue("Keep the height", state="todo")})
+    synced.register()
+
+    done = synced.sync("run", "-y", NAME, child=PAUSED)
+
+    assert done.status == 0, done.err
+    requests = hub.requests()
+    written = [at for at, one in enumerate(requests[:-1]) if one.method != "GET" and one.op not in ("statuses", "project", "items", "items-of")]
+    assert len([one for one in requests if one.op == "create"]) == 2
+    assert [(requests[at].op, round(requests[at + 1].at - requests[at].at, 3)) for at in written if requests[at + 1].at - requests[at].at < PAUSE] == []
+
+
+@pytest.mark.xfail(strict=True, reason="waits for the sync run, which creates the twin of a closed issue open and closes it by setting its issue status in a second request")
+def test_a_sync_run_creates_the_twin_of_a_closed_issue_open_and_closes_it_by_its_issue_status(hub, synced):
+    """Rule 696."""
+    synced.seed(**{LOCAL: sf.issue("Keep the split", state="complete")})
+    synced.register()
+
+    synced.run()
+
+    (created,) = sent(hub, "create")
+    assert isinstance(created.body, dict) and not {"state", "state_reason", "status"} & set(created.body)
+    twin = f"{REPO}#1"
+    assert [one.body["variables"]["status"] for one in sent(hub, "set-status") if isinstance(one.body, dict)] == ["S_6"]
+    assert [one.body for one in sent(hub, "update") if isinstance(one.body, dict) and {"state", "state_reason"} & set(one.body)] == []
+    assert (hub.state_of(twin)["state"], hub.state_of(twin)["state_reason"], hub.state_of(twin)["status"]) == ("closed", "completed", "Done")
+    assert requests_order(hub, "create", "set-status")
+
+
+def requests_order(hub: gh.GitHub, first: str, second: str) -> bool:
+    ops = [one.op for one in hub.requests()]
+    return ops.index(first) < ops.index(second)
+
+
+@pytest.mark.xfail(strict=True, reason="waits for the sync of comments, which reads the comments of a twin only where a look found the twin changed")
+def test_a_sync_run_reads_the_comments_of_a_twin_only_where_a_look_found_it_changed(hub, synced):
+    """Rule 698."""
+    twin = hub.issue(REPO, "Keep the split", status="Todo")
+    quiet = hub.issue(REPO, "Keep the height", status="Todo")
+    synced.seed(**{LOCAL: sf.issue("Keep the split", state="todo", twin=twin), "2-keep-the-height": sf.issue("Keep the height", state="todo", twin=quiet)})
+    synced.register()
+    synced.run()
+    synced.run()
+    before = len(sent(hub, "comments"))
+    hub.comment(twin, "Seen on the board as well.", by="mallard")
+
+    synced.run()
+    read = sent(hub, "comments")[before:]
+    synced.run()
+
+    assert {one.address for one in read} == {twin}
+    assert sent(hub, "comments")[before + len(read) :] == []
