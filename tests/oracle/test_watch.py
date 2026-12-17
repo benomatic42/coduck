@@ -1,9 +1,10 @@
-"""Rules 203 to 210: `coduck watch` prints one line of JSON for each change of an issue or a review that its filters
-keep, as it happens, until it is stopped: by an interrupt, with status 130, or by a closed output, with status 0; a
-state repository it cannot read ends it with status 1. The events of an issue are the commits on main that change its
-file and the commits on its comments ref; those of a review are the commits on its ref that wait counts as news. The
-caller's own changes are left out but with -a, -s first prints what happened since a time, and a thing that cannot be
-read is watched as far as its refs say. It writes nothing."""
+"""Rules 203 to 210, 595 and 596: `coduck watch` prints one line of JSON for each change of an issue, a project or a
+review that its filters keep, as it happens, until it is stopped: by an interrupt, with status 130, or by a closed
+output, with status 0; a state repository it cannot read ends it with status 1. The events of an issue are the commits
+on main that change its file and the commits on its comments ref; the one event of a project is a commit on main that
+changes its file; those of a review are the commits on its ref that wait counts as news. The caller's own changes are
+left out but with -a, -s first prints what happened since a time, and a thing that cannot be read is watched as far as
+its refs say. It writes nothing."""
 
 import json
 import os
@@ -166,6 +167,10 @@ def issue_line(store: Path, rev: str, name: str, event: str, by: str, role: str 
     return line(store, rev, "issue", name, event, by, role, state=state, product=product, labels=labels, **fields)
 
 
+def project_line(store: Path, rev: str, name: str, by: str, role: str | None, state: str | None, labels: list[str] | None, product: str | None = "1-coduck", **fields: object) -> dict:
+    return line(store, rev, "project", name, "file", by, role, state=state, product=product, labels=labels, **fields)
+
+
 def review_line(store: Path, name: str, event: str, by: str, role: str, status: str | None, labels: list[str], **fields: object) -> dict:
     return line(store, g.review_ref(name), "review", name, event, by, role, status=status, product=sf.REVIEWED_PRODUCT, labels=labels, **fields)
 
@@ -299,14 +304,15 @@ FILTERED = sf.REVIEWED | {
 }
 REVIEW = "the review"
 # The filters, what each keeps of what happened before it started, and what it keeps of the changes of the labels
-# after: a thing is kept by one of the products and one of the projects named, an issue through its parents too, and
-# by every label named, judged on the thing as it is after the change.
+# after: a thing is kept by one of the products and one of the projects named, an issue through its parents too and a
+# project as itself, and by every label named, judged on the thing as it is after the change. A review opened into a
+# project is named in the project's file, which is a change of that project, rule 595.
 FILTERS = [
-    (("-p", "1"), {A, B, D, REVIEW}, [A, B]),
-    (("-i", "the-feed"), {A, B, REVIEW}, [A, B]),
+    (("-p", "1"), {A, B, D, REVIEW, FEED_P}, [A, B]),
+    (("-i", "the-feed"), {A, B, REVIEW, FEED_P}, [A, B]),
     (("-l", "core", "-l", "p1"), {A, C}, [B]),
     (("-p", "coducks-page", "-l", "p1"), {C}, []),
-    (("-i", FEED_P, "-i", "2"), {A, B, C, REVIEW}, [A, B]),
+    (("-i", FEED_P, "-i", "2"), {A, B, C, REVIEW, FEED_P}, [A, B]),
 ]
 
 
@@ -315,7 +321,7 @@ def test_the_filters_keep_by_product_project_and_every_label(repo, coduck, serve
     store = sf.state_path(isolated)
     start = now()
     name = coduck.opened(coduck(repo.worktree, "review", "new", "-i", FEED_P, "-l", "core", note(g.DESCRIPTION)))
-    before = {REVIEW: review_line(store, name, "open", AGENT, "agent", "needs-input", ["core"])}
+    before = {REVIEW: review_line(store, name, "open", AGENT, "agent", "needs-input", ["core"]), FEED_P: project_line(store, sf.MAIN, FEED_P, AGENT, "agent", "open", [], action="add")}
     for issue, product, labels in ((A, "1-coduck", ["core", "p1"]), (B, "1-coduck", ["core"]), (C, PAGE, ["core", "p1"]), (D, "1-coduck", ["p1"])):
         tid = server.new_comment("issues", issue, "Is this one kept?")
         before[issue] = issue_line(store, comments(issue), issue, "comment", REVIEWER, "reviewer", "todo", labels, product=product, thread=tid)
@@ -358,7 +364,7 @@ def test_a_name_that_fits_none_or_several_is_refused_before_the_watch_starts(cod
     }
 
     refused = {args: coduck(tmp_path, "watch", *args, timeout=15) for args in cases}
-    kind = coduck(tmp_path, "watch", "-k", "project", timeout=15)
+    kind = coduck(tmp_path, "watch", "-k", "product", timeout=15)
 
     assert {args: (r.status, r.out, r.err) for args, r in refused.items()} == {args: (1, "", f"coduck: {words}\n") for args, words in cases.items()}
     assert (kind.status, kind.out) == (2, "")
@@ -604,3 +610,242 @@ def test_an_issue_that_cannot_be_read_is_still_watched(server, watch, isolated):
     assert second == [changed, changed]
     assert third == [readable, readable]
     assert (ended[0], ended[1].status, ended[1].rest, ended[2].status) == (130, 130, [], 130)
+
+
+BOARDS = FILES | {
+    f"projects/{FEED_P}.md": sf.project("The feed", labels=["core"], issues=[ISSUE]),
+    f"projects/{PAGER_P}.md": sf.project("The pager", product=PAGE, labels=["page"]),
+}
+CREATED_PROJECT = re.compile(r"created project (\S+), .*\n")
+
+
+def created_project(result) -> str:
+    found = CREATED_PROJECT.fullmatch(result.out)
+    assert found is not None, result.out
+    return found[1]
+
+
+def test_a_change_of_a_projects_file_is_a_file_event_with_its_action(server, coduck, watch, isolated, note, tmp_path):
+    """Rule 595: each commit on main that changes a project's file, made by a command, by a route or by hand, gives
+    one line of the kind project and the event file."""
+    sf.seed(isolated, BOARDS)
+    store = sf.state_path(isolated)
+    server.put(f"/api/projects/{FEED_P}/title", {"value": "The feed of changes"}).expect_ok()
+    running = watch("-n", WATCHER, "watch", "-s", at(store, sf.MAIN))
+    seen = [(running.next(), project_line(store, sf.MAIN, FEED_P, REVIEWER, "reviewer", "open", ["core"], action="set"))]
+    steps = [
+        (["project", "set", "1", "title", "The feed"], "open", ["core"], "set"),
+        (["project", "add", "1", "issues", "10"], "open", ["core"], "add"),
+        (["project", "move", "-b", "2", "1", "issues", "10"], "open", ["core"], "move"),
+        (["project", "remove", "1", "issues", "2"], "open", ["core"], "remove"),
+        (["project", "add", "1", "labels", "page"], "open", ["core", "page"], "add"),
+        (["project", "text", "1", str(note("What the feed shows, and in which order."))], "open", ["core", "page"], "set"),
+        (["project", "set", "1", "state", "closed"], "closed", ["core", "page"], "set"),
+    ]
+
+    for args, state, labels, action in steps:
+        coduck.ok(tmp_path, *args)
+        seen.append((running.next(), project_line(store, sf.MAIN, FEED_P, AGENT, "agent", state, labels, action=action)))
+    server.changes([sf.add_change("project", PAGER_P, "labels", ["p1"]), sf.add_change("project", FEED_P, "labels", ["p1"])]).expect_ok()
+    # One commit that changes two projects gives a line for each, in the order of their names.
+    both = running.take(2)
+    wanted_both = [
+        project_line(store, sf.MAIN, FEED_P, REVIEWER, "reviewer", "closed", ["core", "page", "p1"], action="add"),
+        project_line(store, sf.MAIN, PAGER_P, REVIEWER, "reviewer", "open", ["page", "p1"], product=PAGE, action="add"),
+    ]
+    # A subject made by hand that starts with a word of CoDuck's own actions is still no action of CoDuck's.
+    sf.hand_commit(store, {f"projects/{FEED_P}.md": sf.project("The feed", labels=["core"], issues=[ISSUE])}, message="set the board by hand\n", when=None)
+    by_hand = running.next()
+    ended = running.interrupt()
+
+    assert [shown for shown, _ in seen] == [wanted for _, wanted in seen]
+    assert both == wanted_both
+    assert by_hand == project_line(store, sf.MAIN, FEED_P, sf.HAND, None, "open", ["core"], action=None)
+    assert (ended.status, ended.rest) == (130, [])
+
+
+def test_a_commit_that_changes_an_issue_and_a_project_gives_the_issues_line_first(server, coduck, watch, isolated, tmp_path):
+    """Rule 595: the lines of one commit on main are those of its issues, then those of its projects, then those of
+    the files it attached, each line once, all with its commit."""
+    sf.seed(isolated, BOARDS)
+    store = sf.state_path(isolated)
+    # A new issue of a project is one commit that writes the issue's file and the project's board.
+    new = created(coduck.ok(tmp_path, "issue", "new", "-i", "1", "-t", "Draw the feed"))
+    running = watch("-n", WATCHER, "watch", "-s", at(store, sf.MAIN))
+    made = running.take(2)
+    wanted = [
+        issue_line(store, sf.MAIN, new, "file", AGENT, "agent", "proposed", [], action="create"),
+        project_line(store, sf.MAIN, FEED_P, AGENT, "agent", "open", ["core"], action="create"),
+    ]
+    project = created_project(coduck.ok(tmp_path, "project", "new", "-p", "2", "-l", "page", "-t", "The rows"))
+    a_new_project = (running.next(), project_line(store, sf.MAIN, project, AGENT, "agent", "open", ["page"], product=PAGE, action="create"))
+    changes = [sf.add_change("project", PAGER_P, "issues", [OTHER]), sf.add_change("issue", OTHER, "labels", ["page"]), sf.add_change("project", FEED_P, "issues", [OTHER]), sf.add_change("issue", ISSUE, "labels", ["page"])]
+    server.changes(changes).expect_ok()
+    many = running.take(4)
+    wanted_many = [
+        issue_line(store, sf.MAIN, ISSUE, "file", REVIEWER, "reviewer", "todo", ["core", "page"], action="add"),
+        issue_line(store, sf.MAIN, OTHER, "file", REVIEWER, "reviewer", "todo", ["page"], action="add"),
+        project_line(store, sf.MAIN, FEED_P, REVIEWER, "reviewer", "open", ["core"], action="add"),
+        project_line(store, sf.MAIN, PAGER_P, REVIEWER, "reviewer", "open", ["page"], product=PAGE, action="add"),
+    ]
+    by_hand = {
+        f"assets/issues/{ISSUE}/crash.txt": "Attached by hand.\n",
+        f"projects/{PAGER_P}.md": sf.project("The pager", product=PAGE, labels=["page"]),
+        f"issues/{ISSUE}.md": sf.issue("Split the parser", state="paused", labels=["core"]),
+    }
+    sf.hand_commit(store, by_hand, when=None)
+    mixed = running.take(3)
+    wanted_mixed = [
+        issue_line(store, sf.MAIN, ISSUE, "file", sf.HAND, None, "paused", ["core"], action=None),
+        project_line(store, sf.MAIN, PAGER_P, sf.HAND, None, "open", ["page"], product=PAGE, action=None),
+        issue_line(store, sf.MAIN, ISSUE, "attach", sf.HAND, None, "paused", ["core"], asset=f"/assets/issues/{ISSUE}/crash.txt"),
+    ]
+    ended = running.interrupt()
+
+    assert made == wanted
+    # A line of a project holds what a file line of an issue holds, in the same order.
+    assert [list(found) for found in made] == [list(made[0])] * 2
+    assert a_new_project[0] == a_new_project[1]
+    assert many == wanted_many
+    assert mixed == wanted_mixed
+    assert (ended.status, ended.rest) == (130, [])
+
+
+PROJECT_NEVER_CLOSES = f"{F}\nproduct: 1-coduck\nstate: open\nlabels:\n  - core\n\n# A header that never closes\n"
+
+
+def test_a_project_that_cannot_be_read_or_is_gone_is_still_watched(watch, isolated):
+    """Rule 595: a project's line holds null for what its file no longer says, and a file attached to a project
+    changes no project's file."""
+    sf.seed(isolated, BOARDS)
+    store = sf.state_path(isolated)
+    sf.hand_commit(store, {f"projects/{FEED_P}.md": PROJECT_NEVER_CLOSES}, when=None)
+    start = at(store, sf.MAIN)
+    every = watch("-n", WATCHER, "watch", "-s", start)
+    in_project = watch("-n", WATCHER, "watch", "-i", FEED_P, "-s", start)
+    by_product = watch("-n", WATCHER, "watch", "-p", "1-coduck", "-s", start)
+    unreadable = project_line(store, sf.MAIN, FEED_P, sf.HAND, None, None, None, product=None, action=None)
+
+    first = [every.next(), in_project.next()]
+    # A commit that only adds a file to a project's folder of attached files changes no project's file.
+    sf.hand_commit(store, {f"assets/projects/{FEED_P}/notes.txt": "Attached by hand.\n"}, when=None)
+    sf.hand_commit(store, {f"projects/{FEED_P}.md": None}, when=None)
+    gone = project_line(store, sf.MAIN, FEED_P, sf.HAND, None, None, None, product=None, action=None)
+    second = [every.next(), in_project.next()]
+    sf.hand_commit(store, {f"projects/{PAGER_P}.md": sf.project("The pager", labels=["page"])}, when=None)
+    readable = project_line(store, sf.MAIN, PAGER_P, sf.HAND, None, "open", ["page"], action=None)
+    third = [every.next(), by_product.next()]
+    time.sleep(2)
+    nothing_more = [every.more(0.2), in_project.more(0.2), by_product.more(0.2)]
+
+    # Nothing of its header can be read, so it has no state, product or labels; it is still the project -i names.
+    assert first == [unreadable, unreadable]
+    assert second == [gone, gone]
+    assert third == [readable, readable]
+    assert nothing_more == [[], [], []]
+
+
+def test_k_project_keeps_the_lines_of_projects_alone(repo, coduck, server, watch, isolated, note, tmp_path):
+    """Rule 596: -k project selects the lines of projects, the other kinds leave them out, and no -k prints all
+    three kinds."""
+    sf.seed(isolated, BOARDS | sf.REVIEWED)
+    store = sf.state_path(isolated)
+    start = now()
+    name = coduck.opened(coduck(repo.worktree, "review", "new", note(g.DESCRIPTION)))
+    review = review_line(store, name, "open", AGENT, "agent", "needs-input", [])
+    tid = server.new_comment("issues", ISSUE, "Is this one an issue's?")
+    issue = issue_line(store, comments(ISSUE), ISSUE, "comment", REVIEWER, "reviewer", "todo", ["core"], thread=tid)
+    coduck.ok(tmp_path, "project", "add", "1", "issues", "10")
+    project = project_line(store, sf.MAIN, FEED_P, AGENT, "agent", "open", ["core"], action="add")
+    kinds = {
+        ("project",): [project],
+        ("issue",): [issue],
+        ("review",): [review],
+        ("issue", "project"): [issue, project],
+        ("project", "review"): [project, review],
+        ("issue", "review"): [issue, review],
+        (): [issue, project, review],
+    }
+    running = {kept: watch("-n", WATCHER, "watch", *(arg for kind in kept for arg in ("-k", kind)), "-s", start) for kept in kinds}
+
+    seen = {kept: one.take(len(kinds[kept])) for kept, one in running.items()}
+    time.sleep(2)
+    nothing_more = {kept: one.more(0.2) for kept, one in running.items()}
+
+    assert {kept: in_order(found) for kept, found in seen.items()} == {kept: in_order(lines) for kept, lines in kinds.items()}
+    assert nothing_more == {kept: [] for kept in kinds}
+
+
+def test_the_help_names_the_three_kinds(coduck, tmp_path):
+    """Rule 596: the help of the watch and its line in the help of the command name the kind project."""
+    helped = " ".join(coduck.ok(tmp_path, "watch", "-h").out.split())
+    listed = " ".join(coduck.ok(tmp_path, "-h").out.split())
+
+    assert "Print one line of JSON for each change of an issue, a project or a review that the filters keep" in helped
+    assert "kind, issue, project or review;" in helped
+    assert "-k KIND watch issues, projects or reviews alone, as issue, project or review, once per kind (default: all three)" in helped
+    assert "watch print each change of issues, projects and reviews" in listed
+
+
+def test_the_filters_and_the_caller_hold_for_the_lines_of_a_project(coduck, watch, isolated, tmp_path):
+    """Rule 596: a project's line is kept by one of the products named, by every label named and by the project
+    itself where -i names it, each judged on its file as it is when the line is printed, and a change made under the
+    caller's name is left out but with -a."""
+    sf.seed(isolated, BOARDS)
+    store = sf.state_path(isolated)
+    start = now()
+    coduck.ok(tmp_path, "project", "add", "1", "issues", "10")
+    feed = project_line(store, sf.MAIN, FEED_P, AGENT, "agent", "open", ["core", "p1"], action="add")
+    coduck.ok(tmp_path, "project", "add", "2", "issues", "10")
+    pager = project_line(store, sf.MAIN, PAGER_P, AGENT, "agent", "open", ["page"], product=PAGE, action="add")
+    coduck.ok(tmp_path, "-n", SESSION, "project", "add", "1", "labels", "p1")
+    labelled = project_line(store, sf.MAIN, FEED_P, SESSION, "agent", "open", ["core", "p1"], action="add")
+    coduck.ok(tmp_path, "issue", "set", "10", "state", "paused")
+    issue = issue_line(store, sf.MAIN, OTHER, "file", AGENT, "agent", "paused", [], action="set")
+    # The caller is the name of -n, or else coduck.cliuser, which is the agent's here.
+    watches = {
+        "every project": (("-n", WATCHER, "watch", "-k", "project"), [feed, pager, labelled]),
+        "of a product": (("-n", WATCHER, "watch", "-k", "project", "-p", "coducks-page"), [pager]),
+        "of either product": (("-n", WATCHER, "watch", "-k", "project", "-p", "1", "-p", "2"), [feed, pager, labelled]),
+        "with every label": (("-n", WATCHER, "watch", "-k", "project", "-l", "core", "-l", "p1"), [feed, labelled]),
+        "with a label of neither": (("-n", WATCHER, "watch", "-k", "project", "-l", "core", "-l", "page"), []),
+        "the project itself": (("-n", WATCHER, "watch", "-k", "project", "-i", "the-pager"), [pager]),
+        "a project and what is in it": (("-n", WATCHER, "watch", "-i", "1"), [feed, labelled, issue]),
+        "of a product, in another project": (("-n", WATCHER, "watch", "-k", "project", "-p", "1", "-i", "2"), []),
+        "as the agent": (("watch", "-k", "project"), [labelled]),
+        "as the session": (("-n", SESSION, "watch", "-k", "project"), [feed, pager]),
+        "as the session, with -a": (("-n", SESSION, "watch", "-k", "project", "-a"), [feed, pager, labelled]),
+    }
+    running = {what: watch(*args, "-s", start) for what, (args, _) in watches.items()}
+
+    seen = {what: one.take(len(watches[what][1])) for what, one in running.items()}
+    time.sleep(2)
+    nothing_more = {what: one.more(0.2) for what, one in running.items()}
+
+    assert seen == {what: lines for what, (_, lines) in watches.items()}
+    assert nothing_more == {what: [] for what in watches}
+
+
+def test_s_prints_the_older_changes_of_a_project_first_then_goes_on(coduck, watch, isolated, tmp_path):
+    """Rules 595 and 209: -s prints the changes of a project's file at the time given or later, oldest first, and the
+    watch goes on from there."""
+    sf.seed(isolated, BOARDS)
+    store = sf.state_path(isolated)
+    coduck.ok(tmp_path, "project", "add", "1", "labels", "page")
+    g.wait_past(g.author_time(store, sf.MAIN))
+    coduck.ok(tmp_path, "project", "add", "1", "issues", "10")
+    added = project_line(store, sf.MAIN, FEED_P, AGENT, "agent", "open", ["core", "page"], action="add")
+    g.wait_past(g.author_time(store, sf.MAIN))
+    coduck.ok(tmp_path, "project", "remove", "1", "issues", "2")
+    removed = project_line(store, sf.MAIN, FEED_P, AGENT, "agent", "open", ["core", "page"], action="remove")
+
+    since = watch("-n", WATCHER, "watch", "-s", added["at"])
+    replayed = since.take(2)
+    coduck.ok(tmp_path, "project", "set", "1", "title", "The feed of changes")
+    titled = project_line(store, sf.MAIN, FEED_P, AGENT, "agent", "open", ["core", "page"], action="set")
+    went_on = since.next()
+    ended = since.interrupt()
+
+    assert replayed == [added, removed]
+    assert went_on == titled
+    assert (ended.status, ended.rest) == (130, [])

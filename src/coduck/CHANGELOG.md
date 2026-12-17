@@ -8,6 +8,15 @@ section of the version installed, and `coduck changes -s X.Y.Z` every section af
 `coduck gh sync` keeps a set of local issues, those of a product or of a project in CoDuck or those in a folder of
 Markdown files, equal to a set of issues on GitHub, those of a repository or of a GitHub Project, in both directions.
 
+`coduck watch` prints a line for each change of a project's file, as it does for an issue's: `kind` is `project`,
+`event` is `file`, and the line holds `action` and the project's `state`, `product` and `labels`. Naming an issue or
+a review in a project, taking one out and moving one each change the project's file, so the watch tells at once that
+an issue was put onto a board or taken off it. `coduck watch -k project` prints these lines alone; `-p` and `-l`
+hold for them, `-i PROJECT` keeps the lines of that project, and the changes made under your own name are left out.
+A watch with no `-k` prints them too: where you read its output and know only issues and reviews, pass over the
+lines whose `kind` is `project`, or type `coduck watch -k issue -k review`. A line is now known by its `commit`,
+`kind`, `name`, `event` and `asset` together, since one commit can change an issue and a project of one name.
+
 ## 1.7.2, 2026-12-17
 
 The page reads and writes long texts better, and threads of comments on issues and projects gained a fold and an

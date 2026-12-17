@@ -462,7 +462,12 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   remote and of runs do not.
 - `coduck watch` writes nothing and reads the state repository alone: it lists the refs it watches when the signal of a
   change moved and every three seconds, reads the new commits of those that moved with git (`old..new`), and builds its
-  lines from the catalog. A commit a replay made again keeps its action id, so the watch reads each ref and action id
+  lines from the catalog. Of `main` it reads the commits that changed a file of an issue, a file of a project or an
+  attached file (`watch.log_of`), and a commit gives the lines of the issues it changed, then of the projects it
+  changed, then of the files it attached, each in the order of names or of paths (rule 595), so that the lines of
+  issues and of attached files stand in the order they had before a project had lines; the comments of a project are
+  watched by no kind, and a line is known by its commit, kind, name, event and asset together. A commit a replay made
+  again keeps its action id, so the watch reads each ref and action id
   once, a commit of an entry that changed nothing not at all, one made by hand as ever, and forgets an id only from the
   look after the one whose read of the log of actions no longer held its entry, the log being read before the refs are
   listed, since only then the refs it holds hold that commit as the remote took it (`watch.Seen`, rule 394). As it
@@ -788,6 +793,15 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   of CoDuck's modules each imports `common`, without its names that run git, `model`, `tasks` and those of the three
   that stand before it alone, so that their tests read tables with no repository, no database and no GitHub. So
   `syncvalues.STATES` repeats `issues.ISSUE_STATES`, and `tests/test_seam.py` holds the two equal.
+- The watch of a sync of a project hears that an issue was put onto the board or taken off it from `coduck watch`,
+  which prints a line for each commit on `main` that changed a project's file (rules 595 and 596): `kind` is
+  `project` and `event` is `file`, with the keys of an issue's `file` line, `action` among them, and the project's
+  `state`, `product` and `labels` as its file holds them after the change, null where the file is gone or cannot be
+  read (`watch.project_fields`). `-k project` selects these lines, `-p` and `-l` hold for them, `-i` keeps the lines
+  of the project it names, a project being in itself, and the changes made under the caller's name are left out, so
+  that what the GitHub sync writes under its own name starts nothing. `watch.KINDS` holds `project`, and
+  `watch.Filters`, `watch.tips`, `watch.changes`, `watch.lines` and `watch.run` keep their signatures, since the
+  watch of the GitHub sync may drive them itself.
 
 ## `coduck upgrade`
 
