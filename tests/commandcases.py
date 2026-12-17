@@ -148,14 +148,14 @@ TREE = tuple(
             "coduck gh pr checkout [-p PRODUCT] [-l LABEL] [-i PROJECT] [-c ISSUE] ARGUMENT ...",
             "coduck gh pr link -R OWNER/NAME -b BASE -H OWNER:BRANCH -t TITLE [-l LABEL] FILE",
             "coduck gh pr watch -R OWNER/NAME -H OWNER:BRANCH [-s STATE] [-t SECONDS]",
-            # The commands of coduck gh sync, in the order of its help, each under the line of its work stream.
-            # P: gh sync setup.
-            # K1: gh sync new, list and show.
-            # K2: gh sync plan and run.
-            # N: gh sync watch.
-            # K3: gh sync status, diff, take and retry.
-            # K2: gh sync log.
-            # K1: gh sync retire.
+            # The usage lines of the commands of coduck gh sync, in the order of its help.
+            # The GitHub sync: setup.
+            # The GitHub sync: new, list and show.
+            # The GitHub sync: plan and run.
+            # The GitHub sync: watch.
+            # The GitHub sync: status, diff, take and retry.
+            # The GitHub sync: log.
+            # The GitHub sync: retire.
             "coduck herdr marks watch [-p PORT]",
             "coduck herdr marks once [-p PORT]",
             "coduck herdr marks line NAME COLUMNS USED",
@@ -270,14 +270,14 @@ READS = (
     ("state", "remote", "show"),
     ("changes",),
     ("docs",),
-    # The commands of coduck gh sync that print a thing or a list, each under the line of its work stream.
-    # P: gh sync setup.
-    # K1: gh sync new, list and show.
-    # K2: gh sync plan and run.
-    # N: gh sync watch.
-    # K3: gh sync status, diff, take and retry.
-    # K2: gh sync log.
-    # K1: gh sync retire.
+    # The commands of coduck gh sync that print a thing or a list, in the order of its help.
+    # The GitHub sync: setup.
+    # The GitHub sync: new, list and show.
+    # The GitHub sync: plan and run.
+    # The GitHub sync: watch.
+    # The GitHub sync: status, diff, take and retry.
+    # The GitHub sync: log.
+    # The GitHub sync: retire.
 )
 
 

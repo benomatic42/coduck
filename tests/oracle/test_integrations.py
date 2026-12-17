@@ -36,7 +36,7 @@ PROGRAMS = ("gh", "herdr")
 GROUPS = (
     ("gh",),
     ("gh", "pr"),
-    # K1: the group gh sync.
+    # The GitHub sync: the group gh sync.
     ("herdr",),
     ("herdr", "marks"),
 )
@@ -54,14 +54,14 @@ DESCRIPTIONS = {
 ONE_LINES = {
     (): {"gh": "work with pull requests on GitHub through gh", "herdr": "show reviews in herdr and discuss a thread in a new tab"},
     ("gh", "pr"): {"checkout": "check out a pull request with gh and open its review", "link": "print the address that opens a pull request filled in", "watch": "say how a branch's pull request stands, or wait for news on it"},
-    # The one lines of the commands of gh sync, in the order of its help, each under the line of its work stream.
-    # P: setup.
-    # K1: new, list and show.
-    # K2: plan and run.
-    # N: watch.
-    # K3: status, diff, take and retry.
-    # K2: log.
-    # K1: retire.
+    # The one lines of the commands of coduck gh sync, in the order of its help.
+    # The GitHub sync: setup.
+    # The GitHub sync: new, list and show.
+    # The GitHub sync: plan and run.
+    # The GitHub sync: watch.
+    # The GitHub sync: status, diff, take and retry.
+    # The GitHub sync: log.
+    # The GitHub sync: retire.
     ("herdr",): {"discuss": "discuss one thread in a new tab of herdr"},
     ("herdr", "marks"): {"watch": "keep the marks of the reviews in herdr current", "once": "set the marks once", "line": "print the reviews of a session for its status line"},
 }
