@@ -827,7 +827,8 @@ def test_an_install_whose_build_fails_leaves_the_older_command_and_starts_its_se
     assert [uf.FORCE in call.args for call in installs(machine)] == [False]
     assert service_calls(machine) == [systemd("stop"), systemd("start")]
     assert machine.installed_version() == f"coduck {version}\n"
-    assert machine.answer() is not None and machine.release() is None
+    # Rule 570: a server says its release from 1.7.1 on, so the older server started again says its own or none.
+    assert machine.answer() is not None and machine.release() == (version if uf.number(version) >= (1, 7, 1) else None)
     assert uf.state_refs(machine) == refs
     assert not skill.exists()
 
