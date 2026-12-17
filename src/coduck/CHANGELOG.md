@@ -8,6 +8,25 @@ section of the version installed, and `coduck changes -s X.Y.Z` every section af
 `coduck gh sync` keeps a set of local issues, those of a product or of a project in CoDuck or those in a folder of
 Markdown files, equal to a set of issues on GitHub, those of a repository or of a GitHub Project, in both directions.
 
+**An issue** can hold three more fields in its header, each of which may be left out: `twin`, the issue on GitHub it
+is paired with, as `OWNER/NAME#N`; `assignees`, the people it is assigned to; and `milestone`. The format of the
+state repository stays 1: a version before 1.8.0 keeps the three as written and shows them among an issue's other
+fields.
+
+- `coduck issue set ISSUE twin OWNER/NAME#N` sets the twin, N being a number from 1 up, and the new command
+  `coduck issue unset ISSUE twin` empties it and prints `twin of issue NAME: none`.
+- `coduck issue add ISSUE assignees PERSON ...` and `coduck issue remove ISSUE assignees PERSON ...` change the
+  assignees, each a line of text as a label is.
+- No command sets the milestone: it is written by hand, or by `coduck gh sync`.
+- `coduck issue show` prints the three on lines of their own, where they hold a value, and its `-j` gives `twin`,
+  `milestone` and `assignees`. The page shows them under "The header of the file, as written".
+- A twin in another form than `OWNER/NAME#N`, and a list where the twin or the milestone goes, is a problem of the
+  issue's file, which `coduck state problems` lists: CoDuck uses none of the fields of such a file and refuses to
+  change it, as for a state it does not know, until the file is mended by hand.
+- The server takes them as it takes the other fields: `PUT /api/issues/NAME/twin` and
+  `PUT /api/issues/NAME/milestone` set a value, `POST /api/issues/NAME/assignees` adds and removes assignees, and
+  `POST /api/changes` takes all three.
+
 ## 1.7.2, 2026-12-17
 
 The page reads and writes long texts better, and threads of comments on issues and projects gained a fold and an

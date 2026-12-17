@@ -455,6 +455,14 @@ request to it with `coduck -n NAME issue add 447 pull-requests owner/repo#N`, an
 the title with `coduck -n NAME issue text 447 FILE`, and the title with
 `coduck -n NAME issue set 447 title The new title`.
 
+**Twin, assignees and milestone.** An issue may hold three more fields, which `coduck issue show` prints where they
+hold a value: `twin`, the issue on GitHub it is paired with, as `owner/repo#N`; `assignees`, the people it is
+assigned to; and `milestone`. Leave the twin alone unless the user tells you otherwise: the GitHub sync writes it,
+and an issue paired with the wrong twin is kept equal to the wrong issue. When the user asks, set it with
+`coduck -n NAME issue set 447 twin owner/repo#N` and empty it with `coduck -n NAME issue unset 447 twin`. Change the
+assignees with `coduck -n NAME issue add 447 assignees PERSON` and `coduck -n NAME issue remove 447 assignees PERSON`,
+when the user or your instructions say who works on the issue. No command sets the milestone.
+
 `coduck state problems` lists what does not fit in the state repository, such as a name that leads nowhere; it
 changes nothing. A command that refuses a file that cannot be read names the problem: tell the user, and do not mend
 the file yourself.
