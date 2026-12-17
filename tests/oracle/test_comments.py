@@ -21,7 +21,7 @@ from conftest import AGENT, CLIUSER, REVIEWER, VERSION, WEBUSER, git_config, riv
 F = cases.F
 ROOT = Path(__file__).resolve().parents[2]
 # Not under schema/, which holds the formats of a review alone.
-SCHEMAS = ROOT / "src" / "coduck" / "stored" / "comments" / "2"
+SCHEMAS = ROOT / "src" / "coduck" / "stored" / "comments" / "3"
 ID = re.compile(r"[0-9a-f]{8}")
 TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:[+-][0-9]{2}:[0-9]{2}|Z)")
 ISSUE = "19-wait-misses-a-comment"
@@ -106,7 +106,7 @@ def test_a_comment_starts_a_thread_in_its_ref(coduck, isolated, note, tmp_path):
     assert sf.outcome(made) == (0, f"thread {tid} on issue {ISSUE}\n", "")
     assert ID.fullmatch(tid)
     assert set(files) == {"comments.json", f"threads/{tid}.jsonl"}
-    assert json.loads(files["comments.json"]) == {"format": 2, "kind": "issue", "name": ISSUE}
+    assert json.loads(files["comments.json"]) == {"format": 3, "kind": "issue", "name": ISSUE}
     assert sf.untimed(threads[tid]) == [
         {"type": "open", "author": AGENT, "role": "agent"},
         {"type": "message", "author": AGENT, "role": "agent", "body": "The wait in the page test never returns."},
@@ -424,7 +424,7 @@ def test_comments_on_a_project(coduck, server, isolated, note, tmp_path):
         (0, f"thread {second} of project {PROJECT}: resolved\n", ""),
         (0, f"thread {second} of project {PROJECT}: open\n", ""),
     ]
-    assert json.loads(sf.comment_files(path, "projects", PROJECT)["comments.json"]) == {"format": 2, "kind": "project", "name": PROJECT}
+    assert json.loads(sf.comment_files(path, "projects", PROJECT)["comments.json"]) == {"format": 3, "kind": "project", "name": PROJECT}
     assert sf.untimed(threads[first])[0] == {"type": "open", "author": AGENT, "role": "agent", "anchor": anchor(f"projects/{PROJECT}.md", (9, 10), text_at(path, main, f"projects/{PROJECT}.md")), "lines": BRIEF.split("\n")}
     assert [commit.message.split("\n", 1)[0] for commit in sf.log(path, PROJECT_REF)] == [
         f"resolve thread {second} of project {PROJECT}",
@@ -591,7 +591,7 @@ def test_the_comments_schemas_refuse_what_no_comment_holds(coduck, server, isola
     plain = next(event for event in events if event["type"] == "message" and "through" not in event)
     resolve = next(event for event in events if event["type"] == "resolve")
     no_quote = {key: value for key, value in opening.items() if key != "quote"}
-    refused_records = [record | {"format": 3}, record | {"kind": "product"}, record | {"also": 1}, {key: value for key, value in record.items() if key != "name"}]
+    refused_records = [record | {"format": 2}, record | {"format": 4}, record | {"kind": "product"}, record | {"also": 1}, {key: value for key, value in record.items() if key != "name"}]
     refused_events = [
         {key: value for key, value in opening.items() if key != "lines"},
         {key: value for key, value in no_quote.items() if key != "anchor"},

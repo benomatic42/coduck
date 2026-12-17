@@ -29,7 +29,8 @@ FALLBACK = 3.0
 # The kinds a watch takes with -k, named as their things, rule 518.
 KINDS = ("issue", "review")
 ISSUE_COMMENTS = f"{issues.COMMENTS}issues/"
-COMMENT_EVENTS = ("comment", "reply", "resolve", "reopen")
+# The first words of the commits on a comments ref that name an action on a thread, rules 392 and 612.
+COMMENT_EVENTS = ("comment", "reply", "resolve", "reopen", "mirror", "receive", "edit")
 # The actions of a review that are on one thread: a new thread, named comment by the command, and those that name one.
 THREADED = frozenset({"thread", "comment", *(kind for kind, needed in review.FIELDS.items() if "thread" in needed)})
 # What a watch whose output was closed answers, and one that was interrupted, rule 203.

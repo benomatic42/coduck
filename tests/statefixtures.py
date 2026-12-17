@@ -588,8 +588,16 @@ def comment_threads(path: Path, folder: str, name: str, rev: str | None = None) 
 
 
 def untimed(events: Sequence[dict]) -> list[dict]:
-    """The events without the time each was written at."""
-    return [{key: value for key, value in event.items() if key != "at"} for event in events]
+    """The events without what each was given as it was written: its time, and for a message its id, rule 601."""
+    return [{key: value for key, value in event.items() if key != "at" and not (key == "id" and event["type"] == "message")} for event in events]
+
+
+def as_viewed(events: Sequence[dict]) -> list[dict]:
+    """The events of a thread that holds no edit as the view of the comments gives them, rules 602 and 607: each
+    message with the address of its comment, None while it holds none, and no earlier bodies; a message written
+    before format 3, which has no id, under the id of its place among the thread's messages, #1 for the first."""
+    said = [event for event in events if event["type"] == "message"]
+    return [event | {"id": event.get("id") or f"#{said.index(event) + 1}", "comment": event.get("comment"), "versions": []} if event["type"] == "message" else dict(event) for event in events]
 
 
 def thread_with(threads: Mapping[str, Sequence[dict]], body: str) -> str:

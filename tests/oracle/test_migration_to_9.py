@@ -1,5 +1,5 @@
 """Rule 361: coduck state migrate brings every review of format 8 and every comments ref of format 1 of the state
-repository to formats 9 and 2, one commit migrate by coduck on each ref, written in one transaction. Each commit is a
+repository to formats 9 and 3, one commit migrate by coduck on each ref, written in one transaction. Each commit is a
 function of the state repository alone, so that two copies of one state that migrate make the same commits; the clone
 each record named goes into this machine's registry and into no commit; the step refuses, writing nothing, where the
 remote holds a ref it rewrites at another commit; an approval of before holds through the base it shortens; nothing of a
@@ -39,7 +39,7 @@ def counted(number: int, word: str) -> str:
 
 def brought(reviews: int, comments: int) -> str:
     """The line of the step when it wrote something, words the design leaves to the build."""
-    parts = [f"{counted(reviews, 'review')} to format 9"] * (reviews > 0) + [f"{counted(comments, 'ref')} of comments to format 2"] * (comments > 0)
+    parts = [f"{counted(reviews, 'review')} to format 9"] * (reviews > 0) + [f"{counted(comments, 'ref')} of comments to format 3"] * (comments > 0)
     return f"brought {' and '.join(parts)} in the state repository"
 
 
@@ -177,7 +177,7 @@ def test_migrate_brings_every_review_of_the_store_to_format_9_in_one_transaction
         assert g.read_review(s.store, name).review == as_9(records[name], "main", head, start), name
         assert g.trailers(s.store, made[ref]) == [f"Head: {head}", f"Merge-Base: {start}", f"Action: {action_of(s.reviews[name])}"], name
     assert g.changed_paths(s.store, made[COMMENTS]) == {"comments.json"}
-    assert json.loads(g.read_blob(s.store, made[COMMENTS], "comments.json") or "{}") == comments_before | {"format": 2}
+    assert json.loads(g.read_blob(s.store, made[COMMENTS], "comments.json") or "{}") == comments_before | {"format": 3}
     assert g.trailers(s.store, made[COMMENTS]) == [f"Action: {action_of(s.comments[COMMENTS])}"]
     assert g.refs(s.store, (sf.MAIN, g.review_ref(current))) == untouched
 

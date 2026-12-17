@@ -1116,6 +1116,11 @@ def event_lines(item: dict) -> list[str]:
         return [f"  {who} gave the ready signal at {at}"]
     if kind == review.NEEDS_INPUT:
         return [f"  {who} marked the review as needing input at {at}"]
+    if kind == "mirror":
+        return [f"  {who} marked it as mirrored at {at}"]
+    if kind == "edit":
+        changed = [f"  {who} edited message {item['message']} at {at}:", *indented(item["body"], "    ")] if "body" in item else []
+        return [*changed, *([f"  {who} recorded {item['comment']} as the comment of message {item['message']} at {at}"] if "comment" in item else [])]
     return [f"  {who} {'resolved' if kind == 'resolve' else 'reopened'} it at {at}"]
 
 
@@ -1125,11 +1130,11 @@ def heading(thread: dict) -> str:
 
 def comment_heading(kind: str) -> Callable[[dict], str]:
     """How a thread on an issue or a project is headed: on the whole thing, or on the lines of its file it was
-    written on."""
+    written on, and, rule 610, that it is the mirrored thread where it is."""
 
     def head(thread: dict) -> str:
         anchor = thread["anchor"]
-        return f"thread {thread['id']} on " + (f"the {kind}" if anchor is None else lines_words(anchor["startLine"], anchor["endLine"]))
+        return f"thread {thread['id']} on " + (f"the {kind}" if anchor is None else lines_words(anchor["startLine"], anchor["endLine"])) + (", mirrored" if thread.get("mirrored") else "")
 
     return head
 
