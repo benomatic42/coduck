@@ -578,8 +578,9 @@ class Pusher:
         }
 
     def waits(self) -> bool:
-        """Under the lock: whether a turn goes or is due, or a ref's local tip is not its copy while no outcome of its
-        last push holds it back and the sync can build it."""
+        """Under the lock: whether a push goes or is about to start: a push, or a turn that pushes every ref, goes or
+        is due, or a ref's local tip is not its copy while no outcome of its last push holds it back and the sync can
+        build it."""
         if self.pushing == self.round or self.fresh:
             return True
         try:
@@ -660,6 +661,9 @@ class Pusher:
                 return
             at = self.round
             every, self.fresh = self.fresh, False
+            # Rule 398: a turn that pushes every ref keeps the view pending through the fetch and the taking in before it.
+            if every:
+                self.pushing = at
             paced, going_on = self.due(), self.resumes()
             # Rules 397 and 430: at once on a start and on Try again, else at the pace; a push refused because the remote
             # moved fetches at once within its turn, and after a turn that ran out of rounds the next turn that comes

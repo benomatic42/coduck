@@ -2,9 +2,9 @@
 nothing of its process group running, and opens a temporary file only for input it gives git; setting a remote
 pushes a test first, or asks the remote for its refs while there is nothing to push, and sets nothing when the test
 fails; a product's origin in another spelling is refused; a failed push is not tried again for its own sake, while
-the next change and Try again push; a removal stops a push in flight; a look that fails never loops; and the page's
-notice, its Try again and the remote's dialog. Every remote is a bare repository or a folder in the test's own
-folder, and git takes no protocol but local paths."""
+the next change and Try again push; the view is pending while the fetch before a push of every ref goes; a removal
+stops a push in flight; a look that fails never loops; and the page's notice, its Try again and the remote's dialog.
+Every remote is a bare repository or a folder in the test's own folder, and git takes no protocol but local paths."""
 
 import threading
 import time
@@ -16,6 +16,7 @@ import pagefixtures as pf
 import remotefixtures as rf
 import runfixtures
 import statefixtures as sf
+import syncfixtures as sync
 from pagefixtures import cd
 from remotefixtures import ISSUE, ISSUE_REF, SLACK
 
@@ -270,6 +271,31 @@ def test_a_failed_push_is_not_tried_again_but_the_next_change_and_try_again_push
     assert (again.status, again.json["url"], again.json["pending"], again.json["last"]) == (200, str(remote), True, failed["last"])
     rf.landed(remote, store, SLACK, "the push of Try again")
     assert rf.until_view(server, rf.went, SLACK, "Try again went through")["pending"] is False
+
+
+def test_the_view_is_pending_while_the_fetch_before_a_push_of_every_ref_goes(start_server, isolated, tmp_path):
+    """Rule 398: a start and a Try again push every ref after their fetch, so that push is about to start while the
+    fetch goes, also where every ref stands at its copy already."""
+    rf.seeded(isolated)
+    git = rf.logging_git(tmp_path)
+    assert rf.command(tmp_path, "state", "remote", "set", rf.bare(tmp_path), env=git.env).status == 0
+    git.hold("fetch")
+    server = start_server(git.env, argv=sync.NO_FETCH_BY_PACE.argv())
+    rf.until(lambda: git.held("fetch") == 1, timeout=SLACK, what="the fetch of the start, held")
+    at_start = rf.view(server)
+    git.release("fetch")
+    rf.until_view(server, lambda found: rf.went(found) and not found["pending"], SLACK, "the push of the start")
+    pushed = len(git.pushes())
+    git.hold("fetch")
+    server.post("/api/remote/push").expect_ok()
+    rf.until(lambda: git.held("fetch") == 2, timeout=SLACK, what="the fetch of Try again, held")
+    on_try_again = rf.view(server)
+    git.release("fetch")
+    after = rf.until_view(server, lambda found: not found["pending"], SLACK, "the push of Try again")
+
+    assert (at_start["pending"], on_try_again["pending"]) == (True, True)
+    assert (after["fetched"]["ok"], after["last"]["ok"]) == (True, True)
+    assert len(git.pushes()) > pushed
 
 
 def test_try_again_without_a_remote_is_refused(server, isolated):
