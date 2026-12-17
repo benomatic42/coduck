@@ -748,6 +748,11 @@ the name but an anchor, as `#` puts in (see Linking an issue under [Comments on 
 projects](#comments-on-issues-and-projects)), opens that page in a new tab, so that the review keeps what you have
 not sent; a link to a file at such a path, as `/issues/NAME.md`, still names the file of the branch.
 
+An address written out in any text the page renders is a link, as on GitHub, when it starts with `http://`,
+`https://`, `ftp://` or `www.`, or is an email address. Any other name with a dot stays text: a file's name, as
+`MORNING.md` or `notes.py:42`, though `.md` and `.py` are countries' domains, and a bare domain, as `example.com`.
+Such a name with a percent escape in it shows with the escape decoded, `a%20b.pdf` as `a b.pdf`.
+
 ### What is new since you last looked
 
 Each browser remembers the version and the branch head it last showed of each review. From that the list shows
@@ -933,7 +938,8 @@ The Overview's side column starts with the notes, the oldest first, each a card 
 added or last changed it and when. A note longer than about seven lines folds, with "Show all". Add, and the pencil
 on a card, open a dialog with the Markdown and its preview side by side and the button "Save note"; the bin on a
 card removes the note after you confirm. In the Markdown, as in comments, `owner/repo#N` links to that number on
-GitHub, and an address links to itself; links to other sites open in a new tab. The list's row shows the first line
+GitHub, and an address written out links to itself (see [Markdown views](#markdown-views)); links to other sites
+open in a new tab. The list's row shows the first line
 of the review's newest note, the one added or changed last, with its links working; a click on such a link does not
 open the review. Notes do not show on the Files changed tab.
 

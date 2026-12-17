@@ -14,6 +14,10 @@ Every editor has a preview beside it, or a tab Preview, so that you see the text
 Zoom, in the head of a text, lays it over the whole window, its editor too, until a second press or Escape, and
 Preview, in the foot of an editor, hides the preview so that the Markdown takes the whole width. A wide table
 scrolls sideways in its column.
+An address written out becomes a link as on GitHub: one that starts with `http://`, `https://` or `ftp://`, one that
+starts with `www.`, and an email address. A bare name with a dot stays text, as `MORNING.md` or `notes.py:42`, though
+its ending is also a country's domain, and so does a bare domain, as `example.com`: write `https://` before it to
+link it.
 
 ## Mermaid diagrams
 
