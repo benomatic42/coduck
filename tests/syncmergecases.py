@@ -24,6 +24,7 @@ MAPS = {
     "people": ("assignees", (), None, None, vc.ME),
     "milestones": ("milestone", (), None, None, None),
     "next": ("milestone", ((("next",), ("1.8.0",)),), None, None, None),
+    "lacking": ("milestone", ((("2.0.0",), ()),), None, None, None),
 }
 
 ONCE = "Read the header once"
@@ -168,6 +169,8 @@ CASES = [
     Case("no milestone on either side, in a pair with no base", 653, "milestone", None, None, None, "milestones", Merged("equal", base=both(None))),
     Case("a milestone on one side alone, in a pair with no base", 653, "milestone", "1.8.0", None, None, "milestones", Merged("conflict")),
     Case("a milestone that a row maps, in a pair with no base", 653, "milestone", "next", "1.8.0", None, "next", Merged("equal", base=("next", "1.8.0"))),
+    Case("a milestone with no counterpart stays local, and is reported", 638, "milestone", "2.0.0", None, both(None), "lacking", Merged("moved", base=("2.0.0", None), unmapped=("2.0.0",))),
+    Case("a milestone with no counterpart is not written over", 638, "milestone", "2.0.0", "1.8.0", ("2.0.0", None), "lacking", Merged("moved", base=("2.0.0", "1.8.0"))),
     # Whether an issue is in the project of a project sync.
     Case("an issue put into the project locally", 643, "projects", True, False, both(False), None, Merged("push", github=True, base=both(True))),
     Case("an issue taken out of the project on GitHub", 643, "projects", True, False, both(True), None, Merged("pull", local=False, base=both(False))),

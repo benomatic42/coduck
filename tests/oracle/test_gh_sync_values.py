@@ -158,7 +158,7 @@ def test_a_value_with_no_counterpart_is_neither_written_nor_removed_and_is_repor
     assert (removed.outcome, removed.github, removed.local, removed.unmapped) == ("push", frozenset({"defect"}), None, ())
 
 
-@pytest.mark.parametrize(("attribute", "value", "formed"), vc.FORMS, ids=[f"{attribute} {value!r}" for attribute, value, _ in vc.FORMS])
+@pytest.mark.parametrize(("attribute", "value", "formed"), vc.FORMS, ids=[f"{n} {attribute}" for n, (attribute, _, _) in enumerate(vc.FORMS, start=1)])
 def test_a_value_is_compared_in_one_form(attribute, value, formed):
     """Rule 651: a text has its line endings made equal and no blank lines at its two ends, and keeps everything
     else, the blanks at the end of a line among it; a title has each run of blanks made one and none at its ends; a
@@ -176,7 +176,7 @@ def test_every_sync_attribute_with_a_value_has_a_form():
     assert {attribute for attribute, _, _ in vc.DESCRIBED} == set(syncconfig.ATTRIBUTES) - {"comments"}
 
 
-@pytest.mark.parametrize(("attribute", "value", "printed"), vc.DESCRIBED, ids=[f"{attribute} {value!r}" for attribute, value, _ in vc.DESCRIBED])
+@pytest.mark.parametrize(("attribute", "value", "printed"), vc.DESCRIBED, ids=[f"{n} {attribute}" for n, (attribute, _, _) in enumerate(vc.DESCRIBED, start=1)])
 def test_a_value_is_printed_as_json_can_hold_it(attribute, value, printed):
     """A text is printed as the number of its lines and the SHA-256 of its form, a set as a sorted list, and every
     other value as its form."""

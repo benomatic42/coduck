@@ -164,6 +164,19 @@ MAPS = [
         (("bug", "defect"), ("docs", "docs")),
         (("defect", "defect"), ("bug", "bug"), ("docs", "defect")),
     ),
+    Map(
+        "a row with a local value alone names no counterpart for it, as for a milestone that the repository lacks",
+        638,
+        "milestone",
+        ((("2.0.0",), ()),),
+        None,
+        None,
+        None,
+        {"2.0.0": None, "1.8.0": "1.8.0"},
+        {"2.0.0": None, "1.8.0": "1.8.0"},
+        (("1.8.0", "1.8.0"),),
+        (("2.0.0", "2.0.0"),),
+    ),
     # Rule 639: a repository without issue statuses, and an issue without one.
     Map(
         "without issue statuses a state is open, or closed with a reason",
