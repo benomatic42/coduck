@@ -466,7 +466,10 @@ What each fixtures file holds, and what a test must do so that it does not fail 
   test that commits on a review's branch and then approves it or marks it done with no write of the author's between
   records the head first (`syncfixtures.head_first`), and one that reads a review's record after such a commit while a
   server runs moves the branch as no turn records it, behind its recorded head or rewritten, or starts its server with
-  `syncfixtures.ASKED`, whose turns come only when something asks for one.
+  `syncfixtures.ASKED`, whose turns come only when something asks for one. Every write of the server asks for one, and
+  on a slow machine that turn can come after the test's commit, so a test that writes through the server before it
+  commits starts a server whose sync takes no turn (`gitstarts.quiet_server`, as `relationpage.quiet` does); that server
+  pushes nothing, so such a test does not wait with `Server.settled()`.
 - `tests/synccasefixtures.py` holds what the cases of two instances that meet share beside it: the entries an instance
   made since a moment, by their action ids, which a rewrite of its log does not lose (`known`, `made_since`); the action
   ids each ref of the remote carries; the promise of the sync, that every write landed once or is held back with exactly

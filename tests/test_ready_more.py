@@ -4,6 +4,7 @@ two remotes of the clone are is held by either; -o on a review that is ready alr
 the approved commit; and ready and head say where to run them where no clone has the branch."""
 
 import gitfixtures as g
+import gitstarts as gs
 import statefixtures as sf
 from conftest import AGENT, REVIEWER
 
@@ -56,8 +57,10 @@ def test_an_upstream_set_after_the_open_is_recorded_by_the_ready_that_lands_and_
     assert subjects(store, name, 3) == [f"ready by {AGENT}", f"remote by {AGENT}", f"post by {REVIEWER}"]
 
 
-def test_a_ready_whose_first_head_ends_the_approval_keeps_the_head_and_records_no_remote(repo, coduck, server, isolated, note):
+def test_a_ready_whose_first_head_ends_the_approval_keeps_the_head_and_records_no_remote(repo, coduck, start_server, isolated, note):
     store = sf.state_path(isolated)
+    # A server whose sync takes no turn, since a turn after the commit would record the head before the ready does.
+    server = start_server(argv=gs.quiet_server())
     name, _ = approved(coduck, server, note, repo.worktree)
     upstream(repo, "origin")
     later = g.commit_files(repo.worktree, {"notes.txt": g.NOTES_ON_BRANCH + "epsilon\n"}, "Add a fifth note")
