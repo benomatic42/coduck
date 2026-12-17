@@ -155,8 +155,25 @@ function diffHtml(file, rows, layout, items) {
 
 // Mermaid is most of the page's script weight, so it is fetched only for a page that shows a diagram.
 let mermaidScript = null;
+// What Mermaid drew of each source in a block of each width, which a redraw puts back at once: Mermaid draws only
+// after a promise, once the reader's place has been put back, and a Gantt chart takes the width of its block.
+const drawings = new Map();
+let copies = 0;
 function renderMermaid(root) {
   if (!root.querySelector("pre.mermaid")) return Promise.resolve();
+  // Every width is read before any copy goes in, so that the copies cost one layout and not one each.
+  const undrawn = Array.from(root.querySelectorAll("pre.mermaid:not([data-processed])"), (pre) => [pre, `${pre.clientWidth} ${pre.textContent}`]);
+  const fresh = [];
+  for (const [pre, key] of undrawn) {
+    const drawn = drawings.get(key);
+    if (!drawn) {
+      fresh.push([pre, key]);
+      continue;
+    }
+    copies += 1;
+    pre.replaceChildren(R.renamedCopy(drawn, `cd-kept-${copies}-`));
+    pre.dataset.processed = "true";
+  }
   if (!mermaidScript) {
     mermaidScript = new Promise((resolve, reject) => {
       const script = document.createElement("script");
@@ -166,7 +183,14 @@ function renderMermaid(root) {
       document.head.appendChild(script);
     });
   }
-  return mermaidScript.then(() => R.renderMermaid(root, false)).then(() => offerLarge(root)).catch(() => {});
+  return mermaidScript
+    .then(() => R.renderMermaid(root, false))
+    .then(() => {
+      // Mermaid cannot finish a drawing in a block that left the page meanwhile, as a redraw takes away the old blocks.
+      for (const [pre, key] of fresh) if (pre.isConnected && pre.childElementCount === 1) drawings.set(key, pre.firstElementChild);
+      offerLarge(root);
+    })
+    .catch(() => {});
 }
 
 const ENLARGE = `<button type="button" class="dg-open" data-act="enlarge-diagram" data-cd="enlarge-diagram" aria-label="Enlarge the diagram" title="Enlarge the diagram">${I.enlarge}</button>`;
@@ -433,8 +457,9 @@ function mountMarkdown(inner, text, place, rows, split) {
   inner.addEventListener("mouseleave", () => tool.classList.remove("show"));
   const layout = () => layoutGutter(inner, root, split ? grouped().groups : null);
   inner._layout = layout;
+  const drawn = renderMermaid(root);
   layout();
-  renderMermaid(root).then(layout);
+  drawn.then(layout);
   inner._ro = new ResizeObserver(layout);
   inner._ro.observe(root);
   return root;
