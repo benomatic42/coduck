@@ -128,6 +128,35 @@ pull requests: owner/repo#12
 
 Who made and last changed it, its text and its version follow, left out here.
 
+## Twin, assignees and milestone
+
+The header of an issue's file can hold three more fields, each of which may be left out:
+
+- **`twin`**: the issue on GitHub that this issue is paired with, as `owner/repo#12`. The GitHub sync keeps the
+  two equal, and writes the twin itself when it pairs them.
+- **`assignees`**: the people the issue is assigned to, a list of names as text.
+- **`milestone`**: its milestone, one value. No command sets it: it is written by hand or by the GitHub sync.
+
+The page shows them under "The header of the file, as written", as they stand in the file; they have no control of
+their own yet. `coduck issue show` prints each on a line of its own, as `assignees: ada, grace hopper`,
+`milestone: 1.8.0` and `twin: owner/repo#12`, and the command writes two of them:
+
+```sh
+coduck -n planner issue add 1 assignees ada "grace hopper"
+coduck -n planner issue set 1 twin owner/repo#12
+coduck -n planner issue unset 1 twin
+```
+
+```
+assignees of issue 1-keep-a-local-copy-of-every-note: ada, grace hopper
+twin of issue 1-keep-a-local-copy-of-every-note: owner/repo#12
+twin of issue 1-keep-a-local-copy-of-every-note: none
+```
+
+`coduck issue remove 1 assignees ada` takes an assignee out. A twin names its issue by owner, repository and a
+number from 1 up; a file whose twin has another form is a file CoDuck cannot read, shown with its problem until it is
+mended by hand, so that nothing takes it for paired with an issue it does not name.
+
 ## The star
 
 The star, Star or Starred after the title, is your own mark on the issue. On Issues a starred issue stands under

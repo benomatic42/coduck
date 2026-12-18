@@ -367,22 +367,37 @@ def thing_new_arguments(kind: str, sub: argparse.ArgumentParser) -> None:
     new_file_arguments(sub)
 
 
+# Rule 586: the values of a thing that no command takes: a milestone is written by hand or by the GitHub sync.
+NO_COMMAND = {"issue": ("milestone",)}
+
+
+def commanded(kind: str, fields: tuple[str, ...]) -> list[str]:
+    return [field for field in fields if field not in NO_COMMAND.get(kind, ())]
+
+
 def thing_set_arguments(kind: str, sub: argparse.ArgumentParser) -> None:
     if kind == "product":
         sub.description = "Change the title or the origin of a product, and print the value; unset drops the origin."
+    elif kind == "project":
+        sub.description = "Change the title, the state (open, closed) or the product of a project, and print the value."
     else:
-        states = "open, closed" if kind == "project" else "inbox, proposed, todo, in progress, paused, complete, cancelled"
-        sub.description = f"Change the title, the state ({states}) or the product of {issues.ARTICLE[kind]}, and print the value."
-    fields = issues.SET[kind]
+        states = "inbox, proposed, todo, in progress, paused, complete, cancelled"
+        sub.description = f"Change the title, the state ({states}), the product or the twin of an issue, and print the value. The twin is the issue on GitHub that the issue is paired with, as OWNER/NAME#N; unset empties it."
+    fields = commanded(kind, issues.SET[kind])
     sub.add_argument("name", metavar=NOUNS[kind], help=f"the {kind}")
     sub.add_argument("field", choices=fields, metavar="FIELD", help=f"{', '.join(fields[:-1])} or {fields[-1]}")
     sub.add_argument("value", nargs="+", metavar="VALUE", help="the value, its words joined by single spaces")
 
 
-def product_unset_arguments(sub: argparse.ArgumentParser) -> None:
-    sub.description = "Drop the origin of a product, and print it as none."
-    sub.add_argument("name", metavar="PRODUCT", help="the product")
-    sub.add_argument("field", choices=("origin",), metavar="FIELD", help="origin")
+# What unset says it does to the one value of a kind that can be taken away.
+UNSET = {"product": "Drop the origin of a product, and print it as none.", "issue": "Empty the twin of an issue, and print it as none."}
+
+
+def thing_unset_arguments(kind: str, sub: argparse.ArgumentParser) -> None:
+    fields = commanded(kind, issues.EMPTIED[kind])
+    sub.description = UNSET[kind]
+    sub.add_argument("name", metavar=NOUNS[kind], help=f"the {kind}")
+    sub.add_argument("field", choices=fields, metavar="FIELD", help=issues.joined(fields, "or"))
 
 
 def ordered_of(kind: str) -> list[str]:
@@ -617,12 +632,12 @@ def clone_arguments(sub: argparse.ArgumentParser) -> None:
 
 
 def watch_arguments(sub: argparse.ArgumentParser) -> None:
-    sub.description = "Print one line of JSON for each change of an issue or a review that the filters keep, as it happens, and run until stopped: exit 130 on an interrupt, 0 once its output is closed, and 1 when it cannot read the state repository. It looks at main, the comments refs of issues and the review refs within a quarter of a second of a change CoDuck made and within three seconds of one made by hand, reads the state repository alone and writes nothing. A line holds at, the time of the change's commit; kind, issue or review; name, the thing's full name; event; by, the name the change was made under, as wait reads it; role, reviewer, agent or null; commit, the commit's id; subject, the first line of its message; and for an issue its state, product and labels, for a review its status, as its ref records it, product and labels, as the thing is when the line is printed, also for a line -s prints of an older change, null where it cannot be read. The filters are judged on the thing as it is then too. The events of an issue are file, a commit on main that changed its file, one line for each issue it changed, a merge by what it changed against its first parent and the commits it merged not at all, with action, the first word of a commit CoDuck made and null for one made by hand; comment, reply, resolve, reopen, mirror, receive and edit, with thread; and attach, a file a commit on main added to its folder of attached files, one line for each file, with asset, its address. Those of a review are open and the word of each action that wait counts as news, with thread where the action is on one, and attach as for an issue. The lines of one commit share its commit, so a line is known by its commit, its name, its event and, for an attach, its asset together. Changes made under the caller's name are left out."
-    sub.add_argument("-k", dest="kinds", action="append", choices=watch.KINDS, metavar="KIND", help="watch issues or reviews alone, as issue or review, once per kind (default: both)")
+    sub.description = "Print one line of JSON for each change of an issue, a project or a review that the filters keep, as it happens, and run until stopped: exit 130 on an interrupt, 0 once its output is closed, and 1 when it cannot read the state repository. It looks at main, the comments refs of issues and the review refs within a quarter of a second of a change CoDuck made and within three seconds of one made by hand, reads the state repository alone and writes nothing. A line holds at, the time of the change's commit; kind, issue, project or review; name, the thing's full name; event; by, the name the change was made under, as wait reads it; role, reviewer, agent or null; commit, the commit's id; subject, the first line of its message; and for an issue or a project its state, product and labels, for a review its status, as its ref records it, product and labels, as the thing is when the line is printed, also for a line -s prints of an older change, null where it cannot be read. The filters are judged on the thing as it is then too. The events of an issue are file, a commit on main that changed its file, one line for each issue it changed, a merge by what it changed against its first parent and the commits it merged not at all, with action, the first word of a commit CoDuck made and null for one made by hand; comment, reply, resolve, reopen, mirror, receive and edit, with thread; and attach, a file a commit on main added to its folder of attached files, one line for each file, with asset, its address. The one event of a project is file, a commit on main that changed its file, as putting an issue onto its board or taking one off it does, with action, one line for each project it changed, after the lines of the issues it changed and before those of the files it attached. Those of a review are open and the word of each action that wait counts as news, with thread where the action is on one, and attach as for an issue. The lines of one commit share its commit, so a line is known by its commit, its kind, its name, its event and, for an attach, its asset together. Changes made under the caller's name are left out."
+    sub.add_argument("-k", dest="kinds", action="append", choices=watch.KINDS, metavar="KIND", help="watch issues, projects or reviews alone, as issue, project or review, once per kind (default: all three)")
     sub.add_argument("-p", dest="products", action="append", metavar="PRODUCT", help="keep what is of PRODUCT, in full, by its id or by its words, once per product, any of them")
-    sub.add_argument("-i", dest="projects", action="append", metavar="PROJECT", help="keep what is in PROJECT, in full, by its id or by its words, once per project, any of them: an issue its board holds, also through the issues it is a part of, and a review it names or an issue on its board names")
+    sub.add_argument("-i", dest="projects", action="append", metavar="PROJECT", help="keep what is in PROJECT, in full, by its id or by its words, once per project, any of them: the project itself, an issue its board holds, also through the issues it is a part of, and a review it names or an issue on its board names")
     sub.add_argument("-l", dest="labels", action="append", metavar="LABEL", help="keep what carries LABEL, once per label, every one of them")
-    sub.add_argument("-s", dest="since", type=moment, metavar="TIME", help="first print every change at TIME or later, oldest first, TIME as a line's at gives it; after a restart, give the at of the last line read and drop the lines whose commit, name, event and asset were read")
+    sub.add_argument("-s", dest="since", type=moment, metavar="TIME", help="first print every change at TIME or later, oldest first, TIME as a line's at gives it; after a restart, give the at of the last line read and drop the lines whose commit, kind, name, event and asset were read")
     sub.add_argument("-a", dest="all", action="store_true", help="print the changes made under the caller's name too")
 
 
@@ -695,7 +710,7 @@ def show_description(kind: str) -> str:
     known = {
         "product": "its origin, the labels it offers and those in use, how many of its issues and projects are open",
         "project": "its product, its state, its labels, its board, its reviews, each with its state or not here",
-        "issue": "its product, its state, its labels, what it is a part of, its children, what blocks it and what it blocks, its pull requests and its reviews, each with its state or not here",
+        "issue": "its product, its state, its labels, its assignees, its milestone, what it is a part of, its children, what blocks it and what it blocks, its pull requests, its twin and its reviews, each with its state or not here",
     }[kind]
     return f"Show {issues.ARTICLE[kind]}: {known}, its other fields, who created and changed it, its problems and its text; the last line is the version of the state repository. One that cannot be read shows its problems and its file as it is."
 
@@ -704,7 +719,7 @@ def names_help(kind: str, removing: bool) -> str:
     """What the help of add and remove says of how their items are named."""
     if kind == "product":
         return " A label is taken as written."
-    literal = "labels are taken as written" if kind == "project" else "labels and pull requests, as owner/repo#N, are taken as written"
+    literal = "labels are taken as written" if kind == "project" else "labels and assignees are taken as written, and so are pull requests, as owner/repo#N"
     named = "named as the list holds it, so that a name that leads nowhere can be taken out, or else" if removing else "named"
     return f" An issue or a review is {named} in full, by its id or by its words; {literal}."
 
@@ -855,7 +870,7 @@ def attached_bytes(file: str) -> bytes:
 
 
 def watch_command(args: argparse.Namespace, caller: Caller) -> int:
-    """Rules 203, 204, 208 and 518: the watch of the kinds -k names by their things, with the products and the
+    """Rules 203, 204, 208, 518 and 596: the watch of the kinds -k names by their things, with the products and the
     projects that -p and -i name looked up before it starts, a name that fits none or several refused, and the
     caller's own changes left out unless -a."""
     try:
@@ -1791,6 +1806,10 @@ def issue_lines(view: dict) -> list[str]:
     lines = [product_line(view), f"state: {state_words(view)}"]
     if view["labels"]:
         lines.append(f"labels: {', '.join(view['labels'])}")
+    if "assignees" in view:
+        lines.append(f"assignees: {', '.join(view['assignees'])}")
+    if "milestone" in view:
+        lines.append(f"milestone: {view['milestone']}")
     holders = [f"project {p['name']} ({p['title']})" for p in view["partOf"]["projects"]] + [f"issue {p['name']} ({p['title']})" for p in view["partOf"]["issues"]]
     if holders:
         lines.append(f"part of: {', '.join(holders)}")
@@ -1804,6 +1823,8 @@ def issue_lines(view: dict) -> list[str]:
         lines.append(f"blocks: {', '.join(view['blocks'])}")
     if view["pullRequests"]:
         lines.append(f"pull requests: {', '.join(view['pullRequests'])}")
+    if "twin" in view:
+        lines.append(f"twin: {view['twin']}")
     return lines
 
 
@@ -1914,9 +1935,9 @@ def thing_set(kind: str, args: argparse.Namespace) -> int:
 
 
 @fitted
-def product_unset(args: argparse.Namespace) -> int:
-    by, _, name = changing("product", args)
-    return said_value("product", name, args.field, issues.set_value(by, "product", name, args.field, None))
+def thing_unset(kind: str, args: argparse.Namespace) -> int:
+    by, _, name = changing(kind, args)
+    return said_value(kind, name, args.field, issues.set_value(by, kind, name, args.field, None))
 
 
 def said_value(kind: str, name: str, field: str, made: dict) -> int:
@@ -2395,9 +2416,10 @@ COMMANDS = (
     Command(("issue", "inbox"), "list the inbox, across products", inbox_arguments, partial(state_list, "issue", inbox=True), names=False),
     Command(("issue", "show"), "show an issue, or what waits on the caller", partial(thing_show_arguments, "issue"), partial(thing_show, "issue"), names=False),
     Command(("issue", "new"), "report or write an issue", partial(thing_new_arguments, "issue"), partial(thing_new, "issue"), usage=new_usage),
-    Command(("issue", "set"), "change the title, state or product", partial(thing_set_arguments, "issue"), partial(thing_set, "issue")),
-    Command(("issue", "add"), "add labels, children, blocked-by, pull-requests or reviews", partial(thing_items_arguments, "issue", False), partial(thing_add, "issue"), usage=before_usage),
-    Command(("issue", "remove"), "take labels, children, blocked-by, pull-requests or reviews out", partial(thing_items_arguments, "issue", True), partial(thing_remove, "issue")),
+    Command(("issue", "set"), "change the title, state, product or twin", partial(thing_set_arguments, "issue"), partial(thing_set, "issue")),
+    Command(("issue", "unset"), "empty the twin", partial(thing_unset_arguments, "issue"), partial(thing_unset, "issue")),
+    Command(("issue", "add"), "add labels, assignees, children, blocked-by, pull-requests or reviews", partial(thing_items_arguments, "issue", False), partial(thing_add, "issue"), usage=before_usage),
+    Command(("issue", "remove"), "take labels, assignees, children, blocked-by, pull-requests or reviews out", partial(thing_items_arguments, "issue", True), partial(thing_remove, "issue")),
     Command(("issue", "move"), "move a child or a review", partial(thing_move_arguments, "issue"), partial(thing_move, "issue"), usage=before_usage),
     Command(("issue", "text"), "replace the text below the title", partial(thing_text_arguments, "issue"), partial(thing_text, "issue")),
     Command(("issue", "attach"), "attach a file to an issue", partial(thing_attach_arguments, "issue"), partial(thing_attach, "issue")),
@@ -2426,7 +2448,7 @@ COMMANDS = (
     Command(("product", "show"), "show a product, its labels and its text", partial(thing_show_arguments, "product"), partial(state_show, "product"), names=False),
     Command(("product", "new"), "make a product", partial(thing_new_arguments, "product"), partial(thing_new, "product"), usage=new_usage),
     Command(("product", "set"), "change the title or the origin", partial(thing_set_arguments, "product"), partial(thing_set, "product")),
-    Command(("product", "unset"), "drop the origin", product_unset_arguments, product_unset),
+    Command(("product", "unset"), "drop the origin", partial(thing_unset_arguments, "product"), partial(thing_unset, "product")),
     Command(("product", "add"), "offer labels", partial(thing_items_arguments, "product", False), partial(thing_add, "product")),
     Command(("product", "remove"), "stop offering labels", partial(thing_items_arguments, "product", True), partial(thing_remove, "product")),
     Command(("product", "text"), "replace the text below the title", partial(thing_text_arguments, "product"), partial(thing_text, "product")),
@@ -2455,7 +2477,7 @@ COMMANDS = (
         passes=Passing("add", "git worktree add", ("-b", "-p", "-l", "-i", "-c")),
     ),
     Command(("clone",), "clone a repository with git and put the clone in the registry", clone_arguments, clone_command, caller=True, usage=clone_usage),
-    Command(("watch",), "print each change of issues and reviews", watch_arguments, watch_command, caller=True, loop=True),
+    Command(("watch",), "print each change of issues, projects and reviews", watch_arguments, watch_command, caller=True, loop=True),
     Command(("held", "list"), "list the actions held back", held_list_arguments, held_list, names=False),
     Command(("held", "retry"), "try a held action again", held_retry_arguments, held_retry, names=False),
     Command(("held", "drop"), "drop a held action for good", held_drop_arguments, held_drop, names=False),

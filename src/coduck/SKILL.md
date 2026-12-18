@@ -455,6 +455,14 @@ request to it with `coduck -n NAME issue add 447 pull-requests owner/repo#N`, an
 the title with `coduck -n NAME issue text 447 FILE`, and the title with
 `coduck -n NAME issue set 447 title The new title`.
 
+**Twin, assignees and milestone.** An issue may hold three more fields, which `coduck issue show` prints where they
+hold a value: `twin`, the issue on GitHub it is paired with, as `owner/repo#N`; `assignees`, the people it is
+assigned to; and `milestone`. Leave the twin alone unless the user tells you otherwise: the GitHub sync writes it,
+and an issue paired with the wrong twin is kept equal to the wrong issue. When the user asks, set it with
+`coduck -n NAME issue set 447 twin owner/repo#N` and empty it with `coduck -n NAME issue unset 447 twin`. Change the
+assignees with `coduck -n NAME issue add 447 assignees PERSON` and `coduck -n NAME issue remove 447 assignees PERSON`,
+when the user or your instructions say who works on the issue. No command sets the milestone.
+
 `coduck state problems` lists what does not fit in the state repository, such as a name that leads nowhere; it
 changes nothing. A command that refuses a file that cannot be read names the problem: tell the user, and do not mend
 the file yourself.
@@ -534,9 +542,11 @@ issue (`name`), who made the change (`by`), the commit (`commit`) and its time (
 `product` and `labels`. On a `comment` or a `reply`, read the comments with `coduck -n NAME issue show -u ISSUE`
 and answer them as above; on a `file` event, read the issue with `coduck issue show ISSUE`. `-l LABEL` and
 `-i PROJECT` narrow it further. When the watch was stopped and you start it again, pass `-s` with the `at` of the
-last line you read, and skip the lines you have seen, a line being known by its `commit`, `name`, `event` and
-`asset` together: the lines of one commit that changed several issues, or attached several files, share its
-`commit`.
+last line you read, and skip the lines you have seen, a line being known by its `commit`, `kind`, `name`, `event`
+and `asset` together: the lines of one commit that changed several issues, or attached several files, share its
+`commit`. Without `-k` the watch also prints the changes of reviews and of projects: a line of the `kind`
+`project` has the `event` `file` and says that the project's file changed, as when an issue is put onto its board
+or taken off it, with the project's `state`, `product` and `labels`; `-k project` prints those lines alone.
 
 ### Attaching a picture or a file
 

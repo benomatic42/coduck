@@ -2,17 +2,85 @@
 from the twin fields of the local issues and the pairs cache, the sets that follow from the two sync sets of a sync
 config, the steps of a sync run and their order, the cap on creates, what finishing an open step of the sync log
 does, the membership of the project of a project sync, the sets of comments of a mirrored thread, and the JSON of a
-plan, of the report of a sync run and of the open items. It is pure, rule 582: of CoDuck's modules it imports
-common, without its names that run git, model, tasks, syncconfig and syncvalues alone, and the sync run that reads
-both sides builds its inputs and acts on its answers."""
+plan, of the report of a sync run and of the open items. It is pure, rule 582: it reads no file, no clock and no
+database, and of CoDuck's modules it imports common, without its names that run git or read outside, model, tasks,
+syncconfig and syncvalues alone. The sync run that reads both sides builds its inputs, the time among them, and
+acts on its answers.
+
+A plan is a function of its World alone (`plan`): the local issues of one local issue store, the issues on GitHub
+that a look read, the pairs of that store in the pairs cache, the attribute value mappings of each repository, the
+choices of the user, the failures that stay and what the open steps of other sync configs name. What it holds:
+
+- The pairs (`read_pairs`, a `Reading`, and `read_world` for a World, whose twins may have moved). A sync run
+  reads, judges and writes its own local issue store alone (rule 655). The twin field is the truth (rule 657): a
+  local issue and an issue on GitHub are a pair exactly when the field of the local issue names the issue on
+  GitHub, and the pairs cache makes no pair and keeps none that no field names, but for a file that is there and
+  is no issue file. Two or more local issues that name one twin are in no set, with that twin, and each is an open
+  item (rule 656): a twin is one issue on GitHub, whether a field names it by the address it had or by the one it
+  moved to, and a file whose pair the pairs cache keeps names the twin of that pair. Nothing of the pairs cache
+  changes for a pair that holds such a twin with a local issue that names it or that is not there, and every other
+  pair that no field names is dropped, so that the pairs cache never holds a local issue or a twin in two pairs. A
+  file that was renamed keeps its pair and its sync base (rule 658). The pair of a local issue that is gone is
+  dropped, and its twin gets a new local issue while it is in the sync set (rule 659). An emptied twin field leaves
+  two issues without a counterpart, and each gets a new one where it is in a sync set (rule 660). A pair the sync
+  has not seen is taken without a sync base, so that every sync attribute in which its issues differ is a conflict
+  (rule 661).
+- The sets (`sets`, a `Sets`). The two sync sets hold the issues of each side that pass the filter of both sides and
+  the filter of their own side (rule 667): the filter of both sides is written with local values and is translated
+  for GitHub through the attribute value mappings, the GitHub filter is compared with the values an issue read on
+  GitHub holds, so the World holds its `state` as ids of issue statuses or words of `syncvalues.PLAIN`, and where
+  the local filter of a sync config for CoDuck names no state, an issue in `inbox` or `proposed` is not in the sync
+  set (rule 664). A pair is merged where one of its two issues is in a sync set, whatever product the local issue
+  has and whatever repository its twin is in (rule 663). Only a local issue whose twin field is empty gets a twin,
+  and only an issue on GitHub that no local issue of the store names, and that is not the twin of a file there that
+  is no issue file, gets a local issue (rule 662). An issue without a counterpart that was last changed before
+  `since` gets none (rule 665). Sync configs have no order: each is planned by itself, and once a sync run of one
+  created a counterpart, the next finds a pair (rule 666). An issue that an open step of another sync config names
+  gets no create (rule 669).
+- The steps, in the order a sync run takes them (rule 668): the edits of the pairs cache, `drop`, `renamed` and
+  `found`; the creates on GitHub, `create-github`, in the order of the local keys, as many as the World allows; the
+  creates of local issues, `create-local`, in the order of the addresses; then pair by pair, in the order of the
+  local keys, `follow` where the twin moved, the writes to GitHub, `write-github`, and the local ones,
+  `write-local`, each sync attribute by sync attribute in the order of `syncconfig.ATTRIBUTES`; then the steps of
+  the project of a project sync; and last those of the comments.
+- The open items, each a dict of `kind`, `local`, `github`, `attribute` and `since`, which is None here: a
+  `conflict`, a merged text that `waits`, a `failure` that stays, a twin that is `gone`, a paired file that is a
+  `not-issue-file`, and a twin that is `named-twice`.
+
+What a step holds, by its word: `drop` the local issue and the twin of the pair, with why in `after`, `unpaired` or
+`gone`; `renamed` the file by its new path and its twin, with the path it had in `before` and the new one in
+`after`; `found` the local issue and its twin; `create-github` the local issue, and in `where` the repository of the
+new twin; `create-local` the issue on GitHub, and in `where` the product of the new local issue, or for files the
+path of the sync config with its `{number}` and `{slug}`, which the sync run fills in; `follow` the local issue, with
+the address its twin field names in `github` and in `before` and the address the twin moved to in `after`;
+`write-github` and `write-local` the local issue, the twin at the address it has now, the sync attribute, in `before`
+the value of the side written in its compared form, in `after` the value to write, and in `base` the sync base once
+the writes read back as sent. A create holds no values: the sync run takes them from the side it reads just before
+it creates."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import datetime
+import re
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
+from pathlib import Path
 
-from coduck.syncconfig import Config
-from coduck.syncvalues import Base, Merger, Taken, ValueMap
+from coduck import common, syncconfig, syncvalues
+from coduck.syncconfig import ATTRIBUTES, Choice, Config, Filter
+from coduck.syncvalues import Base, Merged, Merger, Taken, ValueMap
+
+DIGITS = re.compile(r"(\d+)")
+# The sync attributes that hold one value on each side, in which a pair is merged.
+VALUED = tuple(attribute for attribute in ATTRIBUTES if attribute not in ("projects", "comments"))
+# CoDuck means these two as the states of an issue that its user has not taken on yet.
+NOT_TAKEN_ON = ("inbox", "proposed")
+# The outcomes of a merge that write nothing and wait for the user, each the kind of its open item.
+OPEN = ("conflict", "waits")
+# The outcomes of a merge that write to GitHub, and those that write locally. The value written can be None, as a
+# milestone taken away.
+TO_GITHUB, TO_LOCAL = ("push", "merged"), ("pull", "merged")
 
 
 @dataclass(frozen=True)
@@ -58,9 +126,10 @@ class Cached:
 @dataclass(frozen=True)
 class Reading:
     """The pairs of a local issue store, read from the twin fields of its issues set against the pairs cache: the
-    twins that two or more local issues name, with those issues; the pairs the pairs cache knows; the files that
-    were renamed; the pairs no sync run has seen; and the pairs of the pairs cache whose local issue names its twin
-    no more, whose local issue is gone, and whose local issue is there and is no issue file any more."""
+    twins that two or more local issues name, each by the address it has now, with those issues; the pairs the pairs
+    cache knows; the files that were renamed, each from the path the pairs cache holds to the path it has now; the
+    pairs no sync run has seen; and the pairs of the pairs cache whose local issue names its twin no more, whose
+    local issue is gone, and whose local issue is there and is no issue file any more."""
 
     named_twice: Mapping[str, tuple[str, ...]]
     known: Mapping[str, Cached]
@@ -86,9 +155,14 @@ class Sets:
 
 @dataclass(frozen=True)
 class World:
-    """All that a plan is made from. `maps` holds the attribute value mappings by repository and sync attribute;
-    `taken` the choices of the user and `failed` the failures that stay, each by local issue and sync attribute;
-    `held` the locals and twins that an open step of another sync config names."""
+    """All that a plan is made from. `config` holds the state of its GitHub filter in the values an issue read on
+    GitHub holds, the ids of issue statuses or the words of `syncvalues.PLAIN`, since a plan knows no issue status
+    by its name; `remotes` holds the issues on GitHub by their addresses, a twin that moved under the address its
+    twin field names; `maps` the attribute value mappings by repository and sync attribute; `taken` the choices of
+    the user and `failed` the failures that stay, each by local issue and sync attribute, a twin that cannot be read
+    under the attribute `twin`, with `gone` for one that was deleted and else GitHub's answer; `held` the locals and
+    twins that an open step of another sync config names; `creates_allowed` how many twins a sync run may still
+    create."""
 
     config: Config
     name: str
@@ -125,7 +199,8 @@ class Step:
 @dataclass(frozen=True)
 class Plan:
     """The plan of a sync run: what it was made from, the reading of the pairs, the sets, the steps in their order,
-    the open items, how many creates the hour still allows, and the files that are no issue files."""
+    the open items, how many creates on GitHub it leaves for a later sync run because the World allows no more, and
+    the files that are no issue files."""
 
     world: World
     reading: Reading
@@ -134,3 +209,371 @@ class Plan:
     open_items: tuple[dict, ...]
     creates_left: int
     not_issue_files: tuple[dict, ...]
+
+
+@dataclass(frozen=True)
+class Pair:
+    """A pair as a sync run merges it: the local issue, its twin as GitHub holds it now, and the sync base of each
+    sync attribute, which a pair not seen has none of."""
+
+    local: Local
+    values: Mapping[str, object]
+    remote: Remote
+    base: Mapping[str, Base]
+
+
+def order(key: str) -> tuple[tuple[str | int, ...], str]:
+    """The place of a local key or of an address among others: a run of digits counts as its number, so that the
+    issues of CoDuck come by their ids, and the issue 9 of a repository before its issue 10. Two keys that differ in
+    the zeros before a number alone come by their text, so that no two keys share a place and the order of a plan
+    never follows the order its World holds them in."""
+    return tuple(int(part) if at % 2 else part for at, part in enumerate(DIGITS.split(key))), key
+
+
+def repository(address: str) -> str:
+    return address.rpartition("#")[0]
+
+
+def place(world: World, twin: str) -> str:
+    """The address an issue on GitHub has now. A twin that moved is read under the address its twin field names, and
+    holds the address it moved to."""
+    found = world.remotes.get(twin)
+    return twin if found is None else found.address
+
+
+def item(kind: str, local: str | None, github: str | None, attribute: str | None = None) -> dict:
+    """An open item. The sync run fills in since when it waits."""
+    return {"kind": kind, "local": local, "github": github, "attribute": attribute, "since": None}
+
+
+def read_pairs(locals: Sequence[Local], cached: Sequence[Cached]) -> Reading:
+    """Rules 656 to 661: the pairs of one local issue store, read from the twin fields of its local issues and set
+    against its pairs of the pairs cache. The rows of the table of the design are tried in their order, and the first
+    that fits holds. A twin that two or more local issues name is named twice, with every local issue that names it:
+    by its twin field, or, for a local issue that is there, is no issue file and has no twin field that can be read,
+    by the pair the pairs cache keeps for it. Nothing of the pairs cache changes for a pair that holds such a twin
+    with a local issue that names it or that is not there. Every other field that names a twin is a pair: one the
+    pairs cache knows, where it holds that same pair; a file renamed, where the pairs cache holds the twin with a
+    file that is not at its path any more and holds no pair of the file that names it now; and else a pair not seen,
+    which has no sync base. Every other pair of the pairs cache is dropped, where its local issue is there and names
+    its twin no more or is not there at all, or kept, where its local issue is there, is no issue file and has no
+    twin field that can be read. So no local issue and no twin stands in two pairs once the pairs cache dropped
+    these and took the pairs not seen. A file is known by its absolute path and an issue in CoDuck by its name,
+    which never changes, so only a file is ever renamed."""
+    return read_where(locals, cached, {})
+
+
+def read_world(world: World) -> Reading:
+    """Rules 656 to 661: the pairs of the local issue store of a World, as `read_pairs` reads them, with each twin
+    that moved known as the issue at the address it has now."""
+    return read_where(world.locals, world.cached, {twin: remote.address for twin, remote in world.remotes.items() if remote.address != twin})
+
+
+def no_field(local: Local | None) -> bool:
+    """Whether a local issue is there, is no issue file and has no twin field that can be read: the local issue of
+    a pair that the pairs cache keeps."""
+    return local is not None and local.values is None and local.twin is None
+
+
+def read_where(locals: Sequence[Local], cached: Sequence[Cached], now: Mapping[str, str]) -> Reading:
+    """The reading of `read_pairs`, where `now` holds the address each twin that moved has now, by the address a
+    twin field names. Rule 656: a twin is one issue on GitHub, so local issues that name it by the address it had
+    and by the one it moved to name one twin, which the reading names by the address it has now."""
+    there = {local.key: local for local in locals}
+    fields = [(local.key, local.twin) for local in locals if local.twin is not None]
+    naming: dict[str, list[str]] = {}
+    for key, twin in (*fields, *((pair.local, pair.twin) for pair in cached if no_field(there.get(pair.local)))):
+        naming.setdefault(now.get(twin, twin), []).append(key)
+    named_twice = {twin: tuple(sorted(naming[twin], key=order)) for twin in sorted(naming, key=order) if len(naming[twin]) > 1}
+    twice = {key for keys in named_twice.values() for key in keys}
+    by_local = {pair.local: pair for pair in cached}
+    by_twin = {pair.twin: pair for pair in cached}
+    known: dict[str, Cached] = {}
+    renamed: dict[str, str] = {}
+    unseen: dict[str, str] = {}
+    for key, twin in sorted(fields, key=lambda field: order(field[0])):
+        if key in twice:
+            continue
+        pair, held = by_local.get(key), by_twin.get(twin)
+        if pair is not None and pair.twin == twin:
+            known[key] = pair
+        elif Path(key).is_absolute() and held is not None and held.local not in there and pair is None:
+            renamed[held.local] = key
+        else:
+            unseen[key] = twin
+    unpaired: list[Cached] = []
+    gone: list[Cached] = []
+    broken: list[Cached] = []
+    for pair in sorted(cached, key=lambda pair: order(pair.local)):
+        if pair.local in known or pair.local in renamed:
+            continue
+        local, names = there.get(pair.local), named_twice.get(now.get(pair.twin, pair.twin))
+        if no_field(local):
+            broken.append(pair)
+        elif names is not None and (local is None or pair.local in names):
+            continue
+        elif local is None:
+            gone.append(pair)
+        else:
+            unpaired.append(pair)
+    return Reading(named_twice, known, {old: renamed[old] for old in sorted(renamed, key=order)}, unseen, tuple(unpaired), tuple(gone), tuple(broken))
+
+
+def chosen(choice: Choice | None, holds: Callable[[str], bool]) -> bool:
+    """Whether an issue passes a filter on a set of its values: it holds every value the filter names, or at least
+    one of them."""
+    if choice is None:
+        return True
+    return all(map(holds, choice.values)) if choice.every else any(map(holds, choice.values))
+
+
+def passes(found: Filter, values: Mapping[str, object], projects: AbstractSet[str], author: str | None, same: Callable[[str, str, object], bool]) -> bool:
+    """Rule 667: whether an issue with these values passes a filter. `same` says whether a value the filter names
+    for a sync attribute is a value the issue holds."""
+
+    def holds(attribute: str) -> Callable[[str], bool]:
+        held = values.get(attribute)
+        among = held if isinstance(held, AbstractSet) else () if held is None else (held,)
+        return lambda wanted: any(same(attribute, wanted, value) for value in among)
+
+    return (
+        (found.state is None or any(map(holds("state"), found.state)))
+        and (found.milestone is None or any(map(holds("milestone"), found.milestone)))
+        and chosen(found.labels, holds("labels"))
+        and chosen(found.assignees, holds("assignees"))
+        and chosen(found.projects, projects.__contains__)
+        and (found.author is None or author in found.author)
+    )
+
+
+def plainly(attribute: str, wanted: str, held: object) -> bool:
+    return wanted == held
+
+
+def selected_locally(config: Config, local: Local) -> bool:
+    """Rules 664 and 667: whether a local issue is in the sync set of the sync config: an issue of its product or on
+    the board of its project in CoDuck, or an issue file under its pattern and outside its archive, that passes the
+    filter of both sides and the local filter. Where the local filter for CoDuck names no state, it passes every
+    state but those of `NOT_TAKEN_ON`; the local filter for files has no such default."""
+    if local.values is None:
+        return False
+    if config.store == "files":
+        rooted = syncconfig.selects(config, Path(local.key))
+    else:
+        rooted = config.project in local.boards if config.root == "project" else local.product == config.product
+    taken_on = config.store != "coduck" or config.local.state is not None or local.values.get("state") not in NOT_TAKEN_ON
+    return rooted and taken_on and passes(config.both, local.values, local.boards, None, plainly) and passes(config.local, local.values, local.boards, None, plainly)
+
+
+def selected_on_github(world: World, remote: Remote) -> bool:
+    """Rule 667: whether an issue on GitHub is in the sync set of the sync config: an issue of its repository, or an
+    item of its GitHub Project, by the address it has now, that passes the filter of both sides and the GitHub filter.
+    The filter of both sides holds local values: the issue passes where it holds a value that the attribute value
+    mapping of its repository counts as the same, so that a filter on one of several local values that map to one
+    value on GitHub selects the twins of all of them. The GitHub filter holds the values of GitHub as an issue read
+    there holds them, and the default of the local filter for CoDuck does not apply here."""
+    config = world.config
+    maps = world.maps.get(repository(remote.address), {})
+
+    def mapped(attribute: str, wanted: str, held: object) -> bool:
+        found = maps.get(attribute)
+        return wanted == held if found is None else isinstance(held, str) and found.same(wanted, held)
+
+    rooted = config.github_project in remote.projects if config.root == "project" else repository(remote.address) == config.repo
+    return rooted and passes(config.both, remote.values, remote.projects, remote.author, mapped) and passes(config.github, remote.values, remote.projects, remote.author, plainly)
+
+
+def sets(world: World, reading: Reading) -> Sets:
+    """Rules 662 to 664 and 667: the five sets of a sync config, of the reading of its World (`read_world`). GH and
+    LOCAL are its two sync sets, an issue on GitHub by the address it has now. PAIRED holds every issue of LOCAL
+    whose twin field names an issue, and every other local issue of the store whose twin is in GH, each with its
+    twin as its field names it, so a pair is merged where only one of its issues is in a sync set. MISSING_REMOTE is
+    LOCAL without PAIRED. MISSING_LOCAL is GH without every issue that a twin field of the store names, and without
+    the twin of a file that is no issue file where the pairs cache holds its pair. The local issues that name one
+    twin together, and that twin, are in no set."""
+    twice = {key for keys in reading.named_twice.values() for key in keys}
+    named = {place(world, local.twin) for local in world.locals if local.twin is not None} | {place(world, pair.twin) for pair in reading.broken}
+    gh = frozenset(remote.address for remote in world.remotes.values() if selected_on_github(world, remote)) - {place(world, twin) for twin in reading.named_twice}
+    local = frozenset(found.key for found in world.locals if found.key not in twice and selected_locally(world.config, found))
+    issues = sorted((found for found in world.locals if found.values is not None and found.key not in twice), key=lambda found: order(found.key))
+    paired = {found.key: found.twin for found in issues if found.twin is not None and (found.key in local or place(world, found.twin) in gh)}
+    return Sets(gh, local, paired, tuple(sorted(local - set(paired), key=order)), tuple(sorted(gh - named, key=order)))
+
+
+def cache_steps(world: World, reading: Reading) -> tuple[Step, ...]:
+    """Rules 657 to 659: the steps that bring the pairs cache in line with the twin fields. The drops come first, then
+    the new paths, then the pairs not seen, so that the pairs cache never holds a local issue or a twin twice: a
+    pair the reading leaves as it is shares neither with a pair these steps make."""
+    twins = {local.key: local.twin for local in world.locals}
+    drops = sorted([(pair, "unpaired") for pair in reading.unpaired] + [(pair, "gone") for pair in reading.gone], key=lambda dropped: order(dropped[0].local))
+    return (
+        *(Step("drop", pair.local, pair.twin, None, None, why, None, None) for pair, why in drops),
+        *(Step("renamed", new, twins[new], None, old, new, None, None) for old, new in reading.renamed.items()),
+        *(Step("found", key, twin, None, None, None, None, None) for key, twin in reading.unseen.items()),
+    )
+
+
+def since_of(config: Config) -> float | None:
+    """Rule 665: the start of the day that `since` names, at midnight UTC, in seconds since the epoch; None where
+    the sync config names none."""
+    return None if config.since is None else datetime.datetime.combine(config.since, datetime.time(), datetime.UTC).timestamp()
+
+
+def create_steps(world: World, found: Sets) -> tuple[tuple[Step, ...], int]:
+    """Rules 662, 665 and 669: the creates, and how many creates on GitHub are left for a later sync run. Every
+    local issue of MISSING_REMOTE gets a twin in the repository the sync config creates in, and every issue of
+    MISSING_LOCAL a local issue, but for one that was last changed before `since`, one that an open step of another
+    sync config names, and a local issue of which the World holds a failure that stays, as a create that GitHub
+    refused. The twins are created in the order of the local keys, as many as the World allows."""
+    config, since = world.config, since_of(world.config)
+    changed = {local.key: local.changed for local in world.locals}
+    updated = {remote.address: remote.updated for remote in world.remotes.values()}
+    failed = {key for key, _ in world.failed}
+    twins = [key for key in found.missing_remote if key not in world.held and key not in failed and (since is None or changed[key] >= since)]
+    issues = [address for address in found.missing_local if address not in world.held and (since is None or common.seconds(updated[address]) >= since)]
+    allowed = twins[: max(world.creates_allowed, 0)]
+    where = config.create_path if config.store == "files" else config.create_product or config.product
+    return (
+        *(Step("create-github", key, None, None, None, None, config.create_repo, None) for key in allowed),
+        *(Step("create-local", None, address, None, None, None, where, None) for address in issues),
+    ), len(twins) - len(allowed)
+
+
+def pairs_of(world: World, reading: Reading, keys: Iterable[str]) -> list[Pair]:
+    """The pairs of these local issues as a sync run merges them, in their order. It merges none of a local issue
+    that is not there, is no issue file, names no twin or one that is named twice, or whose twin could not be read
+    or was not read. A known pair has the sync base of the pairs cache, a renamed file that of the path it had, and
+    a pair not seen none."""
+    there = {local.key: local for local in world.locals}
+    twice = {key for keys in reading.named_twice.values() for key in keys}
+    held = {pair.local: pair.base for pair in world.cached}
+    bases = {key: pair.base for key, pair in reading.known.items()} | {new: held[old] for old, new in reading.renamed.items()}
+    found: list[Pair] = []
+    for key in keys:
+        local = there.get(key)
+        if local is None or local.values is None or local.twin is None or key in twice or (key, "twin") in world.failed:
+            continue
+        remote = world.remotes.get(local.twin)
+        if remote is not None:
+            found.append(Pair(local, local.values, remote, bases.get(key, {})))
+    return found
+
+
+def merged(world: World, pair: Pair) -> dict[str, Merged]:
+    """Rules 661 and 663: the merge of each sync attribute of a pair that the sync config syncs and both of its
+    issues hold a value of, in the order of `VALUED`, with the attribute value mappings of the repository the twin
+    is in and the choice of the user where there is one. A sync attribute whose write failed for good is left out
+    until the sync run tries it again."""
+    config, key = world.config, pair.local.key
+    maps = world.maps.get(repository(pair.remote.address), {})
+    return {
+        attribute: syncvalues.merge(attribute, pair.values[attribute], pair.remote.values[attribute], pair.base.get(attribute), maps.get(attribute), confirm=config.text_merge == "confirm", merger=world.merger, taken=world.taken.get((key, attribute)))
+        for attribute in VALUED
+        if attribute in config.fields and (key, attribute) not in world.failed and attribute in pair.values and attribute in pair.remote.values
+    }
+
+
+def steps_of(pair: Pair, found: Mapping[str, Merged]) -> tuple[Step, ...]:
+    """Rule 668: the steps of one pair: `follow` where its twin moved, then its writes to GitHub, then its local
+    ones, each in the order of the sync attributes. A text merged by lines is written to both sides, each write
+    with the merge. A conflict and a text that waits write nothing, and neither does a sync attribute that is equal
+    or whose sync base alone moves."""
+    key, twin, address = pair.local.key, pair.local.twin, pair.remote.address
+    return (
+        *((Step("follow", key, twin, None, twin, address, None, None),) if twin != address else ()),
+        *(Step("write-github", key, address, attribute, syncvalues.form(attribute, pair.remote.values[attribute]), one.github, None, one.base, one.merged_text, one.clashes) for attribute, one in found.items() if one.outcome in TO_GITHUB),
+        *(Step("write-local", key, address, attribute, syncvalues.form(attribute, pair.values[attribute]), one.local, None, one.base, one.merged_text, one.clashes) for attribute, one in found.items() if one.outcome in TO_LOCAL),
+    )
+
+
+def merge_steps(world: World, reading: Reading, found: Sets) -> tuple[tuple[Step, ...], list[dict]]:
+    """Rules 661, 663 and 668: the steps of every pair of PAIRED, pair by pair in the order of the local keys, with
+    the open items their merges leave: a conflict, and a merged text that waits for the user."""
+    steps: list[Step] = []
+    items: list[dict] = []
+    for pair in pairs_of(world, reading, sorted(found.paired, key=order)):
+        of_pair = merged(world, pair)
+        steps += steps_of(pair, of_pair)
+        items += [item(one.outcome, pair.local.key, pair.remote.address, attribute) for attribute, one in of_pair.items() if one.outcome in OPEN]
+    return tuple(steps), items
+
+
+def membership_steps(world: World, reading: Reading, found: Sets) -> tuple[tuple[Step, ...], list[dict]]:
+    """The steps that keep an issue in or out of the project of a project sync on both sides, `put-in`, `take-out`
+    and `move`, with the open items they leave. A product sync has none, since it writes no `projects`, and this
+    version plans none for a project sync either."""
+    return (), []
+
+
+def comment_steps(world: World, reading: Reading, found: Sets) -> tuple[tuple[Step, ...], list[dict]]:
+    """The steps of the comments of a mirrored thread, `post`, `receive` and `edit-message`, with the open items
+    they leave. This version plans none."""
+    return (), []
+
+
+def failures(world: World) -> list[dict]:
+    """The open items of the failures that stay, which the World holds by local issue and sync attribute. A twin
+    that cannot be read is held under the attribute `twin`, with its twin as the field names it: one that was
+    deleted is a twin that is gone, and any other, as one the login of gh may not read, a failure. A failure of a
+    sync attribute names the twin at the address it has now."""
+    twins = {local.key: local.twin for local in world.locals}
+    found: list[dict] = []
+    for (key, attribute), answer in world.failed.items():
+        if key in twins:
+            twin = twins[key]
+            if attribute == "twin":
+                found.append(item("gone" if answer == "gone" else "failure", key, twin))
+            else:
+                found.append(item("failure", key, None if twin is None else place(world, twin), attribute))
+    return found
+
+
+def no_issue_files(world: World, reading: Reading) -> tuple[tuple[dict, ...], list[dict]]:
+    """The local issues that are no issue files, each with its path, what is wrong with it and its twin, where its
+    twin field can be read or the pairs cache holds its pair, and the open item of each that has a twin. For files
+    they are the files of the store that are no issue files; for CoDuck the issues that CoDuck cannot read and that
+    have a twin."""
+    kept = {pair.local: pair.twin for pair in reading.broken}
+    files = [{"path": local.key, "problem": local.problem, "github": local.twin or kept.get(local.key)} for local in sorted(world.locals, key=lambda local: order(local.key)) if local.values is None]
+    named = tuple(file for file in files if world.config.store == "files" or file["github"] is not None)
+    return named, [item("not-issue-file", file["path"], file["github"]) for file in named if file["github"] is not None]
+
+
+def plan(world: World) -> Plan:
+    """Rules 655 to 669: the plan of a sync run, a function of the World alone: the reading of the pairs, the sets,
+    every step a sync run would take, in the order it takes them (rule 668), the open items it would leave, in the
+    order of their local issues and sync attributes, how many creates on GitHub it leaves for a later sync run, and
+    the files that are no issue files. It reads nothing and writes nothing."""
+    reading = read_world(world)
+    found = sets(world, reading)
+    creates, left = create_steps(world, found)
+    writes, of_writes = merge_steps(world, reading, found)
+    members, of_members = membership_steps(world, reading, found)
+    comments, of_comments = comment_steps(world, reading, found)
+    files, of_files = no_issue_files(world, reading)
+    twice = [item("named-twice", key, twin) for twin, keys in reading.named_twice.items() for key in keys]
+    places = {attribute: at for at, attribute in enumerate((None, *ATTRIBUTES))}
+    open_items = sorted([*twice, *of_files, *failures(world), *of_writes, *of_members, *of_comments], key=lambda one: (order(one["local"] or ""), places.get(one["attribute"], len(places)), one["kind"]))
+    return Plan(world, reading, found, (*cache_steps(world, reading), *creates, *writes, *members, *comments), tuple(open_items), left, files)
+
+
+def merges(world: World, local: str) -> dict[str, Merged]:
+    """The merge of each sync attribute of the pair of a local issue, as `pair_steps` makes its steps from them, by
+    sync attribute: with the sync bases that move without a write, the conflicts and the texts that wait, which are
+    no steps; none where a sync run merges no such pair."""
+    found = pairs_of(world, read_world(world), [local])
+    return merged(world, found[0]) if found else {}
+
+
+def pair_steps(world: World, local: str) -> tuple[Step, ...]:
+    """The steps of one pair merged anew, as after its twin was read again before a write: those the plan of this
+    World holds for the pair of the local issue, whatever the sets say."""
+    found = pairs_of(world, read_world(world), [local])
+    return steps_of(found[0], merged(world, found[0])) if found else ()
+
+
+# The parts of this module that are yet to come, each where it will stand.
+# The GitHub sync: the membership of the project of a project sync.
+# The GitHub sync: the sets of comments of a mirrored thread.
+# The GitHub sync: what finishing an open step does, and the JSON of a plan and of a report.
+# The GitHub sync: the JSON of the open items.

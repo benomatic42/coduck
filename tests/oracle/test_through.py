@@ -309,6 +309,7 @@ def test_only_messages_can_be_posted_for_the_reviewer(repo, coduck, server, isol
         ("review", "ready"): (repo.worktree, ()),
         ("review", "done"): (repo.worktree, ()),
         ("issue", "inbox"): (repo.worktree, ()),
+        ("issue", "unset"): (repo.worktree, ("1", "twin")),
         ("server", "run"): (repo.worktree, ("-p", "0")),
         ("server", "key"): (repo.worktree, ()),
         ("state", "list"): (repo.worktree, ()),

@@ -348,18 +348,22 @@ def test_s_replays_by_the_time_of_each_change_so_that_starting_again_misses_none
     assert again == first
 
 
-def test_a_line_is_known_by_its_commit_name_event_and_asset_among_the_lines_of_one_commit(isolated):
-    sf.seed(isolated, sf.PRODUCTS | {"issues/1-a.md": sf.issue("A", state="todo")})
+def test_a_line_is_known_by_its_commit_kind_name_event_and_asset_among_the_lines_of_one_commit(isolated):
+    sf.seed(isolated, sf.PRODUCTS | {"issues/1-a.md": sf.issue("A", state="todo"), "projects/1-a.md": sf.project("A")})
     path = sf.state_path(isolated)
     where = store.repository()
     assert where is not None
     before = watch.tips(where)
-    sf.hand_commit(path, {"issues/1-a.md": sf.issue("A, changed", state="todo"), "assets/issues/1-a/one.png": b"one", "assets/issues/1-a/two.png": b"two"}, message="Change A and attach two files by hand\n")
+    files = {"issues/1-a.md": sf.issue("A, changed", state="todo"), "projects/1-a.md": sf.project("A, changed"), "assets/issues/1-a/one.png": b"one", "assets/issues/1-a/two.png": b"two"}
+    sf.hand_commit(path, files, message="Change the issue and the project A and attach two files by hand\n")
 
     found = lines_since(before)
     pairs = [(line["commit"], line["name"]) for line in found]
-    known = [(line["commit"], line["name"], line["event"], line.get("asset")) for line in found]
+    without_kind = [(line["commit"], line["name"], line["event"], line.get("asset")) for line in found]
+    known = [(line["commit"], line["kind"], line["name"], line["event"], line.get("asset")) for line in found]
 
-    assert [line["event"] for line in found] == ["file", "attach", "attach"]
+    assert [(line["kind"], line["event"]) for line in found] == [("issue", "file"), ("project", "file"), ("issue", "attach"), ("issue", "attach")]
     assert len(set(pairs)) == 1
-    assert len(set(known)) == len(known) == 3
+    # The file lines of an issue and of a project of one name differ by their kind alone.
+    assert len(set(without_kind)) == 3
+    assert len(set(known)) == len(known) == 4
