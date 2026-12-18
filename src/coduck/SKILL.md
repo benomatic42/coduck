@@ -594,7 +594,9 @@ program, where that is installed, and the rest of CoDuck works without it.
   with `coduck gh sync new NAME FILE`. The command checks the file against both sides, says why where it refuses,
   and writes nothing to either side.
 - `coduck gh sync list` prints the sync configs of the machine, and `coduck gh sync show NAME` one as it was
-  registered. A sync config never changes: to change one, write a new file and register it with `-r OLD`.
+  registered. A sync config never changes: to change one, write a new file and register it with `-r OLD`. That is
+  refused while OLD has a step that a sync run began and did not complete: the refusal names it, and a sync run of
+  OLD finishes it.
 - Before you change an issue that may be synced, or its `twin`, `coduck gh sync list ISSUE` says which sync configs
   have it in one of their sets, and in which: ISSUE is an issue as `coduck issue` names one, the path of an issue
   file, or an issue on GitHub as `OWNER/NAME#N`. It sends no request.
