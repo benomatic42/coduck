@@ -37,7 +37,8 @@ fields.
   nothing to either side; it needs gh. It is refused where the file is no sync config, where the name is taken, where
   the product, the folder of the files or the repository is missing, where the login of gh may not write issues in
   the repository, where a row names an issue status the repository lacks, where another sync config of the same
-  local issues maps a value differently, and without `-y` where the repository is public. A sync config never
+  local issues maps a value differently or has your name stand for another login, and without `-y` where the
+  repository is public. A sync config never
   changes: `-r OLD` registers one in the place of OLD, which is retired. `coduck gh sync list [-j]` prints every
   sync config, `coduck gh sync show [-j] NAME` one as it was registered, and `coduck gh sync retire NAME` ends
   one, keeping its pairs and its sync log. The three read no screen name and need no gh. What the sync keeps is in

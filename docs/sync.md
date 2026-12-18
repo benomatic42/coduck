@@ -135,6 +135,9 @@ file and nothing on GitHub. It is refused, with exit 1 and nothing registered, w
   that is absent as a whole, as on a disk that is not mounted, is never taken for files that are gone;
 - no other sync config of the same local issue store, not retired, maps a value of the same sync attribute to
   another value. Two sync configs of one store share its pairs, and would otherwise write against each other;
+- for CoDuck, where the sync config syncs assignees: in no other sync config of the same state repository that
+  syncs them, not retired, your own name stands for another login, by its `username` or by the login gh runs as
+  where it names none;
 - gh can read the repository it names and the one in which it creates twins, each has issues, and the login of gh
   may push there or triage its issues;
 - every issue status that a row of `sync.value_mappings.state` names is one of the repository. The sync finds the

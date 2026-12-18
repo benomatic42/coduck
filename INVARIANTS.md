@@ -231,13 +231,15 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   `milestone`, one value; and `assignees`, a list of texts. They made no new format: a version that does not name
   them keeps them as written, and the state repository stays in format 1. The tables of `issues.py` hold them,
   `SET`, `LISTS`, `KNOWN` and `ONE_VALUE`, with `OPTIONAL` for the values a file may leave out and `EMPTIED` for
-  those a change may take away with None, the origin of a product and the twin of an issue. A file whose twin has
+  those a change may take away with None, the origin of a product and the twin and the milestone of an issue, the
+  milestone for the GitHub sync, which takes it away locally once it was taken away on GitHub. A file whose twin has
   another form, whose twin or milestone is a list, or whose milestone holds blanks alone is unusable, a problem of
   the group `field` as a state of no kind is one of the group `state` (`issues.file_problems`), so that no reader
   takes an issue for paired by a twin it cannot read; an assignee is checked as a label is, when it is added and
   not when it is read. `issue set` takes the twin and `issue unset` empties it, and no command takes the milestone
   (`cli.NO_COMMAND`), though the routes of the server do, since they take whatever `issues.SETS` holds; no route
-  takes a twin away, since null is for the origin alone there. The view of an issue (`issues.issue_view`) holds
+  takes a twin or a milestone away, since null is for the origin alone there. The view of an issue
+  (`issues.issue_view`) holds
   `twin`, `milestone` and `assignees` only where the issue holds them, so that the view of an issue without them,
   and what `issue show -j` prints of it, is what it was before 1.8.0: an upgrade keeps what every read printed (rule
   578, `tests/oracle/test_upgrade.py`), and a key that every view gained would be a change of every such read. The
@@ -936,7 +938,11 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
 - A sync config is registered by `syncrun.register` alone (rules 715 to 721), which `coduck gh sync new` runs. Its
   checks are `syncrun.registration`, which writes nothing anywhere, so that whatever registers a sync config runs
   the same checks first: it makes every check that asks GitHub nothing before its first request and sends requests
-  that read alone (the login, the repository, its issue statuses). `register` changes the database only once every
+  that read alone (the login, the repository, its issue statuses). The login gh runs as is the first of them, since
+  in a sync config for CoDuck that names no `username` the reviewer's name stands for it: two sync configs of one
+  state repository that both sync assignees are refused where that name stands for another login in each
+  (`syncrun.reviewer_clash`, rule 780), as two that map any other value differently are (rule 626), since they
+  share the issues and their pairs. `register` changes the database only once every
   check held and a public repository was agreed to, in one transaction, so that a refused
   registration leaves nothing registered and a registration writes nothing to either side. It creates no product
   and no repository. It registers a sync config for CoDuck under the state repository that is current then, read
@@ -953,7 +959,7 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   `assignees` and its `milestone` (rules 585 to 589, under "Products, projects, issues and `main`"). The core reads,
   checks, shows and writes the three with no module of the GitHub sync, and none of them names GitHub: a twin holds
   an address. The modules of the GitHub sync read them through the catalog (`Thing.value`, `Thing.items`) and write
-  them through the makers of `issues.py` alone, `set_value_change`, where None empties the twin,
+  them through the makers of `issues.py` alone, `set_value_change`, where None empties the twin or the milestone,
   `add_items_change` and `remove_items_change`, each over what it read. An issue whose twin cannot be read is
   unusable, so the GitHub sync never meets a twin in another form than `owner/repo#N`.
 - A sync run reads and writes local issues through a local issue store alone (`syncstores.py`, rules 705 to 712). The

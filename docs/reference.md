@@ -2903,8 +2903,14 @@ that ask GitHub nothing first:
   exists, the path of `glob` up to its first wildcard;
 - no other sync config of the same local issue store, not retired and not OLD, maps a value of the same sync
   attribute to another value;
-- gh reads the login it runs as, the repository the sync config names and the one in which it creates twins; each
-  has issues, and that login may push there or triage its issues;
+- gh reads the login it runs as;
+- for CoDuck, where the sync config syncs `assignees`: in no other sync config of the same state repository that
+  syncs them, not retired and not OLD, the reviewer's name stands for another login. That login is `username`
+  under `github`, or the login gh runs as where the sync config names none, unless a row of
+  `sync.value_mappings.assignees` names the reviewer's name. The refusal names the other sync config and the two
+  logins;
+- gh reads the repository the sync config names and the one in which it creates twins; each has issues, and the
+  login gh runs as may push there or triage its issues;
 - every issue status that a row of `sync.value_mappings.state` names is one of the repository the sync config
   names, where that repository has issue statuses;
 - the repository in which it creates twins is private, or `-y` was given.
