@@ -920,6 +920,23 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   leave such an open item; labels and assignees merge as sets, one value at a time, and never conflict in a pair that
   has a base. The module runs no git: a text is merged by lines through the `Merger` passed in, asked only where both
   sides changed the text of a pair that has a base.
+- GitHub knows a label and a login without regard to the case of their letters, so the names of labels and the
+  logins of assignees are compared that way, by `str.casefold`, in one place, `syncvalues.folded`, and every other
+  value as it is written, a milestone and a state among them, since nothing is known of how GitHub compares the
+  title of a milestone (rules 810 and 811). A local label and a label on GitHub that differ in case alone are the
+  same label, and so are an assignee and a login, the reviewer's name among them. A `ValueMap` of `labels` or of
+  `assignees` counts them as the same, a row holds for every spelling of the values it names, and a value that no
+  row names is written to the other side in the spelling it has. The merge of a set writes nothing for a
+  difference of case alone: a side added a name where its half of the sync base holds that name in no case and
+  removed one where it holds the name in no case itself, each side keeps its own spelling, which the half of its
+  side takes, and what one side removes is removed on the other in the spelling it has there. So the label that
+  GitHub attached in its own spelling after a write is no change made on GitHub. Two local labels that differ in
+  case alone are one label for GitHub: it is written there once, in the spelling that sorts first, taking one of
+  them away locally removes nothing while the other stands, and removing the label on GitHub takes both away. A
+  merge given no map for labels or assignees compares them so all the same. An answer of GitHub to a write is
+  compared with what was sent by `syncvalues.as_sent` (rule 812): each in its form, labels and assignees as the
+  same names without regard to case, every other value as it is written. A sync run compares an answer with what
+  it sent through that function alone, so that the label GitHub attached in its own spelling fails no step.
 - The plan of a sync run is a function of its World alone (`syncplan.plan`, rules 655 to 669): the local issues of
   one local issue store, the issues on GitHub that a look read, the pairs of that store in the pairs cache, the
   attribute value mappings of each repository, the choices of the user, the failures that stay and what the open
@@ -1009,6 +1026,12 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   it does not take and a request it fails on, which the side of GitHub would read as a failure that goes away;
   after every test, each request that came to a stand-in for GitHub must be one the GitHub sync may send, and
   none of those two (`ghfixtures.checked`). Change the two together, and give a new request its place in both.
+  The stand-in knows a label and a login without regard to case, as GitHub does (rule 814): a label added to an
+  issue, in an add or a create, in another case than the repository has it in is the repository's label, one
+  that the repository has in no case is created with the spelling given, a label is taken off an issue by its
+  name in any case, and a login is checked, assigned, taken away and listed in any case and answered as its
+  account spells it. What a test makes or changes there as a colleague would goes by the same rule, so the
+  stand-in never holds a label in two cases.
 - A request that fails is `Passing` where the failure goes away by itself, a gh that got no answer, a status of
   500 or more, 429, and a 403 or an error of GraphQL that names a rate limit, and a `Refusal` with the status and
   GitHub's words for any other. An answer that a method reads is neither: the 304 of a tag (`changed`, `issue`),
@@ -1020,10 +1043,16 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   follows that answer for a write as it does for a read was never seen. A pull request, which GitHub answers
   where an issue is asked for by its number, is `unreadable`: the GitHub sync reads and writes none. The state of
   an issue on GitHub is the node id
-  of its issue status, which GitHub's GraphQL API names, while the answer for an issue names it by a number or a
-  name: `GitHub` keeps the issue statuses of each repository, which `known` seeds, reads them the first time an
-  issue names one and once more for each one the list lacks, and gives what it read anew with `listed` (rule 679);
-  an issue without an issue status has a word of `syncvalues.PLAIN`. `paced` wraps the call so that the request
+  of its issue status, which GitHub's GraphQL API names, while the answer for an issue names it by a number of
+  GitHub's REST API and by its name: `GitHub` keeps the issue statuses of each repository, which `known` seeds,
+  reads them with one request the first time an issue names one and once more for each one the list lacks, and
+  gives what it read anew with `listed` (rule 679). GitHub's GraphQL type of an issue status has no number, its
+  field `databaseId` being one that GitHub refuses a query for as a whole, so the request asks for none, a
+  `Status` that was read holds none, and the issue status of an issue is found in the list by its name, the one
+  thing the two answers share (rule 813). A rename breaks no row of an attribute value mapping, since the list
+  that lacks the new name is read again and the node id stays; until it is read again, a new issue status that
+  took the name of a renamed one is taken for that one. The stand-in refuses a query that names the field as
+  GitHub does. An issue without an issue status has a word of `syncvalues.PLAIN`. `paced` wraps the call so that the request
   after a write starts no sooner than the pause, a query of GraphQL being no write (rule 694); `syncgithub.py`
   stands before `syncrun.py` in the order, so the pause comes as a function and no constant is imported.
 - The list of the issues that changed comes oldest change first, so a change puts its issue at the end of the

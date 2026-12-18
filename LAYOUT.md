@@ -184,9 +184,11 @@ page file or fixtures file an entry of its own.
 - `src/coduck/syncvalues.py`: the values of the sync attributes of the GitHub sync: the built-in table of states
   (`STATES`, which repeats `issues.ISSUE_STATES`, `STATUSES`, `BUILT_IN`, and `PLAIN` for a repository without issue
   statuses), the attribute value mapping of one sync attribute (`ValueMap`, made by `value_map`), the form in which
-  two values are compared (`form`) and printed (`described`), the sync base with its two halves (`Base`), and the
-  merge of one sync attribute of one pair (`merge`, which answers a `Merged`). A text is merged by lines through a
-  `Merger` passed in, so the module runs no git. It is pure as `syncconfig.py` is, which it may import.
+  two values are compared (`form`) and printed (`described`), what a label and a login are compared by, which is
+  without regard to case (`folded`), whether an answer of GitHub to a write is the value that was sent (`as_sent`),
+  the sync base with its two halves (`Base`), and the merge of one sync attribute of one pair (`merge`, which
+  answers a `Merged`). A text is merged by lines through a `Merger` passed in, so the module runs no git. It is
+  pure as `syncconfig.py` is, which it may import.
 - `src/coduck/syncplan.py`: the plan of a sync run of the GitHub sync, as functions of values: the pairs read from
   the twin fields and the pairs cache (`read_pairs`, a `Reading`, and `read_world`, the reading of a World, in
   which a twin that moved is the issue at the address it has now), the five sets of a sync config (`sets`), the
@@ -483,7 +485,8 @@ What each fixtures file holds, and what a test must do so that it does not fail 
 - `tests/ghapi.py` is the stand-in for GitHub behind `gh api`, the only GitHub a test of the GitHub sync reaches:
   GitHub as plain functions over one dict, kept in `github.json` beside the stand-in for gh under a lock, which
   answers the requests the GitHub sync sends and no other, in the form `gh api -i` prints, refuses what GitHub
-  refuses, and notes each request in `requests.jsonl`, with why under `failed` for a start that is no request as
+  refuses, knows a label and a login without regard to case as GitHub does (`spelled`, `labels_of`, `logins_of`),
+  and notes each request in `requests.jsonl`, with why under `failed` for a start that is no request as
   the GitHub sync makes one and for a request it failed on. It is run by its path and imports nothing of the tests.
 - `tests/ghsyncfixtures.py` holds what the tests of the GitHub sync share: a state repository with a product and
   issues, a sync config written and registered, and a command run in a child Python that sets the pauses of
@@ -491,7 +494,8 @@ What each fixtures file holds, and what a test must do so that it does not fail 
 - `tests/syncconfigcases.py`, `tests/syncvaluecases.py`, `tests/syncmergecases.py` and `tests/syncpaircases.py` are
   the tables of the pure modules of the GitHub sync, which their tests read with no repository, no database and no
   GitHub: sync configs that are taken and refused, with the words of each refusal; attribute value mappings and
-  the values they map; the merges of one sync attribute of one pair; and the readings of the pairs from twin
+  the values they map, with values sent to GitHub beside what it answered; the merges of one sync attribute of
+  one pair; and the readings of the pairs from twin
   fields and a pairs cache, beside which `tests/syncpaircases.py` holds what the tests of the plan share: a sync
   config, local issues, issues on GitHub and a World, each made by hand.
 - `tests/herdrfixtures.py` is the stand-in for herdr in the same form (rule 546), the only herdr a test runs: an

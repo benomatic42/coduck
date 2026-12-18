@@ -5,7 +5,9 @@ The stand-in, tests/ghapi.py behind the gh of tests/ghfixtures.py: a write that 
 a bad request and changes nothing, while the same write without one goes through and a read with its tag is not
 modified; a create with an assignee who cannot be assigned, and an update with a milestone that does not exist, are
 refused as a whole; an add of assignees leaves out a login that cannot be assigned and gives no error; a label the
-repository lacks is created on first use, or left out where the repository creates none; a new issue is in
+repository lacks is created on first use, or left out where the repository creates none; a label and a login are
+known without regard to case, rule 814, so that a label added in another case than the repository's attaches the
+repository's label, and a login is answered as its account spells it; a new issue is in
 Backlog, Done closes it as completed, opening it by its state alone puts it back in Backlog, and Duplicate is
 refused; a deleted issue answers 410, a transferred one the issue at its new place or 301, one of a hidden
 repository 404; a list holds pull requests, is limited to a time and comes in pages of 100; an answer of 304 is not
@@ -16,7 +18,7 @@ request.
 
 The side of GitHub: which failure goes away and which stays, with GitHub's words; the state of an issue without an
 issue status; the issue statuses of a repository, read when first needed and again where an issue names one the
-list lacks, by their numbers or, where GraphQL gives none, by their names; the login and its scopes, asked once;
+list lacks, each known by its name; the login and its scopes, asked once;
 a list whose pages moved while it was read, which is read again; a twin named in another case than GitHub's, one
 that is a pull request, and a write answered with the issue at another place; what is read of a repository, a
 milestone, an assignee and a GitHub Project with its items; and gh.api reading an answer that gh printed after
@@ -47,15 +49,16 @@ DOUBLE = "-" * 2
 REPO = "pond/ducks"
 OTHER = "pond/geese"
 PROJECT = "orgs/pond/projects/7"
+# The eight issue statuses as the list of a repository gives them: GitHub's GraphQL API names no number for one.
 EIGHT = (
-    Status("S_1", 1, "Draft", "backlog"),
-    Status("S_2", 2, "Backlog", "backlog"),
-    Status("S_3", 3, "Todo", "planned"),
-    Status("S_4", 4, "In progress", "started"),
-    Status("S_5", 5, "In review", "started"),
-    Status("S_6", 6, "Done", "completed"),
-    Status("S_7", 7, "Not planned", "not_planned"),
-    Status("S_8", 8, "Duplicate", "duplicate"),
+    Status("S_1", None, "Draft", "backlog"),
+    Status("S_2", None, "Backlog", "backlog"),
+    Status("S_3", None, "Todo", "planned"),
+    Status("S_4", None, "In progress", "started"),
+    Status("S_5", None, "In review", "started"),
+    Status("S_6", None, "Done", "completed"),
+    Status("S_7", None, "Not planned", "not_planned"),
+    Status("S_8", None, "Duplicate", "duplicate"),
 )
 # A child Python that creates an issue through the side of GitHub and prints its address.
 CREATING = "import sys\nfrom coduck import syncgithub\nprint(syncgithub.GitHub().create(sys.argv[1], 'Keep the split', '', [], [], None).address)\n"
@@ -236,6 +239,69 @@ def test_a_label_the_repository_lacks_is_created_on_first_use_or_left_out_where_
     assert (plain.values["labels"], left_out) == ({"known"}, {"known"})
     assert [one.status for one in sent(hub, "create", "add-labels")] == [201, 200, 201, 200]
     assert (hub.holds()["repos"][REPO]["labels"], hub.holds()["repos"][OTHER]["labels"]) == (["bug", "page"], ["known"])
+
+
+def test_a_label_is_known_without_regard_to_case_and_a_new_one_is_created_as_it_is_spelled(hub, github):
+    """Rule 814: GitHub knows a label by its name without regard to the case of its letters. Adding Kind-Docs to an
+    issue of a repository that has kind-docs attaches kind-docs, in an add and in a create alike; a label whose
+    name no label of the repository has in any case is created with the spelling given; and a label is taken off
+    an issue by its name in any case."""
+    hub.issue(REPO, "Told long ago", labels=["kind-docs"])
+    twin = hub.issue(REPO, "Keep the split")
+
+    added = github.add_labels(twin, ["Kind-Docs", "Area-Page"])
+    again = github.add_labels(twin, ["KIND-DOCS", "area-page", "bug"])
+    made = github.create(REPO, "Keep the height", "", ["AREA-PAGE", "Kind-docs", "Urgent"], [], None)
+    removed = github.remove_label(twin, "kind-DOCS")
+
+    assert (added, again) == ({"kind-docs", "Area-Page"}, {"kind-docs", "Area-Page", "bug"})
+    assert made.values["labels"] == {"kind-docs", "Area-Page", "Urgent"}
+    assert removed == {"Area-Page", "bug"}
+    assert hub.holds()["repos"][REPO]["labels"] == ["kind-docs", "Area-Page", "bug", "Urgent"]
+    assert (hub.state_of(twin)["labels"], hub.state_of(made.address)["labels"]) == (["Area-Page", "bug"], ["Area-Page", "Urgent", "kind-docs"])
+    assert [one.status for one in sent(hub, "add-labels", "create", "remove-label")] == [200, 200, 201, 200]
+    with pytest.raises(syncgithub.Refusal) as refused:
+        github.remove_label(twin, "Kind-Docs")
+    assert (refused.value.status, refused.value.answer) == (404, "Label does not exist")
+
+
+def test_a_label_in_another_case_is_attached_where_the_repository_creates_none_and_as_a_colleague_gives_it(hub, github):
+    """Rule 814: a repository that creates no label on first use attaches the label it has for a name in another
+    case and leaves out a name it has in no case. A label that a colleague gives an issue is the repository's too,
+    whatever the case it was typed in, also for an issue that is transferred."""
+    hub.repo(OTHER, labels_created=False)
+    hub.issue(OTHER, "Told long ago", labels=["known"])
+    plain = hub.issue(OTHER, "Keep the split")
+    typed = hub.issue(OTHER, "Keep the height", labels=["KNOWN", "Page", "page"])
+    hub.issue(REPO, "Told long ago", labels=["PAGE"])
+
+    assert github.add_labels(plain, ["Known", "Bug"]) == {"known"}
+    assert github.create(OTHER, "Keep the width", "", ["KNOWN", "bug"], [], None).values["labels"] == {"known"}
+    hub.edit(plain, labels=["Known", "PAGE"])
+    moved = hub.transfer(typed, REPO)
+
+    assert (hub.state_of(plain)["labels"], hub.state_of(typed)["labels"], hub.state_of(moved)["labels"]) == (["Page", "known"], ["Page", "known"], ["PAGE", "known"])
+    assert (hub.holds()["repos"][OTHER]["labels"], hub.holds()["repos"][REPO]["labels"]) == (["known", "Page"], ["PAGE", "known"])
+
+
+def test_a_login_is_known_without_regard_to_case_and_answered_as_its_account_spells_it(hub, github):
+    """Rule 814: GitHub knows a login without regard to the case of its letters, and names it as its account
+    spells it: in the check whether it can be assigned, in an add and a removal of assignees, in a create, and in
+    the list of the issues that a login created."""
+    hub.repo(OTHER, assignable=(gh.LOGIN, "Mallard", "teal"))
+    twin = hub.issue(OTHER, "Keep the split", assignees=["TEAL"])
+
+    assert (github.assignable(OTHER, "MALLARD"), github.assignable(OTHER, "mallards")) == (True, False)
+    assert github.add_assignees(twin, ["mallard", "Teal", "MALLARD", "wigeon"]) == {"Mallard", "teal"}
+    assert github.remove_assignees(twin, ["tEAL"]) == {"Mallard"}
+    made = github.create(OTHER, "Keep the height", "", [], ["mallard", gh.LOGIN.upper()], None)
+    with pytest.raises(syncgithub.Refusal, match="assignees invalid"):
+        github.create(OTHER, "Keep the width", "", [], ["Wigeon"], None)
+
+    assert made.values["assignees"] == {"Mallard", gh.LOGIN}
+    assert (hub.state_of(twin)["assignees"], hub.state_of(made.address)["assignees"]) == (["Mallard"], sorted(["Mallard", gh.LOGIN]))
+    assert [one.address for one in github.created_by(OTHER, gh.LOGIN.upper(), hub.state_of(twin)["created_at"])] == [made.address, twin]
+    assert [one.address for one in github.created_by(OTHER, "mallard", hub.state_of(twin)["created_at"])] == []
 
 
 def test_a_new_issue_is_in_backlog_and_its_issue_status_and_its_state_follow_each_other(hub, github):
@@ -610,7 +676,7 @@ def test_an_issue_without_an_issue_status_is_read_by_its_state_and_its_reason(hu
     assert github.listed() == {OTHER: None}
 
 
-def test_the_issue_statuses_of_a_repository_are_read_with_their_ids_numbers_names_and_categories(hub, github):
+def test_the_issue_statuses_of_a_repository_are_read_with_their_ids_names_and_categories(hub, github):
     hub.repo(OTHER, statuses=("Backlog", "Done"))
 
     assert github.statuses(REPO) == EIGHT
@@ -634,7 +700,7 @@ def test_the_issue_statuses_are_read_when_an_issue_first_names_one_and_again_whe
     hub.rename_status(REPO, "Todo", "Next")
     assert [one.values["state"] for one in github.changed(REPO, None, None).issues] == ["S_3", blocked]
     assert len(sent(hub, "statuses")) == 2
-    assert github.listed()[REPO] == (*EIGHT[:2], Status("S_3", 3, "Next", "planned"), *EIGHT[3:], Status(blocked, 9, "Blocked", "started"))
+    assert github.listed()[REPO] == (*EIGHT[:2], Status("S_3", None, "Next", "planned"), *EIGHT[3:], Status(blocked, None, "Blocked", "started"))
 
     answer = coduck_gh.api("GET", f"repos/{REPO}/issues/1").body
     assert isinstance(answer, dict)
@@ -661,30 +727,16 @@ def test_the_issue_statuses_a_caller_kept_are_not_read_again_until_an_issue_name
     assert len(sent(hub, "statuses")) == 1 and github.listed() == {REPO: EIGHT}
 
 
-def test_where_graphql_gives_an_issue_status_no_number_it_is_known_by_its_name(hub, github):
-    """Whether GitHub's GraphQL API gives the number that its REST API names an issue status by could not be
-    checked. Where it refuses the field, the list is asked for again without it, and an issue status is then found
-    by its name."""
-    twin = hub.issue(REPO, "Keep the split", status="In review")
-    hub.refuse("statuses", 200, {"errors": [{"path": ["query SyncStatuses", "repository", "planningStatuses", "nodes", "databaseId"], "extensions": {"code": "undefinedField"}, "message": "Field 'databaseId' doesn't exist on type 'IssueStatus'"}]})
-
-    read = github.issue(twin, None).issue
-
-    asked = [str(one.body["query"]) for one in sent(hub, "statuses") if isinstance(one.body, dict)]
-    assert ["databaseId" in query for query in asked] == [True, False]
-    assert read is not None and read.values["state"] == "S_5"
-    assert github.listed()[REPO] == tuple(Status(one.id, None, one.name, one.category) for one in EIGHT)
-
-
 @pytest.mark.parametrize("numbered", [True, False])
-@pytest.mark.parametrize("status", [{"name": "Todo", "category": "planned"}, {"id": None, "name": "Todo"}])
-def test_an_issue_status_that_the_answer_names_without_a_number_is_known_by_its_name(hub, numbered: bool, status: dict):
-    """Neither the form in which the answer for an issue names its issue status nor the number that GraphQL gives
-    one was checked on GitHub. An answer that names no number is matched by the name, whether the list holds
-    numbers or not, and never to the first issue status of the list."""
+@pytest.mark.parametrize("status", [{"name": "Todo", "category": "planned"}, {"id": None, "name": "Todo"}, {"id": 6, "name": "Todo", "category": "planned"}])
+def test_an_issue_status_of_an_answer_is_known_by_its_name_whatever_number_it_names(hub, numbered: bool, status: dict):
+    """Rule 813: the answer for an issue names its issue status by a number of GitHub's REST API, which the list
+    of the repository does not give. So the name decides, whether the answer names a number or none and whether a
+    list that a caller kept holds numbers or none: never the number of another issue status, and never the first
+    issue status of the list."""
     twin = hub.issue(REPO, "Keep the split", status="Todo")
     github = syncgithub.GitHub()
-    github.known(REPO, EIGHT if numbered else tuple(Status(one.id, None, one.name, one.category) for one in EIGHT))
+    github.known(REPO, tuple(Status(one.id, at if numbered else None, one.name, one.category) for at, one in enumerate(EIGHT, 1)))
     answer = coduck_gh.api("GET", f"repos/{REPO}/issues/1").body
     assert isinstance(answer, dict)
     hub.refuse("issue", 200, answer | {"status": status})
@@ -695,18 +747,20 @@ def test_an_issue_status_that_the_answer_names_without_a_number_is_known_by_its_
     assert sent(hub, "statuses") == []
 
 
-def test_an_issue_status_named_by_a_number_is_not_looked_up_by_its_name(hub):
-    """Where the answer names a number and the list holds numbers, the number decides: an issue status that was
-    renamed since the list was read is still the same one."""
+def test_an_issue_status_whose_answer_names_no_name_is_read_by_the_state_of_its_issue(hub):
+    """Rule 813: an answer that names an issue status by a number alone names none that the list knows. The list
+    is read again once, and the issue is then read by its open or closed state."""
     twin = hub.issue(REPO, "Keep the split", status="Todo")
     github = syncgithub.GitHub()
     github.known(REPO, EIGHT)
-    hub.rename_status(REPO, "Todo", "Backlog")
+    answer = coduck_gh.api("GET", f"repos/{REPO}/issues/1").body
+    assert isinstance(answer, dict)
+    hub.refuse("issue", 200, answer | {"status": {"id": 3}}, times=2)
 
-    read = github.issue(twin, None).issue
+    read = [github.issue(twin, None).issue for _ in range(2)]
 
-    assert read is not None and read.values["state"] == "S_3"
-    assert sent(hub, "statuses") == []
+    assert [one.values["state"] for one in read if one is not None] == ["open", "open"]
+    assert len(sent(hub, "statuses")) == 1
 
 
 # The side of GitHub: a list whose pages moved while it was read.

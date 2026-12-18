@@ -7,6 +7,9 @@ section of the version installed, and `coduck changes -s X.Y.Z` every section af
 
 `coduck gh sync` keeps a set of local issues, those of a product or of a project in CoDuck or those in a folder of
 Markdown files, equal to a set of issues on GitHub, those of a repository or of a GitHub Project, in both directions.
+It compares the names of labels and the logins of assignees without regard to case, as GitHub does: a local label
+`Kind-Docs` and a label `kind-docs` on GitHub are the same label, nothing is written for that difference, and each
+side keeps its own spelling.
 
 The form of the header that opens an issue's file is a specification of its own now, the Issue File Header
 Specification, which `coduck docs headers` prints: where a header is, what each of its lines reads as, every error,
