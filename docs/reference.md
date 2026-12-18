@@ -3106,15 +3106,24 @@ the items are no part of it, and no plan or report names them. Each side then pa
 sync.
 
 **What a look reads.** Every look reads the whole list of the items of the GitHub Project, 100 at a request, with
-the repository, the number and the update time of each issue, and then reads by its number each issue whose update
-time is not the one the database holds for it. A sync config whose GitHub filter names `projects` reads the whole
-list of the items of each of those GitHub Projects at every look too, for which issues are items alone.
+the node id, the repository, the number and the update time of each issue, and then reads by its number each issue
+whose update time is not the one the database holds for it. A sync config whose GitHub filter names `projects`
+reads the whole list of the items of each of those GitHub Projects at every look too, for which issues are items
+alone. A twin whose `twin` field names an address that is no item, while the node id that the database keeps for
+that address is the node id of an item, was transferred: the look takes that item as the twin at its new place,
+with no request, so that the sync run follows it, as it follows a twin that a read by its number found moved, and
+creates no local issue for it. That holds for a twin of any local issue of the store, also one in no sync set,
+whose twin no read by number asks for. It rests on an issue keeping its node id and its item when it is
+transferred, which has not been run against GitHub.
 
 **Creates.** A new twin is created in the repository of `create_in`, and is then put into the GitHub Project by a
 request of its own, before its pair is committed; the first entry of the create in the sync log names the
 repository and, in `to` under `projects`, the GitHub Project. Where that request gets no answer, the create stays
 open and the next sync run finishes it; where GitHub refuses it, the pair is committed and the refusal is a failed
-step `put-in` of its own, which stays until a side changes. A new local issue in CoDuck gets the product of the
+step `put-in` of its own, which stays until a side changes. That request is sent only where the GitHub Project
+holds no item of the twin: a sync run that finishes a create which an earlier one began leaves an item that is
+there as it is, also one that was archived since, and commits the pair as in on both sides, so that its plan reads
+the twin as taken out and takes the local issue out too. A new local issue in CoDuck gets the product of the
 project and goes onto the end of its board, in the commit that makes it; a new file is made at the path of
 `create_in`.
 
@@ -3127,7 +3136,8 @@ attribute is, each side against what it held when the two were last equal:
   GitHub Project holds no item of the twin, one is added;
 - a twin that left the GitHub Project has its issue taken off the board, by the change that `coduck project remove
   PROJECT issues ISSUE` makes, written by `gh-sync`, or its file moved into `archive`, under its own name, the step
-  `move`;
+  `move`; a file whose name another file of the archive has is not moved, and that step is a failure that stays
+  until the file has another name;
 - a twin that came back has its issue put onto the end of the board, by the change that `coduck project add
   PROJECT issues ISSUE` makes, or its file moved back to the path it had, which the pairs cache keeps, and where it
   holds none, to the path that `create_in` gives for the twin;
@@ -3142,7 +3152,11 @@ shows such a step as `put into`, `take out of` or `move to`, with the project or
 `from` and `to` as `true` and `false`. A plan takes the steps of the project after the writes of every pair. Once
 both issues are out, the pair is in no sync set of the sync config, and a sync run leaves it alone. What both sides
 held of `projects` when they were last equal is kept for each two projects that a project sync pairs, so two
-project syncs of one state repository, which share the pairs of its issues, do not read each other's projects.
+project syncs of one state repository, which share the pairs of its issues, do not read each other's projects. A
+failure of such a step is kept under those two projects as well, with whether each of the two issues was in the
+project, so each project sync keeps its own failure of one issue, and tries the step again once either issue is in
+or out otherwise. After a yes at the terminal, an issue that was put onto the board or taken off it since the plan
+was made has changed, and is skipped as any issue that changed is.
 
 A project sync that leaves `projects` out of what it syncs has the same sync sets and the same creates, and takes
 no step `put-in`, `take-out` or `move`. A product sync never syncs `projects`.
@@ -3150,7 +3164,11 @@ no step `put-in`, `take-out` or `move`. A product sync never syncs `projects`.
 **A sync run that was cut off.** An open step `put-in`, `take-out` or `move` is finished by the next sync run of
 the sync config, before its plan: it reads the items of the twin, the board, or whether the file is still at the
 path it had, takes the step where that is not yet as the first entry of the step says, and commits the pair with
-what both sides then hold.
+what both sides then hold. A step whose local issue is gone, or whose `twin` field names another issue than the
+step by then, is not taken and has failed, and so has one whose twin cannot be read any more; a step whose request
+gets no answer stays open. A move that stopped once the file stood at both paths is finished: the file at the new
+path is then a second name of the file or, where the system links none, a copy of its bytes, which gets the mode
+and the times of the file.
 
 ## Runnable blocks and their outputs
 

@@ -1034,43 +1034,59 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   is in both as the log keeps it, a text as the number of its lines and its digest. The rows of `runs`, the time
   `configs.agreed` and the issues taken out of `github_issues` are written by the sync run through
   `Db.transaction`, for which `syncdb.Db` has no method of its own.
-- A project sync keeps one more sync attribute equal, `projects`, for its one project alone (rules 765 to 777):
-  whether an issue is in the project. A local issue is in where it stands on the board of the project in CoDuck, the
-  list `issues` of the project's file, `Catalog.projects_of` and never `boards_of`, which counts an issue through
-  the issues it is a part of; a file is in where the pattern matches it and it does not lie in the archive
-  (`syncplan.inside`); and a twin is in where it is an item of the GitHub Project that is not archived
-  (`syncplan.member`). The value is merged as every sync attribute is, each side against its own half of the sync
-  base (`syncplan.membership`), and the steps that follow, `put-in`, `take-out` and `move`, stand in a plan after
-  the writes of every pair. A pair whose sync base says nothing of `projects`, with one issue in and the other out,
-  is put in on the side that is out; a pair of the pairs cache whose two issues both left the project is in no sync
-  set, and its sync base then takes both as out, with no step, so that an issue put back later is put back on the
-  other side and not taken out again. Every other sync attribute of a pair has one sync base, which the sync configs
-  of its local issue store share; whether its issues are in a project is a value of the two projects that one
-  project sync pairs, so the pairs cache keeps that sync base under those two (`syncplan.projects_key`), and a
-  failure of a step of the project, which every project sync keeps under the sync attribute `projects`, holds them
-  in its two forms (`syncrun.member_form`): a second project sync of the same local issue store reads neither as its
-  own, and leaves such a failure as it is. A product sync merges no `projects`, and neither does a project sync that
-  leaves it out of what it syncs, which still puts the new counterpart of a create into the project. No other
-  project of either issue is read for this or changed. A twin is taken out by archiving its item and put back by
-  restoring that item, and added only where the GitHub Project holds no item of it (`Run.set_member`): no request
-  deletes an item, and the stand-in for GitHub knows none that does. The items of the twin are read before such a
-  write and after it, and a write after which GitHub holds another than was sent has failed. A file moves only into
-  the archive and from the archive to a path that the pattern selects (`FilesStore.put`), to a path that is free,
-  while it is as the store read it, and by a link and an unlink, so that a move that stopped between the two is
-  finished by the same move made again; the pairs cache keeps the path a file in the archive had
-  (`Cached.archived_from`, `syncplan.archived_from`), also for a file that the user moved there. A new twin of a
-  project sync is put into the GitHub Project by a request of its own once its twin field is written and before its
+- A project sync keeps one more sync attribute equal, `projects`, for its one project alone (rules 765 to 777): whether
+  an issue is in the project. A local issue is in where it stands on the board of the project in CoDuck, the list
+  `issues` of the project's file, `Catalog.projects_of` and never `boards_of`, which counts an issue through the issues
+  it is a part of; a file is in where the pattern matches it and it does not lie in the archive (`syncplan.inside`); and
+  a twin is in where it is an item of the GitHub Project that is not archived (`syncplan.member`). The value is merged
+  as every sync attribute is, each side against its own half of the sync base (`syncplan.membership`), and the steps
+  that follow, `put-in`, `take-out` and `move`, stand in a plan after the writes of every pair. A pair whose sync base
+  says nothing of `projects`, with one issue in and the other out, is put in on the side that is out; a pair of the
+  pairs cache whose two issues both left the project is in no sync set, and its sync base then takes both as out, with
+  no step, so that an issue put back later is put back on the other side and not taken out again. Every other sync
+  attribute of a pair has one sync base, which the sync configs of its local issue store share; whether its issues are
+  in a project is a value of the two projects that one project sync pairs, so the pairs cache keeps that sync base under
+  those two (`syncplan.projects_key`), and the database keeps a failure of a step of the project under the same name
+  (`syncrun.failure_name`), with whether each of the two issues was in the project as its two forms. The database holds
+  one failure of a name for a local issue: under the one name `projects`, the failure of a second project sync of the
+  same local issue store would take the place of the first, and a failure that one of them mended would take the other's
+  away. A look reads its own as a failure of `projects` and leaves every other as it is. A product sync merges no
+  `projects`, and neither does a project sync that leaves it out of what it syncs, which still puts the new counterpart
+  of a create into the project. No other project of either issue is read for this or changed. A twin is taken out by
+  archiving its item and put back by restoring that item, and added only where the GitHub Project holds no item of it
+  (`Run.set_member`): no request deletes an item, and the stand-in for GitHub knows none that does, while it holds every
+  type of item that GitHub's schema has, a redacted one among them. The items of the twin are read before such a write
+  and after it, and a write after which GitHub holds another than was sent has failed. A file moves only into the
+  archive and from the archive to a path that the pattern selects (`FilesStore.put`), to a path that is free, while it
+  is as the store read it, and by a link and an unlink, or where the system links none by a copy and an unlink, so that
+  a move that stopped between the two is finished by the same move made again: a file at the new path that is a second
+  name of the file, or that holds exactly its bytes, is the move begun. The pairs cache keeps the path a file in the
+  archive had (`Cached.archived_from`, `syncplan.archived_from`), also for a file that the user moved there. A new twin
+  of a project sync is put into the GitHub Project by a request of its own once its twin field is written and before its
   pair is committed (`Run.joined`), so that the next sync run finishes a create that stopped between the two, and a
-  refusal of that request commits the pair and is a failed step of its own. An open step of the project is finished
-  before the plan of the next sync run (`Run.finish_memberships`): the side it writes is read, the step is taken
-  where that side is not yet as its first entry says, and the pair is committed with both sides as the step left
-  them, so that whatever changed since reads as a change and is carried by the plan. A look reads the whole list of
-  the items of each GitHub Project that the sync config names, the one a project sync is rooted in and those of its
-  GitHub filter (`syncrun.read_items`), since GitHub gives no list of what changed, and gives every issue with the
-  GitHub Projects it is an item of now, never with those the database kept; pull requests and drafts among the items
-  are dropped there, and nothing names them. A project sync for CoDuck names no product for a new local issue, so
-  `at_home` gives it the product of its project (`syncrun.with_product`). The sync of a project was built against
-  GitHub's published schema and the stand-in alone: nothing of it has been run against GitHub.
+  refusal of that request commits the pair and is a failed step of its own. That request is sent only where the GitHub
+  Project holds no item of the twin: an item that is there is left as it is, so a sync run that finishes a create never
+  restores an item that was archived since, and the pair is committed as in on both sides, which the plan then reads as
+  a twin taken out. An open step of the project is finished before the plan of the next sync run
+  (`Run.finish_memberships`): the side it writes is read, the step is taken where that side is not yet as its first
+  entry says, and the pair is committed with both sides as the step left them, so that whatever changed since reads as a
+  change and is carried by the plan. The twin field is the truth there as everywhere: a step whose local issue is gone,
+  or names another twin than the step by now, is not taken and has failed, so that the pairs cache gets no pair that no
+  field names. After a yes at a terminal, whether a local issue is in the project is a part of what the plan read of it
+  (`Run.held_to`), so an issue put onto the board or taken off it since is skipped. A look reads the whole list of the
+  items of each GitHub Project that the sync config names, the one a project sync is rooted in and those of its GitHub
+  filter (`syncrun.read_items`), since GitHub gives no list of what changed, and gives every issue with the GitHub
+  Projects it is an item of now, never with those the database kept; pull requests and drafts among the items are
+  dropped there, and nothing names them. An issue that was transferred is an item still, under the address it has now,
+  which no twin field names: where a field names an address that is no item, and the node id the database keeps for that
+  address is the node id of an item, the look gives that item under the address of the field too, as a twin that a read
+  by its number found moved, with no request, so that the plan follows it and creates no local issue for it (rule 662),
+  also where its local issue is in no sync set and no read by number asks for its twin. The address a twin left is taken
+  out of the database once its field followed (`Run.follow`), and not by the look, which could not know the twin again
+  at a later look without it. That an issue keeps its node id and its item when it is transferred is the stand-in's, and
+  no more than that was run. A project sync for CoDuck names no product for a new local issue, so `at_home` gives it the
+  product of its project (`syncrun.with_product`). The sync of a project was built against GitHub's published schema and
+  the stand-in alone: nothing of it has been run against GitHub.
 
 ## `coduck upgrade`
 

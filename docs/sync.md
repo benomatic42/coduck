@@ -523,15 +523,23 @@ exactly when its twin is an item of the GitHub Project, and a file is out of `ar
 - A twin that a colleague takes out of the GitHub Project, by archiving or deleting its item, has its issue taken
   off the board, and one that is put back has its issue put back, at the end of the board. For files, the file is
   moved into `archive`, under its own name, and back to the path it had; where the sync does not know that path, to
-  the path that `create_in` gives for its twin.
+  the path that `create_in` gives for its twin. Two files of one name, as `a/todo.md` and `b/todo.md` under a
+  pattern with a wildcard for a folder, cannot both lie in `archive`: the sync writes over no file, so the move of
+  the second is refused and is a failure that stays, an open item, until you give that file another name.
 - A pair that the project sync meets for the first time with one of its two issues in the project and the other
   out, as one you made by writing `twin`, is put in on the side that is out.
 - Once both are out, the pair is in no sync set of the project sync, and sync runs leave it alone until one of the
   two is put back.
+- A twin that is transferred to another repository stays an item of the GitHub Project, under its new address. The
+  sync knows it again among the items by its node id, GitHub's own id of the issue, which it keeps of every twin it
+  read: the `twin` field follows the twin, and the twin gets no second local issue, also where its local issue is
+  in no sync set, as a proposed one. This rests on the issue keeping its node id and its item when it is
+  transferred, which, as all of a project sync, has not been run against GitHub.
 
 A plan shows such a step as `put into`, `take out of` or `move to`, with the project or the path, and a report
 lists it under `pushed`, for the GitHub Project, or `pulled`, for the board or the file, with the sync attribute
-`projects`.
+`projects`. After a yes at the terminal, an issue that was put onto the board or taken off it since the plan was
+shown is skipped and named, as an issue that changed is.
 
 A project sync whose `fields` leave `projects` out, or whose `excluded_fields` name it, still pairs the issues of
 its two projects and still puts a new twin into the GitHub Project and a new local issue onto the board. It
@@ -558,8 +566,13 @@ whose boards hold the issue.
 **A sync run that was cut off.** Before a sync run puts a twin into the GitHub Project or takes it out, changes a
 board or moves a file, it writes into the sync log what it is about to do. The next sync run of the sync config
 reads whether the twin is an item, whether the issue stands on the board, or whether the file is still at its old
-path, and takes the step only where that is not yet as the log says. A new twin that was created and not yet put
-into the GitHub Project is put in by the next sync run.
+path, and takes the step only where that is not yet as the log says. It takes no such step for a local issue that
+is gone or whose `twin` field names the twin no more: that step has failed, and the report names it. A new twin
+that was created and not yet put into the GitHub Project is put in by the next sync run, where the GitHub Project
+holds no item of it. An item that a colleague archived meanwhile is left archived, also that of an issue on GitHub
+whose new local issue was not committed yet: the sync run then takes the local issue off the board, as for any
+twin that was taken out. A move that stopped once the file stood at its new path and before it left the old one is
+finished, whether the file there is a second name of the file or a copy of it.
 
 ## Assignees and milestone
 
