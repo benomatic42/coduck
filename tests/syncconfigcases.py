@@ -768,6 +768,18 @@ CLASHES = (
     ),
     Clash("the same state words of files in both", PROJECT_FILES + DOING_ROWS, PRODUCT_FILES + DOING_ROWS, None),
     Clash(
+        "a row that says what a built-in row still says, after a row took one of its two issue statuses",
+        PROJECT_FILES + STATE_ROW,
+        PROJECT_FILES + STATE_ROW + '\n[[sync.value_mappings.state]]\nlocal = "in progress"\ngithub = "In review"\n',
+        None,
+    ),
+    Clash(
+        "the issue status that a built-in row keeps against a row of another one",
+        PROJECT_FILES + STATE_ROW,
+        PROJECT_FILES + STATE_ROW + '\n[[sync.value_mappings.state]]\nlocal = "in progress"\ngithub = "Reviewing"\n',
+        'state: the local value "in progress" maps to "In review" on GitHub, and to "Reviewing" in the other sync config',
+    ),
+    Clash(
         "local values that agree and a value of GitHub that does not",
         PRODUCT + '\n[[sync.value_mappings.assignees]]\nlocal = "grace"\ngithub = ["ghopper", "grace-h"]\n',
         PRODUCT + '\n[[sync.value_mappings.assignees]]\nlocal = "grace"\ngithub = "ghopper"\n',
