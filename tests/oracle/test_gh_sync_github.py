@@ -14,8 +14,7 @@ by a request of their own, and a new comment moves the update time of its issue 
 The tests call syncgithub.GitHub in their own process, with the stand-in of tests/ghfixtures.py first on the
 PATH, whose gh api runs the stand-in for GitHub of tests/ghapi.py; no test sends a request to GitHub. What a rule
 says of a sync run, which reads a config and writes locally, is a test of that run, run in the child Python of
-ghfixtures.syncing; those that read the open items through coduck gh sync status are marked as expected to fail
-until that command is built, and tests/oracle/test_gh_sync_run.py holds what they say of the sync run itself."""
+ghfixtures.syncing; some of them read the open items through coduck gh sync status."""
 
 from __future__ import annotations
 
