@@ -5,7 +5,8 @@ reads with no repository, no database and no GitHub. Data alone: each sync confi
 the five examples of the design, more that it takes, those it takes that say no more than a smaller sync config
 does, and those it refuses, each with the key and the words of its refusal. `UNREADABLE` are
 texts that are no TOML, each with the line its refusal names. `BEYOND` are the sync configs that the schema takes and
-that the checks beyond it judge, rules 621 to 625, each with the sync attributes this version is taken to build.
+that the checks beyond it judge, rules 621 to 625 and where a path starts, each with the sync attributes this version
+is taken to build.
 `MEANINGS` give what a sync config reads as, `CLASHES` two sync configs of one local issue store with the words of
 the first value they map differently, rule 626, and `PATHS` patterns with the paths they select.
 
@@ -35,6 +36,10 @@ NO_FIELD = "must be a sync attribute, one of title, text, state, labels, assigne
 NOT_YET = "this version of CoDuck does not sync"
 ONE_ROW = "and a value stands in one row only on each side"
 NO_STATE = "is no state of an issue in CoDuck, whose states are inbox, proposed, todo, paused, in progress, complete and cancelled"
+NO_ROOT = "must start with / or with ~/, so that it names one folder wherever a command runs"
+NO_NUMBER = "must hold {number}, the number of the issue on GitHub, since without it two issues can get one path"
+NO_WORDS = "for a title with no letter of a to z and no digit"
+DIGITS = "for a title of digits alone"
 
 FORMAT = "format = 1\n"
 CODUCK = '\n[product.coduck]\nproduct = "3-coduck"\n'
@@ -465,7 +470,56 @@ BEYOND = (
     Beyond("each of the seven states in a row, for CoDuck", PRODUCT + '\n[[sync.value_mappings.state]]\nlocal = ["inbox", "proposed", "todo", "in progress", "paused", "complete", "cancelled"]\ngithub = "Todo"\n'),
     Beyond("a state word of its own, for files", PRODUCT_FILES + STATE_ROW),
     Beyond("an issue status that GitHub's API does not name, which only the repository can say", PRODUCT + '\n[[sync.value_mappings.state]]\nlocal = "paused"\ngithub = "Blocked"\n'),
+    # A path of a sync config for files starts at the root folder once its ~ is the home folder.
+    Beyond(
+        "a pattern from the folder a command runs in",
+        FORMAT + '\n[product.files]\nglob = "issues/*.md"\ncreate_in = "issues/{number}-{slug}.md"\n' + GITHUB_OF_FILES,
+        "product.files.glob",
+        f'product.files.glob {NO_ROOT}: "issues/*.md"',
+    ),
+    Beyond(
+        "a pattern from the folder a command runs in, written with a dot",
+        FORMAT + '\n[product.files]\nglob = "./issues/*.md"\ncreate_in = "~/issues/{number}-{slug}.md"\n' + GITHUB_OF_FILES,
+        "product.files.glob",
+        f'product.files.glob {NO_ROOT}: "./issues/*.md"',
+    ),
+    Beyond(
+        "a pattern from the home folder of a user by name, which only the system can find",
+        FORMAT + '\n[product.files]\nglob = "~ada/work/issues/*.md"\ncreate_in = "~ada/work/issues/{number}-{slug}.md"\n' + GITHUB_OF_FILES,
+        "product.files.glob",
+        f'product.files.glob {NO_ROOT}: "~ada/work/issues/*.md"',
+    ),
+    Beyond(
+        "a path for new files from the folder a command runs in, which is named before the pattern is asked about it",
+        FORMAT + '\n[product.files]\nglob = "~/work/issues/*.md"\ncreate_in = "work/issues/{number}-{slug}.md"\n' + GITHUB_OF_FILES,
+        "product.files.create_in",
+        f'product.files.create_in {NO_ROOT}: "work/issues/{{number}}-{{slug}}.md"',
+    ),
+    Beyond(
+        "an archive from the folder a command runs in",
+        FORMAT + '\n[project.files]\nglob = "~/work/launch/*.md"\ncreate_in = "~/work/launch/{number}-{slug}.md"\narchive = "archive"\n' + GITHUB_OF_PROJECT_FILES,
+        "project.files.archive",
+        f'project.files.archive {NO_ROOT}: "archive"',
+    ),
     # Rule 623.
+    Beyond(
+        "a path for new files without a number and without words",
+        FORMAT + '\n[product.files]\nglob = "~/work/issues/*.md"\ncreate_in = "~/work/issues/new.md"\n' + GITHUB_OF_FILES,
+        "product.files.create_in",
+        f"product.files.create_in {NO_NUMBER}",
+    ),
+    Beyond(
+        "a path for new files with the words of a title and without a number, in a project sync",
+        FORMAT + '\n[project.files]\nglob = "~/work/launch/*.md"\ncreate_in = "~/work/launch/issue-{slug}.md"\narchive = "~/work/launch/archive"\n' + GITHUB_OF_PROJECT_FILES,
+        "project.files.create_in",
+        f"project.files.create_in {NO_NUMBER}",
+    ),
+    Beyond(
+        "a path for new files without a number in another folder than the pattern's, which is named for the number",
+        FORMAT + '\n[product.files]\nglob = "~/work/issues/*.md"\ncreate_in = "~/work/new/{slug}.md"\n' + GITHUB_OF_FILES,
+        "product.files.create_in",
+        f"product.files.create_in {NO_NUMBER}",
+    ),
     Beyond(
         "a path for new files in another folder than the pattern's",
         FORMAT + '\n[product.files]\nglob = "~/work/issues/*.md"\ncreate_in = "~/work/new/{number}-{slug}.md"\n' + GITHUB_OF_FILES,
@@ -507,10 +561,39 @@ BEYOND = (
         FORMAT + '\n[project.files]\nglob = "~/work/launch/*/*.md"\ncreate_in = "~/work/launch/open/{number}-{slug}.md"\narchive = "~/work/launch/archive"\n' + GITHUB_OF_PROJECT_FILES,
     ),
     Beyond(
-        "a pattern with a question mark and a set of characters",
-        FORMAT + '\n[product.files]\nglob = "~/work/issue?/[0-9]*-[a-z]*.md"\ncreate_in = "~/work/issues/{number}-{slug}.md"\n' + GITHUB_OF_FILES,
+        "a pattern with a question mark and a set of characters, which every number and every title fits",
+        FORMAT + '\n[product.files]\nglob = "~/work/issue?/[0-9]*-*.md"\ncreate_in = "~/work/issues/{number}-{slug}.md"\n' + GITHUB_OF_FILES,
     ),
-    Beyond("a path for new files without a number and without words", FORMAT + '\n[product.files]\nglob = "~/work/issues/*.md"\ncreate_in = "~/work/issues/new.md"\n' + GITHUB_OF_FILES),
+    Beyond(
+        "a pattern that asks for a letter after the number, which a title without one does not give",
+        FORMAT + '\n[product.files]\nglob = "~/work/issues/[0-9]*-[a-z]*.md"\ncreate_in = "~/work/issues/{number}-{slug}.md"\n' + GITHUB_OF_FILES,
+        "product.files.create_in",
+        f"product.files.create_in makes a path as /home/ada/work/issues/1-.md {NO_WORDS}, which product.files.glob does not match",
+    ),
+    Beyond(
+        "the words of a title as a folder, which a title without words does not give",
+        FORMAT + '\n[project.files]\nglob = "~/work/launch/*/*.md"\ncreate_in = "~/work/launch/{slug}/{number}.md"\narchive = "~/work/launch/archive"\n' + GITHUB_OF_PROJECT_FILES,
+        "project.files.create_in",
+        f"project.files.create_in makes a path as /home/ada/work/launch/1.md {NO_WORDS}, which project.files.glob does not match",
+    ),
+    Beyond(
+        "a pattern that asks for a name that starts with no digit, which a title of digits does not give",
+        FORMAT + '\n[product.files]\nglob = "~/work/issues/[!0-9]*.md"\ncreate_in = "~/work/issues/{slug}-{number}.md"\n' + GITHUB_OF_FILES,
+        "product.files.create_in",
+        f"product.files.create_in makes a path as /home/ada/work/issues/2026-1.md {DIGITS}, which product.files.glob does not match",
+    ),
+    Beyond(
+        "a pattern that takes a number of one digit alone",
+        FORMAT + '\n[product.files]\nglob = "~/work/issues/?-*.md"\ncreate_in = "~/work/issues/{number}-{slug}.md"\n' + GITHUB_OF_FILES,
+        "product.files.create_in",
+        "product.files.create_in makes a path as /home/ada/work/issues/1234567-words.md, which product.files.glob does not match",
+    ),
+    Beyond(
+        "a path for new files that lies in the archive for a title of digits alone",
+        FORMAT + '\n[project.files]\nglob = "~/work/launch/*/*.md"\ncreate_in = "~/work/launch/in-{slug}/{number}.md"\narchive = "~/work/launch/in-2026"\n' + GITHUB_OF_PROJECT_FILES,
+        "project.files.create_in",
+        f"project.files.create_in makes a path as /home/ada/work/launch/in-2026/1.md {DIGITS}, which lies in project.files.archive",
+    ),
     Beyond("a pattern and a path that start in no home folder", FORMAT + '\n[product.files]\nglob = "/srv/issues/*.md"\ncreate_in = "/srv/issues/{number}.md"\n' + GITHUB_OF_FILES),
     # Rule 624.
     Beyond(
@@ -736,6 +819,18 @@ CLASHES = (
     ),
     Clash("the same state words of files in both", PROJECT_FILES + DOING_ROWS, PRODUCT_FILES + DOING_ROWS, None),
     Clash(
+        "a row that says what a built-in row still says, after a row took one of its two issue statuses",
+        PROJECT_FILES + STATE_ROW,
+        PROJECT_FILES + STATE_ROW + '\n[[sync.value_mappings.state]]\nlocal = "in progress"\ngithub = "In review"\n',
+        None,
+    ),
+    Clash(
+        "the issue status that a built-in row keeps against a row of another one",
+        PROJECT_FILES + STATE_ROW,
+        PROJECT_FILES + STATE_ROW + '\n[[sync.value_mappings.state]]\nlocal = "in progress"\ngithub = "Reviewing"\n',
+        'state: the local value "in progress" maps to "In review" on GitHub, and to "Reviewing" in the other sync config',
+    ),
+    Clash(
         "local values that agree and a value of GitHub that does not",
         PRODUCT + '\n[[sync.value_mappings.assignees]]\nlocal = "grace"\ngithub = ["ghopper", "grace-h"]\n',
         PRODUCT + '\n[[sync.value_mappings.assignees]]\nlocal = "grace"\ngithub = "ghopper"\n',
@@ -845,13 +940,13 @@ PATHS = (
         ),
     ),
     Paths(
-        "a pattern that starts in no folder",
-        "*.md",
+        "a pattern in the root folder",
+        "/*.md",
         None,
-        ".",
+        "/",
         (
-            Selected("one.md", True, False),
-            Selected("issues/one.md", False, False),
+            Selected("/one.md", True, False),
+            Selected("/issues/one.md", False, False),
         ),
     ),
 )

@@ -48,7 +48,10 @@ REFERENCES = {
 SET = {"product": ("title", "origin"), "project": ("title", "state", "product"), "issue": ("title", "state", "product", "twin", "milestone")}
 SETS = {kind: (*fields, "text") for kind, fields in SET.items()}
 # The values a change may take away, where every other one only takes another value.
-EMPTIED = {"product": ("origin",), "project": (), "issue": ("twin",)}
+EMPTIED = {"product": ("origin",), "project": (), "issue": ("twin", "milestone")}
+# The values of EMPTIED that a user takes away, with unset and with null in a route: the GitHub sync alone takes a
+# milestone away.
+EMPTIED_BY_USERS = {"product": ("origin",), "project": (), "issue": ("twin",)}
 LISTS = {"product": ("labels",), "project": ("issues", "labels", "reviews"), "issue": ("labels", "assignees", "children", "blocked-by", "pull-requests", "reviews")}
 ORDERED = ("issues", "children", "reviews")
 # The fields each kind gives a meaning; show lists any other as it is written.
@@ -1790,13 +1793,14 @@ def visible(value: str) -> str:
     return repr(value) if common.CONTROL.search(value) else value
 
 
-def made_title(title: object, text: str, source: str) -> tuple[str | None, str]:
+def made_title(title: object, text: str, source: str, headed: bool = False) -> tuple[str | None, str]:
     """The title a new file is given and the one its name is made from: the title given, or with none the heading
-    the text opens with. Refused when the text opens with a heading besides a title given."""
+    the text opens with. Refused when the text opens with a heading besides a title given, unless it is headed: then
+    the text stands below the heading of the title, which comes first in the file and stays its title."""
     if title is None:
         return None, title_from(text, source)
     given = title_value(title)
-    if opens_with_heading(text):
+    if opens_with_heading(text) and not headed:
         raise Unfit(f"{source} opens with a heading of level one, and a title is given as well", "two titles", source)
     return given, given
 
@@ -1882,10 +1886,11 @@ def create_issue(
     parents: Iterable[str] = (),
     source: str = DEFAULT_SOURCE,
     fields: Mapping[str, object] | None = None,
+    headed: bool = False,
 ) -> dict:
     """Rules 91 and 92: the change of create_issue_change in a commit of its own, by the writer. Answers its name and
     state."""
-    return store.write(by, create_issue_change(title, text, product, state, labels, projects, parents, source, fields=fields))
+    return store.write(by, create_issue_change(title, text, product, state, labels, projects, parents, source, fields=fields, headed=headed))
 
 
 # Rule 711: the fields a new issue may be given beside its product, its state and its labels, in the order its header
@@ -1921,15 +1926,18 @@ def create_issue_change(
     source: str = DEFAULT_SOURCE,
     name: str | None = None,
     fields: Mapping[str, object] | None = None,
+    headed: bool = False,
 ) -> store.Change:
     """Rules 91, 92, 391 and 711: the change that makes a new issue, in the state given, else proposed when it is made
     in a project or as a part of an issue and in the inbox when not; of the product given, else of the first project
     or parent whose product exists; named as fresh_name names it. The new name goes at the end of the issues of each
     project and the children of each parent, in the same commit. The fields given, as new_issue_fields takes them,
-    stand in its header after its labels, and its data holds them only where there are any, so that the data of an
-    issue made without them is what it was before they came. Its result is its name and state."""
+    stand in its header after its labels. A headed text, which only the GitHub sync gives, may open with a heading of
+    level one below the title given (made_title). Its data holds the fields only where there are any and headed only
+    where it is set, so that the data of an issue made without them is what it was before they came. Its result is
+    its name and state."""
     text = text_value(text, source)
-    given, named = made_title(title, text, source)
+    given, named = made_title(title, text, source, headed)
     extra = new_issue_fields(fields)
     labels = unique(map(label_value, labels))
     projects = unique(map(name_value, projects))
@@ -1954,8 +1962,9 @@ def create_issue_change(
             if made not in holder.items(key):
                 files |= rewritten(holder, key, [*holder.items(key), made])
         subject = f"create issue {made}" + "".join(f" in project {p}" for p in projects) + "".join(f" as a part of issue {p}" for p in parents)
-        args = {"title": title, "text": text, "product": product, "state": state, "labels": labels, "projects": projects, "parents": parents, "source": source, "name": made}
-        return store.Made(subject, files, {"name": made, "state": made_state}, data={"maker": "create_issue", "args": args | ({"fields": extra} if extra else {})})
+        args: dict[str, object] = {"title": title, "text": text, "product": product, "state": state, "labels": labels, "projects": projects, "parents": parents, "source": source, "name": made}
+        args |= ({"fields": extra} if extra else {}) | ({"headed": True} if headed else {})
+        return store.Made(subject, files, {"name": made, "state": made_state}, data={"maker": "create_issue", "args": args})
 
     return change
 
@@ -1992,11 +2001,11 @@ def set_value(by: common.Writer, kind: str, name: str, field: str, value: str | 
 
 def set_value_change(kind: str, name: str, field: str, value: str | None, over: str | None = None) -> store.Change:
     """Rules 92, 391 and 586: the change that sets one value of a thing: its title, state, product or origin, or the
-    twin or the milestone of an issue, None taking the origin or the twin away, refused before it is made when the
-    value is none it takes. A value the thing holds already writes nothing. A value may be set over the one it was
-    read with, and is refused when the thing holds another by then, compared in the same write; made over none, its
-    data names the value it read as what it was made over, so that its replay compares that. Its result is the
-    value."""
+    twin or the milestone of an issue, None taking the origin, the twin or the milestone away, refused before it is
+    made when the value is none it takes. A value the thing holds already writes nothing. A value may be set over the
+    one it was read with, and is refused when the thing holds another by then, compared in the same write; made over
+    none, its data names the value it read as what it was made over, so that its replay compares that. Its result is
+    the value."""
     if field not in SET[kind]:
         raise common.Malformed(f"the values of {ARTICLE[kind]} are {joined([f'its {key}' for key in SET[kind]])}, and {field} is none of them")
     if value is None and field not in EMPTIED[kind]:
@@ -2039,16 +2048,17 @@ def set_text(by: common.Writer, kind: str, name: str, text: str, source: str = D
     return store.write(by, set_text_change(kind, name, text, source, over))
 
 
-def set_text_change(kind: str, name: str, text: str, source: str = DEFAULT_SOURCE, over: str | None = None) -> store.Change:
-    """Rules 92, 371 and 391: the change that replaces everything below a thing's title by the text, which may not
-    open with a heading of level one, and in a file without a title line holds none at all, an empty one too, since
-    it would become the title line. The same text writes nothing. A text may be set over the text it was read with;
-    where the thing holds another by then, compared in the same write, the three are merged by lines, the text it was
-    made over the base, and the merged text is written, or the change is refused with git's markers where the merge
-    conflicts. Made over none, its data names the text it read as what it was made over, so that its replay merges
-    over that. Its result is the text as it reads back."""
+def set_text_change(kind: str, name: str, text: str, source: str = DEFAULT_SOURCE, over: str | None = None, headed: bool = False) -> store.Change:
+    """Rules 92, 371, 391 and 711: the change that replaces everything below a thing's title by the text, which may
+    not open with a heading of level one unless it is headed, as only the GitHub sync gives it, and in a file without
+    a title line holds none at all, an empty one too, since it would become the title line. The same text writes
+    nothing. A text may be set over the text it was read with; where the thing holds another by then, compared in the
+    same write, the three are merged by lines, the text it was made over the base, and the merged text is written, or
+    the change is refused with git's markers where the merge conflicts. Made over none, its data names the text it
+    read as what it was made over, so that its replay merges over that, and it names headed only where it is set. Its
+    result is the text as it reads back."""
     text = text_value(text, source)
-    if opens_with_heading(text):
+    if opens_with_heading(text) and not headed:
         raise Unfit(f"{source} opens with a heading of level one, and the text goes below the title", "title in text", source)
     new = text.strip("\n") if text.strip() else ""
 
@@ -2063,7 +2073,7 @@ def set_text_change(kind: str, name: str, text: str, source: str = DEFAULT_SOURC
         if title_line(thing.raw or "", thing.header) is None and title_line(raw, tasks.parse_header(raw)) is not None:
             raise Unfit(f"{source} holds a heading of level one, and {kind} {name} has no title, so it would become its title", "title in text", source)
         read = held if over is None else over
-        data = {"maker": "set_text", "args": {"kind": kind, "name": name, "text": text, "source": source, "over": read}}
+        data = {"maker": "set_text", "args": {"kind": kind, "name": name, "text": text, "source": source, "over": read} | ({"headed": True} if headed else {})}
         shown = wanted.strip("\n") if wanted.strip() else ""
         return store.Made(f"set text of {kind} {name}", written(thing, raw), {"value": shown}, {store.TEXT: read}, data)
 

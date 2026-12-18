@@ -192,7 +192,9 @@ coduck -n keeper watch -k issue -p lantern
 ```
 
 The line is shortened here: it also holds the commit and its subject. `state`, `product` and `labels` are the issue's
-as it is when the line is printed.
+as it is when the line is printed. Without `-k`, `watch` follows issues, projects and reviews alike: a line of the
+kind `project` says that the project's file changed, as when an issue is put onto its board or taken off it, and
+`-k project` prints those lines alone.
 
 ### An agent speaks for you, when you tell it to
 
