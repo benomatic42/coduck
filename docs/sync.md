@@ -530,7 +530,8 @@ gh sync log NAME` prints, and `list` and `show` still give the sync run before i
 since its lookup on GitHub failed: as a create without an answer, where gh cannot list the issues its login
 created, to see whether GitHub made the twin. The report names that step among the steps that failed, with what
 GitHub answered, and its last line says so; it never says that nothing is left. Over such a create the sync run
-plans nothing, and the next sync run looks the step up again.
+plans nothing, and the next sync run looks the step up again. The sync log gets one entry for each cause: a sync
+run that fails as the one before it did names the step in its report and adds no entry.
 
 **The sync log.** Every step of every sync run of a sync config is in the sync log, in the database of the sync,
 and no entry of it is ever changed or removed. `coduck gh sync log NAME` prints it, a line for each entry, in the
@@ -557,11 +558,12 @@ because you asked (`retry`), and a pair that left every sync set of the sync con
 (`back`): one that had left, and one that the sync config did not make, as a pair made by hand, the first time it
 merges it. A step whose last entry says neither `done` nor `failed` is open. Each entry holds the sync run that
 wrote it, so the entries of a step that one sync run began and the next finished name both. A step that stays open
-can hold `begun` or `answered` more than once: a write that got no answer, and each later sync run that could not
-finish the step, adds an entry that repeats what the step said last, with why at the end of its line.
-The line of a write ends with the sync attribute and its value
-before and after. A step that writes nothing, as a conflict and the mark of a merged text, holds no value: its line
-ends with the sync attribute alone, as `title`, and with `-j` its `from` and its `to` are null.
+can hold `begun` or `answered` more than once: a write that got no answer adds an entry that repeats what the step
+said last, with why at the end of its line, and so does a later sync run that could not finish the step, once for
+each cause: where the step says the same already, as after a sync run that failed alike, nothing is added. The line
+of a write ends with the sync attribute and its value before and after. A step that writes nothing, as a conflict
+and the mark of a merged text, holds no value: its line ends with the sync attribute alone, as `title`, and with
+`-j` its `from` and its `to` are null.
 
 With `-j`, `log` prints `format`, `config`, and `entries`, a list with for each entry `at`, `run`, `digest`, the
 digest of the sync config, `step`, `step_id`, which the entries of one step share, `local`, `github`, `attribute`,

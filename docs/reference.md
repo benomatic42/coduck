@@ -3340,7 +3340,8 @@ gh on the PATH.
 It ends with 1 as well, after its report, where it could not finish a step that an earlier sync run left open,
 since its lookup on GitHub failed: as a create without an answer, where gh cannot list the issues its login
 created, to see whether GitHub made the twin. It writes an entry of its own for that step, which stays open, with
-what GitHub answered; its report holds the step in `failures` and as a line `failed`, its `status` is 1, and its
+what GitHub answered, unless the last entry of the step says the same already, as after a sync run that failed
+alike; its report holds the step in `failures` and as a line `failed`, its `status` is 1, and its
 last line is `A step that an earlier sync run left open could not be finished: this sync run ends with 1.` Over a
 create that it could not look up it plans nothing, so that report holds the open items as the sync run before left
 them.
@@ -3544,9 +3545,10 @@ step is one entry or several that share its number: `begun`, written before a wr
 and `done` or `failed`. A step that changes neither side is one entry, which says `done`. A step whose last entry
 says neither `done` nor `failed` is open, and the next sync run of the sync config finishes it first, with entries
 that hold that sync run. An entry that leaves its step open repeats what the step said last, `begun` or
-`answered`, with why in its `answer`: the sync run that got no answer to a write adds one, and so does each later
-sync run that could not finish the step, as one that could not look up a create in doubt. So a step can hold
-`begun` several times, each with the sync run that wrote it. The steps are `create-github`, `create-local`,
+`answered`, with why in its `answer`: the sync run that got no answer to a write adds one, and so does a later
+sync run that could not finish the step, as one that could not look up a create in doubt, once for each cause:
+where the last entry of the step says the same already, nothing is added. So a step can hold `begun` several
+times, each with the sync run that wrote it. The steps are `create-github`, `create-local`,
 `write-github`, `write-local`, `follow`, `put-in`, `take-out`, `move`, `post`, `receive` and `edit-message`, which
 write, and `found`, `renamed`, `drop`, `conflict`, `waits`, `merged`, which marks a text that both sides changed
 and that was merged by lines and written, to each side that held another text, `gone`, `skip`, `left`, `back`,

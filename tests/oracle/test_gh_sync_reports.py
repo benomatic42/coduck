@@ -374,9 +374,11 @@ def test_a_sync_run_that_cannot_look_up_an_open_create_names_the_step_and_ends_w
     """A create that was cut off is in doubt, and the next sync run looks its issue up among those the login
     created. Where that list cannot be read, the sync run cannot finish the step and plans nothing over it: it
     prints a report that names the step among its failures, with what GitHub answered, as text and with -j, ends
-    with 1, and never with a report that says nothing is left. The step stays open, with an entry of each sync run
-    that could not finish it, no local issue is made for the issue that GitHub holds, and the open items stay as
-    they were. The next sync run that can read the list finishes the step."""
+    with 1, and never with a report that says nothing is left. The step stays open, with one entry for each cause:
+    a sync run that fails as the one before it did adds none, and names the step in its report all the same, so
+    that sync runs which fail alike do not fill the sync log, and one that fails otherwise adds its own. No local
+    issue is made for the issue that GitHub holds, and the open items stay as they were. The next sync run that can
+    read the list finishes the step."""
     store = started(sync, isolated, {"1-fold-accents": issue("Fold accents")})
     twin = f"{REPO}#1"
     sync.github.cut("create", "after")
@@ -385,10 +387,13 @@ def test_a_sync_run_that_cannot_look_up_an_open_create_names_the_step_and_ends_w
 
     as_json = run(sync, tmp_path, "-j", "-y")
     as_text = run(sync, tmp_path, "-y")
-    left = ([entry["result"] for entry in syncdb.Db().log(NAME)], [name for name in sf.files_at(store) if name.startswith("issues/")], syncdb.Db().pairs(STORE))
+    sync.github.refuse("created", 403, "Forbidden")
+    otherwise = json.loads(run(sync, tmp_path, "-j", "-y").out)
+    left = ([(entry["run"], entry["result"], entry["answer"]) for entry in syncdb.Db().log(NAME)], [name for name in sf.files_at(store) if name.startswith("issues/")], syncdb.Db().pairs(STORE))
     found = report(sync, tmp_path, status=(0,))
 
-    answer = f"it got no answer, and gh cannot list the issues that {gh.LOGIN} created in {REPO} to see whether GitHub made the twin: GitHub answered 500: Server Error"
+    unlisted = f"it got no answer, and gh cannot list the issues that {gh.LOGIN} created in {REPO} to see whether GitHub made the twin: GitHub answered"
+    answer, refused = f"{unlisted} 500: Server Error", f"{unlisted} 403: Forbidden"
     document = json.loads(as_json.out)
     assert (cut.status, as_json.status, as_json.err, as_text.status, as_text.err) == (KILLED, 1, "", 1, "")
     assert (document["status"], document["failures"]) == (1, [{"local": "1-fold-accents", "github": None, "attribute": None, "step": "create-github", "answer": answer}])
@@ -399,20 +404,23 @@ def test_a_sync_run_that_cannot_look_up_an_open_create_names_the_step_and_ends_w
         f"folder: {syncdb.open_folder(NAME)}\n"
         "A step that an earlier sync run left open could not be finished: this sync run ends with 1.\n"
     )
-    assert left == (["begun"] * 3, ["issues/1-fold-accents.md"], [])
+    assert (otherwise["status"], [one["answer"] for one in otherwise["failures"]]) == (1, [refused])
+    assert left == ([(document["run"] - 1, "begun", None), (document["run"], "begun", answer), (otherwise["run"], "begun", refused)], ["issues/1-fold-accents.md"], [])
     assert (found["created"]["github"], found["failures"], text_of(store, "1-fold-accents")) == ([{"local": "1-fold-accents", "github": twin, "where": REPO}], [], issue("Fold accents", twin=twin))
     assert len([one for one in sync.github.requests() if one.op == "create"]) == 1
 
 
 def test_the_docs_and_the_help_of_log_say_that_a_step_left_open_can_hold_begun_more_than_once(sync, tmp_path):
     """A sync run that could not finish an open step adds an entry that repeats what the step said last, with why,
-    so the log of one create can hold begun several times, as above. A reader of the log meets such an entry with
-    nothing else to explain it, so the page on the GitHub sync, the reference and the help of log say what it is."""
+    once for each cause, so the log of one create can hold begun several times, as above. A reader of the log meets
+    such an entry with nothing else to explain it, so the page on the GitHub sync, the reference and the help of log
+    say what it is."""
     helped = sync.run(tmp_path, "gh", "sync", "log", "-h")
 
-    said_so = "each later sync run that could not finish the step"
+    said_so = "a later sync run that could not finish the step"
     assert [name for name in ("sync.md", "reference.md") if said_so not in said(DOCS / name)] == []
     assert (helped.status, said_so in " ".join(helped.out.split())) == (0, True)
+    assert [name for name in ("sync.md", "reference.md") if "once for each cause" not in said(DOCS / name)] == [] and "once for each cause" in " ".join(helped.out.split())
 
 
 def test_a_sync_run_that_plans_nothing_over_a_create_in_doubt_keeps_the_open_items_as_they_were(sync, isolated, tmp_path):

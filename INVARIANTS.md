@@ -1267,9 +1267,11 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   open steps of other sync configs name, so that no issue ever gets a second counterpart and no comment that a
   post made is brought in as a message of its own. A create in doubt names no twin, so a look would take the issue
   that GitHub may have made for one without a local issue: where the lookup cannot be made, the sync run ends
-  before it plans anything, with 1 (`Run.unfinished`, rule 824), and a sync run whose own create stays without an
-  answer creates no further twin and makes no further round: `Run.doubt` says each of the two, and no open step
-  of another kind that could not be finished keeps a sync run from its plan. Never send a create again without that
+  before it plans anything, with 1 (`Run.unfinished`, rule 824), or, where a watch makes it, which prints no
+  report, by the refusal that the watch waits out or ends on (`Away`, `Unreachable`), and a sync run whose own
+  create stays without an answer creates no further twin and makes no further round: `Run.doubt` says each of the
+  two, and no open step of another kind that could not be finished keeps a sync run from its plan. Never send a
+  create again without that
   lookup, and never plan while a create of the sync config is in doubt. The report counts as a failure a step that
   failed or stayed open, but for a step of an earlier sync run that this one ended as one that never happened,
   whose entries of this sync run do not start with `begun`: the plan takes up anew what is left of it
@@ -1582,9 +1584,12 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   `coduck gh sync plan` ends with 0 all the same: only a sync run ends with 3 for an open item. A sync run that
   cannot finish an open step of an earlier one, since its lookup on GitHub failed, says so through `Run.unfinished`
   (rule 824), whatever the step is, a create now and the post of a comment once those are synced: an entry of this
-  sync run repeats what the step says of itself, with why, so that the report, which is made from the entries of
-  the sync run, names the step among its failures, and the sync run ends with 1 (`Run.stuck`), never with 0 and
-  the words that nothing is left. What calls that function is the code that finishes an open step by a lookup
+  sync run repeats what the step says of itself, with why, once for each cause: where the last entry of the step
+  says the same already, as that of a sync run before which failed alike, nothing is added, so that sync runs
+  which fail alike do not fill the sync log while GitHub is away. The report, which is made from the entries of
+  the sync run, names the step among its failures all the same, by that last entry (`Run.stuck`), and the sync run
+  ends with 1, never with 0 and the words that nothing is left. What calls that function is the code that finishes
+  an open step by a lookup
   which alone tells whether the step was made, where that lookup fails: the list of the issues the login created,
   for a create in doubt, and for a later kind of step what it is looked up by, as the comments of a twin for the
   post of a comment. It is not every request that fails over an open step. A create whose twin is known and cannot

@@ -1237,8 +1237,9 @@ class Run:
         # Whether a create is in doubt, so that nobody knows whether GitHub made its issue: one of this sync run that
         # got no answer, or one of an earlier sync run that could not be looked up.
         self.doubt = False
-        # Whether an open step of an earlier sync run could not be finished, since its lookup on GitHub failed.
-        self.stuck = False
+        # The open steps of an earlier sync run that this one could not finish, since the lookup of each on GitHub
+        # failed: the last entry of each as this sync run found it, by the number of the step.
+        self.stuck: dict[int, Mapping[str, Any]] = {}
         # The choices of the user that the plan being carried out read, until each is written.
         self.taken: dict[tuple[str, str], Taken] = {}
         # The local text, the text on GitHub and the sync base of each text that merged by lines, as they were before
@@ -1284,11 +1285,15 @@ class Run:
     def unfinished(self, step: Sequence[Mapping[str, Any]], why: str) -> None:
         """Rule 824: says of an open step of an earlier sync run that this one could not finish it, since its lookup
         on GitHub failed, whatever the step is, a create or the post of a comment: an entry of this sync run
-        repeats what the step says of itself, with why. The step stays open, the report, which is made from the
-        entries of this sync run, names it among its failures, and the sync run ends with 1: it never says that
-        nothing is left over a step it could not look up."""
-        self.db.note(int(step[-1]["step_id"]), str(step[-1]["result"]), why, run=self.numbered())
-        self.stuck = True
+        repeats what the step says of itself, with why. That entry is written once for each cause: where the last
+        entry of the step says the same already, as that of a sync run before which failed alike, nothing is
+        added, so that sync runs which fail alike do not fill the sync log while GitHub is away. The step stays
+        open, the report names it among its failures, by the entry that says why, and the sync run ends with 1: it
+        never says that nothing is left over a step it could not look up."""
+        last = step[-1]
+        if last["answer"] != why:
+            self.db.note(int(last["step_id"]), str(last["result"]), why, run=self.numbered())
+        self.stuck[int(last["step_id"])] = last
 
     # The twin field, checked before each pair and each create.
 
@@ -2368,7 +2373,8 @@ class Run:
         and printed. The sync run ends with 0 where nothing is left, and with 3 where an open item remains, a step
         failed or stayed open, an issue was skipped, or creates are left for a later sync run, those among them
         that a watch held back (rule 785). Rule 824: it ends with 1 where it could not finish an open step of an
-        earlier sync run, which the report names among its failures."""
+        earlier sync run, which the report names among its failures, by the last entry of the step where this sync
+        run added none (`unfinished`)."""
         run = self.numbered()
         had = {(item["kind"], item["local"], item["github"], item["attribute"]) for item in self.db.open_items(self.name)}
         items = [item for item in plan.open_items if item["local"] not in self.remerged or item["kind"] not in syncplan.OPEN]
@@ -2384,7 +2390,9 @@ class Run:
         entries = [entry for entry in self.db.log(self.name, self.began) if entry["run"] == run]
         folder = folder_written(self, plan, items, entries)
         left = replace(plan, open_items=tuple(self.db.open_items(self.name)))
-        report = syncplan.report_json(self.name, run, 0, entries, left, folder)
+        # Rule 824: a step that could not be finished for the cause its last entry names got no entry of this sync run.
+        noted = {entry["step_id"] for entry in entries}
+        report = syncplan.report_json(self.name, run, 0, [*entries, *(dict(last) for step_id, last in self.stuck.items() if step_id not in noted)], left, folder)
         report = syncplan.in_names(report, names_by_repository(self.github))
         report["status"] = 1 if self.stuck else 3 if syncplan.left_over(report) or self.held_back else 0
         self.ended(report["status"])
