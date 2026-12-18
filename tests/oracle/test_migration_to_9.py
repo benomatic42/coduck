@@ -3,7 +3,8 @@ repository to formats 9 and 3, one commit migrate by coduck on each ref, written
 function of the state repository alone, so that two copies of one state that migrate make the same commits; the clone
 each record named goes into this machine's registry and into no commit; where the remote holds a ref at a commit that
 comes after the one here, as after another machine of the remote migrated first, the step takes it in as the server's
-sync does, main and every other ref alike, pushes nothing and says what it took; it refuses, rewriting nothing, a ref
+sync does, main and every other ref alike, pushes nothing and says what it took, and a ref new at the remote it leaves
+to the server; it refuses, rewriting nothing, a ref
 it rewrites that differs from the remote after that, and says whether this machine holds commits the remote lacks or
 both hold commits the other lacks; an approval of before holds through the base it shortens; nothing of a history is
 rewritten; and run again it writes nothing.
@@ -484,8 +485,10 @@ def test_a_second_machine_takes_in_main_and_a_review_too_and_rewrites_what_the_r
     assert migrate(coduck, tmp_path).status == 0
     coduck.ok(repo.worktree, "review", "note", "add", note("Waits for the parser."))
     coduck.ok(tmp_path, "issue", "new", "-p", sf.REVIEWED_PRODUCT, "-t", "Written after the upgrade")
+    late_tree = g.branch_worktree(repo, "late", {"late.txt": "late\n"}, "Add late")
+    late = g.review_ref(coduck.opened(coduck(late_tree, "review", "new", note("# Add late\n"))))
     review = g.review_ref(m.review)
-    g.git(m.store, "push", "-q", str(m.remote), f"{sf.MAIN}:{sf.MAIN}", f"{review}:{review}", f"{COMMENTS}:{COMMENTS}")
+    g.git(m.store, "push", "-q", str(m.remote), f"{sf.MAIN}:{sf.MAIN}", f"{review}:{review}", f"{late}:{late}", f"{COMMENTS}:{COMMENTS}")
     held = g.refs(m.remote)
     before = g.refs(m.copy, KEPT)
 
@@ -493,10 +496,12 @@ def test_a_second_machine_takes_in_main_and_a_review_too_and_rewrites_what_the_r
 
     assert sf.outcome(second) == (0, f"{NOTHING_LEFT}\n{took('main', '1 review', '1 ref of comments')}\n{brought(0, 1)}\n", "")
     assert sorted(ref for ref, tip in g.refs(m.copy, KEPT).items() if before.get(ref) != tip) == sorted([sf.MAIN, review, COMMENTS, OTHER_COMMENTS])
-    # The ref it rewrote itself holds the commit the first machine made of it.
-    assert g.refs(m.copy, KEPT) == g.refs(m.store, KEPT)
+    # The ref it rewrote itself holds the commit the first machine made of it, and the review that is new at the
+    # remote is left for the server's first turn, with no copy.
+    assert g.refs(m.copy, KEPT) == {ref: tip for ref, tip in g.refs(m.store, KEPT).items() if ref != late}
+    assert f"{FETCHED}{late.removeprefix('refs/')}" not in g.refs(m.copy, FETCHED)
     assert g.refs(m.remote) == held
-    assert waiting(m.copy, m.remote) == [OTHER_COMMENTS]
+    assert waiting(m.copy, m.remote) == sorted([late, OTHER_COMMENTS])
     assert [asked_in(coduck, tmp_path, name, m.env) for name in (ISSUE, OTHER_ISSUE)] == [[ASKED]] * 2
 
 

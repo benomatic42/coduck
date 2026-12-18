@@ -2083,20 +2083,27 @@ def at_remote(where: Path) -> dict[str, str]:
     return {ref: tip for ref, tip in there.items() if ref == store.MAIN or ref.startswith(FAMILIES[1:])}
 
 
+def further_there(where: Path, tips: Mapping[str, str]) -> list[str]:
+    """Rule 361: the refs this state repository holds whose step, as the server's sync reads it from the tips given
+    (remote.steps_of, rule 368), is to take in: those the remote holds further, this machine having written nothing
+    to them that the remote lacks. A ref new at the remote is none of them: the server's first turn takes it in, and
+    the migration gives it no copy (copied)."""
+    return [ref for ref, step in remote.steps_of(where, tips, {}).items() if step == model.TAKE_IN and ref in tips]
+
+
 def taken_in(where: Path) -> list[str]:
-    """Rule 361: takes in what the fetch saw the remote hold, as a turn of the server's sync does and by its code: each
-    ref whose step is to take in (remote.steps_of, rule 368), main and every other ref of the sync beside those the
-    step rewrites, is set with its copy to the commit the remote holds, under the write lock (actions.take_in, rule
-    387). That is a ref the remote holds further than this state repository, as after another machine of the remote
-    migrated first, and one new at the remote. Nothing is built again on what the remote holds, as a replay would with
-    the appliers of this version on a ref of an older format, and nothing is pushed. Answers the refs whose commit
-    here moved."""
+    """Rule 361: takes in what the fetch saw the remote hold further than this state repository, as a turn of the
+    server's sync does and by its code: each ref of further_there, main and every other ref of the sync beside those
+    the step rewrites, is set with its copy to the commit the remote holds, under the write lock (actions.take_in,
+    rule 387), as after another machine of the remote migrated first. Nothing is built again on what the remote holds,
+    as a replay would with the appliers of this version on a ref of an older format, and nothing is pushed. Answers
+    the refs whose commit here moved."""
     before = remote.listed(where)
-    if model.TAKE_IN not in remote.steps_of(where, before, {}).values():
+    if not further_there(where, before):
         return []
     with actions.locked():
         before = remote.listed(where)
-        taken = actions.take_in([ref for ref, step in remote.steps_of(where, before, {}).items() if step == model.TAKE_IN])
+        taken = actions.take_in(further_there(where, before))
     now = git.read_anew(where, taken) if taken else {}
     return [ref for ref in taken if now.get(ref) != before.get(ref)]
 
@@ -2241,8 +2248,8 @@ def in_store(lines: list[str]) -> Report:
     remote is set, fetches it, takes in what the server's sync would take in of it (taken_in), which it says in a line
     of its own, and plans again, since a ref that another machine of the remote migrated first is then in the format
     this version reads; refuses, rewriting nothing, while the remote still holds one of the refs left at another
-    commit (differing), and else sets the copy of each ref the remote holds to it. Builds the commit of each ref, objects alone,
-    puts the clone of each record into the registry, writes the
+    commit (differing), and else sets the copy of each ref the remote holds to it. Builds the commit of each ref,
+    objects alone, puts the clone of each record into the registry, writes the
     state repository in one transaction of an update of every ref on the condition of the commit the plan read,
     planned and built again on what the refs hold when one moved meanwhile, and checks it. Nothing of a history is
     rewritten. Last, unless it refused anything, it brings the pins file in while nothing but the migration wrote the
