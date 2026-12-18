@@ -79,6 +79,7 @@ OPS = {
     "project",
     "items",
     "items-of",
+    "memberships",
     "add-item",
     "archive-item",
     "unarchive-item",
@@ -945,7 +946,9 @@ def test_every_request_the_side_of_github_sends_is_one_the_stand_in_knows(hub, g
     assert read.issue is not None
     item = github.add_item(project, read.issue.node_id)
     github.items(project)
+    github.items(project, 'label:"old"')
     github.items_of(read.issue.node_id)
+    github.memberships([read.issue.node_id])
     github.archive_item(project, item)
     github.unarchive_item(project, item)
 

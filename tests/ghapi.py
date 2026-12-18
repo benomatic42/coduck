@@ -36,7 +36,12 @@ between them, of which an issue holds every one, without regard to case; `milest
 many issues a repository has to a search that asks for one entry, lists the labels of a repository, rule 853, and
 answers the query of GraphQL for the update times of the issues of node ids, rule 852: an id that names nothing
 gives null in its place and an error of the type NOT_FOUND beside the data of the others, as GitHub was seen to
-answer, and one that names a pull request an object with no field.
+answer, and one that names a pull request an object with no field. The same query that asks for the items of each
+issue as well, rule 862, answers the item of the issue in each GitHub Project that holds one, archived or not.
+The list of the items of a GitHub Project takes a query, rule 860, and filters as GitHub was seen to on a GitHub
+Project of 7,575 items: `label:` with names in quotes, of which an item holds one where commas stand between them,
+and every `label:` holds for an item; `is:open` and `is:closed`; `assignee:` with a login; a label and a login
+without regard to case; and any other qualifier, as any word that is none, selects nothing and is no error.
 A read with the tag of what it would answer is answered 304 with no body and
 is not counted against the requests left. The clock moves a second with every request and every change, and never
 runs behind the machine's.
@@ -113,12 +118,20 @@ OPERATIONS = {
     "SyncArchiveItem": ("archive-item", ("mutation", "archiveProjectV2Item")),
     "SyncUnarchiveItem": ("unarchive-item", ("mutation", "unarchiveProjectV2Item")),
     "SyncUpdateTimes": ("update-times", ("query", "nodes", "updatedAt")),
+    "SyncMemberships": ("memberships", ("query", "nodes", "updatedAt", "projectItems", "includeArchived")),
 }
 OPERATIONS_NOTED = frozenset(noted_as for noted_as, _ in OPERATIONS.values())
 OPERATION = re.compile(r"\s*(query|mutation)\s+(\w+)")
 # What no request of the GitHub sync may ask of GraphQL, rules 686 and 687.
 FORBIDDEN = ("deleteProjectV2Item", "transferIssue", "deleteIssue", "deleteIssueComment")
 ITEM_KINDS = ("ISSUE", "PULL_REQUEST", "DRAFT_ISSUE", "REDACTED")
+# Rule 860: a query of the items of a GitHub Project as words with blanks between them, in which quotes keep a
+# blank, and the names of a `label:`, each in quotes, with commas between them.
+WORD = re.compile(r'(?:[^\s"]|"[^"]*")+')
+QUERY = re.compile(rf"\s*(?:{WORD.pattern}(?:\s+{WORD.pattern})*\s*)?")
+NAMES = re.compile(r'"[^"]*"(?:,"[^"]*")*')
+# The operations that read a GitHub Project, for which the scope that reads one is enough.
+PROJECT_READS = ("project", "items", "items-of", "memberships")
 
 
 # The hub: where it is kept, and what a new one holds.
@@ -615,10 +628,12 @@ def counted(hub: dict, name: str) -> tuple[int, object, dict]:
     return 200, {"total_count": len(found), "incomplete_results": False, "items": [issue_json(hub, address) for address in found[:1]]}, {}
 
 
-def update_times(hub: dict, ids: Sequence[object]) -> tuple[int, object, dict]:
+def update_times(hub: dict, ids: Sequence[object], items: bool = False) -> tuple[int, object, dict]:
     """Rule 852: the node of each id, in the order asked: of an issue its id, its number, its update time and its
     repository, where it is now; of a pull request an object with no field, since the query asks for the fields of
-    an issue alone; and null for an id that names nothing, with an error of the type NOT_FOUND beside the data."""
+    an issue alone; and null for an id that names nothing, with an error of the type NOT_FOUND beside the data.
+    Rule 862: where the items are asked for too, an issue comes with its item in each GitHub Project that holds
+    one, archived or not, each with the node id of its project."""
     nodes: list[dict | None] = []
     errors = []
     for at, node in enumerate(ids):
@@ -627,9 +642,40 @@ def update_times(hub: dict, ids: Sequence[object]) -> tuple[int, object, dict]:
         if issue is None:
             nodes.append(None)
             errors.append({"type": "NOT_FOUND", "path": ["nodes", at], "message": f"Could not resolve to a node with the global id of '{node}'"})
+        elif issue["pull_request"]:
+            nodes.append({})
         else:
-            nodes.append({} if issue["pull_request"] else {"id": issue["node_id"], "number": issue["number"], "updatedAt": issue["updated_at"], "repository": {"nameWithOwner": issue["repo"]}})
+            held = {"projectItems": {"nodes": [{"id": item["id"], "isArchived": item["archived"], "project": {"id": project["id"]}} for project in hub["projects"].values() for item in project["items"] if item["content"] == address]}}
+            nodes.append({"id": issue["node_id"], "number": issue["number"], "updatedAt": issue["updated_at"], "repository": {"nameWithOwner": issue["repo"]}} | (held if items else {}))
     return 200, {"data": {"nodes": nodes}} | ({"errors": errors} if errors else {}), {}
+
+
+def queried(hub: dict, item: dict, query: str) -> bool:
+    """Rule 860: whether an item of a GitHub Project passes a query of its list, as GitHub was seen to read one:
+    each `label:` names labels in quotes with commas between them, of which the item holds one, in any case;
+    `is:open` and `is:closed` name its state; `assignee:` names a login that is assigned to it, in any case; and
+    every word of the query holds. Any other word selects nothing, a qualifier that GitHub does not know among
+    them, and so does a query that cannot be read, as one with an open quote. A draft and a redacted item hold
+    nothing that a qualifier names."""
+    if QUERY.fullmatch(query) is None:
+        return False
+    words = WORD.findall(query)
+    content = hub["issues"].get(item["content"]) if item["kind"] in ("ISSUE", "PULL_REQUEST") else None
+    if content is None:
+        return not words
+    for word in words:
+        name, _, value = word.partition(":")
+        if name == "label" and NAMES.fullmatch(value):
+            passes = any(spelled(content["labels"], label) is not None for label in re.findall(r'"([^"]*)"', value))
+        elif name == "is" and value in ("open", "closed"):
+            passes = content["state"] == value
+        elif name == "assignee" and value and '"' not in value:
+            passes = spelled(content["assignees"], value) is not None
+        else:
+            passes = False
+        if not passes:
+            return False
+    return True
 
 
 def graphql_error(kind: str, message: str, data: object) -> tuple[int, object, dict]:
@@ -652,12 +698,12 @@ def project_of(hub: dict, node: object) -> dict | None:
 def graphql(hub: dict, op: str, name: str, query: str, given: Mapping[str, object]) -> tuple[int, object, dict]:
     """The answer of GraphQL to one of the operations, in the form of GitHub's schema."""
     scopes = [scope.strip() for scope in (hub["scopes"] or "").split(",")]
-    needed = {"project"} | ({"read:project"} if op in ("project", "items", "items-of") else set())
-    if hub["scopes"] is not None and op in ("project", "items", "items-of", "add-item", "archive-item", "unarchive-item") and not needed & set(scopes):
+    needed = {"project"} | ({"read:project"} if op in PROJECT_READS else set())
+    if hub["scopes"] is not None and op in (*PROJECT_READS, "add-item", "archive-item", "unarchive-item") and not needed & set(scopes):
         return graphql_error("INSUFFICIENT_SCOPES", f"Your token has not been granted the required scopes to execute this query. The 'projectV2' field requires one of the following scopes: ['read:project'], but your token has only been granted the: {scopes} scopes.", None)
-    if op == "update-times":
+    if op in ("update-times", "memberships"):
         ids = given.get("ids")
-        return update_times(hub, ids) if isinstance(ids, list) else graphql_error("UNPROCESSABLE", "Variable $ids of type [ID!]! was provided invalid value", None)
+        return update_times(hub, ids, op == "memberships") if isinstance(ids, list) else graphql_error("UNPROCESSABLE", "Variable $ids of type [ID!]! was provided invalid value", None)
     if op == "statuses":
         if NUMBER in query:
             return 200, {"errors": [NO_NUMBER]}, {}
@@ -696,7 +742,8 @@ def graphql(hub: dict, op: str, name: str, query: str, given: Mapping[str, objec
     if project is None:
         return unresolved(given.get("project"), "node" if op == "items" else OPERATIONS[name][1][1])
     if op == "items":
-        shown = [item for item in project["items"] if not item["archived"]]
+        asked = given.get("query")
+        shown = [item for item in project["items"] if not item["archived"] and (asked is None or queried(hub, item, str(asked)))]
         start = int(str(given.get("after") or 0))
         nodes = []
         for item in shown[start : start + PAGE]:

@@ -2,10 +2,11 @@
 parsed here and run through gh.api, so that gh carries each one with the login the user gave it and CoDuck holds
 no credential. It reads the login, a repository with its issue statuses, how many issues it has and its labels, the
 issues that changed since a time and that a selection passes, the update times of issues by their node ids, one
-issue by its number, its comments, and a GitHub Project with its items; and it creates an issue, updates one, sets
-its issue status, adds and removes labels and assignees, posts a comment, and puts an item into a GitHub Project,
-archives it and brings it back. It sends no request that deletes an issue, a comment or an item, and none that
-transfers an issue.
+issue by its number, its comments, and a GitHub Project with its items, all of them or those that a query selects
+(rules 860 and 861), and of issues by their node ids the update time and the items of each (rule 862); and it
+creates an issue, updates one, sets its issue status, adds and removes labels and assignees, posts a comment, and
+puts an item into a GitHub Project, archives it and brings it back. It sends no request that deletes an issue, a
+comment or an item, and none that transfers an issue.
 
 An issue is read into the values of its sync attributes on GitHub: `title` and `text`, the body, each a string;
 `state`, the node id of its issue status, or a word of syncvalues.PLAIN for an issue without one; `labels` and
@@ -49,6 +50,12 @@ PER_PAGE = 100
 NODES = 100
 # How often a list of issues is read where its pages moved while it was read, before the look fails for now.
 READS = 3
+# Rule 861: a label and a login as a qualifier of a query of items may name one. GitHub answers a qualifier that it
+# does not know with no item and no error, so a name in a form that was not tried on GitHub is never sent: a label
+# that holds a double quote, which ends the quotes around it, or a comma, which stands between two labels, and a
+# login of other letters than GitHub gives one.
+QUOTABLE = re.compile(r'[^",]+')
+LOGIN = re.compile(r"[A-Za-z0-9_-]+")
 # The fields an update of an issue may carry: labels and assignees go as additions and removals, rule 695, and an
 # issue status by a request of its own, rule 696.
 UPDATED = frozenset({"title", "body", "state", "state_reason", "milestone"})
@@ -60,9 +67,13 @@ STATUSES = "query SyncStatuses($owner: String!, $name: String!) { repository(own
 SET_STATUS = "mutation SyncSetStatus($issue: ID!, $status: ID!) { updateIssue(input: {id: $issue, statusId: $status}) { issue { id state stateReason } } }"
 ORG_PROJECT = "query SyncOrgProject($owner: String!, $number: Int!) { organization(login: $owner) { projectV2(number: $number) { id title viewerCanUpdate } } }"
 USER_PROJECT = "query SyncUserProject($owner: String!, $number: Int!) { user(login: $owner) { projectV2(number: $number) { id title viewerCanUpdate } } }"
-ITEMS = "query SyncItems($project: ID!, $after: String) { node(id: $project) { ... on ProjectV2 { items(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { id isArchived type content { ... on Issue { id number updatedAt repository { nameWithOwner } } } } } } } }"
+ITEM = "pageInfo { hasNextPage endCursor } nodes { id isArchived type content { ... on Issue { id number updatedAt repository { nameWithOwner } } } }"
+ITEMS = f"query SyncItems($project: ID!, $after: String) {{ node(id: $project) {{ ... on ProjectV2 {{ items(first: 100, after: $after) {{ {ITEM} }} }} }} }}"
+# Rule 860: the list of the items that a query selects, which GitHub reads in the words of a filter of a project view.
+ITEMS_SELECTED = f"query SyncItems($project: ID!, $after: String, $query: String!) {{ node(id: $project) {{ ... on ProjectV2 {{ items(first: 100, after: $after, query: $query) {{ {ITEM} }} }} }} }}"
 ISSUE_ITEMS = "query SyncIssueItems($issue: ID!) { node(id: $issue) { ... on Issue { projectItems(first: 50, includeArchived: true) { nodes { id isArchived project { id } } } } } }"
 UPDATE_TIMES = "query SyncUpdateTimes($ids: [ID!]!) { nodes(ids: $ids) { ... on Issue { id number updatedAt repository { nameWithOwner } } } }"
+MEMBERSHIPS = "query SyncMemberships($ids: [ID!]!) { nodes(ids: $ids) { ... on Issue { id number updatedAt repository { nameWithOwner } projectItems(first: 50, includeArchived: true) { nodes { id isArchived project { id } } } } } }"
 ADD_ITEM = "mutation SyncAddItem($project: ID!, $content: ID!) { addProjectV2ItemById(input: {projectId: $project, contentId: $content}) { item { id } } }"
 ARCHIVE_ITEM = "mutation SyncArchiveItem($project: ID!, $item: ID!) { archiveProjectV2Item(input: {projectId: $project, itemId: $item}) { item { id } } }"
 UNARCHIVE_ITEM = "mutation SyncUnarchiveItem($project: ID!, $item: ID!) { unarchiveProjectV2Item(input: {projectId: $project, itemId: $item}) { item { id } } }"
@@ -137,6 +148,16 @@ class Item:
     address: str | None
     node_id: str | None
     updated: str | None
+
+
+@dataclass(frozen=True)
+class Membership:
+    """Rule 862: an issue that was asked about by its node id: its address now, its update time, and its item in
+    each GitHub Project that holds one, archived ones too, by the node id of the project."""
+
+    address: str
+    updated: str
+    items: Mapping[str, Item]
 
 
 @dataclass(frozen=True)
@@ -293,6 +314,20 @@ def next_page(answer: ApiAnswer) -> str | None:
     return next((urllib.parse.urlsplit(address).query for address, said in LINKED.findall(answer.headers.get("link", "")) if 'rel="next"' in said), None)
 
 
+def item_query(labels: Sequence[Sequence[str]] = (), state: str = "all", assignee: str | None = None) -> str | None:
+    """Rules 860 and 861: the query of a list of the items of a GitHub Project that selects the items which hold a
+    label of each group of labels, are in the state, open or closed, where it is not all, and are assigned to the
+    login: one `label:` for each group, with its names in quotes and commas between them, then `is:open` or
+    `is:closed`, then `assignee:` with the login. These are the qualifiers that were tried on GitHub, and no other
+    is ever sent, since GitHub answers one that it does not know with no item and no error. None where nothing is
+    given, which asks for the whole list, and ValueError for a label or a login that cannot be named (`QUOTABLE`,
+    `LOGIN`), an empty group and a state that is none of the three."""
+    if state not in ("open", "closed", "all") or not all(group and all(QUOTABLE.fullmatch(name) for name in group) for group in labels) or (assignee is not None and not LOGIN.fullmatch(assignee)):
+        raise ValueError(f"no labels, state and assignee that a query of items can name: {labels!r}, {state!r}, {assignee!r}")
+    words = [*("label:" + ",".join(f'"{name}"' for name in group) for group in labels), *([] if state == "all" else [f"is:{state}"]), *([] if assignee is None else [f"assignee:{assignee}"])]
+    return " ".join(words) or None
+
+
 class GitHub:
     """GitHub as the GitHub sync reaches it: one method per request, each sent through the call given, gh.api
     unless a caller wraps it, as paced does. It keeps the login, and the issue statuses of each repository it met."""
@@ -446,20 +481,38 @@ class GitHub:
         with reading(answer.status):
             return tuple(str(label["name"]) for label in entries(answer)), next_page(answer) is not None
 
+    def nodes(self, query: str, node_ids: Sequence[str]) -> dict[str, dict | None]:
+        """What a query of GraphQL answers for each of the node ids, asked for with one request for each `NODES` of
+        them. None for an id that names no issue any more: one that GitHub cannot resolve, for which it gives null
+        and an error of the type NOT_FOUND beside the data of the others, and one that names something else, of
+        which the answer holds no field."""
+        found: dict[str, dict | None] = {}
+        for start in range(0, len(node_ids), NODES):
+            asked = list(node_ids[start : start + NODES])
+            nodes = self.asked(query, {"ids": asked}, ("NOT_FOUND",)).get("nodes")
+            if not isinstance(nodes, list) or len(nodes) != len(asked):
+                raise Refusal(200, "the answer of GitHub cannot be read: it holds no node for each id asked for")
+            found.update({node_id: node or None for node_id, node in zip(asked, nodes, strict=True)})
+        return found
+
     def update_times(self, node_ids: Sequence[str]) -> dict[str, tuple[str, str] | None]:
         """Rule 852: where each issue of the node ids is now and when it last changed, by its node id: its address
         and its update time, asked for with one query of GraphQL for each `NODES` of them, which reads no issue.
         None for an id that names no issue any more: one that GitHub cannot resolve, for which it gives null and
         an error of the type NOT_FOUND beside the data of the others, and one that names something else."""
-        found: dict[str, tuple[str, str] | None] = {}
-        for start in range(0, len(node_ids), NODES):
-            asked = list(node_ids[start : start + NODES])
-            nodes = self.asked(UPDATE_TIMES, {"ids": asked}, ("NOT_FOUND",)).get("nodes")
-            if not isinstance(nodes, list) or len(nodes) != len(asked):
-                raise Refusal(200, "the answer of GitHub cannot be read: it holds no node for each id asked for")
-            with reading():
-                for node_id, node in zip(asked, nodes, strict=True):
-                    found[node_id] = (f"{node['repository']['nameWithOwner']}#{node['number']}", str(node["updatedAt"])) if node else None
+        with reading():
+            return {node_id: (f"{node['repository']['nameWithOwner']}#{node['number']}", str(node["updatedAt"])) if node else None for node_id, node in self.nodes(UPDATE_TIMES, node_ids).items()}
+
+    def memberships(self, node_ids: Sequence[str]) -> dict[str, Membership | None]:
+        """Rule 862: where each issue of the node ids is now, when it last changed and which GitHub Projects hold
+        an item of it, archived or not, by its node id, asked for with one query of GraphQL for each `NODES` of
+        them, which reads no issue and no list of items. None for an id that names no issue any more, as
+        `update_times` gives it."""
+        found: dict[str, Membership | None] = {}
+        with reading():
+            for node_id, node in self.nodes(MEMBERSHIPS, node_ids).items():
+                items = {} if node is None else {str(item["project"]["id"]): Item(str(item["id"]), bool(item["isArchived"]), "issue", None, node_id, None) for item in node["projectItems"]["nodes"]}
+                found[node_id] = None if node is None else Membership(f"{node['repository']['nameWithOwner']}#{node['number']}", str(node["updatedAt"]), items)
         return found
 
     def changed(self, repo: str, since: str | None, etag: str | None, selection: Selection = WHOLE) -> Listing:
@@ -627,13 +680,16 @@ class GitHub:
         with reading():
             return str(found["id"]), str(found["title"]), bool(found["viewerCanUpdate"])
 
-    def items(self, project_id: str) -> tuple[Item, ...]:
+    def items(self, project_id: str, query: str | None = None) -> tuple[Item, ...]:
         """The items of a GitHub Project that are not archived, page by page: issues with their address, node id
-        and update time, and pull requests and drafts, which have none."""
+        and update time, and pull requests and drafts, which have none. Rule 860: with a query, the items that it
+        selects, which GitHub reads in the words of a filter of a project view (`item_query`); every page is
+        asked for with it. Without one the request is the one that asks for the whole list, and names no query."""
         found: list[Item] = []
         after: str | None = None
         while True:
-            listed = (self.asked(ITEMS, {"project": project_id, "after": after}).get("node") or {}).get("items")
+            asked = (ITEMS, {"project": project_id, "after": after}) if query is None else (ITEMS_SELECTED, {"project": project_id, "after": after, "query": query})
+            listed = (self.asked(*asked).get("node") or {}).get("items")
             if not isinstance(listed, dict):
                 raise Refusal(404, f"GitHub knows no project of the id {project_id}")
             with reading():
