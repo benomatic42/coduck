@@ -383,11 +383,14 @@ def matches(glob: str, path: Path) -> bool:
 
 
 def new_files_are_selected(files: str, paths: Mapping[str, str]) -> None:
-    """Rule 623: every path that create_in makes matches glob and lies outside archive. The number of an issue on
+    """Rule 623: create_in holds {number}, since the words of a title can be empty and two titles can give the same
+    words, and every path that create_in makes matches glob and lies outside archive. The number of an issue on
     GitHub has one digit or several, and the words of a title are letters, nothing or digits alone, so a path is
     made of each such number with each such words, and the first that does not fit is named. `files` is the key of
     the table of the files, and the paths have their `~` expanded."""
     key = f"{files}.create_in"
+    if "{number}" not in paths["create_in"]:
+        raise Invalid(f"{key} must hold {{number}}, the number of the issue on GitHub, since without it two issues can get one path", key)
     for number in NUMBERS:
         for slug, title in SLUGS.items():
             path = made(paths["create_in"], number, slug)
@@ -423,10 +426,11 @@ def checked(data: dict, home: Path) -> Config:
     for files as the home folder given. It is refused where it does not fit the schema (620); where a value stands
     in two rows of one side of an attribute value mapping (621); for CoDuck, where a local value of a state row is
     none of the seven states (622); for files, where a path does not start at the root folder once its `~` is
-    expanded, where a path that create_in makes does not match glob or lies in archive (623), or where fields names
-    comments (624); and where fields, a filter or an attribute value mapping names a sync attribute that this
-    version does not build (625), in that order. What is synced is fields without excluded_fields; fields left out
-    are what this version builds, without comments for files, and a product sync never syncs projects."""
+    expanded, where create_in holds no {number} or a path that it makes does not match glob or lies in archive
+    (623), or where fields names comments (624); and where fields, a filter or an attribute value mapping names a
+    sync attribute that this version does not build (625), in that order. What is synced is fields without
+    excluded_fields; fields left out are what this version builds, without comments for files, and a product sync
+    never syncs projects."""
     shaped(data)
     root = "product" if "product" in data else "project"
     store = "coduck" if "coduck" in data[root] else "files"

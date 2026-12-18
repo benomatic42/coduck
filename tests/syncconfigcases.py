@@ -37,6 +37,7 @@ NOT_YET = "this version of CoDuck does not sync"
 ONE_ROW = "and a value stands in one row only on each side"
 NO_STATE = "is no state of an issue in CoDuck, whose states are inbox, proposed, todo, paused, in progress, complete and cancelled"
 NO_ROOT = "must start with / or with ~/, so that it names one folder wherever a command runs"
+NO_NUMBER = "must hold {number}, the number of the issue on GitHub, since without it two issues can get one path"
 NO_WORDS = "for a title with no letter of a to z and no digit"
 DIGITS = "for a title of digits alone"
 
@@ -501,6 +502,24 @@ BEYOND = (
         f'project.files.archive {NO_ROOT}: "archive"',
     ),
     # Rule 623.
+    Beyond(
+        "a path for new files without a number and without words",
+        FORMAT + '\n[product.files]\nglob = "~/work/issues/*.md"\ncreate_in = "~/work/issues/new.md"\n' + GITHUB_OF_FILES,
+        "product.files.create_in",
+        f"product.files.create_in {NO_NUMBER}",
+    ),
+    Beyond(
+        "a path for new files with the words of a title and without a number, in a project sync",
+        FORMAT + '\n[project.files]\nglob = "~/work/launch/*.md"\ncreate_in = "~/work/launch/issue-{slug}.md"\narchive = "~/work/launch/archive"\n' + GITHUB_OF_PROJECT_FILES,
+        "project.files.create_in",
+        f"project.files.create_in {NO_NUMBER}",
+    ),
+    Beyond(
+        "a path for new files without a number in another folder than the pattern's, which is named for the number",
+        FORMAT + '\n[product.files]\nglob = "~/work/issues/*.md"\ncreate_in = "~/work/new/{slug}.md"\n' + GITHUB_OF_FILES,
+        "product.files.create_in",
+        f"product.files.create_in {NO_NUMBER}",
+    ),
     Beyond(
         "a path for new files in another folder than the pattern's",
         FORMAT + '\n[product.files]\nglob = "~/work/issues/*.md"\ncreate_in = "~/work/new/{number}-{slug}.md"\n' + GITHUB_OF_FILES,

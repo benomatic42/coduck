@@ -3,11 +3,12 @@ the package ships, `stored/syncconfig/1/syncconfig.schema.json`; `syncconfig.sha
 and the two agree on every sync config of `tests/syncconfigcases.py`, also on the key of what does not fit. Beyond the
 schema, `syncconfig.checked` refuses a value that stands in two rows of one side of a mapping, for CoDuck a local
 value of a state row that is none of the seven states, a path of a sync config for files that starts at no root
-folder once its `~` is the home folder, a path of `create_in` that the pattern does not match or that lies in the
-archive, `comments` in `fields` of a sync config for files, and a sync attribute that this version does not build;
-and it answers the sync config as a sync run reads it. `syncconfig.clash` says which value two sync
-configs of one local issue store map differently, and `syncconfig.digest` is what a registered sync config is known
-by beside its name. None of these tests needs a repository, a database or GitHub."""
+folder once its `~` is the home folder, a `create_in` that holds no `{number}`, a path of `create_in` that the
+pattern does not match or that lies in the archive, `comments` in `fields` of a sync config for files, and a sync
+attribute that this version does not build; and it answers the sync config as a sync run reads it.
+`syncconfig.clash` says which value two sync configs of one local issue store map differently, and
+`syncconfig.digest` is what a registered sync config is known by beside its name. None of these tests needs a
+repository, a database or GitHub."""
 
 import dataclasses
 import hashlib
@@ -184,10 +185,11 @@ def test_the_checks_beyond_the_schema(case, monkeypatch):
     its case names: a value stands in one row only, on each side of a mapping; for CoDuck the local values of the
     state rows are the seven states; a path of a sync config for files starts with a slash or with ~/, since a
     registered sync config is read wherever a command runs and a path from that folder would name another local
-    issue store there; every path that create_in makes matches glob and lies outside archive, for a
-    number of one digit and of several and for a title whose words are letters, nothing and digits alone; comments
-    in fields of a sync config for files are refused; and a sync attribute this version does not build is refused
-    in fields, in a filter and in a mapping, and in excluded_fields it is taken."""
+    issue store there; create_in holds {number}, since without it two issues can get one path, and every path that
+    create_in makes matches glob and lies outside archive, for a number of one digit and of several and for a title
+    whose words are letters, nothing and digits alone; comments in fields of a sync config for files are refused;
+    and a sync attribute this version does not build is refused in fields, in a filter and in a mapping, and in
+    excluded_fields it is taken."""
     data = tomllib.loads(case.text)
     monkeypatch.setattr(syncconfig, "BUILT", case.built)
 

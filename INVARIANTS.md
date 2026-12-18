@@ -807,7 +807,9 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   none, where Python's own reading of the pattern's end lets it pass. Beyond the schema, a sync config is refused
   where a value stands in two rows of one side of an attribute value mapping, where for CoDuck a local value of a
   state row is none of the seven states, where a path of a sync config for files starts with neither a slash nor
-  `~/`, where a path that `create_in` makes is not matched by `glob` or lies in `archive`, where `fields` names
+  `~/`, where `create_in` holds no `{number}`, the number of the issue on GitHub, without which two issues can get
+  one path, since the words of a title can be empty and two titles can give the same words (`{slug}` it may leave
+  out), where a path that `create_in` makes is not matched by `glob` or lies in `archive`, where `fields` names
   `comments` for files, and where `fields`, a filter or a mapping names a sync attribute outside
   `syncconfig.BUILT`, the sync attributes this version syncs; `BUILT` is read from the module at each check, and a
   sync attribute enters it with the change that builds it. A registered sync config is read wherever a command
