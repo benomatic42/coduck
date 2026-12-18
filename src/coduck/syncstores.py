@@ -1,11 +1,12 @@
 """The two local issue stores of the GitHub sync, rules 705 to 712, each of which gives a sync run its issues as
 sync attributes with their twin fields, creates an issue, writes one sync attribute or the twin field of one
 issue, and puts an issue into the project of a project sync or takes it out, rules 765 and 766: for CoDuck onto the
-board of the project and off it, and for files out of the folder archive and into it. The store of CoDuck is the current state repository: it reads the catalog, and writes through the makers of
-issues.py and the actions of comments.py under the name `WRITER`, on the agent's side, each change made over the
-value it read. The store of files is the files that the pattern of a sync config matches: it reads each header with
-tasks.parse_header, writes a header with tasks.with_field, and writes a file whole, skipping the write where the
-file changed since it was read. A text is merged by lines through git.py.
+board of the project and off it, and for files out of the folder archive and into it. The store of CoDuck is the
+current state repository: it reads the catalog, and writes through the makers of issues.py and the actions of
+comments.py under the name `WRITER`, on the agent's side, each change made over the value it read. The store of
+files is the files that the pattern of a sync config matches: it reads each header with tasks.parse_header, writes a
+header with tasks.with_field, and writes a file whole, skipping the write where the file changed since it was read.
+A text is merged by lines through git.py.
 
 Both give each value in one form, rule 710: a title with each run of blanks made one, a text as everything below
 the title without the blank lines at its two ends and with its line ends made equal, labels and assignees as sets,
@@ -559,7 +560,8 @@ class FilesStore:
         place is a fault of the caller. The file is moved whole, with the bytes, the mode and the time it had, only
         to a path that is free, a folder on the way that is missing made, and only while it is as the store read
         it: a file that changed since, or is gone, is skipped. A move that an earlier one began, so that the file
-        stands at both paths, is finished. Answers whether the file is out of the archive after, read back."""
+        stands at both paths, is finished, and one that cannot take the file from its old path leaves no second
+        file at the new one. Answers whether the file is out of the archive after, read back."""
         source = Path(os.path.abspath(local))
         if self.config.archive is None or inside != self.archived(str(source)) or (inside and to is None):
             raise ValueError(f"the store of files moves a file into its archive and back to the path it had, not {local} {'out of' if inside else 'into'} it")
@@ -580,9 +582,15 @@ class FilesStore:
         missing = [folder for folder in (target.parent, *target.parent.parents) if not folder.exists()]
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
-            if not (target.exists() and os.path.samefile(source, target)):
+            begun = target.exists() and os.path.samefile(source, target)
+            if not begun:
                 self.linked(source, target, found, status)
-            source.unlink()
+            try:
+                source.unlink()
+            except OSError:
+                if not begun:
+                    target.unlink(missing_ok=True)
+                raise
             for folder in (target.parent, *(folder.parent for folder in missing), source.parent):
                 settled(folder)
         except FileExistsError:
@@ -601,8 +609,12 @@ class FilesStore:
             raise
         except OSError:
             made(target, data)
-            os.chmod(target, stat.S_IMODE(status.st_mode))
-            os.utime(target, ns=(status.st_atime_ns, status.st_mtime_ns))
+            try:
+                os.chmod(target, stat.S_IMODE(status.st_mode))
+                os.utime(target, ns=(status.st_atime_ns, status.st_mtime_ns))
+            except OSError:
+                target.unlink(missing_ok=True)
+                raise
 
     def basis(self, local: str) -> tuple[bytes, int]:
         """The bytes of the file as the store read them last and the time the file was modified then; of a file it

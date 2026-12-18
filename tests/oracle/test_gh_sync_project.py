@@ -528,6 +528,54 @@ def test_a_file_that_changed_since_it_was_read_is_not_moved(tmp_path):
     assert [found.name for found in folder.iterdir()] == ["1-first.md"]
 
 
+def test_a_file_is_moved_as_a_copy_where_the_system_links_none(tmp_path, monkeypatch):
+    """Rule 766: where the system can put no second name of the file at the new path, as across two disks, the
+    store makes a new file there of its bytes, with its mode and the time it was modified, and takes the old one
+    away."""
+    folder, archive = folders(tmp_path)
+    path = folder / "1-first.md"
+    path.write_text(FIRST)
+    os.chmod(path, 0o600)
+    os.utime(path, ns=(1_780_000_000_000_000_000, 1_780_000_000_000_000_000))
+    store = files_store(folder, archive)
+    store.read()
+
+    def no_link(source, target):
+        raise OSError(18, "Invalid cross-device link")
+
+    monkeypatch.setattr(os, "link", no_link)
+
+    assert store.put(str(path), False) is False
+    moved = archive / "1-first.md"
+    assert sorted(str(found.relative_to(folder)) for found in folder.rglob("*.md")) == ["archive/1-first.md"]
+    assert (moved.read_text(), moved.stat().st_mode & 0o777, moved.stat().st_mtime_ns) == (FIRST, 0o600, 1_780_000_000_000_000_000)
+    assert [(local.key, local.archived) for local in store.read()] == [(str(moved), True)]
+
+
+def test_a_move_that_cannot_take_the_file_from_its_old_path_leaves_one_file(tmp_path, monkeypatch):
+    """Rule 766: a move that puts the file at its new path and then cannot take it from the old one is refused, and
+    takes the new file away again, so that the folder holds the file once, where it was."""
+    folder, archive = folders(tmp_path)
+    path = folder / "1-first.md"
+    path.write_text(FIRST)
+    store = files_store(folder, archive)
+    store.read()
+    unlink = Path.unlink
+
+    def held(self, missing_ok=False):
+        if self == path:
+            raise PermissionError(13, "Permission denied")
+        unlink(self, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, "unlink", held)
+
+    with pytest.raises(common.Refused, match="cannot be moved"):
+        store.put(str(path), False)
+
+    assert sorted(str(found.relative_to(folder)) for found in folder.rglob("*.md")) == ["1-first.md"]
+    assert path.read_text() == FIRST
+
+
 def test_a_move_that_stopped_half_way_is_finished(tmp_path):
     """Rule 776: a move that was cut off once the file stood at its new path and before it left the old one is
     finished by the same move made again: the file is one file, at its new path."""
