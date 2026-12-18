@@ -770,8 +770,11 @@ thread keeps its messages and the sync leaves it alone.
 
 The sync reads the comments of a twin where a look found that the twin changed since its comments were last read,
 as a new comment does, and for every twin at the first look. So an edit of a comment is followed once the update
-time of its issue moves. Whether an edit or a deletion of a comment moves that time on GitHub is not checked yet:
-where it does not, the edit reaches its message once something else changes the twin. A twin whose comments cannot
+time of its issue moves. On GitHub an edit of a comment and a deletion of one both moved that time, to the time of
+the edit or the deletion, and the list of changed issues, which a look reads, showed the issue 6 to 11 seconds
+later: so a sync run made within those seconds does not see the edit, and the next one follows it. The list of an
+issue's comments showed a new comment at once, less than a second after it was made. Each was seen on GitHub and
+measured once, and is no promise of GitHub. A twin whose comments cannot
 be read is an open item of that sync run, which then takes no step on its thread.
 
 **The plan, the report and the log.** `plan` names each step: `post` with the id of the message, `receive` with
@@ -801,7 +804,8 @@ of yet. The next sync run of the sync config that began the post, before it plan
 the step is 15 seconds old, as for a create in doubt, and reads the comments that its own login wrote on the twin
 since the step began. Where one of them has the text of the message and is the comment of no other message, that is
 its comment, and its address is written into the message; where none has, the message is posted as usual; and where
-the comments cannot be read, the post stays open. So no message is posted twice. A comment that was brought in and
+the comments cannot be read, the post stays open. So no message is posted twice. The wait stays, though the list
+of comments showed a new comment at once the one time that was measured. A comment that was brought in and
 whose step was cut off is brought in again, which writes nothing where its message is there, and an edit whose step
 was cut off is followed again where its message does not have the text of its comment.
 

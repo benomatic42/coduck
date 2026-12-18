@@ -1398,8 +1398,9 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   sync config alike. The next sync run of its sync config finishes an open post before its plan
   (`Run.finish_comments`, on the row of `syncplan.recovery`), each entry it writes holding that sync run, so that
   its report holds the post in `posted` as it holds a write that it finished in `pushed`: from the address its
-  entry holds, or, once its first entry is `DOUBT_SECONDS` old, since nobody measured whether GitHub lists a new
-  comment at once, from the comments that its own login wrote on the twin since the step began, by the text of the
+  entry holds, or, once its first entry is `DOUBT_SECONDS` old, since GitHub listed a new comment at once the one
+  time that was measured and promises nothing, from the comments that its own login wrote on the twin since the
+  step began, by the text of the
   message, never a comment that a message of the thread holds. A `receive` that was left open is `done` where a
   message holds the address of its comment, and an `edit-message` once both sides are read and the message has the
   text of its comment (`Run.close_edits`); each is `failed` otherwise and made again by the plan. A post that

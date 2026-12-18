@@ -9,7 +9,8 @@ transaction, and leaves no open item of them (831). Rule 832: the report of a sy
 that it took into a message, and such a sync run does not say that it had nothing to write. Rule 833: a post that
 failed names its message, in the report of its sync run, in status and in the sync log. Rule 834: one form of a time:
 what the sync brings in carries its time in the form every other message has, with the offset +00:00, whatever form
-GitHub gave it in, and a message that holds another form is still read.
+GitHub gave it in, and a message that holds another form is still read. And the page on the GitHub sync says what
+was measured on GitHub of the comments of an issue.
 
 The tests of the mirrored thread make their actions as tests/oracle/test_mirrored_threads.py does, on its state
 repository, and those of a sync run are the command as tests/oracle/test_gh_sync_comments.py runs it, against the
@@ -365,3 +366,25 @@ def test_a_message_that_holds_its_time_in_another_form_is_still_read(server, iso
     assert [event["at"] for event in mt.messages(events)[:2]] == ["2026-03-01T08:30:00Z", "2026-03-01T09:00:00+01:00"]
     assert [event["body"] for event in thread["events"] if event["type"] == "message"] == ["Ours has a drain.", "It floods here too.", "Since when?"]
     assert thread["mirrored"] is True
+
+
+# ==== what was measured on GitHub
+
+
+def test_the_page_on_the_sync_says_what_was_measured_of_the_comments_on_github(coduck, tmp_path):
+    """The page on the GitHub sync, as coduck docs sync prints it, says what was seen on GitHub, each measured once:
+    that an edit and a deletion of a comment both move the update time of its issue, that the list of changed
+    issues shows the issue some seconds later, and that the list of an issue's comments shows a new comment at
+    once; it no longer says that this is not checked, and it keeps the wait before a post in doubt is looked up."""
+    page = " ".join(coduck(tmp_path, "docs", "sync").out.split())
+
+    assert "is not checked yet" not in page
+    for said in (
+        "On GitHub an edit of a comment and a deletion of one both moved that time, to the time of the edit or the deletion,",
+        "showed the issue 6 to 11 seconds later",
+        "The list of an issue's comments showed a new comment at once",
+        "Each was seen on GitHub and measured once",
+        "waits until the first entry of the step is 15 seconds old",
+        "The wait stays",
+    ):
+        assert said in page, said

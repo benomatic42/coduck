@@ -3407,7 +3407,10 @@ after `#issuecomment-` at the end of that address: GitHub keeps the number when 
 the rest of the address, so the comments of a twin that the sync followed to another repository are not brought in
 again. The database of the sync decides no pairing, so nothing is posted or brought in twice after it was lost. The
 comments of a twin are read at the first look, and after that where a look found that the twin changed since they
-were last read. Where they cannot be read, the sync run takes no step on the thread of that issue and leaves an
+were last read. On GitHub an edit and a deletion of a comment both moved the update time of its issue, to the time
+of the edit or the deletion, and the list of changed issues showed the issue 6 to 11 seconds later, while the list
+of an issue's comments showed a new comment at once: each was measured once and is no promise of GitHub. Where
+they cannot be read, the sync run takes no step on the thread of that issue and leaves an
 open item of the kind `failure` for its `comments`, and the next sync run reads them again.
 
 A step of the comments is in the sync log as every step is, and holds no text of a message: a `post` holds the id

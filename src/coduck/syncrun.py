@@ -1128,7 +1128,8 @@ class Run:
         that the login of gh wrote since the step began, less the margin by which the clocks of this machine and of
         GitHub may differ, that has the text of the message and that no message of the thread holds the address of.
         The comments are read once the first entry of the step is `DOUBT_SECONDS` old, as the issue of a create in
-        doubt is looked up: whether GitHub lists a new comment at once is not known."""
+        doubt is looked up: GitHub listed a new comment at once the one time that was measured, which is no promise
+        that it always does."""
         wait = began + DOUBT_SECONDS - time.time()
         if wait > 0:
             time.sleep(wait)
