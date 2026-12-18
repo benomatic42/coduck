@@ -355,10 +355,19 @@ def states_of_coduck(mapping: tuple[Row, ...]) -> None:
 
 
 def expanded(path: str, home: Path) -> str:
-    """A path of a sync config for files in one form, so that one folder is one local issue store however it is
-    written: a `~` that starts it is the home folder, and a slash written twice, a slash at its end and a folder
-    written as one dot are left out."""
+    """A path of a sync config for files in the one form its text gives it: a `~` that starts it is the home folder,
+    and a slash written twice, a slash at its end and a folder written as one dot are left out, so that two sync
+    configs that write one folder in those ways name one local issue store. A folder written as two dots and a link
+    stay as written, since only the file system tells what they name."""
     return str(home / path[2:].lstrip("/") if path.startswith("~/") else home if path == "~" else Path(path))
+
+
+def rooted(key: str, written: str, path: str) -> None:
+    """A path of a sync config for files starts at the root folder once its `~` is the home folder. A registered
+    sync config is read wherever a command runs, so a path from the folder a command runs in would name another
+    local issue store there, under one key."""
+    if not Path(path).is_absolute():
+        raise Invalid(f"{key} must start with / or with ~/, so that it names one folder wherever a command runs: {shown(written)}", key)
 
 
 def made(create_path: str, number: int, slug: str) -> Path:
@@ -413,11 +422,11 @@ def checked(data: dict, home: Path) -> Config:
     """Rules 620 to 625: the sync config of the data of its TOML, with each `~` that starts a path of a sync config
     for files as the home folder given. It is refused where it does not fit the schema (620); where a value stands
     in two rows of one side of an attribute value mapping (621); for CoDuck, where a local value of a state row is
-    none of the seven states (622); for files, where a path that create_in makes does not match glob or lies in
-    archive (623), or where fields names comments (624); and where fields, a filter or an attribute value mapping
-    names a sync attribute that this version does not build (625), in that order. What is synced is fields without
-    excluded_fields; fields left out are what this version builds, without comments for files, and a product sync
-    never syncs projects."""
+    none of the seven states (622); for files, where a path does not start at the root folder once its `~` is
+    expanded, where a path that create_in makes does not match glob or lies in archive (623), or where fields names
+    comments (624); and where fields, a filter or an attribute value mapping names a sync attribute that this
+    version does not build (625), in that order. What is synced is fields without excluded_fields; fields left out
+    are what this version builds, without comments for files, and a product sync never syncs projects."""
     shaped(data)
     root = "product" if "product" in data else "project"
     store = "coduck" if "coduck" in data[root] else "files"
@@ -429,6 +438,8 @@ def checked(data: dict, home: Path) -> Config:
         states_of_coduck(found["state"])
     paths = {name: expanded(local[name], home) for name in ("glob", "create_in", "archive") if name in local} if store == "files" else {}
     if store == "files":
+        for name, path in paths.items():
+            rooted(f"{root}.files.{name}", local[name], path)
         new_files_are_selected(f"{root}.files", paths)
     filters = {"sync.filters": sync.get("filters", {}), f"{root}.{store}.filters": local.get("filters", {}), f"{root}.github.filters": github.get("filters", {})}
     names_what_is_synced(store, sync.get("fields", []), filters, mappings)

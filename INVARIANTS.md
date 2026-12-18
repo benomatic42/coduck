@@ -806,20 +806,25 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   the schema is read as JSON Schema reads it, the whole string, so a repository with a line ending after it fits
   none, where Python's own reading of the pattern's end lets it pass. Beyond the schema, a sync config is refused
   where a value stands in two rows of one side of an attribute value mapping, where for CoDuck a local value of a
-  state row is none of the seven states, where a path that `create_in` makes is not matched by `glob` or lies in
-  `archive`, where `fields` names `comments` for files, and where `fields`, a filter or a mapping names a sync
-  attribute outside `syncconfig.BUILT`, the sync attributes this version syncs; `BUILT` is read from the module at
-  each check, and a sync attribute enters it with the change that builds it. `create_in` makes a path for every
-  issue, so its check (rule 623) makes one of each number of `syncconfig.NUMBERS`, of one digit and of several, with
-  each of the words of `syncconfig.SLUGS`, the three forms in which `issues.words` gives the words of a title:
-  letters, nothing and digits alone, which the test holds; each must match `glob` and lie outside `archive`.
-  `syncconfig.STATE_ROWS` is the built-in table of states, held there because `syncconfig.py` stands before
-  `syncvalues.py` in the order of the modules, and `syncvalues.BUILT_IN` is the same table, which the test holds. A
-  registered sync config never changes (rule 627): it is known by its name and by `syncconfig.digest`, the SHA-256
-  of the bytes of its file, so what keeps a registered sync config keeps those bytes and reads no others under that
-  name. Two sync configs of one local issue store, which `syncconfig.store_key` names, map no value of a sync
-  attribute differently (rule 626): `syncconfig.clash` gives the first value they do, by what a sync run writes to
-  the other side for it under each.
+  state row is none of the seven states, where a path of a sync config for files starts with neither a slash nor
+  `~/`, where a path that `create_in` makes is not matched by `glob` or lies in `archive`, where `fields` names
+  `comments` for files, and where `fields`, a filter or a mapping names a sync attribute outside
+  `syncconfig.BUILT`, the sync attributes this version syncs; `BUILT` is read from the module at each check, and a
+  sync attribute enters it with the change that builds it. A registered sync config is read wherever a command
+  runs, so a path from the folder a command runs in would name another local issue store there under one key of
+  `syncconfig.store_key`, and is refused. Beyond its start a path is compared as written, without a slash written
+  twice, a slash at its end and a folder written as one dot: a folder written as two dots and a link stay what the
+  text says, since only the file system tells what they name. `create_in` makes a path for every issue, so its
+  check (rule 623) makes one of each number of `syncconfig.NUMBERS`, of one digit and of several, with each of the
+  words of `syncconfig.SLUGS`, the three forms in which `issues.words` gives the words of a title: letters, nothing
+  and digits alone, which the test holds; each must match `glob` and lie outside `archive`. `syncconfig.STATE_ROWS`
+  is the built-in table of states, held there because `syncconfig.py` stands before `syncvalues.py` in the order of
+  the modules, and `syncvalues.BUILT_IN` is the same table, which the test holds. A registered sync config never
+  changes (rule 627): it is known by its name and by `syncconfig.digest`, the SHA-256 of the bytes of its file, so
+  what keeps a registered sync config keeps those bytes and reads no others under that name. Two sync configs of
+  one local issue store, which `syncconfig.store_key` names, map no value of a sync attribute differently (rule
+  626): `syncconfig.clash` gives the first value they do, by what a sync run writes to the other side for it under
+  each.
 
 ## `coduck upgrade`
 
