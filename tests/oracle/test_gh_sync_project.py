@@ -1139,7 +1139,7 @@ def test_a_project_sync_that_leaves_projects_out_puts_new_issues_in_and_carries_
     assert (membership(found), membership(again)) == (([], []), ([], []))
     assert (sf.file_at(store, BOARD_FILE), held(sync), ops(sync, asked, *ITEM_WRITES)) == (board("2-sort-by-date", new), {arriving: False, first: False, second: True}, [])
     held_pair = pair_of("1-fold-accents")
-    assert held_pair is not None and sorted(held_pair.base) == ["labels", "state", "text", "title"]
+    assert held_pair is not None and sorted(held_pair.base) == ["assignees", "labels", "milestone", "state", "text", "title"]
 
 
 def test_a_pair_made_by_hand_with_one_issue_in_the_project_is_put_in_on_both_sides(sync, isolated, tmp_path):
