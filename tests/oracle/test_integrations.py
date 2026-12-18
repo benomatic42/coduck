@@ -54,7 +54,7 @@ DESCRIPTIONS = {
     ("herdr",): "Commands that work with herdr, the terminal workspace for coding agents: the marks of each session's open reviews in herdr's sidebar and under its chat, and the discussion of one thread of a review in a new tab. herdr must be on the PATH or named by HERDR_BIN_PATH.",
 }
 ONE_LINES = {
-    (): {"gh": "work with pull requests and issues on GitHub through gh", "herdr": "show reviews in herdr and discuss a thread in a new tab"},
+    (): {"gh": "work with pull requests on GitHub and sync issues with it, through gh", "herdr": "show reviews in herdr and discuss a thread in a new tab"},
     ("gh",): {"pr": "check out, link and watch pull requests", "sync": "keep local issues equal to issues on GitHub"},
     ("gh", "pr"): {"checkout": "check out a pull request with gh and open its review", "link": "print the address that opens a pull request filled in", "watch": "say how a branch's pull request stands, or wait for news on it"},
     # The one lines of the commands of coduck gh sync, all in the entry of their one group, in the order of its help.

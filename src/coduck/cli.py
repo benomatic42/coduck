@@ -2373,7 +2373,7 @@ GROUPS = {
         "An action is held back when the remote of the state repository has not taken it in and it could not land on what came in. It stays in the log of actions of this machine until it is tried again and lands, or is dropped.",
     ),
     ("gh",): (
-        "work with pull requests and issues on GitHub through gh",
+        "work with pull requests on GitHub and sync issues with it, through gh",
         "Commands that run gh, GitHub's command line program, with the credentials you gave it: the pull requests of repositories on github.com, and the GitHub sync, which keeps local issues equal to issues on GitHub. gh must be on the PATH.",
     ),
     ("gh", "pr"): (
