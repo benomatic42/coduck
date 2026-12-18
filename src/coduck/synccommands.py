@@ -124,7 +124,7 @@ NO_COUNTERPART = "none: it stays without a counterpart"
 NO_ISSUE_FILES = "none: files in this state are no issue files, and the sync leaves them out"
 # What an issue is in a repository without issue statuses, by the word of syncvalues.PLAIN that is written there.
 PLAINLY = {syncvalues.OPEN: "open", syncvalues.COMPLETED: "closed as completed", syncvalues.NOT_PLANNED: "closed as not planned"}
-# How many labels in use, and how many files that are no issue files, setup shows before it counts the rest.
+# How many labels, and how many files that are no issue files, setup shows before it counts the rest.
 SHOWN = 10
 
 
@@ -332,7 +332,7 @@ class Setup:
         self.title = ""
         self.board: dict[str, int] = {}
         self.statuses: dict[str, tuple[syncvalues.Status, ...] | None] = {}
-        self.listed: tuple[syncplan.Remote, ...] = ()
+        self.total = 0
         self.words: list[str] = []
 
     def data(self) -> dict[str, Any]:
@@ -369,9 +369,10 @@ class Setup:
 
     def repository(self, repo: str, rooted: bool = False) -> None:
         """Reads a repository with its issue statuses and shows what the login of gh may do there; refused in the
-        words of new where gh cannot read it, where it has no issues and where that login may not write issues. The
-        repository that a product sync is rooted in is read with its issues, as a look reads them, and shown with
-        their number and the labels they carry."""
+        words of new where gh cannot read it, where it has no issues and where that login may not write issues.
+        Rule 853: the repository that a product sync is rooted in is shown with the number of its issues, which one
+        search gives, and with its labels, ten of them and that there are more, of the first page of their list: no
+        list of issues is read for either, so the question costs the same for a repository of any size."""
         login = self.login()
         found = syncrun.writable(self.github, login, repo)
         if repo not in self.statuses:
@@ -379,12 +380,15 @@ class Setup:
         statuses = self.statuses[repo]
         held = ""
         if rooted:
-            self.listed = syncrun.answered(f"the issues of the repository {repo}", lambda: self.github.changed(repo, None, None)).issues
-            held = f", {count(len(self.listed), 'issue')}{', counting closed ones' if self.listed else ' yet'}"
+            self.total = syncrun.answered(f"the number of issues of the repository {repo}", lambda: self.github.count(repo))
+            held = f", {count(self.total, 'issue')}{', counting closed ones' if self.total else ' yet'}"
         print(f"  {f'private{held}.' if found.private else f'public{held}: anyone can read its issues.'} {login} may {'write issues and create labels' if found.push else 'triage issues'} there.")
         print("  The repository has no issue statuses: an issue there is open or closed." if statuses is None else f"  The repository has the issue statuses {joined([status.name for status in statuses])}.")
         if rooted:
-            in_use(Counter(), Counter(label for remote in self.listed for label in syncvalues.set_form(remote.values.get("labels"))))
+            names, goes_on = syncrun.answered(f"the labels of the repository {repo}", lambda: self.github.labels(repo))
+            more = ", and more" if goes_on else f", and {len(names) - SHOWN} more" if len(names) > SHOWN else ""
+            if names:
+                print(f"  Labels: {', '.join(names[:SHOWN])}{more}.")
 
     def project(self, spec: str) -> None:
         """Reads a GitHub Project with its items and shows its issues by repository and what a project sync leaves
@@ -598,17 +602,23 @@ class Setup:
         return [local for local in found if local.values is not None and (config.project in local.boards if self.root == "project" else local.product == config.product)]
 
     def passing_on_github(self, config: Config) -> int:
-        """How many issues of the repository of a product sync are in the sync set, of those read at its question."""
+        """Rule 853: how many issues of the repository of a product sync are in the sync set of the answers so far,
+        of those that GitHub lists for what a look of that sync config asks it with (`syncrun.selections`)."""
         repo = self.remote["repo"]
         statuses = self.statuses[repo]
+        maps = syncrun.maps_of(config, statuses, None, None)
+        held = syncrun.as_github_holds(config, statuses, None)
+        asked = syncrun.selections(config, maps, held, statuses, lambda: syncrun.answered(f"the milestones of the repository {repo}", lambda: self.github.milestones(repo)))
+        since = syncrun.sent_since(config, None)
+        listed = {remote.address: remote for one in asked for remote in syncrun.answered(f"the issues of the repository {repo}", lambda one=one: self.github.changed(repo, since, None, one)).issues}
         world = syncplan.World(
-            config=syncrun.as_github_holds(config, statuses, None),
+            config=held,
             name="",
             store="",
             locals=(),
             remotes={},
             cached=(),
-            maps={repo: syncrun.maps_of(config, statuses, None, None)},
+            maps={repo: maps},
             taken={},
             failed={},
             held=frozenset(),
@@ -616,7 +626,7 @@ class Setup:
             creates_allowed=0,
             merger=syncstores.merge_texts,
         )
-        return len([remote for remote in self.listed if syncplan.selected_on_github(world, remote)])
+        return len([remote for remote in listed.values() if syncplan.selected_on_github(world, remote)])
 
     def which_issues(self) -> None:
         """Which issues: all of them, or a part, by any of the three filters, which a line each says above the
@@ -648,7 +658,7 @@ class Setup:
                 print(f"  {chosen} of the {len(found)} {where} {'is' if chosen == 1 else 'are'} in the sync set.")
         if part and self.root == "product":
             passing = self.passing_on_github(config)
-            print(f"  {passing} of the {len(self.listed)} issues of {config.repo} {'is' if passing == 1 else 'are'} in the sync set.")
+            print(f"  {passing} of the {self.total} issues of {config.repo} {'is' if passing == 1 else 'are'} in the sync set.")
 
     def issue_statuses(self) -> tuple[list[str], dict[str, str]]:
         """The repositories whose issues the sync config can hold, the one of a product sync, or the one a new twin
