@@ -665,6 +665,35 @@ def test_watch_j_prints_each_entry_of_the_sync_log_as_it_is_written(sync, isolat
     assert (stopped.status, stopped.out, stopped.err) == (INTERRUPTED, "", "")
 
 
+def test_watch_names_an_issue_status_as_log_does(sync, isolated, watch, tmp_path):
+    """Rule 820: the sync knows an issue status by its id, and the sync log keeps that id. The watch gives the state
+    of a write to GitHub as coduck gh sync log does, by the name of the issue status: with -j in from and to of each
+    entry of the step, and else in the line of the entry that ended it."""
+    store = synced(sync, isolated, tmp_path)
+    before = len(logged())
+
+    following = watch("-j")
+    ended(1 + 1)
+    edited(store, "1-fold-accents", issue("Fold accents", "in progress", twin=FIRST))
+    printed = [json.loads(line) for line in following.take(2)]
+    ended(3)
+    in_json = following.interrupt()
+    running = watch()
+    ended(4)
+    edited(store, "2-sort-by-date", issue("Sort by date", "in progress", text="Newest first.", twin=SECOND))
+    line = running.take(1)
+    ended(5)
+    in_text = running.interrupt()
+
+    entries = logged(before)
+    assert [(entry["step"], entry["attribute"], entry["before"], entry["after"]) for entry in entries] == [("write-github", "state", "S_3", "S_4")] * 4
+    assert printed == [{"config": NAME, **entry} for entry in log_json(sync, tmp_path)[before : before + 2]]
+    assert [(entry["result"], entry["from"], entry["to"]) for entry in printed] == [("begun", "Todo", "In progress"), ("done", "Todo", "In progress")]
+    assert line == [f"{entries[3]['at']}  run 5  step {entries[3]['step_id']}  write-github  done  2-sort-by-date  {SECOND}  state: Todo to In progress"]
+    assert line == log_lines(sync, tmp_path)[before + 3 :]
+    assert [(one.status, one.out, one.err) for one in (in_json, in_text)] == [(INTERRUPTED, "", "")] * 2
+
+
 def test_watch_prints_the_line_of_a_step_that_failed_and_of_the_failure_that_stays(sync, isolated, watch, tmp_path):
     """A write that GitHub refuses for good ends its step as failed and leaves a failure that stays, an open item.
     The watch prints the line that coduck gh sync log prints for the entry that says failed, with what GitHub

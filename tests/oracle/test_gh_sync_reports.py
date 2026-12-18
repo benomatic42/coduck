@@ -162,6 +162,32 @@ def test_an_issue_status_is_its_name_in_the_documents_of_plan_run_and_log(sync, 
     assert (kept, syncdb.Db().pairs(STORE)[0].base["state"].github) == ([("S_2", "S_3")] * 2 + [("S_3", "S_4")] * 2, "S_6")
 
 
+def test_diff_names_an_issue_status_by_the_list_of_the_repository_of_its_twin(sync, isolated, tmp_path):
+    """One function names an issue status in every document, by the list of the repository of the twin, and diff -j
+    gives the state of a twin through it, as plan -j does. Here another repository of the machine calls the issue
+    status of the same id by another name: the twin is named by the list of its own repository, in what it holds
+    and in the sync base."""
+    notes = "2-notes"
+    store = gs.seeded(isolated, {"1-fold-accents": issue("Fold accents"), "2-export-to-pdf": sf.issue("Export to PDF", product=notes, state="todo")}, {PRODUCT: sf.product("Work"), notes: sf.product("Notes")})
+    sync.github.repo(REPO)
+    sync.github.repo(OTHER)
+    with sync.github.changing() as hub:
+        for status in hub["repos"][REPO]["statuses"]:
+            status["name"] = f"{status['name']} of work"
+    sync.registered(NAME, gs.coduck_config())
+    sync.registered("notes", gs.coduck_config(product=notes, repo=OTHER))
+    twin = f"{OTHER}#1"
+    report(sync, tmp_path, name="notes", status=(0,))
+    edited(store, "2-export-to-pdf", sf.issue("Export to PDF", product=notes, state="in progress", twin=twin))
+
+    differs = sync.run(tmp_path, "gh", "sync", "diff", "-j", "2-export-to-pdf", "state")
+    plan = planned(sync, tmp_path, "notes")
+
+    assert (differs.status, differs.err) == (0, "")
+    assert json.loads(differs.out)["attributes"] == [{"attribute": "state", "local": "in progress", "github": "Todo", "base": {"local": "todo", "github": "Todo"}}]
+    assert [(step["step"], step["from"], step["to"]) for step in plan["steps"]] == [("write-github", "Todo", "In progress")]
+
+
 # Rule 821: a step that writes nothing names its sync attribute alone.
 
 

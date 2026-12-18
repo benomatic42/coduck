@@ -1561,14 +1561,16 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   without a state repository sets up a sync of files.
 - What a plan, a report and the sync log tell their reader (rules 820 to 829). The sync knows an issue status by
   its id, and the sync log, the sync base and every plan keep that id. A document that a command prints with `-j`
-  names it as the lines do, by the name that the list of the repository of the twin gives the id
-  (`syncplan.named`, rule 820): `syncplan.in_names` does so for the steps `write-github` of a plan, for what a
-  report pushed and for the entries `write-github` of the sync log, and each command that prints such a document
-  passes it through that function, with the names by repository of `syncrun.names_by_repository`. A new document
-  that holds a write to GitHub goes through it as well. A local write holds local states, which stay, and so do a
-  word of `syncvalues.PLAIN` and an id that no list holds. `coduck gh sync plan` takes the names from the lists
-  that its look read (`syncrun.plan_document`), and `coduck gh sync log`, which asks GitHub nothing, from those
-  the database holds. A step that writes nothing, as `conflict`, `waits` and `merged`, holds a sync attribute and
+  names it as the lines do, by the name that the list of the repository of the twin gives the id, through one
+  function, `syncplan.status_name` (rule 820), with the names by repository of `syncrun.names_by_repository`:
+  `syncplan.in_names` calls it for the steps `write-github` of a plan and for what a report pushed,
+  `syncrun.entry_shown` for an entry `write-github` of the sync log, which is what `log -j` and `watch -j` print
+  and what the line of `log` and of `watch` is made from (`syncrun.entry_line`), and `diff -j` for the state of
+  the twin and of its sync base. A new document that holds a state of GitHub goes through it as well. A local
+  write holds local states, which stay, and so do a word of `syncvalues.PLAIN` and an id that no list holds.
+  `coduck gh sync plan` takes the names from the lists that its look read (`syncrun.plan_document`), and the
+  commands that ask GitHub nothing, as `coduck gh sync log`, from those the database holds, as a watch does for
+  what it prints. A step that writes nothing, as `conflict`, `waits` and `merged`, holds a sync attribute and
   no value before or after: a line names that sync attribute alone (`syncplan.change_words`, rule 821), and a
   document holds its `from` and its `to` as null. The number of a sync run, the row of `runs`, and the number of a
   step, its `step_id`, count for the machine, over all its sync configs (rule 822): the docs say so where they

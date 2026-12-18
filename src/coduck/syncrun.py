@@ -1121,10 +1121,11 @@ def status_names(github: GitHub | None = None) -> dict[str, str]:
     return {status.id: status.name for found in lists.values() for status in found or ()}
 
 
-def names_by_repository(github: GitHub | None = None) -> dict[str, dict[str, str]]:
+def names_by_repository(github: GitHub | None = None, db: Db | None = None) -> dict[str, dict[str, str]]:
     """Rule 820: for each repository, the name of each of its issue statuses by its id, for the documents a command
-    prints: of the lists the database holds, and of those the command read of GitHub."""
-    lists = Db().status_lists() if github is None else github.lists
+    prints: of the lists the database holds, the one given or else one opened here, and of those the command read
+    of GitHub."""
+    lists = (Db() if db is None else db).status_lists() if github is None else github.lists
     return {repo: {status.id: status.name for status in found or ()} for repo, found in lists.items()}
 
 
@@ -2583,23 +2584,26 @@ WATCHED = frozenset({"issue", "project"})
 LOGGED = {"at": "at", "run": "run", "digest": "digest", "step": "step", "step_id": "step_id", "local": "local", "github": "github", "attribute": "attribute", "from": "before", "to": "after", "login": "login", "result": "result", "answer": "answer"}
 
 
-def entry_shown(entry: Mapping[str, object]) -> dict[str, object]:
-    """Rule 744: an entry of the sync log as log -j gives it."""
-    return {name: entry[column] for name, column in LOGGED.items()}
+def entry_shown(entry: Mapping[str, object], names: Mapping[str, Mapping[str, str]]) -> dict[str, object]:
+    """Rules 744 and 820: an entry of the sync log as log -j and watch -j give it, in which a write to GitHub holds
+    an issue status by its name (`syncplan.named`), by the names of `names_by_repository`."""
+    shown = {name: entry[column] for name, column in LOGGED.items()}
+    return syncplan.named(shown, names) if shown["step"] == "write-github" else shown
 
 
-def entry_line(entry: Mapping[str, object], names: Mapping[str, str]) -> str:
-    """Rules 744 and 788: the line of an entry of the sync log as the database gives it, made from the entry as
-    log -j gives it: the time, the sync run, the number of the step, the step, what the entry says of it, the local
-    issue, the twin, the sync attribute with its value before and after, or with the value that stays local (rule
-    638), and what GitHub answered; and for a step of the project of a project sync, before that answer, the
-    project it changes or the path a file is moved to, which the entry holds and log -j does not give."""
-    shown = entry_shown(entry)
+def entry_line(entry: Mapping[str, object], names: Mapping[str, Mapping[str, str]]) -> str:
+    """Rules 744 and 788: the line of an entry of the sync log as the database gives it, which log and watch both
+    print, made from the entry as log -j gives it (`entry_shown`): the time, the sync run, the number of the step,
+    the step, what the entry says of it, the local issue, the twin, the sync attribute with its value before and
+    after, alone where the step writes nothing (rule 821), or with the value that stays local (rule 638), and what
+    GitHub answered; and for a step of the project of a project sync, before that answer, the project it changes or
+    the path a file is moved to, which the entry holds and log -j does not give."""
+    shown = entry_shown(entry, names)
     said = [str(shown["at"]), f"run {shown['run']}", f"step {shown['step_id']}", str(shown["step"]), str(shown["result"]), *(str(one) for one in (shown["local"], shown["github"]) if one is not None)]
     if shown["step"] == STAYS:
-        said.append(f"{shown['attribute']}: {syncplan.value_words(str(shown['attribute']), shown['from'], names)} {'stay' if isinstance(shown['from'], list) and len(shown['from']) > 1 else 'stays'} local")
+        said.append(f"{shown['attribute']}: {syncplan.value_words(str(shown['attribute']), shown['from'], {})} {'stay' if isinstance(shown['from'], list) and len(shown['from']) > 1 else 'stays'} local")
     elif shown["attribute"] is not None:
-        said.append(syncplan.change_words(shown, names))
+        said.append(syncplan.change_words(shown, {}))
     elif isinstance(shown["to"], str):
         said.append(shown["to"])
     if shown["step"] in syncplan.MEMBERSHIP:
@@ -2667,10 +2671,10 @@ class Told(Db):
         if not found:
             return
         self.last = found[-1]["seq"]
+        names = names_by_repository(db=self)
         if self.json_out:
-            self.output.say(json.dumps({"config": self.name, **entry_shown(entry)}, ensure_ascii=False) for entry in found)
+            self.output.say(json.dumps({"config": self.name, **entry_shown(entry, names)}, ensure_ascii=False) for entry in found)
         else:
-            names = {status.id: status.name for listed in self.status_lists().values() for status in listed or ()}
             self.output.say(entry_line(entry, names) for entry in found if entry["result"] in syncdb.ENDED)
 
 

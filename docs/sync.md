@@ -443,8 +443,8 @@ that are no issue files, each with `path`, `problem` and `github`; `open_items`,
 leave, each with `kind`, `local`, `github`, `attribute` and `since`, as in the report, with `since` null, since a
 plan keeps nothing; and `creates_left`. A text in `from` and `to` is the number of its lines and its digest,
 `{"lines": 2, "digest": "..."}`, never the text, and a set of labels is a sorted list. An issue status is its name,
-as `Todo`, in every document that `plan`, `run` and `log` print, as in their lines: the id by which the sync knows
-an issue status stays inside the sync.
+as `Todo`, in every document that `plan`, `run`, `log`, `watch` and `diff` print, as in their lines: the id by
+which the sync knows an issue status stays inside the sync.
 
 **What is written, and how.**
 
@@ -983,7 +983,7 @@ do prints nothing.
 ```
 $ coduck gh sync watch work
 2026-12-18T09:41:07+00:00  run 3  step 5  write-github  done  2-sort-by-date  acme/work#2  state: Todo to In progress
-2026-12-18T09:52:31+00:00  run 4  step 6  conflict  done  1-fold-accents  acme/work#1  title: none to none
+2026-12-18T09:52:31+00:00  run 4  step 6  conflict  done  1-fold-accents  acme/work#1  title
 open item  conflict  1-fold-accents  acme/work#1  title
 2026-12-18T10:03:44+00:00  run 5  step 7  write-github  done  2-sort-by-date  acme/work#2  labels: none to search
 2026-12-18T10:03:45+00:00  run 5  step 8  write-local  done  2-sort-by-date  acme/work#2  text: 1 line to 1 line

@@ -1317,13 +1317,13 @@ def diff_arguments(sub: argparse.ArgumentParser) -> None:
     sub.add_argument("attribute", nargs="?", metavar="ATTRIBUTE", choices=attributes(True), help=f"the sync attribute to print, one of {', '.join(attributes(True))}")
 
 
-def full(value: object, names: Mapping[str, str] | None = None) -> object:
-    """A value as diff -j gives it, in full: a set as a sorted list, and with the names of the issue statuses the
-    state of an issue on GitHub by the name of its issue status, since the id that GitHub knows it by says nothing
-    to a reader. A state with no issue status, and an id that the names do not hold, stay as they are."""
+def full(value: object, twin: str | None = None, names: Mapping[str, Mapping[str, str]] | None = None) -> object:
+    """A value as diff -j gives it, in full: a set as a sorted list, and with the twin and the names of the issue
+    statuses the state of that twin by the name of its issue status, as every document names one
+    (`syncplan.status_name`)."""
     if isinstance(value, frozenset):
         return sorted(value)
-    return names.get(value, value) if names is not None and isinstance(value, str) else value
+    return value if twin is None or names is None else syncplan.status_name(names, twin, value)
 
 
 def words(attribute: str, value: object, names: Mapping[str, str]) -> str:
@@ -1345,10 +1345,11 @@ def diff_command(args: argparse.Namespace) -> int:
     names = syncrun.status_names()
     if args.json:
         document = []
+        by_repository = syncrun.names_by_repository()
         for one in found:
-            statuses = names if one.attribute == "state" else None
-            base = None if one.base is None else {"local": full(one.base.local), "github": full(one.base.github, statuses)}
-            document.append({"attribute": one.attribute, "local": full(one.local), "github": full(one.github, statuses), "base": base} | ({} if one.merged is None else {"merged": one.merged, "clashes": one.clashes}))
+            there = (twin, by_repository) if one.attribute == "state" else ()
+            base = None if one.base is None else {"local": full(one.base.local), "github": full(one.base.github, *there)}
+            document.append({"attribute": one.attribute, "local": full(one.local), "github": full(one.github, *there), "base": base} | ({} if one.merged is None else {"merged": one.merged, "clashes": one.clashes}))
         printed({"format": FORMAT, "local": local, "github": twin, "attributes": document})
         return 0
     if not found:
@@ -1447,11 +1448,10 @@ def log_command(args: argparse.Namespace) -> int:
     if all(row["name"] != args.name for row in db.configs()):
         raise common.Refused(syncdb.unknown(args.name))
     found = db.log(args.name, args.since)
+    names = syncrun.names_by_repository(db=db)
     if args.json:
-        entries = [syncrun.entry_shown(entry) for entry in found]
-        printed({"format": FORMAT, "config": args.name, "entries": syncplan.in_names({"entries": entries}, syncrun.names_by_repository())["entries"]})
+        printed({"format": FORMAT, "config": args.name, "entries": [syncrun.entry_shown(entry, names) for entry in found]})
         return 0
-    names = syncrun.status_names()
     for entry in found:
         print(syncrun.entry_line(entry, names))
     return 0
