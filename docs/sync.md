@@ -492,19 +492,25 @@ neither.
 - It reads the milestones of that repository, once in a sync run, and sends a milestone by the number GitHub gave
   it. It creates no milestone.
 
-A local assignee that GitHub cannot assign, and a local milestone that the repository lacks, has no counterpart on
-GitHub. It stays in the local issue, the twin is created and written without it, and everything else of the issue
-is synced as usual. The sync run that first finds it says so in the sync log, in an entry `stays-local` with the
-local issue, its twin, the sync attribute and the values, which `coduck gh sync log` prints, and a later sync run
-says it again only once the value changed:
+A local assignee that GitHub cannot assign, and a local milestone that the repository lacks, is not sent. It
+stays in the local issue, the twin is created and written without it, and everything else of the issue is synced
+as usual. The sync run that first finds it says so in the sync log, in an entry `stays-local` with the local
+issue, its twin, the sync attribute and the values, which `coduck gh sync log` prints, and a later sync run says
+it again only once the value changed:
 
 ```
-2026-12-18T09:30:05+00:00  run 1  step 4  stays-local  done  1-fold-accents  acme/work#1  milestone: 2.0 to none
+2026-12-18T09:30:05+00:00  run 1  step 4  stays-local  done  1-fold-accents  acme/work#1  milestone: 2.0 stays local
 ```
 
 It is no open item, and a sync run ends with 0 all the same. Once GitHub can take the value, because the login was
 given access or the milestone was created there, the next sync run writes it. A twin in another repository than
 the one the sync config names is asked about in its own repository.
+
+Only what the sync would send stays local. A login or a milestone that the twin holds already is read as any
+other, so what GitHub does with it arrives: a milestone that is renamed on GitHub gets its new title in the local
+issue, one that is deleted there is taken out of the local issue, and an assignee that GitHub took off the twin is
+taken off the local issue. And where a colleague gives the twin another milestone while yours stays local, both
+sides changed: that is a conflict, which writes nothing, also once the repository has your milestone.
 
 Should GitHub leave a login out of an addition all the same, the answer holds other assignees than the sync sent:
 that step has failed, as any step whose answer differs from what was sent.

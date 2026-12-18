@@ -1041,19 +1041,29 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
 - The GitHub sync sends GitHub no assignee and no milestone that it cannot take (rules 780 to 782): GitHub refuses a
   whole create that names a login it cannot assign, and a whole update that names a milestone the repository lacks.
   What GitHub can take is asked and never assumed (`syncrun.Checks`): whether a login can be assigned to the issues of
-  a repository, and the milestones of a repository with the number of each, each asked once for a command, so that the
-  next sync run asks anew. The answer goes into the attribute value mappings of that repository (`Checks.fitted`,
-  which `Sides.maps` calls): a local assignee whose login cannot be assigned there, and a local milestone whose title
-  the repository lacks, has no counterpart (`syncrun.without`), while what GitHub holds is read as before. So the
-  plan, a function of its World, holds no write of such a value, a create leaves it out (`syncrun.carried`), and the
-  merge leaves it where it is and names it as its sync base takes it in (`Merged.unmapped`), which `Run.stay_local`
-  writes as the entry `stays-local` of the sync log: once, and again only after the value changed. It is no open item
+  a repository, and the milestones of a repository with the number of each, each asked once for a sync run, which
+  starts with nothing asked (`Sides.anew`), so that the next sync run asks anew, also where one command makes
+  several. Only what the sync would send stays local, and what GitHub holds is read as ever. For an assignee the
+  answer goes into the attribute value mappings of that repository (`Checks.fitted`, which `Sides.maps` calls): a
+  local assignee whose login cannot be assigned there has no counterpart (`syncrun.without`), while the login an
+  issue on GitHub holds still means that name. So the plan, a function of its World, holds no write of such a login,
+  a create leaves it out (`syncrun.carried`), and the merge leaves it where it is and names it as its sync base
+  takes it in (`Merged.unmapped`); since the sync base then holds it beside what the two sides share,
+  `syncrun.taking_part` takes it out of the sync base a sync run merges with once GitHub can assign it, so that the
+  merge reads it as gained since and the sync run writes it. A milestone is one value, and its sync base holds
+  nothing but what the two sides last shared: a milestone whose title the repository lacks keeps its counterpart,
+  and only its write to a twin is kept back (`Checks.keeps_back`). A create leaves it out (`Checks.creating`), the
+  commit of a new pair makes no write of it, and for a pair whose merge would write it `taking_part` gives the merge
+  a sync base that holds what the two sides hold now, so that the plan holds no write, while the pairs cache keeps
+  the sync base as it was, also for a file under a new path (`Run.edit`). So a milestone that both sides held and
+  GitHub renamed or deleted arrives as any change made there, and one that stays local while GitHub changes the
+  milestone of the twin is a conflict, never a write over that change. What stays local `Run.stay_local` writes as
+  the entry `stays-local` of the sync log: once, and again only after the value changed, which for a milestone it
+  reads from the last entry of the sync log about the milestone of the local issue. It is no open item
   and no failure, and changes no exit status. The values asked about are the assignees and the milestones of the local
   issues that a sync run may write, those that have a twin or are in the local sync set (`syncrun.may_send`), for
   every repository a look meets, so that a twin elsewhere is asked about in its own repository; a command that makes
-  the mappings before its first look, as one that finishes a create, reads the local issues for it. Since the sync
-  base holds a value that stayed local, `syncrun.taking_part` takes that value out of the sync base a sync run merges
-  with once GitHub can take it, so that the merge reads it as gained since and the sync run writes it. A milestone
+  the mappings before its first look, as one that finishes a create, reads the local issues for it. A milestone
   goes to GitHub by its number (`Checks.number`), which refuses a title the repository lacks and never sends it, and
   the sync creates no milestone: no request of `syncgithub.py` does. Assignees go as additions and removals (rule
   695), and an answer that leaves a login out is a step that failed (rule 745). In a sync config for CoDuck the

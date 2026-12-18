@@ -3052,7 +3052,8 @@ sync config that is retired or not registered. It needs gh on the PATH.
 order the entries were written, and with `-s TIME` those written at TIME or later; a time without an offset is read
 in UTC, and a text that is no time is refused. A line holds the time, `run N`, `step N`, the step, what the entry
 says of it, the local issue and the twin where the step has them, the sync attribute with its value before and
-after, and what GitHub answered where the step failed.
+after, or for `stays-local` with the values that stay local, as `milestone: 2.0 stays local`, and what GitHub
+answered where the step failed.
 
 The sync log holds every step of every sync run of a sync config, and no entry of it is ever changed or removed. A
 step is one entry or several that share its number: `begun`, written before a write to GitHub or to a local issue;
@@ -3097,14 +3098,25 @@ one.
   run asks GitHub `GET repos/OWNER/NAME/assignees/LOGIN` once for each login, and reads the milestones of the
   repository once, `GET repos/OWNER/NAME/milestones`. It asks about the assignees and the milestones of the local
   issues it may write, those that have a twin or are in the local sync set, and only about a value that the rows
-  give a counterpart. `plan` and `new` ask the same. What GitHub answered is kept for that one command.
+  give a counterpart. `plan` and `new` ask the same. What GitHub answered is kept for that one sync run, or for
+  the one plan: the next sync run asks anew.
 - **What stays local.** A local assignee whose login GitHub cannot assign in the repository of the twin, and a
-  local milestone whose title that repository lacks, has no counterpart there. It is never sent, in a create, an
-  addition or an update, and never taken out of the local issue; the other assignees of the issue are synced as
-  usual. The sync log names it in one entry `stays-local`, with `local`, `github`, `attribute` and, in `from`, the
-  values that stay local, a list for `assignees` and the title for `milestone`; `to` is null. The entry is written
-  by the sync run that first finds the value, and again only after the value changed. It is no open item and
-  changes no exit status, and no report names it. Once GitHub can take the value, the next sync run sends it.
+  local milestone whose title that repository lacks, is never sent, in a create, an addition or an update, and
+  stays in the local issue; the other assignees of the issue are synced as usual. The sync log names it in one
+  entry `stays-local`, with `local`, `github`, `attribute` and, in `from`, the values that stay local, a list for
+  `assignees` and the title for `milestone`; `to` is null. The entry is written by the sync run that first finds
+  the value, and again only after the value changed; for a milestone that is where the last entry of the sync log
+  about the milestone of the local issue does not name it. It is no open item and changes no exit status, and no
+  report names it. Once GitHub can take the value, the next sync run sends it.
+- **Only what the sync would send stays local.** An assignee that cannot be assigned has no counterpart on GitHub
+  as a local name, and the login an issue on GitHub holds still means that name: a pair whose two sides hold it is
+  equal, and a login that GitHub took off the twin is taken off the local issue. A milestone that the repository
+  lacks is kept back only where the merge of its pair would write it to the twin. One that both sides held is
+  merged as ever, so a milestone renamed on GitHub arrives with its new title and one deleted there is taken out
+  of the local issue. The sync base of a pair never takes in a milestone that stays local: it holds what the two
+  sides last shared, so where GitHub changed the milestone of the twin meanwhile, both sides changed, which is a
+  conflict, also once the repository has the local milestone; a choice of the local side for it is kept back in
+  the same way, until the repository has the milestone.
 - An answer of GitHub that holds other assignees or another milestone than the sync sent is a step that failed, as
   for every sync attribute.
 
