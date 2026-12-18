@@ -429,8 +429,8 @@ found under a new path, the pairs it dropped from the pairs cache, the pairs tha
 issues it skipped, the steps that failed or stayed open, the files that are no issue files, the open items it left,
 and how many creates are left. The report is made from the sync log, so it holds what the log holds: a text as the
 number of its lines and its digest. A step that an earlier sync run began and this one finished is in the report of
-this one, as a twin that was created or a write that GitHub had taken. One that this sync run found had never
-happened is no failure: its plan takes up anew what is left of it.
+this one, as a twin that was created, a write that GitHub had taken or a message that was posted. One that this sync
+run found had never happened is no failure: its plan takes up anew what is left of it.
 
 With `-j`, `run` prints one JSON document. Where it printed its plan and wrote nothing, that is the document of
 `plan -j`. Else it is the report: `format`, `config`, `run`, the number of the sync run, `status`, the exit status,

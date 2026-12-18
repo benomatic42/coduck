@@ -807,11 +807,12 @@ def report_json(name: str, run: int, status: int, entries: Sequence[dict], plan:
     wrote, made from the entries of the sync log that the sync run wrote: what became of each step is read from its
     last entry, a value is as the log keeps it, a text as the number of its lines and its digest, and a step that
     failed or stayed open is a failure. A step that an earlier sync run began holds here only the entries that this
-    one finished it with: it is reported where they say done, as a twin that was created, and is a failure where
-    they leave it open; where they say that it never happened, it is none, since the plan takes up anew what is left
-    of it. A message posted and a comment brought in are each named with the local issue, its twin, the address of
-    the comment and the id of the message. The plan gives what the log does not hold: the files that are no issue
-    files, the open items the sync run left, and how many creates it leaves for a later one."""
+    one finished it with: it is reported where they say done, as a twin that was created or a message that was
+    posted, and is a failure where they leave it open; where they say that it never happened, it is none, since the
+    plan takes up anew what is left of it. A message posted and a comment brought in are each named with the local
+    issue, its twin, the address of the comment and the id of the message. The plan gives what the log does not
+    hold: the files that are no issue files, the open items the sync run left, and how many creates it leaves for a
+    later one."""
     done: dict[str, list[dict]] = {}
     failed: list[dict] = []
     for step in steps_logged(entries):

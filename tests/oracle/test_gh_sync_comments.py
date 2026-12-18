@@ -566,6 +566,12 @@ def steps() -> list[tuple]:
     return [(step[-1]["step"], step[-1]["local"], step[-1]["github"], step[-1]["attribute"], [entry["result"] for entry in step]) for step in found.values()]
 
 
+def written_by_run(run: int) -> list[tuple]:
+    """The entries that one sync run wrote of the steps of the comments, each as the word of its step and what it
+    says, in the order they were written."""
+    return [(entry["step"], entry["result"]) for entry in syncdb.Db().log(NAME) if entry["step"] in STEPS and entry["run"] == run]
+
+
 # Rule 792.
 
 
@@ -684,8 +690,9 @@ def test_a_post_that_was_cut_off_is_not_made_twice(sync, server, isolated, tmp_p
     without an address. The next sync run reads the comments that its own login wrote on the twin since the step
     began: where GitHub took the request it finds the comment by its text, writes its address into the message and
     posts nothing; where the request never reached GitHub it finds none and posts the message. Either way the twin
-    gets one comment of the message. A comment of the same text that another login wrote is no comment of the
-    message, and arrives as a message of its own."""
+    gets one comment of the message, and each entry that finishes the step holds the sync run that wrote it. A
+    comment of the same text that another login wrote is no comment of the message, and arrives as a message of its
+    own."""
     _, twin = paired(sync, isolated, tmp_path)
     server.new_comment("issues", FOLD, "Does it fold the cedilla too?", mirrored=True)
     sync.github.comment(twin, "Does it fold the cedilla too?", by="mallard")
@@ -705,6 +712,8 @@ def test_a_post_that_was_cut_off_is_not_made_twice(sync, server, isolated, tmp_p
     assert found["posted"] == [{"local": FOLD, "github": twin, "comment": ours, "message": held[REVIEWER].id}]
     assert found["received"] == [{"local": FOLD, "github": twin, "comment": theirs, "message": held["mallard"].id}]
     assert [step for step in steps() if step[0] == "post"] == ([("post", FOLD, twin, "comments", ["begun", "answered", "done"])] if when == "after" else [("post", FOLD, twin, "comments", ["begun", "failed"]), ("post", FOLD, twin, "comments", ["begun", "answered", "done"])])
+    assert written_by_run(found["run"] - 1) == [("post", "begun")]
+    assert [one for one in written_by_run(found["run"]) if one[0] == "post"] == ([("post", "answered"), ("post", "done")] if when == "after" else [("post", "failed"), ("post", "begun"), ("post", "answered"), ("post", "done")])
     assert (again["posted"], again["received"], again["status"]) == ([], [], 0)
 
 
@@ -733,7 +742,8 @@ def test_a_post_that_got_no_answer_stays_open_and_is_looked_up_by_the_next_sync_
 def test_the_next_sync_run_finishes_the_steps_of_comments_that_were_left_open(sync, server, isolated, tmp_path):
     """Rule 794: a sync run that stopped after GitHub answered its post and before it wrote the address into the
     message leaves a step whose second entry holds that address: the next sync run writes it into the message and
-    posts nothing. A comment whose step was begun and that is no message yet is brought in again."""
+    posts nothing. A comment whose step was begun and that is no message yet is brought in again. The entries that
+    finish the two steps hold the sync run that wrote them, so its report names the message as posted."""
     _, twin = paired(sync, isolated, tmp_path)
     server.new_comment("issues", FOLD, "Does it fold the cedilla too?", mirrored=True)
     waiting = mirrored().messages[0]
@@ -753,15 +763,16 @@ def test_the_next_sync_run_finishes_the_steps_of_comments_that_were_left_open(sy
     assert found["posted"] == [{"local": FOLD, "github": twin, "comment": posted, "message": waiting.id}]
     assert found["received"] == [{"local": FOLD, "github": twin, "comment": arriving, "message": held["mallard"].id}]
     assert steps() == [("post", FOLD, twin, "comments", ["begun", "answered", "done"]), ("receive", FOLD, twin, "comments", ["begun", "failed"]), ("receive", FOLD, twin, "comments", ["begun", "done"])]
+    assert written_by_run(found["run"]) == [("post", "done"), ("receive", "failed"), ("receive", "begun"), ("receive", "done")]
     assert (found["failures"], found["status"]) == ([], 0)
 
 
 def test_the_next_sync_run_ends_a_comment_brought_in_and_an_edit_that_were_written_before_the_stop(sync, isolated, tmp_path):
     """Rules 793 and 795: a sync run that stopped after it wrote a comment as a message, or the edit of a comment into
     its message, and before the entry that says so, leaves an open step of something that happened. The next sync
-    run says that each is done: the comment brought in by the message that holds its address, which its report
-    names, and the edit once it read the comments of the twin, since the message has the text of its comment. It
-    writes nothing to the thread."""
+    run says that each is done, with an entry of its own: the comment brought in by the message that holds its
+    address, which its report names, and the edit once it read the comments of the twin, since the message has the
+    text of its comment. It writes nothing to the thread."""
     store, twin = paired(sync, isolated, tmp_path)
     number = sync.github.comment(twin, "Seen on the board.", by="mallard")
     report(sync, tmp_path)
@@ -776,13 +787,14 @@ def test_the_next_sync_run_ends_a_comment_brought_in_and_an_edit_that_were_writt
 
     assert found["received"] == [{"local": FOLD, "github": twin, "comment": arrived.comment, "message": arrived.id}]
     assert steps()[1:] == [("receive", FOLD, twin, "comments", ["begun", "done"]), ("edit-message", FOLD, twin, "comments", ["begun", "done"])]
+    assert written_by_run(found["run"]) == [("receive", "done"), ("edit-message", "done")]
     assert (found["failures"], found["status"], sf.comment_tip(store, "issues", FOLD)) == ([], 0, tip)
 
 
 def test_an_edit_that_was_cut_off_before_it_was_written_is_followed_again(sync, isolated, tmp_path):
     """Rule 795: a sync run that stopped before it wrote the edit of a comment into its message leaves an open step
-    of something that did not happen. The next sync run says so, and follows the edit: the message takes the text
-    of its comment."""
+    of something that did not happen. The next sync run says so, with an entry of its own, and follows the edit: the
+    message takes the text of its comment."""
     _, twin = paired(sync, isolated, tmp_path)
     number = sync.github.comment(twin, "Seen on the board.", by="mallard")
     report(sync, tmp_path)
@@ -794,6 +806,7 @@ def test_an_edit_that_was_cut_off_before_it_was_written_is_followed_again(sync, 
 
     assert mirrored().messages == (replace(arrived, body="Seen on the board, and on the wall."),)
     assert steps()[1:] == [("edit-message", FOLD, twin, "comments", ["begun", "failed"]), ("edit-message", FOLD, twin, "comments", ["begun", "done"])]
+    assert written_by_run(found["run"]) == [("edit-message", "failed"), ("edit-message", "begun"), ("edit-message", "done")]
     assert (found["failures"], found["status"]) == ([], 0)
 
 

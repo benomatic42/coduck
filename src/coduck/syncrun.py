@@ -1041,13 +1041,14 @@ class Run:
 
     def finish_comments(self) -> None:
         """Rule 794: finishes the steps of comments that an earlier sync run of this sync config began and did not
-        complete, before anything is planned. A post whose entry holds the address that GitHub gave gets that
-        address written into its message. A post in doubt is looked up among the comments that the login of gh wrote
-        on the twin since the step began: where one has the text of the message, its address is written into the
-        message, and where none has, the post never happened and is left to the plan. A post that cannot be looked
-        up stays open, so that its message is not posted a second time, and a look then holds its thread back. A
-        comment brought in is done where its message is there, and else left to the plan, which reads the comments of
-        the twin again. An edit that was begun is ended once both sides are read (`close_edits`)."""
+        complete, before anything is planned; each entry it writes for such a step holds this sync run, whose report
+        so names a post and a comment brought in that it finished. A post whose entry holds the address that GitHub
+        gave gets that address written into its message. A post in doubt is looked up among the comments that the
+        login of gh wrote on the twin since the step began: where one has the text of the message, its address is
+        written into the message, and where none has, the post never happened and is left to the plan. A post that
+        cannot be looked up stays open, so that its message is not posted a second time, and a look then holds its
+        thread back. A comment brought in is done where its message is there, and else left to the plan, which reads
+        the comments of the twin again. An edit that was begun is ended once both sides are read (`close_edits`)."""
         store = self.store
         steps = [step for step in self.db.open_steps(self.name) if step[0]["step"] in ("post", "receive")]
         if not steps or not isinstance(store, CoduckStore):
@@ -1058,7 +1059,7 @@ class Run:
             try:
                 thread = store.thread(key)
             except common.Refused as refused:
-                self.db.note(step_id, "failed", f"{CUT_OFF}, and its thread cannot be read: {refused}")
+                self.db.note(step_id, "failed", f"{CUT_OFF}, and its thread cannot be read: {refused}", run=self.numbered())
                 continue
             messages = () if thread is None else thread.messages
             action = syncplan.recovery(step, None, None, time.time(), DOUBT_SECONDS)
@@ -1066,13 +1067,13 @@ class Run:
                 number = syncplan.comment_number(first["before"])
                 held = next((message.id for message in messages if number is not None and syncplan.comment_number(message.comment) == number), None)
                 if held is None:
-                    self.db.note(step_id, "failed", f"{CUT_OFF}; the comments of its twin are read again")
+                    self.db.note(step_id, "failed", f"{CUT_OFF}; the comments of its twin are read again", run=self.numbered())
                 else:
                     self.db.note(step_id, "done", after=held, run=self.numbered())
                 continue
             message = next((message for message in messages if message.id == first["before"]), None)
             if thread is None or message is None:
-                self.db.note(step_id, "failed", f"{CUT_OFF}, and its message is in no mirrored thread by now")
+                self.db.note(step_id, "failed", f"{CUT_OFF}, and its message is in no mirrored thread by now", run=self.numbered())
                 continue
             address = message.comment or (last["after"] if action == "adopt" else None)
             if address is None:
@@ -1081,7 +1082,7 @@ class Run:
                 except (Passing, Refusal):
                     continue
                 if found is None:
-                    self.db.note(step_id, "failed", f"{CUT_OFF}, and GitHub holds no comment of the message")
+                    self.db.note(step_id, "failed", f"{CUT_OFF}, and GitHub holds no comment of the message", run=self.numbered())
                     continue
                 address = found.address
                 self.db.note(step_id, "answered", after=address, run=self.numbered(), login=self.sides.login)
@@ -1108,8 +1109,9 @@ class Run:
 
     def close_edits(self, world: World) -> None:
         """Rule 795: ends the edits of a message that an earlier sync run of this sync config began and did not
-        complete, once both sides are read, as `close_writes` ends a write: an edit whose message has the text that
-        its comment has now was written; any other is left to the plan, which follows it again."""
+        complete, once both sides are read, each with an entry of this sync run, as `close_writes` ends a write: an
+        edit whose message has the text that its comment has now was written; any other is left to the plan, which
+        follows it again."""
         twins = {local.key: local.twin for local in world.locals}
         for step in self.db.open_steps(self.name):
             first = step[0]
@@ -1120,9 +1122,9 @@ class Run:
             message = next((one for one in (() if thread is None else thread.messages) if one.id == first["before"]), None)
             comment = next((one for one in world.comments.get(str(twins.get(key)), ()) if one.id == number), None)
             if message is not None and comment is not None and message.body == comment.body:
-                self.db.note(int(first["step_id"]), "done")
+                self.db.note(int(first["step_id"]), "done", run=self.numbered())
             else:
-                self.db.note(int(first["step_id"]), "failed", f"{CUT_OFF} before this edit was written; it is followed again")
+                self.db.note(int(first["step_id"]), "failed", f"{CUT_OFF} before this edit was written; it is followed again", run=self.numbered())
 
     # The rounds.
 

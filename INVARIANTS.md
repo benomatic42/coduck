@@ -1315,16 +1315,17 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   that no message holds the address of yet, and a `receive` of it would leave a second message and, after the
   lookup found no comment free, a second post. That holds in a later round, in a later sync run and for another
   sync config alike. The next sync run of its sync config finishes an open post before its plan
-  (`Run.finish_comments`, on the row of `syncplan.recovery`): from the address its entry holds, or, once its first
-  entry is `DOUBT_SECONDS` old, since nobody measured whether GitHub lists a new comment at once, from the
-  comments that its own login wrote on the twin since the step began, by the text of the message, never a comment
-  that a message of the thread holds. A `receive` that was left open is `done` where a message holds the address
-  of its comment, and an `edit-message` once both sides are read and the message has the text of its comment
-  (`Run.close_edits`); each is `failed` otherwise and made again by the plan. A post that GitHub refused is a
-  failure of `comments` of its issue, kept with the id of its message: while that message is the first of the
-  thread without an address, the failure stays and nothing of the thread is posted, and comments still arrive;
-  the look judges it on the thread of its issue whether a sync run merges the pair or not, as it judges every
-  failure that stays.
+  (`Run.finish_comments`, on the row of `syncplan.recovery`), each entry it writes holding that sync run, so that
+  its report holds the post in `posted` as it holds a write that it finished in `pushed`: from the address its
+  entry holds, or, once its first entry is `DOUBT_SECONDS` old, since nobody measured whether GitHub lists a new
+  comment at once, from the comments that its own login wrote on the twin since the step began, by the text of the
+  message, never a comment that a message of the thread holds. A `receive` that was left open is `done` where a
+  message holds the address of its comment, and an `edit-message` once both sides are read and the message has the
+  text of its comment (`Run.close_edits`); each is `failed` otherwise and made again by the plan. A post that
+  GitHub refused is a failure of `comments` of its issue, kept with the id of its message: while that message is
+  the first of the thread without an address, the failure stays and nothing of the thread is posted, and comments
+  still arrive; the look judges it on the thread of its issue whether a sync run merges the pair or not, as it
+  judges every failure that stays.
 - What the database adds to the comments is only when to read: under the source `syncrun.comments_of` of a twin,
   `reads` keeps for a sync config the update time of the twin at which its comments were read and every step they
   gave was done, and a look reads the comments of a twin whose update time is another (rule 698); so a sync run

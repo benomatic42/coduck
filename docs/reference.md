@@ -3231,9 +3231,10 @@ config that began the post finishes it before its plan: where the step holds the
 writes that address into the message; else it waits until the first entry of the step is 15 seconds old, reads the
 comments that its login wrote on the twin since the step began, and takes the first that has the text of the
 message and is the comment of no message, or, where there is none, leaves the message to be posted; where it cannot
-read them, the post stays open. A `receive` that was left open is done where a message holds the address of its
-comment, and the report names it; an `edit-message` that was left open is done where the message has the text of
-its comment, once the comments of the twin are read; and each is `failed` otherwise, and made again by the plan.
+read them, the post stays open. Each entry that finishes such a step holds that sync run, and a post that it
+finished is in `posted` of its report. A `receive` that was left open is done where a message holds the address of
+its comment, and the report names it; an `edit-message` that was left open is done where the message has the text
+of its comment, once the comments of the twin are read; and each is `failed` otherwise, and made again by the plan.
 
 The answer of a post is compared with the text of the message. Where GitHub answers with another text, the step is
 `done` all the same, since the comment is there and a step that failed would have the message posted again: its
