@@ -588,6 +588,11 @@ program, where that is installed, and the rest of CoDuck works without it.
   from a sync run means that something is left, as a conflict or a write that failed, and its report says what;
   exit 1 means that it was refused. `-j` gives the plan or the report as JSON, and `coduck gh sync log NAME` prints
   every step the sync runs took.
+- `coduck gh sync watch NAME` runs until it is stopped and makes a sync run whenever something changed, writing to
+  GitHub and to the local issues without asking. Start it only where the user told you to. It never makes the
+  first creates of a sync config: those need one `coduck gh sync run NAME` that the user agreed to. Where you
+  follow a watch, read `coduck gh sync watch -j NAME`, one entry of the sync log on a line: an entry whose `step`
+  is `conflict`, `waits` or `gone`, or whose `result` is `failed`, is an open item for the user to settle.
 - An issue names its twin on GitHub in the field `twin` of its header, and the sync pairs issues by that field
   alone, so leave it as it is unless the user asks.
 
@@ -653,8 +658,8 @@ one thread. These rules stand for as long as the discussion runs:
   unless the user asks you to.
 - Drop or try again an action held back that you did not make, unless the user asks you to.
 - Give `coduck gh sync new` its `-y`, which agrees to a public repository, where anyone can read what is synced,
-  give `coduck gh sync run` its `-y`, which writes to GitHub and to the local issues without asking, or run
-  `coduck gh sync retire`, which ends a sync config, unless the user asks you to.
+  give `coduck gh sync run` its `-y` or start `coduck gh sync watch`, which write to GitHub and to the local issues
+  without asking, or run `coduck gh sync retire`, which ends a sync config, unless the user asks you to.
 - Run `coduck server key`, or start, read or stop a run of a code block. The key it prints lets whoever holds it run
   code as the user, and it is the reviewer's, for the page alone. A run happens only when the reviewer presses Run
   in the page.

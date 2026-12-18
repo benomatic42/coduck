@@ -213,9 +213,11 @@ page file or fixtures file an entry of its own.
   (`looked`, a `Look`, through the `Sides` of a sync config), the plan (`plan_of`, with its links, `links_of`), the
   agreement (`Asked`), the rounds, the execution of the steps with their entries in the sync log, and the report;
   also the registration of a sync config (`register`), the loop of `coduck gh sync watch`
-  (`watch`), and the recording of a choice or a try again for an open item (`found`, `take`, `retry`). `MAX_ROUNDS`,
-  `CREATES_PER_HOUR`, `WRITE_PAUSE`, `DOUBT_SECONDS`, `MARGIN_SECONDS` and `ORIGIN` are read from the module at
-  each use.
+  (`watch`), with what starts a sync run of it (`heard`), its one sync run (`turn`), the database that prints each
+  entry of the sync log as it is written (`Told`) and the lines of an entry and of an open item (`entry_line`,
+  `item_line`), and the recording of a choice or a try again for an open item (`found`, `take`, `retry`).
+  `MAX_ROUNDS`, `CREATES_PER_HOUR`, `WRITE_PAUSE`, `DOUBT_SECONDS`, `MARGIN_SECONDS`, `ORIGIN` and `POLL_SECONDS`
+  are read from the module at each use.
 - `src/coduck/synccommands.py`: the commands of `coduck gh sync`: for each, the function that adds its arguments
   and the one that runs it, with its texts and what it prints as JSON. `cli.py` holds only their rows. None of the
   eight modules of the GitHub sync starts a program of its own: git they run through `git.py`, as every module does,
@@ -479,7 +481,8 @@ What each fixtures file holds, and what a test must do so that it does not fail 
   `github_requests` in `tests/conftest.py` holds each request that came to a `GitHub` the test made to those the
   GitHub sync may send (`ghfixtures.checked`, rules 686, 687 and 697); a test that sends another on purpose sets
   `on_purpose` on its `GitHub`. A test of a command of the GitHub sync runs it in the child Python of
-  `ghfixtures.syncing`, which sets the pauses of `coduck.syncrun` to 0 first.
+  `ghfixtures.syncing`, which sets the pauses of `coduck.syncrun` to 0 first, and after them the constants of that
+  module that the test gives, as the seconds between two polls of a watch.
 - `tests/ghapi.py` is the stand-in for GitHub behind `gh api`, the only GitHub a test of the GitHub sync reaches:
   GitHub as plain functions over one dict, kept in `github.json` beside the stand-in for gh under a lock, which
   answers the requests the GitHub sync sends and no other, in the form `gh api -i` prints, refuses what GitHub

@@ -1073,6 +1073,25 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   is in both as the log keeps it, a text as the number of its lines and its digest. The rows of `runs`, the time
   `configs.agreed` and the issues taken out of `github_issues` are written by the sync run through
   `Db.transaction`, for which `syncdb.Db` has no method of its own.
+- `coduck gh sync watch` is a loop of sync runs of one sync config for issues in CoDuck (`syncrun.watch`, rules 785
+  to 790), refused for files. It reads the state repository that its command chose as it started, so a switch
+  changes nothing of what it works on. It starts a sync run only for what changed: as it starts; for a line that
+  `coduck watch` gives, read in its own process through `watch.tips`, `watch.changes` and `watch.lines` by the
+  signal of a change and the fallback of `coduck watch`, where the line is of the project of a project sync, or of
+  a local issue that is of a pair of the pairs cache, names a twin or is in the sync set as it is now
+  (`syncrun.heard`); at a poll, `POLL_SECONDS` or else the `poll_interval` of the sync config after the last sync
+  run ended, read from the module at each turn; and for a choice in `waiting` that was not there when its last
+  sync run started, read with no lock. Its filter leaves out the changes made under `syncstores.WRITER`, so what a
+  sync run writes starts none; what the sync writes under another name, as a comment under the login of its author,
+  starts one more. A sync run of the watch (`syncrun.turn`) is a `Run` with `Asked("watch")` inside
+  `syncdb.lock(True)`, so it waits where `run` is refused, and its database is `Told`, which prints each entry of
+  the sync log once the transaction that wrote it is committed, so a line never tells of a step that was undone. A
+  watch never makes the first creates of a sync config: while `agreed` is not set, such a sync run carries out its
+  plan without the creates (`Run.allowed`), and only a sync run that the user agreed to sets `agreed`. The watch
+  ends with 130 on an interrupt, and by a refusal, exit 1, once a sync run of it is refused for another reason than
+  `Away`, a gh that did not reach GitHub, which it waits out until the next poll. No module of the GitHub sync may
+  look a program up (rule 580), so the watch learns that gh is gone from its row: before each sync run it runs
+  again what the row checks first (`Command.first`), which `synccommands.watch_command` hands it.
 
 ## `coduck upgrade`
 

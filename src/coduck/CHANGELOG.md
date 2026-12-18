@@ -72,6 +72,14 @@ lines whose `kind` is `project`, or type `coduck watch -k issue -k review`. A li
   the sync log, every step of every sync run; a sync run that was cut off is finished from it by the next one, so
   that no issue is created twice. `coduck gh sync new` prints the plan of a first sync run after the line of the
   registration.
+- `coduck gh sync watch [-j] NAME` runs until it is stopped and makes a sync run of a sync config for issues in
+  CoDuck whenever something changed: as it starts, for each change of a local issue that the sync config syncs, at
+  every poll of GitHub, `poll_interval` seconds apart, and at once when an open item is settled from another
+  terminal. It writes without asking, and creates no issue on either side until one `coduck gh sync run NAME` was
+  agreed to, which it says once. It prints a line for each step as it ends and for each open item as it arises,
+  and with `-j` each entry of the sync log as one JSON object on a line. An open item does not stop it, and it
+  waits while another sync run goes. It ends with 130 on an interrupt and with 1 once it can no longer work, as
+  when gh is gone or the sync config was retired, and is refused for a sync config for files.
 
 ## 1.7.2, 2026-12-17
 
