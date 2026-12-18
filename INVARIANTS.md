@@ -1257,7 +1257,8 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   so that no issue ever gets a second counterpart. A create in doubt names no twin, so a look would take the issue
   that GitHub may have made for one without a local issue: where the lookup cannot be made, the sync run ends
   before it plans anything, with 1 (`Run.unfinished`, rule 824), and a sync run whose own create stays without an
-  answer creates no further twin and makes no further round (`Run.doubt`). Never send a create again without that
+  answer creates no further twin and makes no further round: `Run.doubt` says each of the two, and nothing else
+  keeps a sync run from a plan. Never send a create again without that
   lookup, and never plan while a create of the sync config is in doubt. The report counts as a failure a step that
   failed or stayed open, but for a step of an earlier sync run that this one ended as one that never happened,
   whose entries of this sync run do not start with `begun`: the plan takes up anew what is left of it
@@ -1319,7 +1320,10 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   the sync run, names the step among its failures, and the sync run ends with 1 (`Run.stuck`), never with 0 and
   the words that nothing is left. A code path that leaves an open step as it is because a request failed calls
   that function and never passes the step over. Over a create that it could not look up a sync run plans nothing
-  (rule 743): its report then holds the open items as the sync run before left them. Only a sync run of its own
+  (rule 743): its report then holds the open items as the sync run before left them. That is said by `Run.doubt`
+  and not by `Run.stuck`, so a step of another kind that could not be finished, as the post of a comment, is named
+  and ends the sync run with 1 after its plan was carried out, wherever the code that finishes it stands. Only a
+  sync run of its own
   sync config finishes an open step (rule 742), and a retired sync config gets none, so `coduck gh sync retire` is
   refused while the sync config has an open step (rule 825), in words that name the first and say that a sync run
   finishes it: the step would hold its issue back from every other sync config for good (rule 669). The command

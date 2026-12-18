@@ -891,7 +891,8 @@ class Run:
         # The writes of this sync run that got no answer, by local issue, direction and sync attribute: the step of
         # each with the values before and after as the sync log keeps them, which a later round takes up again.
         self.unanswered: dict[tuple[str, str, str], tuple[int, object, object]] = {}
-        # Whether a create of this sync run got no answer, so that nobody knows whether GitHub made its issue.
+        # Whether a create is in doubt, so that nobody knows whether GitHub made its issue: one of this sync run that
+        # got no answer, or one of an earlier sync run that could not be looked up.
         self.doubt = False
         # Whether an open step of an earlier sync run could not be finished, since its lookup on GitHub failed.
         self.stuck = False
@@ -958,8 +959,8 @@ class Run:
         written is committed. A create that never happened is ended and left to the plan. A step whose local issue
         cannot be read now stays open with its twin, so that the issue gets no second twin once it is mended. And
         where the issues that the login created cannot be listed, nobody knows whether GitHub made the twin: the
-        step could not be finished (`unfinished`), and the sync run ends before it plans anything, since its plan
-        would hold a local issue for that twin."""
+        step could not be finished (`unfinished`) and its create is in doubt (`doubt`), by which the sync run ends
+        before it plans anything, since its plan would hold a local issue for that twin."""
         steps = [step for step in self.db.open_steps(self.name) if step[0]["step"] in CREATES]
         if not steps:
             return
@@ -991,6 +992,7 @@ class Run:
                     found = self.looked_up(common.seconds(first["at"]), str(first["where"]), str(first["after"]["title"]))
                 except (Passing, Refusal) as unlisted:
                     self.unfinished(step, f"it got no answer, and gh cannot list the issues that {self.sides.login} created in {first['where']} to see whether GitHub made the twin: {unlisted}")
+                    self.doubt = True
                     continue
                 if found is None:
                     self.db.note(step_id, "failed", f"{CUT_OFF}, and GitHub made no issue", run=run)
@@ -1054,7 +1056,7 @@ class Run:
         makes no further round once a create is in doubt, since a look would take the issue that GitHub may have
         made for one without a local issue."""
         self.finish_creates()
-        if self.stuck:
+        if self.doubt:
             # Rule 743: nothing is planned over a create in doubt, so the report holds what the last sync run left.
             nothing = syncplan.plan(World(self.config, self.name, self.store.key, (), {}, (), {}, {}, {}, frozenset(), time.time(), 0, syncstores.merge_texts))
             return self.report(replace(nothing, open_items=tuple(self.db.open_items(self.name))))

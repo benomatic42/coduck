@@ -399,8 +399,9 @@ def test_any_open_step_that_a_sync_run_could_not_finish_is_named_and_ends_it_wit
     """What says that an open step could not be finished is one function of a sync run, for a step of any kind:
     it writes an entry of this sync run that repeats what the step says of itself, with why, and the report, which is
     made from the entries of the sync run, names the step among its failures and ends with 1. Here a step that
-    plans may go on over, as the post of a comment, could not be looked up: the sync run carries its plan, and ends
-    with 1 all the same, also where nothing else is left."""
+    plans may go on over, as the post of a comment, could not be looked up where the open steps are finished,
+    before the plan: only a create in doubt keeps a sync run from its plan, so the sync run carries its plan, and
+    ends with 1 all the same, also where nothing else is left."""
     store = started(sync, isolated, {"1-fold-accents": issue("Fold accents"), "2-sort-by-date": issue("Sort by date")})
     first = f"{REPO}#1"
     report(sync, tmp_path, status=(0,))
@@ -410,13 +411,13 @@ def test_any_open_step_that_a_sync_run_could_not_finish_is_named_and_ends_it_wit
     for name, value in sync.stand_in.env().items():
         monkeypatch.setenv(name, value)
     monkeypatch.setattr(syncrun, "WRITE_PAUSE", 0)
-    close_writes = syncrun.Run.close_writes
+    finish_creates = syncrun.Run.finish_creates
 
-    def unlisted(self, world):
-        close_writes(self, world)
+    def unlisted(self):
+        finish_creates(self)
         self.unfinished(self.db.open_steps(NAME)[0], "gh cannot list the comments of its twin: GitHub answered 500: Server Error")
 
-    monkeypatch.setattr(syncrun.Run, "close_writes", unlisted)
+    monkeypatch.setattr(syncrun.Run, "finish_creates", unlisted)
 
     status = cli.main(["gh", "sync", "run", "-j", "-y", NAME])
 
