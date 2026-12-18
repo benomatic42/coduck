@@ -125,9 +125,10 @@ The pairs stay, so nothing is created twice, and `work2` goes on from where `wor
 a to z, digits and single hyphens, at most 40 characters. The command writes nothing to either side: no issue, no
 file and nothing on GitHub. It is refused, with exit 1 and nothing registered, where one of these does not hold:
 
-- the file is a sync config: TOML that fits the schema, in which a value stands in one row of a mapping only, on
-  each side, and for CoDuck every local value of a `state` row is one of the seven states. A sync config for files
-  does not name `comments`, and one that names a sync attribute this version does not sync is refused;
+- the file is a sync config: TOML that fits the schema. In it a value stands in one row of a mapping only, on each
+  side; for CoDuck every local value of a `state` row is one of the seven states; a path that `create_in` makes
+  matches `glob`; a sync config for files does not name `comments` in `fields`; and it names no sync attribute that
+  this version does not sync. The refusal names the key at fault, as `product.github.repo`;
 - no sync config has the name, retired or not. A name is used once;
 - the product it names, and the one a new local issue gets, are products of the current state repository. For
   files, the folder that the pattern starts from exists: the path of `glob` up to its first wildcard. So a folder
@@ -183,7 +184,7 @@ from, byte for byte.
 ```
 $ coduck gh sync show work2
 sync config work2
-digest: 5d0e4f3c0f6f6a1d1b0d4a3c1c8f0c1e5a9d7e2b6c4f8a0b3d5e7f9a1c2b4d6e
+digest: 0ba1132830e68ccd151485d87e4d407773517947718d5cfcf99a0261b4c6022d
 registered: 2026-12-18T09:12:00+00:00
 state repository: default
 replaces: work
@@ -225,9 +226,13 @@ else `~/.local/state/coduck/gh-sync/`:
 The folder is no part of a state repository: a machine that syncs files alone may have none, and a sync config runs
 on one machine, so it must not travel to the others on the remote. Nothing backs it up: `coduck state backup`, the
 backup script and `coduck upgrade` take a state repository and leave this folder alone. The sync brings its
-database to a newer format itself, when one of its commands first opens it. What has to outlast the machine is the
-file each sync config was registered from, and the `twin` fields, which travel with the issues: the pairs come back
-from them.
+database to a newer format itself, when one of its commands first opens it, and a database that a newer version
+wrote is refused and left as it is.
+
+Losing the folder is accepted. What has to outlast the machine is the file each sync config was registered from,
+and the `twin` fields, which travel with the issues: the pairs come back from them. What is lost with the folder is
+the sync log, what both issues of each pair held when they were last equal, and the time up to which each sync
+config had read GitHub; [the installation guide](../deploy/install.md) says what that costs, under its backup.
 
 ## A sync run
 

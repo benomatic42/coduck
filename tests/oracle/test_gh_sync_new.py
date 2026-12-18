@@ -132,20 +132,47 @@ def test_new_prints_what_a_first_sync_run_would_do(sync, isolated, tmp_path):
 
 def test_new_refuses_a_file_that_is_no_sync_config_and_a_name_that_is_none(sync, isolated, tmp_path):
     """A file that does not fit the format is refused with the key at fault, a file that cannot be read with its
-    path, and a name of another form than a to z, digits and single hyphens before the file is read. Nothing is
+    path, one that is no text, and a name of another form than a to z, digits and single hyphens. Nothing is
     registered, and GitHub is asked nothing."""
     gs.seeded(isolated)
     sync.github.repo(REPO)
     no_repository = sync.written("lacking", f'format = 1\n\n[product.coduck]\nproduct = "{PRODUCT}"\n\n[product.github]\n')
     good = sync.written("work", gs.coduck_config())
+    binary = tmp_path / "binary.toml"
+    binary.write_bytes(b"format = 1\n\xff\xfe")
 
     lacking = sync.run(tmp_path, "gh", "sync", "new", "work", no_repository)
     missing = sync.run(tmp_path, "gh", "sync", "new", "work", tmp_path / "nowhere.toml")
+    no_text = sync.run(tmp_path, "gh", "sync", "new", "work", binary)
     named = {name: sync.run(tmp_path, "gh", "sync", "new", name, good) for name in ("Work", "work_2", "a" * 41, "..", "x/y")}
 
-    assert (lacking.status, lacking.out, "product.github" in lacking.err) == (1, "", True)
+    assert (lacking.status, lacking.out, lacking.err.startswith("coduck: product.github.repo")) == (1, "", True)
     assert sf.outcome(missing) == (1, "", f"coduck: the sync config cannot be read from {tmp_path / 'nowhere.toml'}: No such file or directory\n")
+    assert sf.outcome(no_text) == (1, "", "coduck: the sync config is no text in UTF-8\n")
     assert {name: sf.outcome(ran) for name, ran in named.items()} == {name: (1, "", f"coduck: {name} is no name of a sync config: a to z, digits and single hyphens, at most 40 characters\n") for name in named}
+    assert (registered(), kept_files(), sync.github.requests()) == ({}, [], [])
+
+
+def test_new_refuses_a_sync_config_that_fails_a_check_of_its_own(sync, every_attribute, isolated, tmp_path):
+    """Each check of a sync config that needs neither side refuses the registration with the key at fault: a path
+    that create_in makes and glob does not match, comments among the fields of a sync config for files, a value in
+    two rows of one side of a mapping, and for CoDuck a local value of a state row that is none of the seven
+    states. Nothing is registered, and GitHub is asked nothing."""
+    gs.seeded(isolated)
+    sync.github.repo(REPO)
+    folder = tmp_path / "issues"
+    folder.mkdir()
+    twice = '[[sync.value_mappings.state]]\nlocal = "paused"\ngithub = "Todo"\n\n[[sync.value_mappings.state]]\nlocal = "todo"\ngithub = "Todo"\n'
+    wrong = {
+        "product.files.create_in": f'format = 1\n\n[product.files]\nglob = "{folder}/*.md"\ncreate_in = "{folder}/{{number}}.txt"\n\n[product.github]\nrepo = "{REPO}"\n',
+        "sync.fields.1": gs.files_config(folder, more='[sync]\nfields = ["comments"]\n'),
+        "sync.value_mappings.state.2.github": gs.coduck_config(more=twice),
+        "sync.value_mappings.state.1.local": gs.coduck_config(more='[[sync.value_mappings.state]]\nlocal = "doing"\ngithub = "In progress"\n'),
+    }
+
+    refused = {key: every_attribute("gh", "sync", "new", f"wrong-{at}", sync.written(f"wrong-{at}", text)) for at, (key, text) in enumerate(wrong.items())}
+
+    assert {key: (ran.status, ran.out, ran.err.startswith(f"coduck: {key}")) for key, ran in refused.items()} == dict.fromkeys(wrong, (1, "", True))
     assert (registered(), kept_files(), sync.github.requests()) == ({}, [], [])
 
 
@@ -215,7 +242,8 @@ def test_new_refuses_a_product_that_does_not_exist_and_creates_none(sync, isolat
 def test_new_refuses_a_repository_that_gh_cannot_read_and_creates_none(sync, isolated, tmp_path):
     """A repository that does not exist, or that the login of gh may not see, is refused with what GitHub answered,
     for the repository of the sync config and for the one in which it creates twins; so is one whose issues are
-    turned off, and one that GitHub cannot answer for now. Nothing is registered, and no request wrote."""
+    turned off, one that GitHub cannot answer for now, and a gh whose login GitHub refuses. Nothing is registered,
+    and no request wrote."""
     gs.seeded(isolated)
     sync.github.repo(REPO)
     sync.github.repo(OTHER_REPO)
@@ -229,6 +257,8 @@ def test_new_refuses_a_repository_that_gh_cannot_read_and_creates_none(sync, iso
     refused = {name: sync.run(tmp_path, "gh", "sync", "new", name, file) for name, file in (("absent", absent), ("creating", creating), ("closed", closed))}
     sync.github.refuse("repository", 502, "Bad Gateway")
     unreached = sync.run(tmp_path, "gh", "sync", "new", "work", sync.written("work", gs.coduck_config()))
+    sync.github.refuse("user", 401, "Bad credentials")
+    logged_out = sync.run(tmp_path, "gh", "sync", "new", "work", sync.written("work", gs.coduck_config()))
 
     gone = f"coduck: gh cannot read the repository acme/absent as {gh.LOGIN}: GitHub answered 404, Not Found; the GitHub sync makes no repository\n"
     assert {name: sf.outcome(ran) for name, ran in refused.items()} == {
@@ -237,6 +267,7 @@ def test_new_refuses_a_repository_that_gh_cannot_read_and_creates_none(sync, iso
         "closed": (1, "", f"coduck: the repository {OTHER_REPO} has no issues: they are turned off in its settings on GitHub\n"),
     }
     assert sf.outcome(unreached) == (1, "", f"coduck: gh cannot read the repository {REPO} as {gh.LOGIN} now: GitHub answered 502: Bad Gateway\n")
+    assert sf.outcome(logged_out) == (1, "", "coduck: gh cannot read the login of gh: GitHub answered 401, Bad credentials\n")
     assert (registered(), kept_files(), writes(sync.github), sync.github.holds()) == ({}, [], [], before)
 
 

@@ -8,7 +8,7 @@ each use."""
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO
@@ -72,19 +72,6 @@ def github_side(config: Config) -> str:
     return str(config.repo if config.root == "product" else config.github_project)
 
 
-def read_file(file: Path) -> bytes:
-    """The bytes of the file a sync config is registered from, which must be text in UTF-8."""
-    try:
-        raw = file.read_bytes()
-    except OSError as error:
-        raise common.Refused(f"the sync config cannot be read from {file}: {error.strerror or error}") from None
-    try:
-        raw.decode("utf-8")
-    except UnicodeDecodeError:
-        raise common.Refused(f"the sync config in {file} is no text in UTF-8") from None
-    return raw
-
-
 def state_repository(config: Config) -> str | None:
     """Rules 718 to 720: the state repository a sync config belongs to, the current one for CoDuck and none for
     files, once its local side is there. For files, the folder that the pattern starts from exists, and nothing of
@@ -142,19 +129,39 @@ def bound(config: Config, repo: str, statuses: tuple[syncvalues.Status, ...] | N
     return {value: ids[value] for value in (*named, *(value for row in syncvalues.BUILT_IN for value in row.github)) if value in ids}
 
 
-def register(name: str, file: Path, replaces: str | None, public: bool, out: TextIO) -> int:
-    """Rules 715 to 721, section 5.12 of the design: registers the sync config in FILE under NAME, once every check
-    holds, and writes nothing to either side. The checks that ask GitHub nothing come first: the name, the file as
-    syncconfig reads it, no sync config of the name, the sync config that NAME replaces, the local side, and no other
-    sync config of the same local issue store that maps a value differently. Then gh reads the repository and the one
-    twins are created in, each with a login that may write issues there, the issue statuses that the rows name, and
-    whether a public repository was agreed to. Only then the database changes: the issue statuses of the repository
-    are kept, the sync config is registered with the ids of the issue statuses it names, and the one it replaces is
-    retired and hands over the time up to which it read GitHub."""
+@dataclass(frozen=True)
+class Registration:
+    """A sync config that passed every check of its registration but the agreement to a public repository: the name
+    and the bytes it is registered with, the sync config they give, the state repository it belongs to, None for
+    files, the key of its local issue store, the sync config it replaces, the issue statuses of its repository with
+    the ids of those it knows by name, and whether the repository in which it creates twins is public."""
+
+    name: str
+    raw: bytes
+    config: Config
+    repository: str | None
+    store_key: str
+    replaces: str | None
+    repo: str
+    statuses: tuple[syncvalues.Status, ...] | None
+    ids: Mapping[str, str]
+    public: bool
+
+
+def registration(name: str, raw: bytes, replaces: str | None) -> Registration:
+    """Rules 715 to 721, section 5.12 of the design: the checks of a sync config that is to be registered under
+    NAME from the bytes of its file, in the place of the sync config that replaces names. It writes nothing
+    anywhere. The checks that ask GitHub nothing come first: the name, the file as syncconfig reads it, no sync
+    config of the name, the sync config it replaces, the local side, and no other sync config of the same local
+    issue store that maps a value differently. Then gh reads the repository and the one twins are created in, each
+    with a login that may write issues there, and the issue statuses that the rows name."""
     if NAME.fullmatch(name) is None:
         raise common.Refused(f"{name} is no name of a sync config: a to z, digits and single hyphens, at most 40 characters")
-    raw = read_file(file)
-    config = syncconfig.checked(syncconfig.parsed(raw.decode("utf-8")), Path.home())
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise common.Refused("the sync config is no text in UTF-8") from None
+    config = syncconfig.checked(syncconfig.parsed(text), Path.home())
     db = syncdb.Db()
     rows = {row["name"]: row for row in db.configs()}
     if name in rows:
@@ -167,7 +174,8 @@ def register(name: str, file: Path, replaces: str | None, public: bool, out: Tex
         raise common.Refused(syncdb.unknown(replaces))
     if replaces is not None and rows[replaces]["retired"] is not None:
         raise common.Refused(f"the sync config {replaces} is retired already, so no sync config takes its place")
-    if config.root == "project" or config.repo is None:
+    repo = config.repo
+    if config.root == "project" or repo is None:
         raise common.Refused("the sync config is rooted in a project, and this version of the GitHub sync syncs products alone")
     repository = state_repository(config)
     key = syncconfig.store_key(config, repository)
@@ -179,21 +187,35 @@ def register(name: str, file: Path, replaces: str | None, public: bool, out: Tex
             raise common.Refused(f"the sync config {other['name']} is of the same local issue store and maps a value differently: {differs}; two sync configs of one local issue store map every value alike")
     github = syncgithub.GitHub()
     login = answered("the login of gh", github.login)
-    read = writable(github, login, config.repo)
-    creates = read if config.create_repo == config.repo else writable(github, login, config.create_repo)
-    statuses = answered(f"the issue statuses of the repository {config.repo}", lambda: github.statuses(str(config.repo)))
-    ids = bound(config, config.repo, statuses)
-    if not creates.private and not public:
-        raise common.Refused(f"the repository {config.create_repo}, in which the sync config creates twins, is public, so anyone can read everything that is synced there; agree to that with -y")
+    read = writable(github, login, repo)
+    creates = read if config.create_repo == repo else writable(github, login, config.create_repo)
+    statuses = answered(f"the issue statuses of the repository {repo}", lambda: github.statuses(repo))
+    return Registration(name, raw, config, repository, key, replaces, repo, statuses, bound(config, repo, statuses), not creates.private)
+
+
+def register(name: str, file: Path, replaces: str | None, public: bool, out: TextIO) -> int:
+    """Rules 715 to 717: registers the sync config in FILE under NAME once every check of its registration holds
+    and, where the repository in which it creates twins is public, that was agreed to. It writes nothing to either
+    side. Only then the database changes, in one transaction: the issue statuses of the repository are kept, the
+    sync config is registered with the ids of the issue statuses it knows by name, and the one it replaces is
+    retired and hands over the time up to which it read the repository."""
+    try:
+        raw = file.read_bytes()
+    except OSError as error:
+        raise common.Refused(f"the sync config cannot be read from {file}: {error.strerror or error}") from None
+    found = registration(name, raw, replaces)
+    if found.public and not public:
+        raise common.Refused(f"the repository {found.config.create_repo}, in which the sync config creates twins, is public, so anyone can read everything that is synced there; agree to that with -y")
+    db = syncdb.Db()
     with db.transaction():
-        db.keep_statuses(config.repo, statuses)
-        db.register(name, raw, config, key, repository, replaces, ids)
+        db.keep_statuses(found.repo, found.statuses)
+        db.register(name, raw, found.config, found.store_key, found.repository, replaces, found.ids)
         if replaces is not None:
             db.retire(replaces)
-            since, etag = db.read_of(replaces, config.repo)
+            since, etag = db.read_of(replaces, found.repo)
             if since is not None:
-                db.keep_read(name, config.repo, since, etag)
-    print(f"registered sync config {name}: {local_side(config, repository)} with {github_side(config)}", file=out)
+                db.keep_read(name, found.repo, since, etag)
+    print(f"registered sync config {name}: {local_side(found.config, found.repository)} with {github_side(found.config)}", file=out)
     if replaces is not None:
         print(f"retired sync config {replaces}, from whose last read of GitHub {name} goes on", file=out)
     # The GitHub sync: the plan of a first sync run, printed here.

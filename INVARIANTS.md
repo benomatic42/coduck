@@ -891,9 +891,11 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   an issue without an issue status has a word of `syncvalues.PLAIN`. `paced` wraps the call so that the request
   after a write starts no sooner than the pause, a query of GraphQL being no write (rule 694); `syncgithub.py`
   stands before `syncrun.py` in the order, so the pause comes as a function and no constant is imported.
-- A sync config is registered by `syncrun.register` alone (rules 715 to 721), which `coduck gh sync new` runs: it
-  makes every check that asks GitHub nothing before its first request, sends requests that read alone (the login,
-  the repository, its issue statuses), and changes the database only once every check held, so that a refused
+- A sync config is registered by `syncrun.register` alone (rules 715 to 721), which `coduck gh sync new` runs. Its
+  checks are `syncrun.registration`, which writes nothing anywhere, so that whatever registers a sync config runs
+  the same checks first: it makes every check that asks GitHub nothing before its first request and sends requests
+  that read alone (the login, the repository, its issue statuses). `register` changes the database only once every
+  check held and a public repository was agreed to, in one transaction, so that a refused
   registration leaves nothing registered and a registration writes nothing to either side. It creates no product
   and no repository. It registers a sync config for CoDuck under the state repository that is current then, read
   after the recovery of its log of actions, which no row of `coduck gh sync` runs as it starts (`recovers=False`),
