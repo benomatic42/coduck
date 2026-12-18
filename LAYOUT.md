@@ -184,7 +184,8 @@ page file or fixtures file an entry of its own.
   merge of one sync attribute of one pair (`merge`, which answers a `Merged`). A text is merged by lines through a
   `Merger` passed in, so the module runs no git. It is pure as `syncconfig.py` is, which it may import.
 - `src/coduck/syncplan.py`: the plan of a sync run of the GitHub sync, as functions of values: the pairs read from
-  the twin fields and the pairs cache (`read_pairs`, a `Reading`), the five sets of a sync config (`sets`), the
+  the twin fields and the pairs cache (`read_pairs`, a `Reading`, and `read_world`, the reading of a World, in
+  which a twin that moved is the issue at the address it has now), the five sets of a sync config (`sets`), the
   steps of a sync run in their order with the cap on creates (`plan`, of a `World`, and `pair_steps` for one pair
   merged anew, with `merges`, the merge of each of its sync attributes), what finishing an open step of the sync log
   does (`recovery`), the membership of the project of a project sync, the sets of comments of a mirrored thread, and
