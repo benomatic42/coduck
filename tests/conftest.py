@@ -96,9 +96,10 @@ def isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Isolation:
     state = tmp_path / "state"
     # Rule 546: inside herdr these name the real herdr, its socket and its workspace, which no test may reach.
     for name in list(os.environ):
-        # A forwarded ssh agent can hold git's ssh signing until someone on another machine approves it, and uv's tool
-        # folders name the machine's own installed command, which a test that reaches coduck upgrade must never see.
-        if name.startswith(("GIT_", "XDG_", "HERDR_")) or name in ("SSH_AUTH_SOCK", "SSH_AGENT_PID", "UV_TOOL_DIR", "UV_TOOL_BIN_DIR"):
+        # A forwarded ssh agent can hold git's ssh signing until someone on another machine approves it, uv's tool
+        # folders name the machine's own installed command, which a test that reaches coduck upgrade must never see,
+        # and CODUCK_STATE_HOME names the machine's own state folder.
+        if name.startswith(("GIT_", "XDG_", "HERDR_")) or name in ("SSH_AUTH_SOCK", "SSH_AGENT_PID", "UV_TOOL_DIR", "UV_TOOL_BIN_DIR", "CODUCK_STATE_HOME"):
             monkeypatch.delenv(name)
     for name, value in git_config(NAMES).items():
         monkeypatch.setenv(name, value)

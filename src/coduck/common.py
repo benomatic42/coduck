@@ -11,6 +11,7 @@ import random
 import re
 import secrets
 import time
+import tomllib
 from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
@@ -45,6 +46,10 @@ SIGNAL_FORM = re.compile(r"[0-9a-f]{16}")
 # Rules 405 to 407: the file of the machine that names the current state repository, the folder that holds every
 # state repository but default, which is the state folder itself, and the form of a name.
 CURRENT = "current"
+# Rule 405: what configures the program on this machine, apart from the data: config.toml in coduck's folder of
+# $XDG_CONFIG_HOME, else of ~/.config, and the variable that names the state folder for one process.
+CONFIG_FILE = "config.toml"
+STATE_HOME = "CODUCK_STATE_HOME"
 REPOSITORIES = "repositories"
 DEFAULT_REPOSITORY = "default"
 REPOSITORY_NAME = re.compile(r"(?=[a-z0-9-]{1,40}\Z)[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -163,10 +168,51 @@ def seconds(when: str) -> int:
     return int(datetime.fromisoformat(when).timestamp())
 
 
+def config_path() -> Path:
+    """Rule 405: CoDuck's own config file, config.toml in the folder coduck of $XDG_CONFIG_HOME, else of ~/.config."""
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "coduck" / CONFIG_FILE
+
+
+def tool_config() -> dict:
+    """Rule 405: what config.toml holds, a table; none where there is no such file. It configures the program on this
+    machine, and never what is written into the data, which the settings of a state repository say. A key it does not
+    know is left alone, so that an older version reads the file of a newer one. Refused, naming the file, where it
+    cannot be read or is no TOML."""
+    where = config_path()
+    try:
+        text = where.read_text(encoding="utf-8")
+    except (FileNotFoundError, NotADirectoryError):
+        return {}
+    except (OSError, UnicodeError) as error:
+        raise Refused(f"CoDuck's config file {where} cannot be read: {getattr(error, 'strerror', None) or error}") from None
+    try:
+        return tomllib.loads(text)
+    except tomllib.TOMLDecodeError as error:
+        raise Refused(f"CoDuck's config file {where} is no TOML: {error}") from None
+
+
 def state_dir(name: str = "coduck") -> Path:
     """Rule 405: the state folder of the machine, which holds the key of runs, the folders of runs, current, the list
-    repos and the state repositories."""
-    return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / name
+    repos and the state repositories: the folder that CODUCK_STATE_HOME names, for one process and those it starts,
+    else the one the key folder of the table state in config.toml names, for every process of the user, else
+    $XDG_STATE_HOME/coduck, else ~/.local/state/coduck. A ~ at the start of the key is the home folder. Refused where
+    either names no absolute path. Any other NAME is found under XDG_STATE_HOME alone, as before."""
+    xdg = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / name
+    if name != "coduck":
+        return xdg
+    named = os.environ.get(STATE_HOME)
+    if named:
+        if not Path(named).is_absolute():
+            raise Refused(f"{STATE_HOME} names {named!r}, which is no absolute path; name the state folder by its full path")
+        return Path(named)
+    table = tool_config().get("state", {})
+    folder = table.get("folder") if isinstance(table, dict) else None
+    if folder is None:
+        return xdg
+    given = (Path(folder).expanduser() if folder.startswith("~") else Path(folder)) if isinstance(folder, str) and folder else None
+    if given is None or not given.is_absolute():
+        raise Refused(f"the key folder of the table state in {config_path()} is {folder!r}, which is no absolute path; write the full path of the state folder there")
+    return given
 
 
 # The state repository a command or the server works on, read from current as it started (rule 407): the state

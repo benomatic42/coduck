@@ -495,7 +495,8 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   shows and the listing's version when the signal moved, and every three seconds while its tab is shown, for a branch
   moved in a clone, which moves no signal. The only state the server keeps outside git is the reviewer's drafts, keyed
   by a review's opening version, the registry of clones, the key that guards runs, and the folders of runs while they
-  go, under `~/.local/state/coduck/` (`XDG_STATE_HOME` moves it), beside `write.lock`, which holds nothing, the log of
+  go, under `~/.local/state/coduck/` (`CODUCK_STATE_HOME`, the key `folder` of `[state]` in `config.toml` and
+  `XDG_STATE_HOME` move it, in that order), beside `write.lock`, which holds nothing, the log of
   actions, `repos`, the list of registered repos of the versions before 1.0.0, which nothing writes and only the
   migration reads, and `changed`, the signal of a change, which is no record. That folder is the machine's
   (`common.state_dir`): the key, the folders of runs, `repos`, the folder of the GitHub sync, `gh-sync/` (rule 675),

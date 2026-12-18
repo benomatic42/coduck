@@ -313,6 +313,7 @@ def test_only_messages_can_be_posted_for_the_reviewer(repo, coduck, server, isol
         ("server", "run"): (repo.worktree, ("-p", "0")),
         ("server", "key"): (repo.worktree, ()),
         ("state", "list"): (repo.worktree, ()),
+        ("state", "folder"): (repo.worktree, ()),
         ("state", "switch"): (repo.worktree, ("default",)),
         ("state", "join"): (repo.worktree, ("team", str(tmp_path / "remotes" / "joined.git"))),
         ("state", "remote", "show"): (repo.worktree, ()),

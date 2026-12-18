@@ -471,22 +471,24 @@ CoDuck has six settings, all git configuration keys, and reads them in one place
 repository, with git's own layering, so that the state repository's own configuration wins over the user's, and the
 user's over the machine's, and a setting in git's environment wins over all of them. The configuration of a clone, or of
 the folder a command runs in, is never read. Before the state repository exists, only the user's and the machine's are
-read. Two of the settings are names, below; three, `coduck.runseconds`, `coduck.runmemory` and `coduck.rundisk`, are
-the limits of a run, under "Running code blocks"; and `coduck.skillpath`, which may be set more than once, names the
-files that `coduck upgrade` writes the skill to, under "Upgrading". `coduck.webuser` is the name the server writes
-as, the name of whoever acts in the page; it defaults to git's `user.name`, read the same way, and the server refuses to
-start when neither is set. `coduck.cliuser` is the name a `coduck` command writes as when its `-n NAME` gives none; it
+read. Two of the settings are names, below; three, `coduck.runseconds`, `coduck.runmemory` and `coduck.rundisk`, are the
+limits of a run, under "Running code blocks"; and `coduck.skillpath`, which may be set more than once, names the files
+that `coduck upgrade` writes the skill to, under "Upgrading". `coduck.webuser` is the name the server writes as, the
+name of whoever acts in the page; it defaults to git's `user.name`, read the same way, and the server refuses to start
+when neither is set. `coduck.cliuser` is the name a `coduck` command writes as when its `-n NAME` gives none; it
 defaults to `agent`, and the sessions that pass no name share it. A name is one line that git stores as a commit's
 author exactly as given: no `<` or `>`, and no white space, control character or one of `,:;"'\` at either end, the
 characters git trims from a name (it keeps a `.`). The server and every command but `review list`, `issue list`, `issue
 inbox`, `issue show`, `issue comments`, `project list`, `project show`, `project comments`, `product list`, `product
-show`, `server key`, `state list`, `state switch`, `state join`, `state remote show`, `state remote set`, `state remote
-remove`, `state backup`, `state migrate`, `state problems`, `held list`, `held retry`, `held drop`, `link`, `changes`,
-`skill`, `docs`, `version`, `upgrade`, `gh pr link`, `gh pr watch`, `gh sync show`, `gh sync status`, `gh sync diff`,
-`gh sync take`, `gh sync retry`, `gh sync log`, `gh sync retire`, `herdr marks watch`, `herdr marks once` and
-`herdr marks line`, which read no names (`issue show` and `project show` read them with `-u`, and `state migrate` for
-a review in format 1 alone), refuse to run when the two names are equal, ignoring case, so `agent` and `AGENT` clash; a
-command refuses the same way a name from `-n` that is the web user's. CoDuck reads no environment variables of its own.
+show`, `server key`, `state list`, `state folder`, `state switch`, `state join`, `state remote show`, `state remote
+set`, `state remote remove`, `state backup`, `state migrate`, `state problems`, `held list`, `held retry`, `held drop`,
+`link`, `changes`, `skill`, `docs`, `version`, `upgrade`, `gh pr link`, `gh pr watch`, `gh sync show`, `gh sync status`,
+`gh sync diff`, `gh sync take`, `gh sync retry`, `gh sync log`, `gh sync retire`, `herdr marks watch`, `herdr marks
+once` and `herdr marks line`, which read no names (`issue show` and `project show` read them with `-u`, and `state
+migrate` for a review in format 1 alone), refuse to run when the two names are equal, ignoring case, so `agent` and
+`AGENT` clash; a command refuses the same way a name from `-n` that is the web user's. The one environment variable of
+its own, `CODUCK_STATE_HOME`, and its config file name the state folder, as "Where the state folder is" in the reference
+says.
 
 Agents that pass their session's name with `-n` need no `coduck.cliuser`. To show the reviewer in the page as `Ada`
 rather than as their `user.name`, set `coduck.webuser`, for every user of the machine, for your own user, or in the

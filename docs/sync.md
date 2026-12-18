@@ -342,8 +342,8 @@ nothing written: run the command again.
 
 ## What the sync keeps on this machine
 
-The sync keeps its own files in the folder `gh-sync` of CoDuck's state folder, `$XDG_STATE_HOME/coduck/gh-sync/`,
-else `~/.local/state/coduck/gh-sync/`:
+The sync keeps its own files in the folder `gh-sync` of CoDuck's [state folder](reference.md#where-the-state-folder-is), by default
+`~/.local/state/coduck/gh-sync/`:
 
 - `sync.db`, one SQLite database for every sync config and every local issue store of the machine. It holds the
   registered sync configs, the pairs with what both issues of each held when they were last equal, what the sync

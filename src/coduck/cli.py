@@ -513,6 +513,11 @@ def state_list_arguments(sub: argparse.ArgumentParser) -> None:
     sub.add_argument("-j", dest="json", action="store_true", help="print JSON: current, the name of the current one, and repositories, each with its name, the URL of its remote or null where there is none, and its ids as the list says them")
 
 
+def state_folder_arguments(sub: argparse.ArgumentParser) -> None:
+    sub.description = "Print the state folder of this machine, which holds every state repository, on one line: the folder CODUCK_STATE_HOME names, else the key folder of the table state in CoDuck's config file, $XDG_CONFIG_HOME/coduck/config.toml or ~/.config/coduck/config.toml, else $XDG_STATE_HOME/coduck, else ~/.local/state/coduck."
+    sub.add_argument("-j", dest="json", action="store_true", help="print JSON: folder, the state folder, and from, what put it there: env, config or default")
+
+
 def state_switch_arguments(sub: argparse.ArgumentParser) -> None:
     sub.description = "Make the state repository NAME the current one, which every command works on from then on. A server started before keeps serving the one it started on."
     sub.add_argument("name", metavar="NAME", help="the state repository to make current")
@@ -1541,6 +1546,19 @@ def state_repositories(args: argparse.Namespace) -> int:
     return 0
 
 
+def state_folder(args: argparse.Namespace) -> int:
+    """Rule 405: the state folder of this machine, and what put it there, so that a script, as deploy/backup.sh, and a
+    person find it as every command does. It reads no screen name."""
+    folder = common.state_dir()
+    if args.json:
+        table = common.tool_config().get("state")
+        source = "env" if os.environ.get(common.STATE_HOME) else "config" if isinstance(table, dict) and "folder" in table else "default"
+        print_json({"folder": str(folder), "from": source})
+    else:
+        print(folder)
+    return 0
+
+
 def switch_command(name: str) -> int:
     """Rules 407, 409 and 410: makes the state repository NAME current, by a new file and a rename of current, and
     says what a server started before serves. It reads no screen name."""
@@ -2462,6 +2480,7 @@ COMMANDS = (
     Command(("server", "run"), "run the review server", server_run_arguments, server_run, caller=True, loop=True),
     Command(("server", "key"), "print the key that running code needs", server_key_arguments, server_key, names=False),
     Command(("state", "list"), "list the state repositories on this machine", state_list_arguments, state_repositories, names=False),
+    Command(("state", "folder"), "print the state folder of this machine", state_folder_arguments, state_folder, names=False),
     Command(("state", "switch"), "change the current state repository", state_switch_arguments, state_switch, names=False),
     # A join writes nothing of the state repository that is current as it starts, its recovery among them.
     Command(("state", "join"), "join a state repository from its remote", state_join_arguments, state_join, names=False, loop=True, recovers=False),

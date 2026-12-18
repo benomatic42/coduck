@@ -152,12 +152,13 @@ def test_backup_script_says_a_state_repository_it_cannot_bundle_and_exits_1(codu
 
 
 def test_backup_script_runs_the_coduck_of_the_home_and_fails_where_there_is_none(coduck, isolated, tmp_path):
-    """Rule 412: the script runs coduck state backup, by the command an install leaves in the home before one on the
-    path, so that the backup holds the write lock; where no coduck can be found it says it cannot bundle and exits 1."""
+    """Rules 405 and 412: the script asks coduck state folder where the state folder is and runs coduck state backup,
+    by the command an install leaves in the home before one on the path, so that it finds the folder as every command
+    does and the backup holds the write lock; where no coduck can be found it says it cannot find the folder and exits
+    1."""
     coduck.ok(tmp_path, "product", "new", "-t", "CoDuck")
     ran_by = tmp_path / "ran-by-the-home"
     executable(isolated.home / ".local" / "bin" / "coduck", f'#!/bin/sh\necho "$@" >> {ran_by}\nexec {sys.executable} -m coduck "$@"\n')
-    state = isolated.state / "coduck" / "state.git"
     # A path with what the script needs but coduck: a folder of links to bash's own tools.
     tools = tmp_path / "tools"
     tools.mkdir()
@@ -173,9 +174,9 @@ def test_backup_script_runs_the_coduck_of_the_home_and_fails_where_there_is_none
     alone = subprocess.run([bash, str(DEPLOY / "backup.sh"), str(tmp_path / "alone")], stdin=subprocess.DEVNULL, capture_output=True, text=True, env=os.environ | {"PATH": str(tools)}, timeout=60, check=False)
 
     assert (ran.returncode, ran.stdout, ran.stderr) == (0, f"wrote main of the state repository to {bundle_of_the_store(tmp_path / 'bundles')}\n", "")
-    assert ran_by.read_text() == f"state backup {tmp_path / 'bundles' / 'state'} default\n"
+    assert ran_by.read_text() == f"state folder\nstate backup {tmp_path / 'bundles' / 'state'} default\n"
     assert (alone.returncode, alone.stdout) == (1, "")
-    assert failures(alone) == [f"FAILED bundle of the state repository {state}"]
+    assert failures(alone) == ["FAILED to find the state folder"]
     assert not bundle_of_the_store(tmp_path / "alone").exists()
 
 

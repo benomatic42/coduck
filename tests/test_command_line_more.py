@@ -226,6 +226,7 @@ NO_NAMES = {
     ("product", "show"): (PRODUCT,),
     ("server", "key"): (),
     ("state", "list"): (),
+    ("state", "folder"): (),
     ("state", "switch"): ("default",),
     ("state", "join"): ("team", "NOWHERE"),
     ("state", "remote", "show"): (),

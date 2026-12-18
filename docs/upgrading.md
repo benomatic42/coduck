@@ -239,8 +239,8 @@ git config --global --add coduck.skillpath ~/.agents/skills/coduck/SKILL.md
 
 ## Going back
 
-The backup is the folder `backups/before-VERSION/` of CoDuck's state folder, `~/.local/state/coduck/`, or
-`$XDG_STATE_HOME/coduck/` where that is set: the bundle `state.bundle` and the files beside it, as
+The backup is the folder `backups/before-VERSION/` of CoDuck's [state folder](reference.md#where-the-state-folder-is), by default
+`~/.local/state/coduck/`: the bundle `state.bundle` and the files beside it, as
 `coduck state backup` writes them. A later upgrade to the same version replaces it, but a run after the install,
 which takes no backup, leaves it as it is.
 

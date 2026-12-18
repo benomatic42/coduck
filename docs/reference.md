@@ -2845,7 +2845,7 @@ pane with no title shows no session. A review belongs to the session of its auth
 (see [Names](#names)), unless `owners.json` names another; a review whose name holds a control character is passed
 over, since its name would be written to terminals.
 
-What the integration keeps lives in `herdr/` of CoDuck's state folder, `$XDG_STATE_HOME/coduck/herdr/`, else
+What the integration keeps lives in `herdr/` of CoDuck's [state folder](#where-the-state-folder-is), by default
 `~/.local/state/coduck/herdr/`, and in no state repository, backup or migration. Each file is written to a scratch
 file beside it and renamed into place.
 
@@ -2927,7 +2927,7 @@ ships in the package as `stored/syncconfig/1/syncconfig.schema.json`. Every requ
 carries, with the login you gave gh, and CoDuck holds no credential; the server has no part in the sync and no
 route for it.
 
-What the sync keeps is in `gh-sync/` of CoDuck's state folder, `$XDG_STATE_HOME/coduck/gh-sync/`, else
+What the sync keeps is in `gh-sync/` of CoDuck's [state folder](#where-the-state-folder-is), by default
 `~/.local/state/coduck/gh-sync/`, in no state repository, backup or migration: the database `sync.db`, each sync
 config as it was registered in `configs/NAME.toml`, `lock`, which one sync run holds at a time, and `open/NAME/`,
 the folder of open items of each sync config.
@@ -4001,8 +4001,8 @@ projects](#comments-on-issues-and-projects).
 
 ### The state repository
 
-- It is the bare git repository `state.git` in the state folder: `~/.local/state/coduck/state.git`, or
-  `$XDG_STATE_HOME/coduck/state.git` when that is set. Its branch `main` holds every product, project and issue, one
+- It is the bare git repository `state.git` in the [state folder](#where-the-state-folder-is), by default
+  `~/.local/state/coduck/state.git`. Its branch `main` holds every product, project and issue, one
   file each, and the files attached to them and to reviews under `assets/` (see [Attached files](#attached-files));
   each review is a ref beside it, `refs/coduck/branches/PRODUCT/BRANCH/@N`, or `refs/coduck/reviews/NAME` for a
   review opened before 1.5.0 (see [How a review is
@@ -4787,13 +4787,13 @@ every run it has.
 
 ## Settings
 
-CoDuck has six settings, all git configuration keys, and reads them in one place: the git configuration of the
-state repository, with git's own layering, so that each can be set in the state repository, for a user or for a
-machine, the state repository's own configuration winning over the user's and the user's over the machine's, and a
-setting in git's environment winning over all of them. The configuration of a clone, or of the folder a command runs
-in, is never read, so that every command and the server read the same names and limits wherever they run. Before
-the state repository exists, only the user's and the machine's are read. CoDuck reads no environment variables of
-its own.
+CoDuck has six settings, all git configuration keys, and reads them in one place: the git configuration of the state
+repository, with git's own layering, so that each can be set in the state repository, for a user or for a machine,
+the state repository's own configuration winning over the user's and the user's over the machine's, and a setting in
+git's environment winning over all of them. The configuration of a clone, or of the folder a command runs in, is
+never read, so that every command and the server read the same names and limits wherever they run. Before the state
+repository exists, only the user's and the machine's are read. CoDuck reads one environment variable of its own,
+`CODUCK_STATE_HOME`, below.
 
 - `coduck.webuser`: the name the page writes as. It defaults to git's `user.name`, and the server refuses to
   start when neither is set, and then says to set `coduck.webuser`.
@@ -4821,15 +4821,15 @@ git -C ~/.local/state/coduck/state.git config coduck.webuser Ada
 A name is one line that git stores as given: not empty, no `<` or `>`, and no white space, control character or one of
 `,:;"'\` at either end; a name that `-n` gives too. The two names must differ, ignoring case: the server and every
 command but `review list`, `issue list`, `issue inbox`, `issue show`, `issue comments`, `project list`, `project show`,
-`project comments`, `product list`, `product show`, `server key`, `state list`, `state switch`, `state join`, `state
-remote show`, `state remote set`, `state remote remove`, `state backup`, `state migrate`, `state problems`, `held list`,
-`held retry`, `held drop`, `link`, `changes`, `skill`, `docs`, `version`, `upgrade`, `gh pr link`, `gh pr watch`,
-`gh sync show`, `gh sync status`, `gh sync diff`, `gh sync take`, `gh sync retry`, `gh sync log`, `gh sync retire`,
-`herdr marks watch`, `herdr marks once` and `herdr marks line`, which read no names (`issue show` and `project
-show` read them with `-u`, and `state migrate` for a review in format 1 alone), refuse to run when they are equal, since
-one thread could then show the same name on both sides. For the same reason a command refuses a name from `-n` that is
-the reviewer's (see [Names](#names)). `gh sync new` and `gh sync list` read the names only for a sync config for
-CoDuck, `list` only with ISSUE, so a machine that syncs files alone runs them whatever the names are.
+`project comments`, `product list`, `product show`, `server key`, `state list`, `state folder`, `state switch`, `state
+join`, `state remote show`, `state remote set`, `state remote remove`, `state backup`, `state migrate`, `state
+problems`, `held list`, `held retry`, `held drop`, `link`, `changes`, `skill`, `docs`, `version`, `upgrade`, `gh pr
+link`, `gh pr watch`, `gh sync show`, `gh sync status`, `gh sync diff`, `gh sync take`, `gh sync retry`, `gh sync log`,
+`gh sync retire`, `herdr marks watch`, `herdr marks once` and `herdr marks line`, which read no names (`issue show` and
+`project show` read them with `-u`, and `state migrate` for a review in format 1 alone), refuse to run when they are
+equal, since one thread could then show the same name on both sides. For the same reason a command refuses a name from
+`-n` that is the reviewer's (see [Names](#names)). `gh sync new` and `gh sync list` read the names only for a sync
+config for CoDuck, `list` only with ISSUE, so a machine that syncs files alone runs them whatever the names are.
 
 The remote of the state repository is no setting of CoDuck's: it is git's own key `remote.origin.url` in the state
 repository's own configuration, read from that file alone; see [The remote of the state
@@ -4838,6 +4838,29 @@ repository](#the-remote-of-the-state-repository).
 A review records the side of every write, so a change of `coduck.webuser` changes nothing in the reviews that
 exist: what the reviewer wrote under the old name stays the reviewer's, and what the page writes from then on
 carries the new name.
+
+### Where the state folder is
+
+The state folder holds every state repository of the machine, with what the machine keeps beside them. Every command,
+the server and `deploy/backup.sh` find it the same way, before they read any setting of a state repository:
+
+1. the folder that `CODUCK_STATE_HOME` names, for one process and those it starts, as a test or a scratch run;
+2. else the key `folder` of the table `[state]` in CoDuck's config file, `$XDG_CONFIG_HOME/coduck/config.toml`, else
+   `~/.config/coduck/config.toml`, for every process of the user, the service among them;
+3. else `$XDG_STATE_HOME/coduck`, else `~/.local/state/coduck`.
+
+```toml
+[state]
+folder = "/srv/coduck"
+```
+
+Both name an absolute path, the key with a `~` at its start for the home folder; anything else is refused, naming it,
+and so is a config file that cannot be read or is no TOML. The config file configures the program on this machine,
+never what is written into the data, which the settings above say; a key or a table it does not know is left alone.
+The config file wins over `XDG_STATE_HOME`, which many setups set for other programs, so a scratch run that must not
+touch the real state sets `CODUCK_STATE_HOME`. `coduck state folder` prints the folder, and with `-j` also where it
+came from: `env`, `config` or `default`. To move an existing state folder, stop the server, move the folder, set the
+key and start the server again.
 
 ## How a review is stored
 
@@ -5160,7 +5183,7 @@ each a fast forward of what the remote holds.
 - **In the clone**: the branch under review, its base and its commits, which the review reads; nothing of the review.
 - **On its remote**, when it has one: a copy of `main`, of the reviews, of the comments refs and of the pins ref as
   the last push that went through sent them.
-- **On the server's disk**, under `~/.local/state/coduck/`, or `$XDG_STATE_HOME/coduck/` when that is set: the
+- **On the server's disk**, in the [state folder](#where-the-state-folder-is), by default `~/.local/state/coduck/`: the
   reviewer's drafts (`drafts/`), the key that running code needs (`key`), the folders of runs (`runs/`), each server's
   in a folder of its own with its lock beside it, which hold a run's folder while it goes, the [registry of
   clones](#the-registry-of-clones), `clones.json`, the log of actions, `actions.log`, which holds every write of this

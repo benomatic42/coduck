@@ -16,12 +16,16 @@ if (($# != 1)); then
     echo "usage: ${0##*/} FOLDER" >&2
     exit 2
 fi
-home=${XDG_STATE_HOME:-$HOME/.local/state}/coduck
 folder=$1
 [[ $folder == /* ]] || folder=$PWD/$folder
 # The CoDuck an install puts in place, else the one on the path, which a timer's path may lack.
 coduck=$HOME/.local/bin/coduck
 [[ -x $coduck ]] || coduck=coduck
+# The state folder as every command finds it: CODUCK_STATE_HOME, CoDuck's config file, else XDG_STATE_HOME.
+if ! home=$("$coduck" state folder < /dev/null); then
+    echo "FAILED to find the state folder" >&2
+    exit 1
+fi
 
 # Default first, then the others by name, as coduck state list lists them: a folder of repositories/ whose name is one
 # a join takes, which the folder a join builds before it renames it into place is not.
