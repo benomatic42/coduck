@@ -50,7 +50,7 @@ EVERY = "import sys\nfrom coduck import cli, syncconfig, syncrun\nsyncconfig.BUI
 # The child Python of a test of setup whose database waits a fifth of a second for another process that writes it.
 HURRIED = "import sys\nfrom coduck import cli, syncdb, syncrun\nsyncdb.TIMEOUT = 0.2\nsyncrun.WRITE_PAUSE = 0\nsyncrun.DOUBT_SECONDS = 0\nsys.exit(cli.main(sys.argv[1:]))\n"
 # What the stand-in takes the queries of GraphQL for, which read alone.
-QUERIES = ("statuses", "project", "items", "items-of")
+QUERIES = ("statuses", "project", "items", "items-of", "update-times")
 NO_TERMINAL = (
     "coduck: coduck gh sync setup asks its questions at a terminal, and its standard input is none; "
     "write the sync config as a TOML file and register it with coduck gh sync new NAME FILE, as coduck docs sync says\n"
@@ -819,10 +819,11 @@ def test_setup_shows_the_files_of_a_folder_and_what_is_wrong_with_those_that_are
     assert "  States in use: todo (1), in progress (1).\n  Labels in use: search (1).\n" in said[3]
 
 
-def test_setup_shows_how_many_issues_a_repository_holds_and_the_labels_they_carry(sync, started, isolated):
-    """For the repository that a product sync is rooted in setup shows, beside what the login of gh may do there
-    and its issue statuses, how many issues it holds, a pull request being none, and the labels they carry with
-    the number of issues that carry each."""
+def test_setup_shows_how_many_issues_a_repository_holds_and_its_labels(sync, started, isolated):
+    """Rule 853: for the repository that a product sync is rooted in setup shows, beside what the login of gh may
+    do there and its issue statuses, how many issues it holds, a pull request being none, and the labels of the
+    repository by their names. The number comes from one search and the labels from the first page of their list:
+    setup reads no list of issues for them."""
     gs.seeded(isolated)
     sync.github.repo(REPO)
     sync.github.issue(REPO, "Search is slow", labels=("bug", "search"))
@@ -833,7 +834,52 @@ def test_setup_shows_how_many_issues_a_repository_holds_and_the_labels_they_carr
     said = setup.answers(("Where do you start?", "1"), ("Which repository or GitHub Project?", REPO), ("Where do its issues go on this machine?", ""))
     setup.stopped()
 
-    assert said[2].startswith(f"  private, 2 issues, counting closed ones. {LOGIN} may write issues and create labels there.\n  The repository has the issue statuses {STATUSES}.\n  Labels in use: bug (2), search (1).\n")
+    assert said[2].startswith(f"  private, 2 issues, counting closed ones. {LOGIN} may write issues and create labels there.\n  The repository has the issue statuses {STATUSES}.\n  Labels: bug, search.\n")
+    assert [one.op for one in sync.github.requests() if one.op in ("issues", "count", "labels")] == ["count", "labels"]
+
+
+def test_setup_reads_no_list_of_issues_for_its_counts_and_its_lists_carry_the_filters(sync, started, isolated, tmp_path):
+    """Rule 853: on a repository of more issues than a page takes, the question of the repository sends the search
+    for the number of its issues and the request for its labels, of which it shows ten and says how many more
+    there are, and no list of issues. The number of issues in the sync set after the filters comes from a look of
+    the answers so far, whose lists carry what the filters can pass, and the plan before the last question goes
+    through the same look: every list of issues that setup asks for carries the filters."""
+    gs.seeded(isolated)
+    sync.github.repo(REPO)
+    held = {3: (["search"], "ada"), 60: (["search"], LOGIN), 90: (["ui"], "ada"), 100: ([], "ada")} | {number: ([f"label-{number}"], LOGIN) for number in range(101, 113)}
+    for number in range(1, 131):
+        labels, author = held.get(number, ([], LOGIN))
+        sync.github.issue(REPO, f"Issue {number}", labels=labels, author=author)
+    sync.github.pull_request(REPO)
+    setup = started(every=True)
+    filters = [
+        (f"Which issues of {PRODUCT}?", "2"),
+        ("Which filter do you set?", "1"),
+        ("What must an issue hold to pass it? Name one of state, milestone, labels and assignees; nothing ends this filter.", "labels"),
+        ("All of these labels, or any one of them?", ""),
+        ("Which labels? Separate them with commas.", "search, ui"),
+        ("What must an issue hold to pass it?", ""),
+        ("Which filter do you set?", "3"),
+        ("What must an issue hold to pass it? Name one of state, milestone, labels, assignees, projects and author; nothing ends this filter.", "author"),
+        ("Which authors? Separate them with commas.", "ada"),
+        ("What must an issue hold to pass it?", ""),
+        ("Which filter do you set?", ""),
+    ]
+
+    said = setup.answers(*FROM_THIS_MACHINE[:4], *filters)
+    asked = sync.github.requests()
+    more = setup.answers(*FROM_THIS_MACHINE[5:], LAST)
+    ran = setup.closed()
+
+    shown = ", ".join(["search", "ui", *(f"label-{number}" for number in range(101, 109))])
+    assert said[4].startswith(f"  private, 130 issues, counting closed ones. {LOGIN} may write issues and create labels there.\n  The repository has the issue statuses {STATUSES}.\n  Labels: {shown}, and 4 more.\n")
+    assert [one.op for one in asked if one.op in ("issues", "count", "labels")] == ["count", "labels"]
+    assert f"  1 of the 4 issues of {PRODUCT} is in the sync set.\n  2 of the 130 issues of {REPO} are in the sync set.\n" in more[0]
+    lists = [one for one in sync.github.requests() if one.op == "issues"]
+    assert [(one.query["labels"], one.query["creator"], "since" in one.query) for one in lists[:4]] == [("search", "ada", False), ("ui", "ada", False)] * 2
+    assert {(one.query.get("labels"), one.query.get("creator")) for one in lists} == {("search", "ada"), ("ui", "ada")}
+    assert "\nA sync run would create 1 issue on GitHub and 2 issues locally.\n" in more[-1]
+    assert (ran.status, ran.err, len([one for one in sync.github.requests() if one.op == "count"])) == (0, "", 1)
 
 
 def test_setup_asks_again_for_a_repository_it_cannot_use(sync, started, isolated):
@@ -1196,7 +1242,8 @@ def test_a_state_word_of_the_files_has_no_default_and_none_leaves_its_files_out(
 def test_setup_says_how_many_issues_of_each_side_the_filters_select(sync, started, isolated, tmp_path):
     """A user who syncs a part of the issues sets any of the three filters, one sync attribute at a time, and setup
     says how many issues of each side are in the sync set once the filters are set: of the local issues, and of
-    the issues of the repository, which it read at the question of the repository."""
+    the issues of the repository, of which it counted all at the question of the repository and lists those that
+    the filters can pass now."""
     gs.seeded(isolated)
     sync.github.repo(REPO)
     sync.github.issue(REPO, "Search is slow", labels=("search",), author="ada")

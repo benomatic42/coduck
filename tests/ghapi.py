@@ -34,6 +34,13 @@ holds the time the list is sorted by and the number of an issue, so that the pag
 issue after that one as the list is when the request comes; and it answers every page number above 1 that comes
 with no cursor with that 422, whatever the length of the list. Its other lists name the next page by its number.
 What the header of the last page of GitHub's list holds was seen too: the page before alone.
+The list of a repository's issues takes the parameters that GitHub's takes, rule 850: `labels`, names with commas
+between them, of which an issue holds every one, without regard to case; `milestone`, the number of the one it has;
+`assignee` and `creator`, a login without regard to case; `state`, open, closed or all; and `since`. It answers how
+many issues a repository has to a search that asks for one entry, lists the labels of a repository, rule 853, and
+answers the query of GraphQL for the update times of the issues of node ids, rule 852: an id that names nothing
+gives null in its place and an error of the type NOT_FOUND beside the data of the others, as GitHub was seen to
+answer, and one that names a pull request an object with no field.
 A read with the tag of what it would answer is answered 304 with no body and
 is not counted against the requests left. The clock moves a second with every request and every change, and never
 runs behind the machine's.
@@ -81,11 +88,19 @@ NUMBERED = {"message": "Pagination with the page parameter is not supported for 
 NUMBER = "databaseId"
 NO_NUMBER = {"path": ["query SyncStatuses", "repository", "planningStatuses", "nodes", NUMBER], "extensions": {"code": "undefinedField", "typeName": "PlanningStatus", "fieldName": NUMBER}, "message": f"Field '{NUMBER}' doesn't exist on type 'PlanningStatus'"}
 REASONS = {200: "OK", 201: "Created", 204: "No Content", 301: "Moved Permanently", 304: "Not Modified", 400: "Bad Request", 403: "Forbidden", 404: "Not Found", 410: "Gone", 422: "Unprocessable Entity", 429: "Too Many Requests", 500: "Internal Server Error", 502: "Bad Gateway", 503: "Service Unavailable"}
-# The query of each list the GitHub sync asks for, but its page, its cursor, its time and its creator.
-CHANGED = {"state": "all", "per_page": str(PAGE), "sort": "updated", "direction": "asc"}
+# The query of each list the GitHub sync asks for, but its page, its cursor, its time and its creator, and for the
+# list of what changed but what it selects by: the parameters of SELECTING and the state, one of STATES.
+CHANGED = {"per_page": str(PAGE), "sort": "updated", "direction": "asc"}
+SELECTING = ("labels", "milestone", "assignee", "creator")
+STATES = ("open", "closed", "all")
 CREATED = {"state": "all", "per_page": str(PAGE), "sort": "created", "direction": "desc"}
 MILESTONES = {"state": "all", "per_page": str(PAGE)}
 ASSIGNEES = {"per_page": str(PAGE)}
+LABELS = {"per_page": str(PAGE)}
+# The search that counts the issues of a repository: its words, and the one entry it asks for.
+COUNTED = re.compile(r"repo:([^\s/]+/[^\s/]+) is:issue")
+COUNT = {"per_page": "1"}
+UNSEARCHABLE = "The listed users and repositories cannot be searched either because the resources do not exist or you do not have permission to view them."
 COMMENTS = {"per_page": str(PAGE)}
 # The fields of the body of each write, and those of them it must hold.
 CREATE = ({"title", "body", "labels", "assignees", "milestone"}, {"title"})
@@ -101,6 +116,7 @@ OPERATIONS = {
     "SyncAddItem": ("add-item", ("mutation", "addProjectV2ItemById")),
     "SyncArchiveItem": ("archive-item", ("mutation", "archiveProjectV2Item")),
     "SyncUnarchiveItem": ("unarchive-item", ("mutation", "unarchiveProjectV2Item")),
+    "SyncUpdateTimes": ("update-times", ("query", "nodes", "updatedAt")),
 }
 OPERATIONS_NOTED = frozenset(noted_as for noted_as, _ in OPERATIONS.values())
 OPERATION = re.compile(r"\s*(query|mutation)\s+(\w+)")
@@ -478,10 +494,25 @@ def cursor(stamp: str, number: int) -> str:
     return base64.urlsafe_b64encode(json.dumps([stamp, number]).encode()).decode()
 
 
+def selected(repo: dict, issue: dict, query: Mapping[str, str]) -> bool:
+    """Rule 850: whether an issue passes the parameters of a list of its repository's issues as GitHub reads them:
+    it holds every label named, in any case, has the milestone of the number, is assigned to the login and was
+    created by the login, each in any case, and is in the state named, where all is every state."""
+    labels = {label.casefold() for label in issue["labels"]}
+    milestone = next((one["number"] for one in repo["milestones"] if one["title"] == issue["milestone"]), None)
+    return (
+        all(name.casefold() in labels for name in query.get("labels", "").split(",") if name)
+        and ("milestone" not in query or str(milestone) == query["milestone"])
+        and ("assignee" not in query or spelled(issue["assignees"], query["assignee"]) is not None)
+        and query.get("creator", issue["user"]).casefold() == issue["user"].casefold()
+        and query["state"] in ("all", issue["state"])
+    )
+
+
 def listed(hub: dict, repo: str, query: Mapping[str, str]) -> tuple[int, object, dict]:
-    """The issues and pull requests of a repository, which lack each new issue for as many lists as the lag says;
-    the first page of a list counts as one. A page number with no cursor is refused as GitHub refuses one deep
-    into a long list, and so is a time that is none.
+    """The issues and pull requests of a repository that pass the parameters of the list (`selected`), which lack
+    each new issue for as many lists as the lag says; the first page of a list counts as one. A page number with
+    no cursor is refused as GitHub refuses one deep into a long list, and so is a time that is none.
 
     The list is paged by cursors, with the header as GitHub writes it. A request with no cursor gets the first
     page, and one with a cursor the page that starts after the issue of the cursor, whatever page number stands
@@ -499,7 +530,7 @@ def listed(hub: dict, repo: str, query: Mapping[str, str]) -> tuple[int, object,
     found = [
         (address, issue)
         for address, issue in hub["issues"].items()
-        if issue["repo"] == repo and not issue["deleted"] and issue["moved_to"] is None and address not in late and (since is None or seconds(issue["updated_at"]) >= since) and query.get("creator", issue["user"]).casefold() == issue["user"].casefold()
+        if issue["repo"] == repo and not issue["deleted"] and issue["moved_to"] is None and address not in late and (since is None or seconds(issue["updated_at"]) >= since) and selected(hub["repos"][repo], issue, query)
     ]
     if "after" not in query:
         for address in late:
@@ -587,6 +618,34 @@ def assigned(hub: dict, address: str, logins: list[str], add: bool) -> tuple[int
     return (201 if add else 200), issue_json(hub, address), {}
 
 
+def counted(hub: dict, name: str) -> tuple[int, object, dict]:
+    """Rule 853: what a search answers that asks for the issues of a repository and one entry: how many there are,
+    open and closed, without the pull requests, and the first of them. A repository that is hidden or not there is
+    refused as GitHub refuses a search of one."""
+    repo = hub["repos"].get(name)
+    if repo is None or repo["hidden"]:
+        return 422, {"message": "Validation Failed", "errors": [{"message": UNSEARCHABLE, "resource": "Search", "field": "q", "code": "invalid"}], "documentation_url": DOCS, "status": "422"}, {}
+    found = [address for address, issue in hub["issues"].items() if issue["repo"] == name and not issue["deleted"] and issue["moved_to"] is None and not issue["pull_request"]]
+    return 200, {"total_count": len(found), "incomplete_results": False, "items": [issue_json(hub, address) for address in found[:1]]}, {}
+
+
+def update_times(hub: dict, ids: Sequence[object]) -> tuple[int, object, dict]:
+    """Rule 852: the node of each id, in the order asked: of an issue its id, its number, its update time and its
+    repository, where it is now; of a pull request an object with no field, since the query asks for the fields of
+    an issue alone; and null for an id that names nothing, with an error of the type NOT_FOUND beside the data."""
+    nodes: list[dict | None] = []
+    errors = []
+    for at, node in enumerate(ids):
+        address = node_issue(hub, node)
+        issue = None if address is None else hub["issues"][address]
+        if issue is None:
+            nodes.append(None)
+            errors.append({"type": "NOT_FOUND", "path": ["nodes", at], "message": f"Could not resolve to a node with the global id of '{node}'"})
+        else:
+            nodes.append({} if issue["pull_request"] else {"id": issue["node_id"], "number": issue["number"], "updatedAt": issue["updated_at"], "repository": {"nameWithOwner": issue["repo"]}})
+    return 200, {"data": {"nodes": nodes}} | ({"errors": errors} if errors else {}), {}
+
+
 def graphql_error(kind: str, message: str, data: object) -> tuple[int, object, dict]:
     return 200, {"data": data, "errors": [{"type": kind, "message": message}]}, {}
 
@@ -610,6 +669,9 @@ def graphql(hub: dict, op: str, name: str, query: str, given: Mapping[str, objec
     needed = {"project"} | ({"read:project"} if op in ("project", "items", "items-of") else set())
     if hub["scopes"] is not None and op in ("project", "items", "items-of", "add-item", "archive-item", "unarchive-item") and not needed & set(scopes):
         return graphql_error("INSUFFICIENT_SCOPES", f"Your token has not been granted the required scopes to execute this query. The 'projectV2' field requires one of the following scopes: ['read:project'], but your token has only been granted the: {scopes} scopes.", None)
+    if op == "update-times":
+        ids = given.get("ids")
+        return update_times(hub, ids) if isinstance(ids, list) else graphql_error("UNPROCESSABLE", "Variable $ids of type [ID!]! was provided invalid value", None)
     if op == "statuses":
         if NUMBER in query:
             return 200, {"errors": [NO_NUMBER]}, {}
@@ -700,6 +762,9 @@ def routed(hub: dict, request: Mapping) -> tuple[str, str | None, list[str]]:
             if known is None or found is None or found[1] != known[1][0] or any(word not in text for word in known[1]) or any(word in text for word in FORBIDDEN) or not isinstance(body["variables"], dict):
                 return "unknown"
             return known[0]
+        if parts == ["search", "issues"]:
+            counts = method == "GET" and body is None and {key: value for key, value in query.items() if key != "q"} == COUNT
+            return "count" if counts and COUNTED.fullmatch(query.get("q", "")) else "unknown"
         if parts[:1] != ["repos"] or len(parts) < 3:
             return "unknown"
         rest = parts[3:]
@@ -707,15 +772,18 @@ def routed(hub: dict, request: Mapping) -> tuple[str, str | None, list[str]]:
             return "repository" if method == "GET" and bare else "unknown"
         if rest == ["milestones"]:
             return "milestones" if method == "GET" and lists(MILESTONES) else "unknown"
+        if rest == ["labels"]:
+            return "labels" if method == "GET" and lists(LABELS) else "unknown"
         if rest == ["assignees"]:
             return "assignees" if method == "GET" and lists(ASSIGNEES) else "unknown"
         if len(rest) == 2 and rest[0] == "assignees":
             return "assignable" if method == "GET" and bare else "unknown"
         if rest == ["issues"]:
-            if method == "GET" and "creator" in query:
-                return "created" if lists(CREATED, ("creator", "since", "after")) and "since" in query else "unknown"
+            if method == "GET" and query.get("sort") == CREATED["sort"]:
+                return "created" if lists(CREATED, ("creator", "since", "after")) and "since" in query and "creator" in query else "unknown"
             if method == "GET":
-                return "issues" if lists(CHANGED, ("since", "after")) else "unknown"
+                selects = query.get("state") in STATES and query.get("milestone", "1").isdigit() and all(query[key] for key in SELECTING if key in query)
+                return "issues" if selects and lists(CHANGED, ("since", "after", "state", *SELECTING)) else "unknown"
             return "create" if method == "POST" and not query and has is not None and CREATE[1] <= has <= CREATE[0] else "unknown"
         if len(rest) < 2 or rest[0] != "issues" or not rest[1].isdigit():
             return "unknown"
@@ -757,6 +825,10 @@ def answered(hub: dict, request: Mapping) -> tuple[int, object, dict]:
         named = OPERATION.match(body["query"])
         assert named is not None
         return graphql(hub, op, named[2], body["query"], body["variables"])
+    if op == "count":
+        searched = COUNTED.fullmatch(request["query"]["q"])
+        assert searched is not None
+        return counted(hub, searched[1])
     name = f"{parts[1]}/{parts[2]}"
     repo = hub["repos"].get(name)
     if repo is None or repo["hidden"]:
@@ -769,6 +841,8 @@ def answered(hub: dict, request: Mapping) -> tuple[int, object, dict]:
         return paged([{"number": one["number"], "title": one["title"], "state": "open"} for one in repo["milestones"]], request["query"], f"repos/{name}/milestones")
     if op == "assignees":
         return paged([{"login": login} for login in repo["assignable"]], request["query"], f"repos/{name}/assignees")
+    if op == "labels":
+        return paged([{"name": label} for label in repo["labels"]], request["query"], f"repos/{name}/labels")
     if op == "assignable":
         return (204, None, {}) if parts[4] in repo["assignable"] else missing()
     if op in ("issues", "created"):

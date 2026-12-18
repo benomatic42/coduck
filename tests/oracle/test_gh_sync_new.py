@@ -41,7 +41,7 @@ IN_REVIEW = '[[sync.value_mappings.state]]\nlocal = "paused"\ngithub = "In revie
 # synced by now, so no field tells such a sync config from one of this version.
 LATER_FORMAT = 2
 # What the stand-in takes the queries of GraphQL for, which read alone.
-QUERIES = ("statuses", "project", "items", "items-of")
+QUERIES = ("statuses", "project", "items", "items-of", "update-times")
 # The eight issue statuses of a repository of the stand-in, each with its id.
 STATUS_IDS = {"Draft": "S_1", "Backlog": "S_2", "Todo": "S_3", "In progress": "S_4", "In review": "S_5", "Done": "S_6", "Not planned": "S_7", "Duplicate": "S_8"}
 

@@ -1,11 +1,13 @@
-"""Rules 685 to 698: the side of GitHub of the GitHub sync. Every request to GitHub is a start of gh api with the
-user's own environment, read whatever gh exits with, and the GitHub sync holds no credential (685). No request
+"""Rules 685 to 698 and 850 to 853: the side of GitHub of the GitHub sync. Every request to GitHub is a start of gh
+api with the user's own environment, read whatever gh exits with, and the GitHub sync holds no credential (685). No request
 deletes an issue, a comment or an item of a GitHub Project, and none transfers an issue: the GitHub sync takes away
 a label or assignees of an issue and nothing else (686, 687). A twin that was transferred is read at its new place and named
 as moved, one that was deleted is gone, one that a list lacks is read by its number, and one the login may not read
 is named with GitHub's answer and left alone (688 to 690). A look lists what changed since a time, in every state
-and with no other filter, and reads each page after the first by the address that the answer before it names as the
-next, a cursor for the list of issues, with no page number of its own (691); its first page carries the tag of the
+and with no other filter unless it is given a selection, and reads each page after the first by the address that
+the answer before it names as the next, a cursor for the list of issues, with no page number of its own (691); a
+selection is sent in the parameters that GitHub's list takes, labels, a milestone by its number, an assignee, a
+creator and a state, and the list then holds what passes them (850); its first page carries the tag of the
 last answer, and an answer of 304 costs none
 of the requests left, while a list that fills its first page has no tag, since no later change shows on that page
 (692); a changed answer names the time of its newest change (693). Requests go one at a time,
@@ -14,7 +16,10 @@ issue status and no state, an issue status is written by its node id in a reques
 never written (696). Every request is one of the list the stand-in knows (697). The comments of an issue are read
 by a request of their own, and a new comment moves the update time of its issue (698). Rule 813: the issue statuses
 of a repository are read with one request, which asks for no number, since GitHub's GraphQL type of an issue status
-has none and refuses a query that names it; the issue status of an issue is matched to that list by its name.
+has none and refuses a query that names it; the issue status of an issue is matched to that list by its name. The
+update times of issues are asked by their node ids, a hundred in one query of GraphQL, and an id that names no
+issue any more is answered as none beside the others (852). How many issues a repository has comes from one search
+that asks for one entry, and its labels from the first page of their list (853).
 
 The tests call syncgithub.GitHub in their own process, with the stand-in of tests/ghfixtures.py first on the
 PATH, whose gh api runs the stand-in for GitHub of tests/ghapi.py; no test sends a request to GitHub. What a rule
@@ -64,6 +69,9 @@ OPS = {
     "assignable",
     "assignees",
     "milestones",
+    "count",
+    "labels",
+    "update-times",
     "comments",
     "post",
     "statuses",
@@ -494,6 +502,174 @@ def test_a_changed_listing_names_the_time_of_its_newest_change(hub, github):
     assert syncgithub.GitHub().changed(REPO, listing.newest, None).issues[0].address == first
 
 
+# Rule 850: what a list is asked with beside a time.
+
+# What each issue of the repository of the selections holds beside its title, by its place in a row of ten: the
+# others hold nothing of it.
+HELD = {
+    3: {"labels": ["Page", "bug"]},
+    4: {"labels": ["page"]},
+    5: {"milestone": "1.9.0"},
+    6: {"assignees": ["Mallard"]},
+    7: {"author": "Teal"},
+    8: {"status": "Done"},
+    9: {"labels": ["page", "Bug"], "milestone": "1.9.0", "assignees": ["Mallard"], "author": "Teal", "status": "Done"},
+}
+# A selection, the parameters it is sent as, and the places of a row of ten that it passes.
+SELECTIONS = [
+    (syncgithub.Selection(), {"state": "all"}, tuple(range(10))),
+    (syncgithub.Selection(labels=("page",)), {"state": "all", "labels": "page"}, (3, 4, 9)),
+    (syncgithub.Selection(labels=("PAGE", "bug")), {"state": "all", "labels": "PAGE,bug"}, (3, 9)),
+    (syncgithub.Selection(milestone=2), {"state": "all", "milestone": "2"}, (5, 9)),
+    (syncgithub.Selection(assignee="mallard"), {"state": "all", "assignee": "mallard"}, (6, 9)),
+    (syncgithub.Selection(creator="teal"), {"state": "all", "creator": "teal"}, (7, 9)),
+    (syncgithub.Selection(state="open"), {"state": "open"}, (0, 1, 2, 3, 4, 5, 6, 7)),
+    (syncgithub.Selection(state="closed"), {"state": "closed"}, (8, 9)),
+    (syncgithub.Selection(labels=("bug", "page"), milestone=2, assignee="MALLARD", creator="TEAL", state="closed"), {"state": "closed", "labels": "bug,page", "milestone": "2", "assignee": "MALLARD", "creator": "TEAL"}, (9,)),
+]
+
+
+@pytest.mark.parametrize(("selection", "asked", "places"), SELECTIONS, ids=[" ".join(f"{key}={value}" for key, value in asked.items()) for _, asked, _ in SELECTIONS])
+def test_a_selection_is_sent_in_the_parameters_of_githubs_list_and_the_list_holds_what_passes_them(hub, selection: syncgithub.Selection, asked: dict, places: tuple[int, ...]):
+    """Rule 850: a look that is given a selection sends it with the list: the labels with commas between them, of
+    which GitHub gives the issues that hold every one, the milestone by its number, one login that is assigned,
+    the login that created the issue, and the state, open, closed or all; GitHub reads a label and a login without
+    regard to case. The repository holds more issues than a page takes, and the list holds those that pass, each
+    page with the same parameters. A selection that names nothing asks for every issue, as a look did before."""
+    hub.repo(OTHER, milestones=("1.8.0", "1.9.0"), assignable=(gh.LOGIN, "Mallard"))
+    made = [hub.issue(OTHER, f"Issue {number}", **HELD.get(number % 10, {})) for number in range(250)]
+    hub.pull_request(OTHER)
+    github = syncgithub.GitHub()
+
+    listing = github.changed(OTHER, None, None, selection)
+
+    requests = sent(hub, "issues")
+    sent_with = {"per_page": "100", "sort": "updated", "direction": "asc"} | asked
+    assert [one.address for one in listing.issues] == [address for number, address in enumerate(made) if number % 10 in places]
+    assert [{key: value for key, value in one.query.items() if key not in ("after", "page")} for one in requests] == [sent_with] * len(requests)
+    assert len(requests) == -(-(25 * len(places) + (selection in (syncgithub.Selection(), syncgithub.Selection(state="open")))) // 100)
+    assert hub.unsent() == []
+
+
+def test_a_selection_goes_with_the_time_and_the_tag_of_a_look(hub, github):
+    """Rules 692 and 850: the time and the tag go with a selection as they go with the whole list: the list holds
+    what passes the selection and changed since the time, an answer of 304 is the same list, and an issue that
+    comes to pass the selection changes that list, while one that passes nothing of it does not."""
+    old = hub.issue(REPO, "Told long ago", labels=["page"])
+    kept, other = hub.issue(REPO, "Keep the split", labels=["page"]), hub.issue(REPO, "Keep the height")
+    since = hub.state_of(kept)["updated_at"]
+    selection = syncgithub.Selection(labels=("page",))
+
+    first = github.changed(REPO, since, None, selection)
+    hub.edit(other, title="Keep the height of the split")
+    again = github.changed(REPO, since, first.etag, selection)
+    hub.edit(other, labels=["Page"])
+    grown = github.changed(REPO, since, first.etag, selection)
+
+    assert [one.query for one in sent(hub, "issues")] == [{"state": "all", "labels": "page", "per_page": "100", "sort": "updated", "direction": "asc", "since": since}] * 3
+    assert ([one.address for one in first.issues], old in [one.address for one in first.issues]) == ([kept], False)
+    assert again == syncgithub.Listing(True, (), first.etag, None)
+    assert (grown.same, [one.address for one in grown.issues]) == (False, [kept, other])
+
+
+# Rule 852: the update times of the issues that a look knows.
+
+
+def test_the_update_times_of_issues_are_asked_by_their_node_ids_a_hundred_in_a_request(hub, github):
+    """Rule 852: one query of GraphQL names up to a hundred node ids and answers, for each, where the issue is and
+    when it last changed, which reads no issue: 230 issues take three requests, and no list and no issue is read."""
+    made = [hub.issue(REPO, f"Issue {number}") for number in range(1, 231)]
+    hub.edit(made[7], title="Keep the split")
+    ids = [hub.state_of(address)["node_id"] for address in made]
+
+    found = github.update_times(ids)
+
+    requests = hub.requests()
+    assert found == {node: (address, hub.state_of(address)["updated_at"]) for node, address in zip(ids, made, strict=True)}
+    assert [(one.op, one.method, one.path) for one in requests] == [("update-times", "POST", "graphql")] * 3
+    assert [one.body["variables"] for one in requests if isinstance(one.body, dict)] == [{"ids": ids[:100]}, {"ids": ids[100:200]}, {"ids": ids[200:]}]
+    assert all(isinstance(one.body, dict) and one.body["query"].startswith("query ") and "updatedAt" in one.body["query"] for one in requests)
+    assert github.update_times([]) == {} and len(hub.requests()) == 3
+
+
+def test_an_id_that_names_no_issue_any_more_is_answered_as_none_beside_the_others(hub, github):
+    """Rule 852: GitHub answers an id that it cannot resolve with null in its place and an error of the type
+    NOT_FOUND beside the data of the others, for which gh ends with 1 and prints the answer all the same. Such an
+    id is none here, as is one that names a pull request, and the others are read: an issue that was transferred
+    keeps its node id and is named where it is now."""
+    hub.repo(OTHER)
+    kept, deleted, moved, pull = hub.issue(REPO, "Keep the split"), hub.issue(REPO, "Told long ago"), hub.issue(REPO, "Keep the height"), hub.pull_request(REPO)
+    ids = {address: hub.state_of(address)["node_id"] for address in (kept, deleted, moved, pull)}
+    hub.delete(deleted)
+    there = hub.transfer(moved, OTHER)
+
+    found = github.update_times([ids[deleted], ids[kept], "I_never", ids[moved], ids[pull]])
+
+    assert found == {ids[deleted]: None, ids[kept]: (kept, hub.state_of(kept)["updated_at"]), "I_never": None, ids[moved]: (there, hub.state_of(there)["updated_at"]), ids[pull]: None}
+    assert [(one.op, one.status) for one in hub.requests()] == [("update-times", 200)]
+
+
+def test_another_error_of_the_query_for_the_update_times_is_a_failure(hub, github):
+    """Rule 852: only an id that names nothing is taken. Any other error of the query fails as an error of
+    GraphQL does: a rate limit goes away, and anything else stays."""
+    twin = hub.state_of(hub.issue(REPO, "Keep the split"))["node_id"]
+    hub.refuse("update-times", 200, {"data": {"nodes": [None]}, "errors": [{"type": "RATE_LIMITED", "message": "API rate limit exceeded"}]})
+    hub.refuse("update-times", 200, {"data": {"nodes": [None]}, "errors": [{"type": "NOT_FOUND", "message": "Could not resolve"}, {"type": "FORBIDDEN", "message": "Resource not accessible"}]})
+    hub.refuse("update-times", 200, {"data": {"nodes": []}})
+
+    with pytest.raises(syncgithub.Passing):
+        github.update_times([twin])
+    with pytest.raises(syncgithub.Refusal) as refused:
+        github.update_times([twin])
+    with pytest.raises(syncgithub.Refusal, match="no node for each id"):
+        github.update_times([twin])
+
+    assert (refused.value.status, refused.value.answer) == (403, "Resource not accessible")
+
+
+# Rule 853: what setup shows of a repository.
+
+
+def test_the_number_of_issues_of_a_repository_comes_from_one_search_that_reads_no_list(hub, github):
+    """Rule 853: the search is asked for the issues of the repository and for one entry, and its answer names how
+    many there are, open and closed, without the pull requests. No list of issues is read."""
+    for number in range(1, 131):
+        hub.issue(REPO, f"Issue {number}", state="closed" if number % 2 else "open")
+    hub.pull_request(REPO)
+
+    found = github.count(REPO)
+
+    (request,) = hub.requests()
+    assert found == 130
+    assert (request.op, request.method, request.path, request.query) == ("count", "GET", "search/issues", {"q": f"repo:{REPO} is:issue", "per_page": "1"})
+    assert syncgithub.GitHub().count(REPO) == 130 and sent(hub, "issues") == []
+
+
+def test_the_number_of_issues_of_a_repository_that_gh_cannot_search_is_refused(hub, github):
+    hub.hide(REPO)
+
+    with pytest.raises(syncgithub.Refusal) as refused:
+        github.count(REPO)
+
+    assert refused.value.status == 422 and "cannot be searched" in refused.value.answer
+
+
+def test_the_labels_of_a_repository_are_those_of_the_first_page_of_their_list(hub, github):
+    """Rule 853: one request reads the first page of the labels of a repository, by their names, and says whether
+    the list goes on after it. No issue is read for them."""
+    hub.repo(OTHER)
+    hub.issue(REPO, "Keep the split", labels=["page", "Bug"])
+    hub.issue(REPO, "Keep the height", labels=["bug", "search"])
+    for number in range(1, 106):
+        hub.issue(OTHER, f"Issue {number}", labels=[f"label-{number:03}"])
+
+    few, many, again = github.labels(REPO), github.labels(OTHER), syncgithub.GitHub().labels(REPO)
+
+    assert few == (("page", "Bug", "search"), False) == again
+    assert many == (tuple(f"label-{number:03}" for number in range(1, 101)), True)
+    assert [(one.op, one.method, one.path, one.query) for one in hub.requests()] == [("labels", "GET", f"repos/{repo}/labels", {"per_page": "100"}) for repo in (REPO, OTHER, REPO)]
+
+
 # Rule 694.
 
 
@@ -761,6 +937,9 @@ def test_every_request_the_side_of_github_sends_is_one_the_stand_in_knows(hub, g
     github.assignable(OTHER, "mallard")
     github.assignees(OTHER)
     github.milestones(OTHER)
+    github.count(OTHER)
+    github.labels(OTHER)
+    github.update_times([hub.state_of(twin)["node_id"]])
     github.comments(twin)
     github.post(twin, "Fixed in the next release.")
     github.project("users/drake/projects/2")
@@ -975,7 +1154,7 @@ def test_a_sync_run_waits_after_each_write_before_its_next_request(hub, synced):
 
     assert done.status in (0, 3), done.err
     requests = hub.requests()
-    written = [at for at, one in enumerate(requests[:-1]) if one.method != "GET" and one.op not in ("statuses", "project", "items", "items-of")]
+    written = [at for at, one in enumerate(requests[:-1]) if one.method != "GET" and one.op not in ("statuses", "project", "items", "items-of", "update-times")]
     assert len([one for one in requests if one.op == "create"]) == 2
     assert [(requests[at].op, round(requests[at + 1].at - requests[at].at, 3)) for at in written if requests[at + 1].at - requests[at].at < PAUSE] == []
 
