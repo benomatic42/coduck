@@ -1829,9 +1829,13 @@ def entry_shown(entry: Mapping[str, object]) -> dict[str, object]:
 def entry_line(shown: Mapping[str, object], names: Mapping[str, str]) -> str:
     """Rules 744 and 788: the line of an entry of the sync log, made from the entry as log -j gives it: the time,
     the sync run, the number of the step, the step, what the entry says of it, the local issue, the twin, the sync
-    attribute with its value before and after, and what GitHub answered."""
+    attribute with its value before and after, and what GitHub answered. Rule 833: an entry of a post names its
+    message in the place of the sync attribute, as `message ID`, and with the address of its comment once GitHub
+    made it, so that the line of a post that failed says which message it is."""
     said = [str(shown["at"]), f"run {shown['run']}", f"step {shown['step_id']}", str(shown["step"]), str(shown["result"]), *(str(one) for one in (shown["local"], shown["github"]) if one is not None)]
-    if shown["attribute"] is not None:
+    if shown["step"] == "post":
+        said.append(f"message {shown['from']}" + ("" if shown["to"] is None else f" as {shown['to']}"))
+    elif shown["attribute"] is not None:
         said.append(syncplan.change_words(shown, names))
     elif isinstance(shown["to"], str):
         said.append(shown["to"])
@@ -2192,6 +2196,12 @@ def failed_for(issue: str, attribute: str | None) -> tuple[str, str, list[str | 
     failed = {failure["attribute"] for failure in db.failures(store_key) if failure["local"] == local} | {item["attribute"] for _, item in waits_for(db, store_key, local, ("failure",))}
     places = {one: at for at, one in enumerate((None, *syncconfig.ATTRIBUTES))}
     return store_key, local, sorted((one for one in failed if attribute in (None, one)), key=lambda one: places.get(one, len(places)))
+
+
+def refused_messages(db: syncdb.Db, store_key: str) -> dict[str, str]:
+    """Rule 833: the message of each post that GitHub refused and that stays a failure, by its local issue: the id
+    that the failure of the comments of the issue was kept with."""
+    return {failure["local"]: failure["local_form"] for failure in db.failures(store_key) if failure["attribute"] == "comments" and isinstance(failure["local_form"], str)}
 
 
 def retry(issue: str, attribute: str | None) -> None:

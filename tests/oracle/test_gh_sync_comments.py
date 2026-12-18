@@ -1084,7 +1084,7 @@ def test_a_post_that_github_refuses_is_an_open_item_and_waits(sync, server, isol
     second = report(sync, tmp_path, status=(3,))
 
     arrived = next(one for one in held.messages if one.author == "mallard")
-    assert first["failures"] == [{"local": FOLD, "github": twin, "attribute": "comments", "step": "post", "answer": "GitHub answered 403: Must have admin rights to Repository."}]
+    assert first["failures"] == [{"local": FOLD, "github": twin, "attribute": "comments", "step": "post", "answer": "GitHub answered 403: Must have admin rights to Repository.", "message": next(one.id for one in held.messages if one.comment is None)}]
     assert [(one["kind"], one["local"], one["github"], one["attribute"]) for one in first["open_items"]] == [("failure", FOLD, twin, "comments")]
     assert [(one["kind"], one["local"], one["github"], one["attribute"]) for one in second["open_items"]] == [("failure", FOLD, twin, "comments")]
     assert first["received"] == [{"local": FOLD, "github": twin, "comment": addresses(sync.github, twin)[0], "message": arrived.id}]

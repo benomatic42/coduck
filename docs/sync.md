@@ -447,7 +447,8 @@ them the edits of comments taken into their messages, each with `comment` and `m
 `from` and `to`; `renamed`,
 with `from`, `to` and `github`; `dropped`, with `local`, `github` and `why`, which is `unpaired` or `gone`;
 `skipped`, with `local` and `why`; `not_issue_files`; `open_items`, every open item that waits, each with `kind`,
-`local`, `github`, `attribute` and `since`; `failures`, with `local`, `github`, `attribute`, `step` and `answer`;
+`local`, `github`, `attribute` and `since`; `failures`, with `local`, `github`, `attribute`, `step` and `answer`,
+and for a post that failed `message`, the id of its message;
 `creates_left`; and `folder`, the folder of the open items of the sync config. At a terminal the plan and the
 question then go to standard error, so that standard output holds the one document.
 
@@ -579,7 +580,8 @@ next sync run writes the folder anew, and what you changed inside it goes with t
 since when it waits, then the folder, or that there is none where no sync run wrote one yet, and how each kind
 among them is settled. It ends with 3 while there is one, and with 0 otherwise. With `-j` it prints `format`,
 `config`, `folder`, which is null where there is none, and `open_items`, each with its `kind` (`conflict`, `waits`,
-`failure`, `gone`, `not-issue-file` or `named-twice`), `local`, `github`, `attribute` and `since`.
+`failure`, `gone`, `not-issue-file` or `named-twice`), `local`, `github`, `attribute` and `since`. The line of a
+post that GitHub refused also names its message, as `message 5be07d21`, which `-j` gives as `message`.
 
 **`coduck gh sync diff [-j] ISSUE [ATTRIBUTE]`** prints, for one pair, the local value, the value on GitHub and the
 sync base of each sync attribute in which the two differ, or of the one you name. For a text it prints the merge by
@@ -808,7 +810,9 @@ again: the last entry of the step says that GitHub keeps another text, and the m
 once the comments of the twin are read.
 
 A post that GitHub refuses has failed for good: it is an open item of the kind `failure`, and the sync run ends
-with 3. The messages behind it in the thread wait, so that the comments keep the order of the thread, while
+with 3. The line of the failure names the message, as `message 5be07d21`, in the report of the sync run, in
+`status` and in `log`, and with `-j` the failure of the report and the open item of `status` hold its id as
+`message`. The messages behind it in the thread wait, so that the comments keep the order of the thread, while
 comments still arrive. `retry` of the issue makes the next sync run post it again. A twin that was transferred
 between the look of a sync run and its post is another matter: GitHub answers with where the issue went and makes
 no comment, so that step has failed and the sync run ends with 3, but no failure stays, and the next sync run

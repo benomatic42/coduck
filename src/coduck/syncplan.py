@@ -806,7 +806,8 @@ def report_json(name: str, run: int, status: int, entries: Sequence[dict], plan:
     """Rules 734, 751 and 799: the report of a sync run, the document of coduck gh sync run -j where the sync run
     wrote, made from the entries of the sync log that the sync run wrote: what became of each step is read from its
     last entry, a value is as the log keeps it, a text as the number of its lines and its digest, and a step that
-    failed or stayed open is a failure. A step that an earlier sync run began holds here only the entries that this
+    failed or stayed open is a failure, and that of a post names its message (rule 833). A step that an earlier
+    sync run began holds here only the entries that this
     one finished it with: it is reported where they say done, as a twin that was created or a message that was
     posted, and is a failure where they leave it open; where they say that it never happened, it is none, since the
     plan takes up anew what is left of it. A message posted and a comment brought in are each named with the local
@@ -821,7 +822,7 @@ def report_json(name: str, run: int, status: int, entries: Sequence[dict], plan:
         if last["result"] == "done":
             done.setdefault(last["step"], []).append(last)
         elif step[0]["result"] == "begun" or last["result"] != "failed":
-            failed.append({"local": last["local"], "github": last["github"], "attribute": last["attribute"], "step": last["step"], "answer": last["answer"]})
+            failed.append({"local": last["local"], "github": last["github"], "attribute": last["attribute"], "step": last["step"], "answer": last["answer"]} | ({"message": last["before"]} if last["step"] == "post" else {}))
 
     def listed(word: str, **fields: str) -> list[dict]:
         return [{field: entry[column] for field, column in fields.items()} for entry in done.get(word, ())]
@@ -953,6 +954,12 @@ def plan_lines(document: Mapping, names: Mapping[str, str]) -> list[str]:
     return lines
 
 
+def message_words(named: Mapping) -> str:
+    """Rule 833: the message that a failure of a post or the open item of one names, as a line holds it after the
+    sync attribute; nothing for one that names none."""
+    return f"  message {named['message']}" if named.get("message") else ""
+
+
 def report_lines(report: Mapping, names: Mapping[str, str]) -> list[str]:
     """Rules 751, 756, 799 and 832: the report of a sync run as the lines coduck gh sync run prints: what it wrote
     to each side, what it created, the messages it posted, the comments it brought in and the edits of comments it
@@ -979,7 +986,7 @@ def report_lines(report: Mapping, names: Mapping[str, str]) -> list[str]:
     lines += [f"  pair dropped       {pair(one)}  ({one['why']})" for one in report["dropped"]]
     lines += [f"  left its sync sets {pair(one)}" for one in report["left"]]
     lines += [f"  skipped            {one['local']}: {one['why']}" for one in report["skipped"]]
-    lines += [f"  failed             {one['step']}  {pair(one)}{'' if one['attribute'] is None else '  ' + str(one['attribute'])}: {one['answer'] or 'the step stayed open'}" for one in report["failures"]]
+    lines += [f"  failed             {one['step']}  {pair(one)}{'' if one['attribute'] is None else '  ' + str(one['attribute'])}{message_words(one)}: {one['answer'] or 'the step stayed open'}" for one in report["failures"]]
     lines += [f"not an issue file: {file['path']}: {file['problem']}" for file in report["not_issue_files"]]
     if len(lines) == 1:
         lines.append("  nothing to write")
@@ -1041,5 +1048,6 @@ def text_sides(local: object, github: object, base: Base | None, merger: Merger)
 def status_json(name: str, folder: str | None, items: Sequence[Mapping]) -> dict:
     """Rule 757: the document of coduck gh sync status -j: the sync config, its folder of open items, None where no
     sync run wrote one, and the open items that its last sync run left, each with its kind, its local issue, its
-    twin, its sync attribute and since when it waits."""
-    return {"format": DOCUMENT, "config": name, "folder": folder, "open_items": [{key: item[key] for key in ITEM} for item in items]}
+    twin, its sync attribute and since when it waits. Rule 833: the open item of a post that GitHub refused also
+    holds the id of its message, where the item given holds one."""
+    return {"format": DOCUMENT, "config": name, "folder": folder, "open_items": [{key: item[key] for key in ITEM} | ({"message": item["message"]} if item.get("message") else {}) for item in items]}

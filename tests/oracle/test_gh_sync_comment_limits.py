@@ -1,11 +1,13 @@
-"""Rules 830 to 832: what the sync of comments does not leave behind, and what it says of an edit. What GitHub cannot take is refused where
+"""Rules 830 to 833: what the sync of comments does not leave behind, and what it says of an edit and of a post that
+failed. What GitHub cannot take is refused where
 it is written: what is written into the mirrored thread of an issue is posted to its twin as it is, and GitHub takes
 no comment of more than 65536 characters, so a longer message is refused in the mirrored thread, by the command and
 by the route of the page alike, and so is the mark on a thread that holds one; every other thread takes a message of
 any length, and a comment that arrives is never refused for its length (830). And the failures of a pair go with
 the pair: a sync run that drops a pair from the pairs cache takes out the failures kept for it, in the same
 transaction, and leaves no open item of them (831). Rule 832: the report of a sync run names each edit of a comment
-that it took into a message, and such a sync run does not say that it had nothing to write.
+that it took into a message, and such a sync run does not say that it had nothing to write. Rule 833: a post that
+failed names its message, in the report of its sync run, in status and in the sync log.
 
 The tests of the mirrored thread make their actions as tests/oracle/test_mirrored_threads.py does, on its state
 repository, and those of a sync run are the command as tests/oracle/test_gh_sync_comments.py runs it, against the
@@ -13,6 +15,7 @@ stand-in for GitHub."""
 
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
 
@@ -227,3 +230,71 @@ def test_the_edits_of_a_report_hold_the_pairs_found_and_then_the_edits_taken(syn
 
     assert printed.out.splitlines()[1:3] == [f"  edit taken         {sc.FOLD}  {twin}  {first.comment} into message {first.id}", f"  pair found         {sc.FOLD}  {twin}"]
     assert found["edits"] == [{"local": sc.FOLD, "github": twin}, {"local": sc.FOLD, "github": twin, "comment": first.comment, "message": first.id}]
+
+
+# ==== rule 833: a post that failed names its message
+
+
+def test_a_post_that_github_refused_names_its_message_in_the_report_and_in_status(sync, server, isolated, tmp_path):
+    """Rule 833: the failure of a post names the message that GitHub refused, by its id: in `failures` of the report
+    with -j, as `message`, and in the line of the text; and status names it in the line of the open item of the
+    comments of its issue, and with -j as `message` of that open item."""
+    twin, first, held = sc.refused_post(sync, server, isolated, tmp_path)
+    refused = next(one for one in held.messages if one.comment is None)
+    since = first["open_items"][0]["since"]
+
+    status = sync.run(tmp_path, "gh", "sync", "status", sc.NAME)
+    document = json.loads(sync.run(tmp_path, "gh", "sync", "status", "-j", sc.NAME).out)
+    sync.github.refuse("post", 403, "Must have admin rights to Repository.")
+    sync.run(tmp_path, "gh", "sync", "retry", sc.FOLD)
+    printed = sc.run(sync, tmp_path, "-y")
+
+    assert refused.body == "Does it fold the cedilla too?"
+    assert first["failures"] == [{"local": sc.FOLD, "github": twin, "attribute": "comments", "step": "post", "answer": REFUSED, "message": refused.id}]
+    assert (status.status, status.out.splitlines()[:2]) == (3, [f"sync config {sc.NAME}: 1 open item", f"F  {sc.FOLD}  {twin}  comments  message {refused.id}  since {since}"])
+    assert document["open_items"] == [{"kind": "failure", "local": sc.FOLD, "github": twin, "attribute": "comments", "since": since, "message": refused.id}]
+    assert (printed.status, printed.out.splitlines()[1]) == (3, f"  failed             post  {sc.FOLD}  {twin}  comments  message {refused.id}: {REFUSED}")
+
+
+def test_an_open_item_that_is_no_refused_post_names_no_message_in_status(sync, isolated, tmp_path):
+    """Rule 833: only the open item of a post that GitHub refused names a message. One of another kind or of another
+    sync attribute stands in status as it did, with -j too."""
+    twin = f"{gs.REPO}#1"
+    gs.seeded(isolated, {sc.FOLD: sc.issue("Fold accents", text=sc.FOLDED, twin=twin)})
+    sync.github.repo(gs.REPO)
+    sync.registered(sc.NAME, gs.coduck_config())
+    db = syncdb.Db()
+    db.keep_open_items(sc.NAME, [{"kind": "failure", "local": sc.FOLD, "github": twin, "attribute": attribute, "since": "2026-12-18T09:30:00+00:00"} for attribute in ("labels", "comments")])
+    db.fail(STORE, sc.FOLD, "labels", REFUSED, frozenset(), frozenset())
+    db.close()
+
+    status = sync.run(tmp_path, "gh", "sync", "status", sc.NAME)
+    document = json.loads(sync.run(tmp_path, "gh", "sync", "status", "-j", sc.NAME).out)
+
+    assert status.out.splitlines()[1:3] == [f"F  {sc.FOLD}  {twin}  labels    since 2026-12-18T09:30:00+00:00", f"F  {sc.FOLD}  {twin}  comments  since 2026-12-18T09:30:00+00:00"]
+    assert [sorted(one) for one in document["open_items"]] == [["attribute", "github", "kind", "local", "since"]] * 2
+
+
+def test_the_sync_log_names_the_message_of_each_entry_of_a_post(sync, server, isolated, tmp_path):
+    """Rule 833: the line that coduck gh sync log prints for an entry of a post names its message, as `message ID`,
+    and once GitHub made the comment as `message ID as ADDRESS`, as the report names a message that was posted: for
+    the entry that says the post failed, with what GitHub answered after it, and for every other entry of a post."""
+    twin, _, held = sc.refused_post(sync, server, isolated, tmp_path)
+    first, second = (one for one in held.messages if one.comment is None)
+    sync.run(tmp_path, "gh", "sync", "retry", sc.FOLD)
+
+    found = sc.report(sync, tmp_path)
+    log = sync.run(tmp_path, "gh", "sync", "log", sc.NAME)
+
+    made = {one["message"]: one["comment"] for one in found["posted"]}
+    pair = f"{sc.FOLD}  {twin}"
+    assert [line.partition("  post  ")[2] for line in log.out.splitlines() if "  post  " in line] == [
+        f"begun  {pair}  message {first.id}",
+        f"failed  {pair}  message {first.id}  {REFUSED}",
+        f"begun  {pair}  message {first.id}",
+        f"answered  {pair}  message {first.id} as {made[first.id]}",
+        f"done  {pair}  message {first.id} as {made[first.id]}",
+        f"begun  {pair}  message {second.id}",
+        f"answered  {pair}  message {second.id} as {made[second.id]}",
+        f"done  {pair}  message {second.id} as {made[second.id]}",
+    ]

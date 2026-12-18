@@ -1427,6 +1427,14 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   `edits` that holds `message` is such an edit, and one without is a pair found. `syncplan.report_lines` prints a
   line `edit taken` for it, so that a sync run which took an edit does not print `nothing to write`. An edit that
   an earlier sync run began and this one ended is in the report of this one, as every step that it finished.
+- A post that failed names its message (rule 833), by its id in the form `message ID`
+  (`syncplan.message_words`). The failure of a `post` in the report holds `message`, the `before` of its step,
+  and its line names it after the sync attribute. `coduck gh sync status` names it in the line of the open item
+  of the comments of an issue, and as `message` with `-j`: an open item holds no message, so status reads it
+  from the failure that the database keeps for those comments (`syncrun.refused_messages`), and an open item of
+  comments that cannot be read, which keeps no failure, names none. The line of the sync log
+  (`syncrun.entry_line`) names the message of every entry of a `post` in the place of the sync attribute, with
+  the address of its comment once the entry holds one. The lines of the file `STATUS` stay as rule 756 has them.
 
 ## `coduck upgrade`
 

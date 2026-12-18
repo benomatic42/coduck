@@ -144,7 +144,9 @@ machine that shares the state repository through its remote, and run no server o
   of `coduck gh sync run` holds what was posted and received, as `posted` and `received` with `-j`, and each edit
   of a comment that it took into a message, in a line `edit taken` and with `-j` in `edits`, after the pairs found,
   with `comment` and `message`. A post that
-  GitHub refuses is an open item, with which the sync run ends with 3, and the messages behind it wait. A sync
+  GitHub refuses is an open item, with which the sync run ends with 3, and the messages behind it wait. The line
+  of a post that failed names its message, as `message 5be07d21`, in the report, in `coduck gh sync status` and in
+  `coduck gh sync log`, and with `-j` the failure of the report and the open item of `status` hold `message`. A sync
   config syncs the comments unless its `excluded_fields` name `comments` or its `fields` leave them out; one for
   files that names them is refused, as before.
 - The failures of a pair go with the pair: a sync run that drops a pair from the pairs cache, as after you emptied

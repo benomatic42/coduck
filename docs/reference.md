@@ -3146,7 +3146,9 @@ them the edits of comments taken into their messages, each with `comment` and `m
 `from` and `to`; `renamed`,
 with `from`, `to` and `github`; `dropped`, with `local`, `github` and `why`; `skipped`, with `local` and `why`;
 `not_issue_files`; `open_items`, each with `kind`, `local`, `github`, `attribute` and `since`; `failures`, with
-`local`, `github`, `attribute`, `step` and `answer`; `creates_left`; and `folder`. At a terminal the plan and the
+`local`, `github`, `attribute`, `step` and `answer`, and for a post that failed `message`, the id of its message,
+which its line of the text names after the sync attribute, as `message 5be07d21`; `creates_left`; and `folder`.
+At a terminal the plan and the
 question go to standard error then.
 
 It ends with 3 where an open item remains, also while there is nothing to write; where its plan holds a write and
@@ -3233,7 +3235,8 @@ kinds, each with its mark:
   of those local issues.
 
 It prints `sync config NAME: N open items`, or `1 open item`, or `no open items`; a line for each open item, in
-columns: its mark, the local issue, its twin, the sync attribute, each a hyphen where there is none, and `since
+columns: its mark, the local issue, its twin, the sync attribute, each a hyphen where there is none, for a post
+that GitHub refused also `message ID`, the message that was refused, and `since
 TIME`, the time it arose; `folder: PATH`, the folder of open items, or `folder: none: no sync run of NAME has
 written one` where there is none, as for a sync config that never ran; and for each kind among them a line that
 says how it is settled. It exits 3 while an open item remains, and 0 otherwise. A name that is not registered is
@@ -3241,7 +3244,7 @@ refused; a retired sync config prints what its last sync run left.
 
 With `-j`: `format`, `config`, `folder`, the path of the folder of open items, or null where no sync run wrote
 one, and `open_items`, a list with for each one its `kind`, `local`, `github`, `attribute` and `since`, in the order
-the sync run left them.
+the sync run left them; the open item of a post that GitHub refused also holds `message`, the id of its message.
 
 The folder of open items is `open/NAME/` among the files of the sync. Every sync run of NAME writes it anew, whole,
 at its end, but for one that printed its plan and wrote nothing: it is built beside its place and renamed into it,
@@ -3338,7 +3341,8 @@ the write of another process, as `take` does, and the failure stays an open item
 order the entries were written, and with `-s TIME` those written at TIME or later; a time without an offset is read
 in UTC, and a text that is no time is refused. A line holds the time, `run N`, `step N`, the step, what the entry
 says of it, the local issue and the twin where the step has them, the sync attribute with its value before and
-after, and what GitHub answered where the step failed.
+after, and what GitHub answered where the step failed. An entry of a post names its message in the place of the
+sync attribute, as `message 5be07d21`, and as `message 5be07d21 as ADDRESS` once GitHub made the comment.
 
 The sync log holds every step of every sync run of a sync config, and no entry of it is ever changed or removed. A
 step is one entry or several that share its number: `begun`, written before a write to GitHub or to a local issue;
