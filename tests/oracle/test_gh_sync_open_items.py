@@ -19,6 +19,7 @@ import json
 import os
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
@@ -692,3 +693,318 @@ def test_retry_is_refused_where_nothing_failed(isolated, typed):
     assert sf.outcome(other) == (1, "", f"coduck: nothing failed for good for the title of {FIRST}, so there is nothing to try again; coduck gh sync status NAME lists what waits\n")
     assert sf.outcome(conflict) == (1, "", f"coduck: nothing failed for good for {SECOND}, so there is nothing to try again; coduck gh sync status NAME lists what waits\n")
     assert db.waiting(STORE) == []
+
+
+# What a sync run leaves and writes, through the command against the stand-in for GitHub.
+
+
+@pytest.fixture
+def sync(tmp_path: Path) -> gs.Sync:
+    return gs.started(tmp_path)
+
+
+def issue(title: str, state: str = "todo", text: str | None = None, **fields: str | Sequence[str] | None) -> str:
+    """The file of an issue of the product of the tests."""
+    return sf.issue(title, product=PRODUCT, state=state, text=text, **fields)
+
+
+def file(title: str, text: str | None = None, state: str = "todo", **fields: str | Sequence[str] | None) -> str:
+    """An issue file of a folder of files: its state, then the fields given, its title and its text."""
+    return sf.thing([("state", state), *fields.items()], title, text)
+
+
+def started(sync: gs.Sync, isolated, issues: dict[str, str], more: str = "") -> Path:
+    """A state repository with the issues given, the repository of the tests on GitHub, and the smallest sync config
+    of the two, with the tables given after it, registered as work; answers the state repository."""
+    store = gs.seeded(isolated, issues)
+    sync.github.repo(REPO)
+    sync.registered("work", gs.coduck_config(more=more))
+    return store
+
+
+def report(sync: gs.Sync, cwd: Path, status: int, name: str = "work") -> dict:
+    """One sync run that writes without asking, which must end with the status given; answers its report."""
+    ran = sync.run(cwd, "gh", "sync", "run", "-j", "-y", name, timeout=120)
+    assert (ran.status, ran.err) == (status, ""), (ran.status, ran.out, ran.err)
+    found = json.loads(ran.out)
+    assert found["status"] == status
+    return found
+
+
+def edited(store: Path, name: str, text: str) -> None:
+    """Changes the file of a local issue as a person does, by a commit on main of the state repository."""
+    sf.hand_commit(store, {f"issues/{name}.md": text}, when=None)
+
+
+def writes(sync: gs.Sync, since: int = 0) -> list[str]:
+    """The requests that came to the stand-in after the first `since` and that are no reads, each as what the
+    stand-in took it for with the address of its issue."""
+    return [f"{one.op} {one.address}" for one in sync.github.requests()[since:] if one.method != "GET" and one.op not in ("statuses", "project", "items", "items-of")]
+
+
+def kinds(items: Sequence[dict]) -> list[tuple]:
+    """Open items as their kind, the name of their local issue or of its file, their twin and their sync attribute,
+    in the order of the local issues."""
+    return sorted((Path(one["local"]).name, one["kind"], one["github"], one["attribute"]) for one in items)
+
+
+def steps_of(run: int, *words: str, name: str = "work") -> list[tuple]:
+    """The entries that a sync run wrote for steps of these words: the step, the local issue by its name or that of
+    its file, the sync attribute, and its values before and after."""
+    return [(one["step"], Path(one["local"]).name, one["attribute"], one["before"], one["after"]) for one in syncdb.Db().log(name) if one["run"] == run and one["step"] in words]
+
+
+def status_of(name: str = "work") -> str:
+    return (folder_of(name) / "STATUS").read_text()
+
+
+def test_a_sync_run_leaves_the_six_kinds_of_open_item_and_ends_with_3_until_each_is_settled(sync, isolated, tmp_path):
+    """Rules 755 and 756. A folder of issue files, each with its twin, meets all six at once: a title that both
+    sides changed, a text that merged by lines with text_merge = "confirm", a write that GitHub refused, a twin that
+    was deleted, a paired file whose header broke, and a second file that names the twin of another. The sync run
+    and status end with 3 and name each; the folder of open items holds STATUS, exactly, and the four texts of the
+    pair whose text waits, in a folder named by the stem of the file and 8 hex digits of the SHA-256 of its path.
+    Once each is settled, the next sync run and status end with 0, and the folder holds only what that sync run
+    did."""
+    folder = tmp_path / "issues"
+    folder.mkdir()
+    titles = {"1-title": "Fold accents", "2-text": "Sort by date", "3-labels": "Crash on paste", "4-gone": "Dark mode", "5-broken": "Export to PDF", "6-twice": "Search is slow"}
+    for stem, title in titles.items():
+        (folder / f"{stem}.md").write_text(file(title, WAS if stem == "2-text" else None))
+    sync.github.repo(REPO)
+    sync.registered("files", gs.files_config(folder, more='[sync]\ntext_merge = "confirm"\n'))
+    report(sync, tmp_path, 0, "files")
+    twin = {stem: f"{REPO}#{at}" for at, stem in enumerate(titles, start=1)}
+    path = {stem: str(folder / f"{stem}.md") for stem in (*titles, "7-twice")}
+    sync.github.edit(twin["1-title"], title="Fold accents and case")
+    (folder / "1-title.md").write_text(file("Fold all accents", twin=twin["1-title"]))
+    sync.github.edit(twin["2-text"], body="One.\n\nTwo.\n\nThree, there.")
+    (folder / "2-text.md").write_text(file("Sort by date", "One, here.\n\nTwo.\n\nThree.", twin=twin["2-text"]))
+    sync.github.refuse({"op": "add-labels", "address": twin["3-labels"]}, 422, "Validation Failed")
+    (folder / "3-labels.md").write_text(file("Crash on paste", labels=["search"], twin=twin["3-labels"]))
+    sync.github.delete(twin["4-gone"])
+    (folder / "4-gone.md").write_text(file("Dark mode at night", twin=twin["4-gone"]))
+    (folder / "5-broken.md").write_text(file("Export to PDF", state="someday", twin=twin["5-broken"]))
+    (folder / "7-twice.md").write_text(file("Search is slow, again", twin=twin["6-twice"]))
+    six = [
+        ("1-title.md", "conflict", twin["1-title"], "title"),
+        ("2-text.md", "waits", twin["2-text"], "text"),
+        ("3-labels.md", "failure", twin["3-labels"], "labels"),
+        ("4-gone.md", "gone", twin["4-gone"], None),
+        ("5-broken.md", "not-issue-file", twin["5-broken"], None),
+        ("6-twice.md", "named-twice", twin["6-twice"], None),
+        ("7-twice.md", "named-twice", twin["6-twice"], None),
+    ]
+
+    left = report(sync, tmp_path, 3, "files")
+    waiting = sync.run(tmp_path, "gh", "sync", "status", "-j", "files")
+    of_text = folder_of("files") / f"2-text-{hashlib.sha256(path['2-text'].encode()).hexdigest()[:8]}"
+    held_then = held(folder_of("files"))
+    settling = [
+        sync.run(folder, "gh", "sync", "take", "1-title.md", "title", "local"),
+        sync.run(tmp_path, "gh", "sync", "take", path["2-text"], "text", "merged"),
+        sync.run(folder, "gh", "sync", "retry", "3-labels.md"),
+    ]
+    (folder / "4-gone.md").write_text(file("Dark mode at night"))
+    (folder / "5-broken.md").write_text(file("Export to PDF", twin=twin["5-broken"]))
+    (folder / "7-twice.md").write_text(file("Search is slow, again"))
+    settled = report(sync, tmp_path, 0, "files")
+    nothing = sync.run(tmp_path, "gh", "sync", "status", "files")
+
+    assert (kinds(left["open_items"]), left["folder"]) == (six, str(folder_of("files")))
+    assert (waiting.status, waiting.err, kinds(json.loads(waiting.out)["open_items"]), json.loads(waiting.out)["folder"]) == (3, "", six, str(folder_of("files")))
+    assert held_then == {
+        "STATUS": "".join(f"{syncplan.MARKS[kind]} {folder / name} {github} {attribute or '-'}\n" for name, kind, github, attribute in six),
+        f"{of_text.name}/local.md": "One, here.\n\nTwo.\n\nThree.\n",
+        f"{of_text.name}/github.md": "One.\n\nTwo.\n\nThree, there.\n",
+        f"{of_text.name}/base.md": f"{WAS}\n",
+        f"{of_text.name}/merged.md": f"{MERGED}\n",
+    }
+    assert [(one.status, one.err) for one in settling] == [(0, "")] * 3
+    assert (settled["open_items"], settled["failures"], sf.outcome(nothing)) == ([], [], (0, f"sync config files: no open items\nfolder: {folder_of('files')}\n", ""))
+    new = {stem: f"{REPO}#{at}" for stem, at in (("4-gone", 7), ("7-twice", 8))}
+    assert held(folder_of("files")) == {
+        "STATUS": f"> {path['1-title']} {twin['1-title']} title\n"
+        f"M {path['2-text']} {twin['2-text']} text\n"
+        f"> {path['3-labels']} {twin['3-labels']} labels\n"
+        f"+ {path['4-gone']} {new['4-gone']} -\n"
+        f"> {path['4-gone']} {new['4-gone']} state\n"
+        f"+ {path['7-twice']} {new['7-twice']} -\n"
+        f"> {path['7-twice']} {new['7-twice']} state\n",
+        f"{of_text.name}/local.md": "One, here.\n\nTwo.\n\nThree.\n",
+        f"{of_text.name}/github.md": "One.\n\nTwo.\n\nThree, there.\n",
+        f"{of_text.name}/base.md": f"{WAS}\n",
+        f"{of_text.name}/merged.md": f"{MERGED}\n",
+    }
+    assert (sync.github.state_of(twin["1-title"])["title"], sync.github.state_of(twin["2-text"])["body"], sync.github.state_of(twin["3-labels"])["labels"]) == ("Fold all accents", MERGED, ["search"])
+    assert (folder / "2-text.md").read_text() == file("Sort by date", MERGED, twin=twin["2-text"])
+    assert ((folder / "4-gone.md").read_text(), (folder / "7-twice.md").read_text()) == (file("Dark mode at night", twin=new["4-gone"]), file("Search is slow, again", twin=new["7-twice"]))
+    assert beside(folder_of("files")) == ["files"]
+
+
+# Rule 759: the next sync run writes the side taken.
+
+
+def test_the_next_sync_run_writes_the_side_taken_to_both_sides_and_the_open_item_is_gone(sync, isolated, tmp_path):
+    """A conflict of a title settled with local and one settled with github, a merged text that waits settled with
+    merged, and a text whose two sides clash settled with a file: the next sync run writes each choice to the side
+    or sides that hold another value, names each choice in the sync log as the step take, and leaves no open item
+    and no choice. The sync run after it writes nothing."""
+    names = ("1-fold-accents", "2-sort-by-date", "3-crash-on-paste", "4-dark-mode")
+    store = started(sync, isolated, {names[0]: issue("Fold accents"), names[1]: issue("Sort by date"), names[2]: issue("Crash on paste", text=WAS), names[3]: issue("Dark mode", text="One.\n\nTwo.")}, '[sync]\ntext_merge = "confirm"\n')
+    report(sync, tmp_path, 0)
+    twins = [f"{REPO}#{at}" for at in range(1, 5)]
+    sync.github.edit(twins[0], title="Fold accents and case")
+    edited(store, names[0], issue("Fold all accents", twin=twins[0]))
+    sync.github.edit(twins[1], title="Sort by date, newest first")
+    edited(store, names[1], issue("Sort by the date", twin=twins[1]))
+    sync.github.edit(twins[2], body="One.\n\nTwo.\n\nThree, there.")
+    edited(store, names[2], issue("Crash on paste", text="One, here.\n\nTwo.\n\nThree.", twin=twins[2]))
+    sync.github.edit(twins[3], body="One, there.\n\nTwo.")
+    edited(store, names[3], issue("Dark mode", text="One, here.\n\nTwo.", twin=twins[3]))
+    made = tmp_path / "made.md"
+    made.write_text("\nOne, as we agreed.\n\nTwo.\n\n")
+
+    left = report(sync, tmp_path, 3)
+    before = len(sync.github.requests())
+    taking = [
+        sync.run(tmp_path, "gh", "sync", "take", "1", "title", "local"),
+        sync.run(tmp_path, "gh", "sync", "take", "2", "title", "github"),
+        sync.run(tmp_path, "gh", "sync", "take", "3", "text", "merged"),
+        sync.run(tmp_path, "gh", "sync", "take", "4", "text", "made.md"),
+    ]
+    recorded = [(one["local"], one["attribute"], one["side"]) for one in syncdb.Db().waiting(STORE)]
+    asked = len(sync.github.requests())
+    made.unlink()
+    written = report(sync, tmp_path, 0)
+    settled = len(sync.github.requests())
+    again = report(sync, tmp_path, 0)
+
+    assert kinds(left["open_items"]) == [(names[0], "conflict", twins[0], "title"), (names[1], "conflict", twins[1], "title"), (names[2], "waits", twins[2], "text"), (names[3], "conflict", twins[3], "text")]
+    assert ([one.status for one in taking], asked) == ([0] * 4, before)
+    assert recorded == [(names[0], "title", "local"), (names[1], "title", "github"), (names[2], "text", "merged"), (names[3], "text", "file")]
+    assert [sync.github.state_of(twin)["title"] for twin in twins[:2]] == ["Fold all accents", "Sort by date, newest first"]
+    assert [sync.github.state_of(twin)["body"] for twin in twins[2:]] == [MERGED, "One, as we agreed.\n\nTwo."]
+    assert [sf.file_at(store, f"issues/{name}.md") for name in names] == [
+        issue("Fold all accents", twin=twins[0]),
+        issue("Sort by date, newest first", twin=twins[1]),
+        issue("Crash on paste", text=MERGED, twin=twins[2]),
+        issue("Dark mode", text="One, as we agreed.\n\nTwo.", twin=twins[3]),
+    ]
+    assert [(one["local"], one["attribute"]) for one in written["pushed"]] == [(names[0], "title"), (names[2], "text"), (names[3], "text")]
+    assert [(one["local"], one["attribute"]) for one in written["pulled"]] == [(names[1], "title"), (names[2], "text"), (names[3], "text")]
+    assert steps_of(written["run"], "take") == [("take", names[0], "title", None, "local"), ("take", names[1], "title", None, "github"), ("take", names[2], "text", None, "merged"), ("take", names[3], "text", None, "file")]
+    assert (written["open_items"], syncdb.Db().waiting(STORE), syncdb.Db().open_items("work")) == ([], [], [])
+    assert (again["pushed"], again["pulled"], writes(sync, settled), [one["step"] for one in syncdb.Db().log("work") if one["run"] == again["run"]]) == ([], [], [], [])
+
+
+def test_a_choice_whose_open_item_went_away_is_dropped_and_named_in_the_sync_log(sync, isolated, tmp_path):
+    """A choice is read only where the merge would leave its open item. Where the two sides came to hold the same
+    before the next sync run, that sync run writes nothing for it, drops the choice, and names it in the sync log as
+    the step take, with the side in the value before and none after."""
+    store = started(sync, isolated, {FIRST: issue("Fold accents")})
+    report(sync, tmp_path, 0)
+    twin = f"{REPO}#1"
+    sync.github.edit(twin, title="Fold accents and case")
+    edited(store, FIRST, issue("Fold all accents", twin=twin))
+    report(sync, tmp_path, 3)
+    taken = sync.run(tmp_path, "gh", "sync", "take", FIRST, "title", "github")
+    sync.github.edit(twin, title="Fold all accents")
+    before = len(sync.github.requests())
+
+    found = report(sync, tmp_path, 0)
+
+    assert (taken.status, found["open_items"], found["pushed"], found["pulled"], writes(sync, before)) == (0, [], [], [], [])
+    assert steps_of(found["run"], "take") == [("take", FIRST, "title", "github", None)]
+    assert (syncdb.Db().waiting(STORE), sf.file_at(store, f"issues/{FIRST}.md"), sync.github.state_of(twin)["title"]) == ([], issue("Fold all accents", twin=twin), "Fold all accents")
+
+
+# Rule 760: the next sync run tries again.
+
+
+def test_retry_makes_the_next_sync_run_try_again_a_failure_that_stays(sync, isolated, tmp_path):
+    """A write that GitHub refused is a failure that stays: the next sync run does not send it again while neither
+    side changed. After retry, the next sync run sends it again, names the retry in the sync log, and where the
+    write goes through nothing is left."""
+    store = started(sync, isolated, {FIRST: issue("Fold accents")})
+    report(sync, tmp_path, 0)
+    twin = f"{REPO}#1"
+    edited(store, FIRST, issue("Fold accents", labels=["search"], twin=twin))
+    sync.github.refuse("add-labels", 422, "Validation Failed")
+
+    failed = report(sync, tmp_path, 3)
+    before = len(sync.github.requests())
+    stays = report(sync, tmp_path, 3)
+    unsent = writes(sync, before)
+    asked = sync.run(tmp_path, "gh", "sync", "retry", "1")
+    waits = sync.run(tmp_path, "gh", "sync", "status", "work")
+    tried = report(sync, tmp_path, 0)
+
+    assert [kinds(one["open_items"]) for one in (failed, stays)] == [[(FIRST, "failure", twin, "labels")]] * 2
+    assert (unsent, sf.outcome(asked), waits.status) == ([], (0, f"the next sync run tries again what failed for {FIRST}: labels\n", ""), 3)
+    assert (tried["open_items"], tried["failures"], sync.github.state_of(twin)["labels"], writes(sync, before)) == ([], [], ["search"], [f"add-labels {twin}"])
+    assert steps_of(tried["run"], "retry", "write-github") == [("retry", FIRST, "labels", None, None), ("write-github", FIRST, "labels", [], ["search"]), ("write-github", FIRST, "labels", [], ["search"])]
+    assert (syncdb.Db().waiting(STORE), syncdb.Db().failures(STORE), status_of()) == ([], [], f"> {FIRST} {twin} labels\n")
+
+
+# Rule 761: a text that merged by lines waits, or is written and marked.
+
+
+@pytest.mark.parametrize("text_merge", ["confirm", "auto"])
+def test_a_text_that_merged_by_lines_waits_with_confirm_and_is_written_and_marked_with_auto(sync, isolated, tmp_path, text_merge):
+    """The same pair, whose text both sides changed in lines apart. With text_merge = "confirm" the merge waits:
+    nothing is written, STATUS marks the text W, status -j names it as waits, and the sync run ends with 3. With
+    "auto" the merge is written to both sides, STATUS marks the text M, the two writes are in pushed and pulled of
+    the report, and no open item is left. Either way the folder of open items holds the four texts of the pair as
+    they were before the sync run."""
+    store = started(sync, isolated, {FIRST: issue("Fold accents", text=WAS)}, f'[sync]\ntext_merge = "{text_merge}"\n')
+    report(sync, tmp_path, 0)
+    twin = f"{REPO}#1"
+    sync.github.edit(twin, body="One.\n\nTwo.\n\nThree, there.")
+    changed = issue("Fold accents", text="One, here.\n\nTwo.\n\nThree.", twin=twin)
+    edited(store, FIRST, changed)
+    before = len(sync.github.requests())
+    waits = text_merge == "confirm"
+
+    found = report(sync, tmp_path, 3 if waits else 0)
+    status = sync.run(tmp_path, "gh", "sync", "status", "-j", "work")
+
+    both = [{"local": FIRST, "github": twin, "attribute": "text", "to": {"lines": 5, "digest": hashlib.sha256(MERGED.encode()).hexdigest()}}]
+    assert kinds(found["open_items"]) == kinds(json.loads(status.out)["open_items"]) == ([(FIRST, "waits", twin, "text")] if waits else [])
+    assert status.status == (3 if waits else 0)
+    assert [[{key: one[key] for key in ("local", "github", "attribute", "to")} for one in found[side]] for side in ("pushed", "pulled")] == ([[], []] if waits else [both, both])
+    assert (writes(sync, before), sync.github.state_of(twin)["body"], sf.file_at(store, f"issues/{FIRST}.md")) == (
+        ([], "One.\n\nTwo.\n\nThree, there.", changed) if waits else ([f"update {twin}"], MERGED, issue("Fold accents", text=MERGED, twin=twin))
+    )
+    assert held(folder_of()) == {
+        "STATUS": f"{'W' if waits else 'M'} {FIRST} {twin} text\n",
+        f"{FIRST}/local.md": "One, here.\n\nTwo.\n\nThree.\n",
+        f"{FIRST}/github.md": "One.\n\nTwo.\n\nThree, there.\n",
+        f"{FIRST}/base.md": f"{WAS}\n",
+        f"{FIRST}/merged.md": f"{MERGED}\n",
+    }
+
+
+# Rule 762: a file that is no issue file.
+
+
+def test_a_file_that_is_no_issue_file_is_named_in_the_plan_and_the_report_and_changes_no_exit_status(sync, isolated, tmp_path):
+    """A README under the pattern is no issue file and has no twin: plan -j and run -j name it under
+    not_issue_files, with what is wrong with it, the sync run ends with 0 where nothing else is open, it is no open
+    item, and STATUS has no line for it."""
+    folder = tmp_path / "issues"
+    folder.mkdir()
+    (folder / "1-fold.md").write_text(file("Fold accents"))
+    (folder / "README.md").write_text("# The issues of this folder\n")
+    sync.github.repo(REPO)
+    sync.registered("files", gs.files_config(folder))
+    named = [{"path": str(folder / "README.md"), "problem": "line 1: an issue file opens with a header: its fields between two lines of three hyphens", "github": None}]
+
+    first = report(sync, tmp_path, 0, "files")
+    plan = sync.run(tmp_path, "gh", "sync", "plan", "-j", "files", timeout=120)
+    second = report(sync, tmp_path, 0, "files")
+    status = sync.run(tmp_path, "gh", "sync", "status", "files")
+
+    assert (plan.status, json.loads(plan.out)["not_issue_files"]) == (0, named)
+    assert [(one["not_issue_files"], one["open_items"], one["status"]) for one in (first, second)] == [(named, [], 0)] * 2
+    assert (status.status, status_of("files"), (folder / "README.md").read_text()) == (0, "", "# The issues of this folder\n")
