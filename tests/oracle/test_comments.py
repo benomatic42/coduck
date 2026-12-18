@@ -43,6 +43,8 @@ ISSUE_REF = sf.comments_ref("issues", ISSUE)
 PROJECT_REF = sf.comments_ref("projects", PROJECT)
 FORK = "fork-session"
 NOTHING = "0badc0de"
+# The address of a comment, a text that CoDuck keeps as it is given and never takes apart.
+ADDRESS = "https://example.test/owner/pond/issues/7#comment-41"
 NO_WEB_USER = f"-w posts the message as the reviewer, under the name that {WEBUSER} or else user.name gives, and git sets neither for the state repository"
 AS_THE_WEB_USER = f"the name that -n gives, eva, is the name of {WEBUSER}, {REVIEWER}, ignoring case: the server writes as {WEBUSER}, so a command writes under another name"
 
@@ -591,7 +593,9 @@ def test_the_comments_schemas_refuse_what_no_comment_holds(coduck, server, isola
     plain = next(event for event in events if event["type"] == "message" and "through" not in event)
     resolve = next(event for event in events if event["type"] == "resolve")
     no_quote = {key: value for key, value in opening.items() if key != "quote"}
-    refused_records = [record | {"format": 2}, record | {"format": 4}, record | {"kind": "product"}, record | {"also": 1}, {key: value for key, value in record.items() if key != "name"}]
+    edit = {"type": "edit", "author": plain["author"], "role": plain["role"], "at": plain["at"], "message": plain["id"], "body": "On the whole issue, changed."}
+    mirror = resolve | {"type": "mirror"}
+    refused_records =[record | {"format": 2}, record | {"format": 4}, record | {"kind": "product"}, record | {"also": 1}, {key: value for key, value in record.items() if key != "name"}]
     refused_events = [
         {key: value for key, value in opening.items() if key != "lines"},
         {key: value for key, value in no_quote.items() if key != "anchor"},
@@ -604,12 +608,29 @@ def test_the_comments_schemas_refuse_what_no_comment_holds(coduck, server, isola
         message | {"type": "verdict"},
         resolve | {"body": "x"},
         resolve | {"through": FORK},
+        # Rules 601, 602, 603 and 607: what format 3 added to an event.
+        plain | {"id": "ABCDEF12"},
+        plain | {"id": plain["id"][:7]},
+        plain | {"id": 12345678},
+        plain | {"comment": "two words"},
+        plain | {"comment": ""},
+        {key: value for key, value in edit.items() if key != "body"},
+        {key: value for key, value in edit.items() if key != "message"},
+        edit | {"message": "the second"},
+        edit | {"message": "#0"},
+        edit | {"message": plain["id"][:7]},
+        edit | {"body": " \n"},
+        edit | {"comment": "two words"},
+        edit | {"through": FORK, "role": "reviewer"},
+        mirror | {"body": "x"},
+        mirror | {"through": FORK, "role": "reviewer"},
     ]
+    taken_events = [opening | {"quote": "a" * 300}, no_quote, plain | {"comment": ADDRESS}, edit, edit | {"message": "#2"}, edit | {"comment": ADDRESS}, {key: value for key, value in edit.items() if key != "body"} | {"comment": ADDRESS}, mirror]
 
     for schema in schemas.values():
         Draft202012Validator.check_schema(schema)
     valid = {kind: Draft202012Validator(schema) for kind, schema in schemas.items()}
     assert list(valid["comments"].iter_errors(record)) == []
-    assert [list(valid["event"].iter_errors(event)) for event in [*events, opening | {"quote": "a" * 300}, no_quote]] == [[]] * (len(events) + 2)
+    assert [list(valid["event"].iter_errors(event)) for event in [*events, *taken_events]] == [[]] * (len(events) + len(taken_events))
     assert [not list(valid["comments"].iter_errors(item)) for item in refused_records] == [False] * len(refused_records)
     assert [not list(valid["event"].iter_errors(item)) for item in refused_events] == [False] * len(refused_events)

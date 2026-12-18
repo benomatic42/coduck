@@ -289,7 +289,16 @@ def test_the_caller_named_as_the_web_user_is_refused_only_where_the_caller_count
 
 
 NO_RECORD = f"its comments.json is no record of issue {ISSUE} in format 3"
+NO_EVENT = "line 3 of threads/{tid}.jsonl is no event of a thread in format 3"
 TIME = "2026-12-03T10:00:00+00:00"
+
+
+def line_of(kind: str, **fields: object) -> str:
+    """A line of a thread's log that holds an event of the kind, by a session on the agent's side unless the fields
+    say another, with the fields given."""
+    return json.dumps({"type": kind, "author": "a-session", "role": "agent", "at": TIME} | fields) + "\n"
+
+
 # Each way a comments ref can hold what this version cannot read, as the files it changes, a text for a log meaning
 # that text after the log's two events, and what the refusal says is wrong.
 DAMAGES = {
@@ -311,6 +320,23 @@ DAMAGES = {
     "through on the agent's side": (json.dumps({"type": "message", "author": "a-session", "role": "agent", "through": "b-session", "at": TIME, "body": "Hi."}) + "\n", "line 3 of threads/{tid}.jsonl is no event of a thread in format 3"),
     "lines that run backwards": (json.dumps({"type": "open", "author": "a-session", "role": "agent", "at": TIME, "anchor": {"path": ISSUE_PATH, "side": "new", "startLine": 8, "endLine": 7, "commit": "a" * 40}, "lines": []}) + "\n", "line 3 of threads/{tid}.jsonl is no event of a thread in format 3"),
     "a log that is no text": (b"\xff\n", "line 3 of threads/{tid}.jsonl is no event of a thread in format 3"),
+    # What format 3 added to an event, rules 601, 602, 603 and 607: the id of a message, the address of its comment,
+    # the edit of a message and the mark of the mirrored thread.
+    "a message whose id holds capitals": (line_of("message", id="ABCDEF12", body="Hi."), NO_EVENT),
+    "a message whose id holds seven digits": (line_of("message", id="0badc0d", body="Hi."), NO_EVENT),
+    "a message whose id is a number": (line_of("message", id=12345678, body="Hi."), NO_EVENT),
+    "a message whose address holds a space": (line_of("message", id="0badc0de", body="Hi.", comment="two words"), NO_EVENT),
+    "a message whose address is empty": (line_of("message", id="0badc0de", body="Hi.", comment=""), NO_EVENT),
+    "an edit that changes nothing": (line_of("edit", message="#1"), NO_EVENT),
+    "an edit that names no message": (line_of("edit", body="Hi."), NO_EVENT),
+    "an edit that names its message in words": (line_of("edit", message="the second", body="Hi."), NO_EVENT),
+    "an edit of the message at place 0": (line_of("edit", message="#0", body="Hi."), NO_EVENT),
+    "an edit of a message by seven hex digits": (line_of("edit", message="0badc0d", body="Hi."), NO_EVENT),
+    "an edit to a body of white space": (line_of("edit", message="#1", body=" \n"), NO_EVENT),
+    "an edit to an address that holds a space": (line_of("edit", message="#1", comment="two words"), NO_EVENT),
+    "an edit that came through a session": (line_of("edit", author="Eva", role="reviewer", through="b-session", message="#1", body="Hi."), NO_EVENT),
+    "a mirror with a body": (line_of("mirror", body="Hi."), NO_EVENT),
+    "a mirror that came through a session": (line_of("mirror", author="Eva", role="reviewer", through="b-session"), NO_EVENT),
 }
 
 
@@ -350,6 +376,35 @@ def test_a_ref_this_version_cannot_read_is_refused_as_a_whole_and_left_out_of_th
     assert [sf.outcome(result) for result in said] == [(1, "", f"coduck: {refusal}\n")] * len(said)
     assert kept == by_hand
     assert (summary.status, set(summary.json["issues"]), set(summary.json["projects"]), summary.json["digest"]) == (200, set(), {PROJECT}, watched)
+
+
+def test_a_log_that_holds_each_event_of_format_3_written_by_hand_is_read(coduck, server, isolated, tmp_path):
+    path = seeded(isolated)
+    tid = server.new_comment("issues", ISSUE, "A thread in a ref that changes by hand.")
+    ref = sf.comments_ref("issues", ISSUE)
+    old = g.commit_of(path, ref)
+    log = f"threads/{tid}.jsonl"
+    (first,) = [event["id"] for event in sf.comment_threads(path, "issues", ISSUE)[tid] if event["type"] == "message"]
+    added = [
+        line_of("message", body="Of before."),
+        line_of("message", id="0badc0de", body="Hi.", comment="https://example.test/c/1"),
+        line_of("edit", message="#2", body="Of before, changed."),
+        line_of("edit", message="0badc0de", comment="https://example.test/c/2"),
+        line_of("mirror"),
+    ]
+    files = {log: sf.comment_files(path, "issues", ISSUE)[log].encode() + "".join(added).encode()}
+    by_hand = sf.make_commit(path, sf.tree_of(path, sf.with_files(path, sf.entries_at(path, old), files)), [old], "Change the comments by hand\n", sf.HAND, sf.T1)
+    g.git(path, "update-ref", ref, by_hand, old)
+
+    (thread,) = json.loads(coduck.ok(tmp_path, "issue", "comments", "-j", "19").out)["threads"]
+
+    # The events the table of damages spoils are read as they stand here, so each damage is refused for what it spoils.
+    assert thread["mirrored"] is True
+    assert {event["id"]: (event["body"], event["comment"], event["versions"]) for event in thread["events"] if event["type"] == "message"} == {
+        first: ("A thread in a ref that changes by hand.", None, []),
+        "#2": ("Of before, changed.", None, ["Of before."]),
+        "0badc0de": ("Hi.", "https://example.test/c/2", []),
+    }
 
 
 def test_the_view_and_the_summary_carry_the_digest_the_watch_tells_as_comments(coduck, server, isolated, note, tmp_path):
