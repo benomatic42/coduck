@@ -287,12 +287,18 @@ herdr, install the unit of the marks, as under "The marks in herdr".
 
    A release that changes how reviews or comments are stored brings the step that rewrites them, and the migration
    takes it: one commit on each review and each ref of comments in the older form, which it names in a line such as
-   `brought 12 reviews to format 9 and 2 refs of comments to format 3 in the state repository`, after it fetched
-   the remote, where there is one, to compare it. With nothing to rewrite it rewrites nothing and prints `every
-   review of the clones is in the state repository` and `every review and every ref of comments of the state
-   repository is in the format this version reads`. Where the remote holds one of those refs at another commit, it
-   refuses, writes nothing and exits 1, naming the ref: install the older version again and start its server so that
-   it pushes, or mend the ref by hand, then run `coduck state migrate` again. Until it ran, the new version refuses the
+   `brought 12 reviews to format 9 and 2 refs of comments to format 3 in the state repository`. Where the state
+   repository has a remote, it first fetches it and takes in what the remote holds further than this machine, as
+   the server does, and pushes nothing. That is what a machine meets that upgrades after another machine of its
+   remote did: the remote holds each of those refs one commit further, in the newer form already, so the migration
+   takes them in, says so in a line such as `took 83 refs of comments in from the remote of the state repository`,
+   which names `main` and the reviews too where they moved, and rewrites only what is still in the older form. With
+   nothing to rewrite it rewrites nothing and prints `every review of the clones is in the state repository` and
+   `every review and every ref of comments of the state repository is in the format this version reads`. Where this
+   machine holds commits of one of those refs that the remote lacks, the migration refuses, rewrites nothing and
+   exits 1, naming the ref: install the older version again and start its server so that it pushes, or mend the ref
+   by hand, then run `coduck state migrate` again. Where this machine and the remote each hold commits of a ref that
+   the other lacks, the line says so, and the ref is mended by hand. Until it ran, the new version refuses the
    reviews and comments of the older form. Upgrading to 1.8.0 or later, it brings every ref of comments, those on
    issues and on projects, to format 3, in which a message has an id and one thread of an issue can be the mirrored
    thread: a version before 1.8.0 reads none of them from then on, so every machine that shares the state
@@ -646,7 +652,8 @@ while a page is open and every 2 minutes otherwise, into `refs/incoming/` of the
 it then takes in what came and makes what this machine wrote meanwhile again on it. `coduck state join` fetches it too,
 while it makes a state repository of it on another machine: to build that state repository, where an earlier run did
 not, then before each try to take a letter there and once more to see that the remote took it. `coduck state migrate`
-fetches it to compare it with the state repository before the step to format 9; no other command fetches. The remote is
+fetches it before the step to format 9, takes in what it holds further than the state repository and compares the
+rest; no other command fetches. The remote is
 an ordinary git remote of yours elsewhere, private unless you decide otherwise: an empty private repository at a git
 host, or a bare repository on another disk. Never use the repository of a product's code, which CoDuck refuses. Set it
 with the command, an address of the example host in place of yours, or in the page, with the cog's Remote:

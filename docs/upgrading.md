@@ -75,6 +75,8 @@ the one installed already, the installed command takes them itself, without the 
    that source from the version installed, so the two are the same; a line with `uvx` names its own, and CoDuck
    follows it, so a line for PyPI typed where CoDuck came from a clone moves it to PyPI.
 5. **It migrates the current state repository**, as `coduck state migrate` does, and prints the migration's lines.
+   Where another machine on the state repository's remote upgraded first, the migration takes in what that machine
+   pushed there, and one of its lines says so; see [Several machines on one remote](#several-machines-on-one-remote).
    Where the migration moved anything and the state repository has a remote, the next line says that every other
    machine on that remote must be upgraded too, also when the migration then refused.
 6. **It starts the server**, and waits up to 30 seconds for it to answer as the new version. Where the unit of the
@@ -257,11 +259,12 @@ install that failed:
    ```
 
 3. The migration's lines of the upgrade say whether a restore is needed. Where they said that it brought reviews or
-   comments to a newer format, restore the state repository from the backup, as
+   comments to a newer format, or that it took them in from the remote, restore the state repository from the
+   backup, as
    [Restoring the state repository from the backup](../deploy/install.md#restoring-the-state-repository-from-the-backup)
    says, with `~/.local/state/coduck/backups/before-1.7.1/state.bundle` in place of `BUNDLE`; what was written after
-   the upgrade is not in the backup. Where they said that everything is in the format this version reads, the older
-   version reads the state as it is, and this step is not needed.
+   the upgrade is not in the backup. Where they said only that everything is in the format this version reads, the
+   older version reads the state as it is, and this step is not needed.
 4. Start the server again.
 
 ## While it runs
@@ -283,6 +286,19 @@ ref of comments over, as `brought 7 refs of comments to format 3 in the state re
 reads none of those comments from then on, and 1.8.0 reads none that a version before still writes, until its
 `coduck state migrate` ran again: so upgrade every machine on the remote, and run no server of a version before
 beside one of 1.8.0.
+
+The first machine that upgrades rewrites those refs, and its server pushes them to the remote. A machine that
+upgrades after it holds each of them one commit behind the remote, where they are in the newer format already. Its
+migration fetches the remote, takes those commits in as its server would, and pushes nothing. It prints what it
+took in one line, as `took 7 refs of comments in from the remote of the state repository`, which names `main` and
+the reviews too where the remote moved them, and then rewrites only what is still in an older format, as the
+comments of an issue that the remote does not hold. This needs no step of yours, whether the server of this machine
+ran until its upgrade or was stopped before the first machine upgraded.
+
+The migration refuses a ref that it would rewrite and of which this machine holds commits that the remote lacks. Its
+line says so, and the way on is to install the version that wrote them again, as [Going back](#going-back) shows, to
+start its server, so that it pushes them, and to upgrade again. Where this machine and the remote each hold commits
+of such a ref that the other lacks, the line says that, and the ref is mended by hand.
 
 ## Upgrading by hand
 

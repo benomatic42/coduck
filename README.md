@@ -213,8 +213,8 @@ The pages of CoDuck's documentation are in `docs/` and ship with the package: `c
   repository](https://github.com/evertlammerts/coduck/blob/main/docs/reference.md#the-remote-of-the-state-repository));
   it never forces a push, never prunes, and deletes nothing at the remote or here. Besides the server, only `coduck
   state join` and `coduck state migrate`, before [the step to format
-  9](https://github.com/evertlammerts/coduck/blob/main/docs/reference.md#the-step-to-format-9), fetch from that remote;
-  no other command does.
+  9](https://github.com/evertlammerts/coduck/blob/main/docs/reference.md#the-step-to-format-9), fetch from that remote
+  and take in what it holds further than this machine; no other command does.
 - It has one reviewer and no accounts: whoever reaches the page writes as `coduck.webuser`.
 - It reviews branches of repos on the machine the server runs on.
 - It runs a code block only when someone asks for it in the page, never for a command and never on reading; it

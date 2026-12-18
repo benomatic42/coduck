@@ -640,7 +640,8 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   and `coduck state problems` name it (`actions.remote_problems`). The view, `GET /api/remote`, gives the URL, the last
   push and the last fetch with how long each took, `pending`, true while a push goes or is about to start, the counts of
   the log, and those problems. Besides the sync, two commands fetch and no other: `coduck state migrate` fetches into
-  `refs/incoming/` to compare before the step to format 9, and `coduck state join` fetches the remote it joins. The
+  `refs/incoming/` before the step to format 9, takes in what the remote holds further by `actions.take_in`, with no
+  replay and no push, and compares what is left (rule 361), and `coduck state join` fetches the remote it joins. The
   pusher reads the configuration and decides to start a turn under its lock, so that no turn starts for a remote taken
   away meanwhile. A fetch or a push is stopped with its process group after `TIMEOUT`, when the server ends and when the
   server sets the remote anew, and a test of a new setting after `TEST` and when the server ends; nothing of their
@@ -677,8 +678,18 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   the step to format 9 inside the state repository (rule 361): it plans by reading alone every review of format 8
   and every comments ref of format 1 or 2, which it brings to format 3 by a commit that changes `comments.json`
   alone (rule 600), and with none writes nothing; where a remote is set, it fetches the remote's
-  refs into `refs/incoming/`, emptied first, refuses while the remote holds one of the refs it would rewrite at
-  another commit, and keeps the remote's commits under `refs/fetched/`; it builds one
+  refs into `refs/incoming/`, emptied first; takes in what a turn of the sync would take in of them
+  (`migrations.taken_in`): each ref whose step, by `remote.steps_of`, is to take in, `main` and every other ref of the
+  sync beside those it would rewrite, set with its copy to the remote's commit by `actions.take_in` under the write
+  lock, the one implementation of a taking in, so that a machine which migrates after another machine of its remote
+  did holds what that one pushed, one commit further on each ref and in the newer format; it replays nothing there,
+  since a replay would apply this version's appliers to a ref of an older format, and pushes nothing; it says what
+  it took in one line, `took main, 1 review and 83 refs of comments in from the remote of the state repository`,
+  the pins named last, and no line where no ref moved, and plans again; it refuses, rewriting nothing, while the
+  remote still holds one of the refs it would rewrite at another commit, in the words of how the two stand
+  (`migrations.DIFFERS`): this state repository holds commits the remote lacks, which the server of the version that
+  wrote them pushes, each holds commits the other lacks, or the remote holds commits that could not be taken in; and
+  it keeps the remote's commits under `refs/fetched/`; it builds one
   commit `migrate by coduck` on each ref, a function of the state repository, so that two copies of one state
   make the same commits (author and committer `coduck`, both dates its parent's, its action id made of its parent's
   id, no `Coduck` trailer, and a span taken from the record or the trailers, never from a clone); the one fact it may
