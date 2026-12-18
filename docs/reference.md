@@ -2893,7 +2893,8 @@ write the database, each in one transaction: while another process holds a write
 does at each of its steps, the command waits, and where that write does not end within 30 seconds it is refused with
 nothing written, in the words `another process is writing the database of the GitHub sync, ...; nothing was written,
 so run this command again`. The registration that `gh sync setup` makes after the last yes is the same write as that
-of `new`, and is refused in the same words, with the file where `setup` wrote it.
+of `new`. `setup` has written the file by then, so its refusal ends in other words: `...; the sync config is not
+registered: it is in FILE, and coduck gh sync new NAME FILE registers it`.
 
 #### `coduck gh sync setup`
 
@@ -2913,49 +2914,69 @@ order, each left out where the answers so far settled it:
 - `Where do you start?`, from GitHub or from this machine, with no default. From GitHub the side of GitHub is asked
   first and the local side second, and from this machine the other way round; the same answers give the same sync
   config, byte for byte.
-- On GitHub: `Which repository or GitHub Project? gh runs as LOGIN.` for a user who starts from GitHub and, with
-  `on GitHub` after `Project`, for files; `Which repository on GitHub?` after a product; `Which GitHub Project?`
-  after a project. A repository is typed as `OWNER/NAME` and a GitHub Project as `orgs/NAME/projects/NUMBER` or
-  `users/NAME/projects/NUMBER`. For a repository `setup` shows whether it is private or public, what the login of
-  gh may do there, and its issue statuses; it is not taken where gh cannot read it, where its issues are turned
-  off, and where that login may neither push to it nor triage its issues. For a GitHub Project it shows the title,
-  the number of its issues by repository, and how many pull requests, drafts and items that the login may not see
-  it leaves out; it is not taken where gh cannot read it or that login may not change it.
-- On this machine: `Where do its issues go on this machine?` after a repository or a GitHub Project, with a
-  product or a project in CoDuck as the default and a folder of Markdown files as the other option, or `Where are
-  the local issues?` for a user who starts here, with a product in CoDuck as the default. Where CoDuck holds no
-  product here, or its state repository cannot be read, the question is left out, `setup` says so, and the local
-  side is a folder of files. `Which product?` lists the products with the numbers of their issues, and `Which
-  project?` the open projects with the numbers of the issues on their boards and `a new project`, for which it
-  asks `Title of the new project?`, by default the title of the GitHub Project, and `Which product is the new
-  project about?`. `Which files?` takes a folder, whose pattern is then `FOLDER/*.md`, or a pattern with a
-  wildcard, written into the sync config as typed; the folder that the pattern starts from must exist. After the
-  answer `setup` shows the states and the labels in use with the number of issues that hold each, and for files
-  how many files the pattern matches, how many of them are issue files, and each that is none with what is wrong
-  with it. A state word of the files that is none of the seven states counts as one the sync config knows.
-- Where a new issue is made: for a project sync `In which repository is a twin made for an issue that starts
-  here?`, with the repositories that hold issues of the GitHub Project, the one with most of them first and the
-  default, and `another repository`, which is typed, there or at the question that follows; for files `Where is
-  the file of a new issue made?`, by default `FOLDER/{number}-{slug}.md` in the folder of the pattern, and for a
-  project sync for files `Into which folder is a file moved when its twin is taken out of the GitHub Project?`, by
-  default `FOLDER/archive`.
+- On GitHub: `Which repository or GitHub Project? gh runs as LOGIN.` for a user who starts from GitHub and, with `on
+  GitHub` after `Project`, for files; `Which repository on GitHub?` after a product; `Which GitHub Project?` after a
+  project. A repository is typed as `OWNER/NAME` and a GitHub Project as `orgs/NAME/projects/NUMBER` or
+  `users/NAME/projects/NUMBER`. For a repository `setup` shows whether it is private or public, how many issues it
+  holds, what the login of gh may do there, its issue statuses, and the labels that its issues carry with the number
+  of issues that carry each. It reads the issues of the repository for that, as a sync run reads them, so a
+  repository with many issues takes a while; a label that no issue carries is not shown. A repository is not taken
+  where gh cannot read it, where its issues are turned off, and where that login may neither push to it nor triage
+  its issues. For a GitHub Project it shows the title, the number of its issues by repository, and how many pull
+  requests, drafts and items that the login may not see it leaves out; it is not taken where gh cannot read it or
+  that login may not change it.
+- On this machine: `Where do its issues go on this machine?` after a repository or a GitHub Project, with a product
+  or a project in CoDuck as the default and a folder of Markdown files as the other option, or `Where are the local
+  issues?` for a user who starts here, with a product in CoDuck as the default. Where CoDuck holds no product here,
+  or its state repository cannot be read, the question is left out, `setup` says so, and the local side is a folder
+  of files. `Which product?` lists the products with the numbers of their issues, and `Which project?` the open
+  projects with the numbers of the issues on their boards and `a new project`, for which it asks `Title of the new
+  project?`, by default the title of the GitHub Project, and `Which product is the new project about?`. `Which
+  files?` takes a folder, whose pattern is then `FOLDER/*.md`, or a pattern with a wildcard, written into the sync
+  config as typed; the folder that the pattern starts from must exist. After the answer `setup` shows the states and
+  the labels in use with the number of issues that hold each, and for files how many files the pattern matches, how
+  many of them are issue files, and each that is none with what is wrong with it. A state word of the files that is
+  none of the seven states counts there as one the sync config knows: which issue status it means is asked further
+  on, and with no row for it its files are no issue files.
+- Where a new issue is made: for a project sync `In which repository is a twin made for an issue that starts here?`,
+  with the repositories that hold issues of the GitHub Project, the one with most of them first and the default, and
+  `another repository`, which is typed, there or at the question that follows, and shown as a repository is, without
+  its issues, which are in no sync set; for files `Where is the file of a new issue made?`, by default
+  `FOLDER/{number}-{slug}.md` in the folder of the pattern, and for a project sync for files `Into which folder is a
+  file moved when its twin is taken out of the GitHub Project?`, by default `FOLDER/archive`.
 - `Which issues?`, with `of PRODUCT` for a product in CoDuck: `all of them`, the default, or `a part of them`. A
-  part is set by `Which filter do you set?`, with the filter of both sides, the local filter, the GitHub filter
-  and `no more filters`, the default. A filter is set one sync attribute at a time: `What must an issue hold to
-  pass it?` names the sync attributes that the filter can name and this version syncs, and for the GitHub filter
-  `author`; for `labels`, `assignees` and `projects` it asks whether an issue must hold all of the values or any
-  one of them, any one being the default, and then for the values, separated by commas. For all issues in CoDuck
-  it prints how many issues in `inbox` or `proposed` the default filter keeps local, and after the filters how many
-  local issues are in the sync set.
+  part is set by `Which filter do you set?`, with the filter of both sides, the local filter, the GitHub filter and
+  `no more filters`, the default. A filter is set one sync attribute at a time: `What must an issue hold to pass
+  it?` names the sync attributes that the filter can name and this version syncs, and for the GitHub filter
+  `author`; for `labels`, `assignees` and `projects` it asks whether an issue must hold all of the values or any one
+  of them, any one being the default, and then for the values, separated by commas. The state of the GitHub filter
+  holds issue statuses, not local states, so there it asks `Which issue statuses?` and names those of the
+  repository, or, for a repository without issue statuses, says what `Done`, `Not planned` and `Todo` stand for
+  there; a name that is none of them, as a local state, is asked for again. For all issues in CoDuck it prints how
+  many issues in `inbox` or `proposed` the default filter keeps local, and after the filters how many issues of each
+  side are in the sync set: of the local issues, and for a product sync of the issues of the repository. The issues
+  of a GitHub Project are not counted there.
 - `What is synced?`: `everything this version syncs`, the default, or `a choice`, which asks for the sync
   attributes that are synced, nothing for all of them and `none` for none, and for those that are left out.
-- Which values mean the same, where `state` is synced and a repository has issue statuses. Where every issue
-  status has a counterpart in the built-in table of states and every state word of the files is one of the seven
-  states, it prints `States: the built-in table fits the issue statuses of this repository.`, or `of both
-  repositories`, and asks nothing. For each other issue status it asks `The issue status "NAME" of OWNER/NAME has
-  no counterpart among the local states. Which state means the same?`, and for each other state word `The state
-  "WORD" of your files has no counterpart on GitHub. Which issue status means the same?`; the default of both is
-  `none: it stays without a counterpart`, and any other answer writes a row of `sync.value_mappings.state`.
+- Which values mean the same, where `state` is synced. Where every issue status has a counterpart in the built-in
+  table of states and every state word of the files is one of the seven states, it prints `States: the built-in
+  table fits the issue statuses of this repository.`, or `of both repositories`, and asks nothing; for a repository
+  without issue statuses it prints `States: this repository has no issue statuses, so a state goes by open and
+  closed.`. For each other issue status it asks `The issue status "NAME" of OWNER/NAME has no counterpart among the
+  local states. Which state means the same?`, with `none: it stays without a counterpart` as the default. A state
+  writes a row of `sync.value_mappings.state` by which that issue status arrives as that state and every other value
+  is carried as before: for a state that is the first of its row of the built-in table, that row with the issue
+  status after its own, as `local = ["todo", "paused"]` with `github = ["Todo", "Blocked"]`; for `paused`, which
+  stands behind `todo` in its row, a row of its own, by which `paused` is written as that issue status from then on.
+  For each state word of the files that is none of the seven states it asks `The state "WORD" of your files has no
+  counterpart on GitHub. Which issue status means the same?` and offers the issue statuses of the repository, or,
+  where it has none, those of the built-in table, each with what an issue is there: open, closed as completed or
+  closed as not planned. This question has no default, since a word without a row is no state the sync config knows,
+  and the files in that state are no issue files. An issue status writes the row `local = "WORD"` with `github =
+  "NAME"`, as a user writes it by hand, which takes that issue status out of its row of the built-in table; the last
+  option, `none: files in this state are no issue files, and the sync leaves them out`, writes none. After each row
+  `setup` says in a line that starts with `So` what the row changed: what is written as what, what arrives as what,
+  and what has no counterpart any more.
 - `More settings? [no]`. After a yes: `since`; `text_merge`; `poll_interval`; for CoDuck `username`; for a product
   sync for CoDuck the product that a new local issue gets; for a product sync the repository in which a new twin is
   made; and rows of an attribute value mapping, each by its sync attribute, its local value and its value on
@@ -2980,11 +3001,13 @@ to the state repository, no file, and no sync config. After it, in this order, i
 asked for, open and about the product named, under the name of the command user as `coduck project new` makes one,
 and prints `created project NAME, open`; writes the file, which it never writes over, and prints `wrote FILE`; and
 runs the checks of `new` once more and registers the sync config with the bytes of that file, printing `registered
-sync config NAME: LOCAL with GITHUB` and no plan again. Where those checks refuse it then, the file stays, and the
-refusal names `coduck gh sync new NAME FILE` as what registers it once that is mended. A no to either of the last
-two questions prints `Nothing was registered, and nothing was written.` and ends with 0. An end of the input or an
-interrupt at any question ends with 1 and `coduck gh sync setup was stopped before its last question was answered
-with yes, so nothing was registered and nothing was written`.
+sync config NAME: LOCAL with GITHUB` and no plan again. Where a file came to be at the path since its question,
+`setup` is refused with `the sync config cannot be written to FILE: File exists; nothing was registered`. Where the
+checks refuse the sync config then, or the repository in which twins are made turned public since they first ran,
+the file stays, and the refusal names `coduck gh sync new NAME FILE` as what registers it once that is mended. A no
+to either of the last two questions prints `Nothing was registered, and nothing was written.` and ends with 0. An
+end of the input or an interrupt at any question ends with 1 and `coduck gh sync setup was stopped before its last
+question was answered with yes, so nothing was registered and nothing was written`.
 
 The text of the sync config is a function of its data alone: `format`, then the table of the local side and the
 table of the side of GitHub, each followed by its filter, then `[sync]`, the rows of the attribute value mappings,

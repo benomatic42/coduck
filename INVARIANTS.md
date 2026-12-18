@@ -1185,23 +1185,33 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   that writes to GitHub. Before that question it runs `syncrun.registration`, the checks of `new` and no others, on
   the text it built, so that a sync config that `new` refuses makes no project and no file, and prints the end of
   the plan of a first sync run (`syncrun.first_plan`, `syncplan.summary_lines`), which writes nothing as `plan_of`
-  writes nothing; a public repository gets a question of its own before the last one. A local project that the
-  user asked for is not there when those checks run, so `registration` is given its name (`making`), and what
-  checks that the project of a project sync is there takes that one as there. Only after the yes it makes that
-  project, by the maker of `coduck project new` under the command user's name, with the name it gave it in the sync
-  config, then writes the file, which it never writes over, runs `syncrun.registration` again on the bytes of the
-  file, and registers them through `syncrun.kept`, the one write of a registration, which `syncrun.register` makes
-  too, so that what it registers is what `new` would. The sync config is the data that the answers hold, and its
-  text a function of that data alone (`synccommands.toml_of`): the format, the local side, the side of GitHub, each
-  with its filter, then `[sync]`, the rows and the filter of both sides, every key in the order of the schema; so
-  both ways in, from GitHub and from this machine, give the same bytes for the same answers. A filter, what is
-  synced, a setting and a row enter the data only where `syncconfig.checked` takes the sync config with them, and a
-  question whose answer the earlier ones settled is not asked. What it sends GitHub are requests that read, those
-  of a registration and of a look, through `syncgithub.GitHub`; it makes no product, no repository and no GitHub
-  Project. Its row is a loop, since it waits on a person and what it reads when it registers must be read then, and
-  it runs no recovery of the log of actions as it starts: it reads the state repository as a registration does,
-  when it asks for the local side, to see whether CoDuck holds a product there, and takes one that it cannot read
-  as one that holds none, so that a machine without a state repository sets up a sync of files.
+  writes nothing; a public repository gets a question of its own before the last one. A local project that the user
+  asked for is not there when those checks run, so `registration` is given its name (`making`), for the check that
+  the project of a project sync is there, which is to take that one as there; this version refuses a sync config
+  rooted in a project before any check of its local side, and nothing reads the name yet. Only after the yes it
+  makes that project, by the maker of `coduck project new` under the command user's name, with the name it gave it
+  in the sync config, then writes the file, which it never writes over, runs `syncrun.registration` again on the
+  bytes of the file, and registers them through `syncrun.kept`, the one write of a registration, which
+  `syncrun.register` makes too, so that what it registers is what `new` would. A refusal after the yes says what was
+  left: the file, which `coduck gh sync new NAME FILE` registers, also where the database was busy (`writing` with
+  the words of setup), since the words of `new`, nothing was written, would be untrue there. The row that setup
+  writes for an issue status that the owner of a repository made (`Setup.status_row`) changes how no other value is
+  carried where a row can say so: the state the user chose keeps its row of the built-in table, with the issue
+  status after its own, and `paused` alone, which stands behind `todo`, gets a row of its own. A state word of the
+  files without a row is no state the sync config knows, so its question has no default, and after every row setup
+  says what the row changed, from the attribute value mapping itself (`Setup.carried`). The state of the GitHub
+  filter is asked for as issue statuses and checked against those of the repository, since a local state named there
+  passes no issue. The sync config is the data that the answers hold, and its text a function of that data alone
+  (`synccommands.toml_of`): the format, the local side, the side of GitHub, each with its filter, then `[sync]`, the
+  rows and the filter of both sides, every key in the order of the schema; so both ways in, from GitHub and from
+  this machine, give the same bytes for the same answers. A filter, what is synced, a setting and a row enter the
+  data only where `syncconfig.checked` takes the sync config with them, and a question whose answer the earlier ones
+  settled is not asked. What it sends GitHub are requests that read, those of a registration and of a look, through
+  `syncgithub.GitHub`; it makes no product, no repository and no GitHub Project. Its row is a loop, since it waits
+  on a person and what it reads when it registers must be read then, and it runs no recovery of the log of actions
+  as it starts: it reads the state repository as a registration does, when it asks for the local side, to see
+  whether CoDuck holds a product there, and takes one that it cannot read as one that holds none, so that a machine
+  without a state repository sets up a sync of files.
 
 ## `coduck upgrade`
 

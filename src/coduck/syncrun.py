@@ -94,14 +94,12 @@ def github_side(config: Config) -> str:
     return str(config.repo if config.root == "product" else config.github_project)
 
 
-def state_repository(config: Config, making: str | None = None) -> str | None:
+def state_repository(config: Config) -> str | None:
     """Rules 718 to 720: the state repository a sync config belongs to, the current one for CoDuck and none for
     files, once its local side is there. For files, the folder that the pattern starts from exists, and nothing of
     a state repository is read, its settings among it. For CoDuck, the two screen names differ, as for every command
     that reads them, and the product it names and the one a new local issue gets are products of the current state
-    repository, read after the recovery of its log of actions, which every command that reads it runs first. A
-    local project named `making` is one that the caller makes once the user agreed, as coduck gh sync setup does,
-    and counts as there."""
+    repository, read after the recovery of its log of actions, which every command that reads it runs first."""
     if config.store == "files":
         root = syncconfig.glob_root(str(config.glob))
         if not root.is_dir():
@@ -179,8 +177,10 @@ def registration(name: str, raw: bytes, replaces: str | None, making: str | None
     config of the name, the sync config it replaces, the local side, and no other sync config of the same local
     issue store that maps a value differently. Then gh reads the repository and the one twins are created in, each
     with a login that may write issues there, and the issue statuses that the rows name. `making` names a local
-    project that is not there yet and that the caller makes before it registers the sync config, rule 806, which
-    the checks of the local side take as there."""
+    project that is not there yet and that the caller makes before it registers the sync config, as coduck gh sync
+    setup does, rule 806: it is for the check that the project of a project sync is there, which is to take that
+    project as there. This version refuses a sync config rooted in a project before any check of its local side,
+    so nothing reads `making` yet."""
     if common.REPOSITORY_NAME.fullmatch(name) is None:
         raise common.Refused(f"{name} is no name of a sync config: a to z, digits and single hyphens, at most 40 characters")
     try:
@@ -203,7 +203,7 @@ def registration(name: str, raw: bytes, replaces: str | None, making: str | None
     repo = config.repo
     if config.root == "project" or repo is None:
         raise common.Refused("the sync config is rooted in a project, and this version of the GitHub sync syncs products alone")
-    repository = state_repository(config, making)
+    repository = state_repository(config)
     key = syncconfig.store_key(config, repository)
     for other in rows.values():
         if other["retired"] is not None or other["store_key"] != key or other["name"] == replaces:

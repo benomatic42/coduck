@@ -53,16 +53,17 @@ def columns(rows: list[tuple[str, ...]]) -> None:
 
 
 @contextmanager
-def writing() -> Generator[None]:
+def writing(then: str = "nothing was written, so run this command again") -> Generator[None]:
     """Rule 726: a write of the database of the GitHub sync by a command. Where another process holds a write of it
-    open for longer than the database waits, the command is refused in words, with nothing written, since the
-    write of a command is one transaction that had not begun."""
+    open for longer than the database waits, the command is refused in words, with nothing written to the database,
+    since the write of a command is one transaction that had not begun. `then` is what the refusal ends with: what
+    the command left and what to type, for a command that wrote something else before, as setup wrote a file."""
     try:
         yield
     except sqlite3.OperationalError as error:
         if error.sqlite_errorcode not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
             raise
-        raise common.Refused(f"another process is writing the database of the GitHub sync, as a sync run does, and did not end its write within {syncdb.TIMEOUT:g} seconds; nothing was written, so run this command again") from None
+        raise common.Refused(f"another process is writing the database of the GitHub sync, as a sync run does, and did not end its write within {syncdb.TIMEOUT:g} seconds; {then}") from None
 
 
 def as_kept(db: syncdb.Db, row: dict) -> tuple[bytes | None, str]:
@@ -112,6 +113,10 @@ FILTERS = (
     ("github", "the GitHub filter, which narrows the side of GitHub alone"),
 )
 NO_COUNTERPART = "none: it stays without a counterpart"
+# A state word of the files that no row names is no state the sync config knows, so its files are no issue files.
+NO_ISSUE_FILES = "none: files in this state are no issue files, and the sync leaves them out"
+# What an issue is in a repository without issue statuses, by the word of syncvalues.PLAIN that is written there.
+PLAINLY = {syncvalues.OPEN: "open", syncvalues.COMPLETED: "closed as completed", syncvalues.NOT_PLANNED: "closed as not planned"}
 # How many labels in use, and how many files that are no issue files, setup shows before it counts the rest.
 SHOWN = 10
 
@@ -151,9 +156,9 @@ def joined(names: Sequence[str]) -> str:
 
 
 def options_of(question: str, options: Sequence[tuple[str, str]], default: int | None) -> list[str]:
-    """The lines of a question with its options, each numbered from 1 with what setup shows beside it, and the
-    default marked."""
-    width = max(len(label) for label, _ in options)
+    """The lines of a question with its options, each numbered from 1 with what setup shows beside it, in one column
+    after the widest option that has something beside it, and the default marked."""
+    width = max((len(label) for label, beside in options if beside), default=0)
     lines = [question]
     for at, (label, beside) in enumerate(options):
         line = f"  {at + 1}. {label.ljust(width)}    {beside}" if beside else f"  {at + 1}. {label}"
@@ -232,6 +237,11 @@ def listed_values(answer: str) -> list[str]:
 
 def sided(side: str | list[str]) -> list[str]:
     return [side] if isinstance(side, str) else side
+
+
+def as_side(values: Sequence[str]) -> str | list[str]:
+    """One side of a row as setup writes it: one value as it is, several as a list."""
+    return values[0] if len(values) == 1 else list(values)
 
 
 def quoted(value: object) -> str:
@@ -315,6 +325,7 @@ class Setup:
         self.title = ""
         self.board: dict[str, int] = {}
         self.statuses: dict[str, tuple[syncvalues.Status, ...] | None] = {}
+        self.listed: tuple[syncplan.Remote, ...] = ()
         self.words: list[str] = []
 
     def data(self) -> dict[str, Any]:
@@ -349,16 +360,24 @@ class Setup:
     def login(self) -> str:
         return syncrun.answered("the login of gh", self.github.login)
 
-    def repository(self, repo: str) -> None:
+    def repository(self, repo: str, rooted: bool = False) -> None:
         """Reads a repository with its issue statuses and shows what the login of gh may do there; refused in the
-        words of new where gh cannot read it, where it has no issues and where that login may not write issues."""
+        words of new where gh cannot read it, where it has no issues and where that login may not write issues. The
+        repository that a product sync is rooted in is read with its issues, as a look reads them, and shown with
+        their number and the labels they carry."""
         login = self.login()
         found = syncrun.writable(self.github, login, repo)
         if repo not in self.statuses:
             self.statuses[repo] = syncrun.answered(f"the issue statuses of the repository {repo}", lambda: self.github.statuses(repo))
         statuses = self.statuses[repo]
-        print(f"  {'private.' if found.private else 'public: anyone can read its issues.'} {login} may {'write issues and create labels' if found.push else 'triage issues'} there.")
+        held = ""
+        if rooted:
+            self.listed = syncrun.answered(f"the issues of the repository {repo}", lambda: self.github.changed(repo, None, None)).issues
+            held = f", {count(len(self.listed), 'issue')}{'' if self.listed else ' yet'}"
+        print(f"  {f'private{held}.' if found.private else f'public{held}: anyone can read its issues.'} {login} may {'write issues and create labels' if found.push else 'triage issues'} there.")
         print("  The repository has no issue statuses: an issue there is open or closed." if statuses is None else f"  The repository has the issue statuses {joined([status.name for status in statuses])}.")
+        if rooted:
+            in_use(Counter(), Counter(label for remote in self.listed for label in syncvalues.set_form(remote.values.get("labels"))))
 
     def project(self, spec: str) -> None:
         """Reads a GitHub Project with its items and shows its issues by repository and what a project sync leaves
@@ -389,7 +408,7 @@ class Setup:
 
         def taken(answer: str) -> None:
             if wanted != "project" and REPOSITORY.fullmatch(answer):
-                self.repository(answer)
+                self.repository(answer, True)
                 self.root, self.remote["repo"] = "product", answer
             elif wanted != "product" and syncgithub.PROJECT.fullmatch(answer):
                 self.project(answer)
@@ -566,9 +585,32 @@ class Setup:
         found = syncstores.CoduckStore(common.current(), config).read()
         return [local for local in found if local.values is not None and (config.project in local.boards if self.root == "project" else local.product == config.product)]
 
+    def passing_on_github(self, config: Config) -> int:
+        """How many issues of the repository of a product sync are in the sync set, of those read at its question."""
+        repo = self.remote["repo"]
+        statuses = self.statuses[repo]
+        world = syncplan.World(
+            config=syncrun.as_github_holds(config, statuses, None),
+            name="",
+            store="",
+            locals=(),
+            remotes={},
+            cached=(),
+            maps={repo: syncrun.maps_of(config, statuses, None, None)},
+            taken={},
+            failed={},
+            held=frozenset(),
+            now=0.0,
+            creates_allowed=0,
+            merger=syncstores.merge_texts,
+        )
+        return len([remote for remote in self.listed if syncplan.selected_on_github(world, remote)])
+
     def which_issues(self) -> None:
         """Which issues: all of them, or a part, by any of the three filters. For CoDuck it says how many issues the
-        default filter keeps local, and after the filters how many local issues are in the sync set."""
+        default filter keeps local, and after the filters how many issues of each side are in the sync set: the
+        local ones, and for a product sync those of the repository. The issues of a GitHub Project are read without
+        their values, so no filter is counted on them."""
         of = f" of {self.local['product']}" if self.store == "coduck" and self.root == "product" else ""
         part = menu(f"Which issues{of}?", [("all of them", ""), ("a part of them", "")], 0) == 1
         while part:
@@ -577,21 +619,62 @@ class Setup:
                 break
             self.filter(FILTERS[at][0])
         config = self.config()
-        if self.making or not (part or self.store == "coduck"):
-            return
-        found = self.rooted(config)
-        where = {("coduck", "product"): f"issues of {config.product}", ("coduck", "project"): f"issues on the board of {config.project}"}.get((self.store, self.root), "issue files")
-        if part:
-            chosen = len([local for local in found if syncplan.selected_locally(config, local)])
-            print(f"  {chosen} of the {len(found)} {where} {'is' if chosen == 1 else 'are'} in the sync set.")
+        if not self.making and (part or self.store == "coduck"):
+            found = self.rooted(config)
+            where = {("coduck", "product"): f"issues of {config.product}", ("coduck", "project"): f"issues on the board of {config.project}"}.get((self.store, self.root), "issue files")
+            if part:
+                chosen = len([local for local in found if syncplan.selected_locally(config, local)])
+                print(f"  {chosen} of the {len(found)} {where} {'is' if chosen == 1 else 'are'} in the sync set.")
+            else:
+                held = len([local for local in found if local.values is not None and local.values.get("state") in syncplan.NOT_TAKEN_ON])
+                on = " on the board" if self.root == "project" else ""
+                print(f"  {count(held, 'issue')}{on} in inbox or proposed stay{'s' if held == 1 else ''} local, by the default filter." if held else f"  An issue{on} in inbox or proposed stays local, by the default filter; there is none now.")
+        if part and self.root == "product":
+            passing = self.passing_on_github(config)
+            print(f"  {passing} of the {len(self.listed)} issues of {config.repo} {'is' if passing == 1 else 'are'} in the sync set.")
+
+    def issue_statuses(self) -> tuple[list[str], dict[str, str]]:
+        """The repositories whose issues the sync config can hold, the one of a product sync, or the one a new twin
+        of a project sync is made in and those of the issues of its GitHub Project, and every issue status of
+        theirs by its name, with the first of them that has it. A repository whose issue statuses gh cannot read
+        is named with why and left out."""
+        repos = [self.remote["repo"]] if self.root == "product" else list(dict.fromkeys([self.remote["create_in"], *self.board]))
+        named: dict[str, str] = {}
+        for repo in repos:
+            try:
+                if repo not in self.statuses:
+                    self.statuses[repo] = syncrun.answered(f"the issue statuses of the repository {repo}", lambda repo=repo: self.github.statuses(repo))
+            except common.Refused as refused:
+                print(f"  {refused}")
+                continue
+            for status in self.statuses[repo] or ():
+                named.setdefault(status.name, repo)
+        return repos, named
+
+    def statuses_of_filter(self) -> tuple[str, Callable[[list[str]], None]]:
+        """The state of the GitHub filter holds issue statuses, not local states: the question that names those an
+        issue can be in, and the check that each name typed is one of them. A repository without issue statuses
+        reads a name of the built-in table as open or closed, so those are the names there."""
+        repos, named = self.issue_statuses()
+        has = "This repository has" if len(repos) == 1 else "These repositories have"
+        names = list(named) or list(syncvalues.STATUSES)
+        if named:
+            question = f"Which issue statuses? {has} {joined(names)}. Separate them with commas."
         else:
-            held = len([local for local in found if local.values is not None and local.values.get("state") in syncplan.NOT_TAKEN_ON])
-            on = " on the board" if self.root == "project" else ""
-            print(f"  {count(held, 'issue')}{on} in inbox or proposed stay{'s' if held == 1 else ''} local, by the default filter." if held else f"  An issue{on} in inbox or proposed stays local, by the default filter; there is none now.")
+            stands = "Done stands for an issue closed as completed, Not planned for one closed as not planned, and Todo for an open one"
+            question = f"Which issue statuses? {has} none, so name them as GitHub does: {stands}. Separate them with commas."
+
+        def known(found: list[str]) -> None:
+            for value in found:
+                if value not in names:
+                    raise Again(f'"{value}" is none of {joined(names)}.')
+
+        return question, known
 
     def filter(self, kind: str) -> None:
         """One filter, a sync attribute at a time: the values of which an issue must hold one, or for labels,
-        assignees and projects all of them or any one."""
+        assignees and projects all of them or any one. The state of the GitHub filter is asked for as issue
+        statuses, each of which must be one an issue there can be in."""
         table_of = {"sync": self.sync, "local": self.local, "github": self.remote}[kind]
         names = [name for name in FILTER_KEYS[:4] if name in syncconfig.BUILT]
         names += ["projects"] if "projects" in syncconfig.BUILT and (kind == "github" or (kind == "local" and self.store == "coduck")) else []
@@ -602,12 +685,17 @@ class Setup:
         held = table_of.setdefault("filters", {})
         while name := asked(f"What must an issue hold to pass it? Name one of {joined(names)}; nothing ends this filter.", one_of(names)):
             every = name in CHOICES and menu(f"All of these {name}, or any one of them?", [("any one of them", ""), ("all of them", "")], 0) == 1
+            question, known = f"Which {LISTED.get(name, name)}? Separate them with commas.", None
+            if (kind, name) == ("github", "state"):
+                question, known = self.statuses_of_filter()
 
-            def taken(answer: str, name: str = name, every: bool = every) -> None:
+            def taken(answer: str, name: str = name, every: bool = every, known: Callable[[list[str]], None] | None = known) -> None:
                 found = listed_values(answer)
+                if known is not None:
+                    known(found)
                 self.kept(held, name, {"all" if every else "any": found} if name in CHOICES else found)
 
-            asked(f"Which {LISTED.get(name, name)}? Separate them with commas.", taken)
+            asked(question, taken)
         if not held:
             del table_of["filters"]
 
@@ -629,55 +717,96 @@ class Setup:
         asked(f"Which sync attributes are synced? {syncs} Separate them with commas; nothing for all of them, none for none.", taken("fields"))
         asked("Which sync attributes are left out? Separate them with commas; nothing for none.", taken("excluded_fields"))
 
-    def row(self, attribute: str, local: str | list[str], github: str | list[str]) -> None:
-        """One more row of an attribute value mapping. A value that a row of setup's own names already joins that
-        row, since a value stands in one row only on each side."""
-        rows = self.sync.setdefault("value_mappings", {}).setdefault(attribute, [])
-        for found in rows:
-            if isinstance(local, str) and isinstance(github, str) and found["local"] == local:
-                found["github"] = [*sided(found["github"]), github]
-                return
-            if isinstance(local, str) and isinstance(github, str) and found["github"] == github:
-                found["local"] = [*sided(found["local"]), local]
-                return
-        rows.append({"local": local, "github": github})
+    def state_rows(self) -> list[dict[str, Any]]:
+        return self.sync.setdefault("value_mappings", {}).setdefault("state", [])
+
+    def status_row(self, local: str, status: str, named: Mapping[str, str]) -> None:
+        """The row for an issue status that the owner of a repository made and that means the same as a local state:
+        the issue status arrives as that state, and no other value is carried otherwise than before where a row can
+        say so. A state that is the first of its row, of the built-in table or of setup's own, keeps that row with
+        the issue status after its own, so the state is written as it was. A state that is not, as paused behind
+        todo, gets a row of its own and is written as that issue status from then on. Of a row of the built-in table
+        the row keeps the issue statuses that a repository has, since a registration refuses a row that names
+        another."""
+        rows = self.state_rows()
+        held = next((row for row in rows if local in sided(row["local"])), None)
+        if held is not None and sided(held["local"])[0] != local:
+            held["local"] = as_side([value for value in sided(held["local"]) if value != local])
+            held = None
+        if held is None:
+            left = syncvalues.taken_over(self.config().rows["state"], syncvalues.BUILT_IN)[len(rows) :]
+            first = next((row for row in left if row.local[:1] == (local,)), None)
+            held = {"local": local, "github": []} if first is None else {"local": as_side(first.local), "github": [name for name in first.github if name in named]}
+            rows.append(held)
+        held["github"] = as_side([*sided(held["github"]), status])
+
+    def word_row(self, word: str, status: str) -> None:
+        """The row for a state word of the files that means the same as an issue status: the word is written as
+        that issue status, which arrives as the word, as a row written by hand says it. A word joins the row that
+        setup wrote for that issue status, since a value stands in one row only on each side."""
+        rows = self.state_rows()
+        held = next((row for row in rows if status in sided(row["github"])), None)
+        if held is None:
+            rows.append({"local": word, "github": status})
+        else:
+            held["local"] = [*sided(held["local"]), word]
+
+    def carried(self, names: Sequence[str]) -> dict[tuple[str, str], str]:
+        """How the rows so far and the built-in table carry a state, in words: for each local state what it is
+        written as on GitHub, and for each issue status named what it arrives as; without a name, for a repository
+        without issue statuses, what an issue that is open or closed arrives as."""
+        found = syncvalues.value_map("state", self.config().rows["state"], statuses=[syncvalues.Status(name, None, name, "") for name in names] or None)
+        there = {name: f'the issue status "{name}"' for name in names} or {word: f"an issue that is {words}" for word, words in PLAINLY.items()}
+        said = {}
+        for local in (*self.words, *syncvalues.STATES):
+            written = found.github_of(local)
+            said["local", local] = f'the state "{local}" has no counterpart on GitHub' if written is None else f'the state "{local}" is written as {there[written]}'
+        for value, words in there.items():
+            arrives = found.local_of(value)
+            said["github", value] = f"{words} has no counterpart here" if arrives is None else f'{words} arrives as the state "{arrives}"'
+        return said
+
+    def told(self, before: Mapping[tuple[str, str], str], names: Sequence[str]) -> None:
+        """Says in a line what the row just written changed: what is written as what, and what arrives as what."""
+        changed = [words for key, words in self.carried(names).items() if before[key] != words]
+        if changed:
+            print(f"  So {joined(changed)}.")
 
     def values(self) -> None:
         """Which values mean the same: nothing where the built-in table of states fits. For an issue status that
-        the owner of a repository made, and for a state word of the files that is none of the seven states, setup
-        shows the candidates of the other side and writes a row for the one the user chose."""
+        the owner of a repository made, setup shows the local states and writes a row for the one the user chose;
+        none is the default, which leaves the issue status without a counterpart. For a state word of the files
+        that is none of the seven states it shows the issue statuses, in a repository without them those of the
+        built-in table with what an issue is there for each, and writes a row for the one the user chose; that
+        question has no default, since a word without a row is no state the sync config knows, and its files are
+        no issue files. After each row it says what the row changed."""
         if "state" not in self.config().fields:
             return
-        repos = [self.remote["repo"]] if self.root == "product" else list(dict.fromkeys([self.remote["create_in"], *self.board]))
-        named: dict[str, str] = {}
-        for repo in repos:
-            try:
-                if repo not in self.statuses:
-                    self.statuses[repo] = syncrun.answered(f"the issue statuses of the repository {repo}", lambda repo=repo: self.github.statuses(repo))
-            except common.Refused as refused:
-                print(f"  {refused}")
-                continue
-            for status in self.statuses[repo] or ():
-                named.setdefault(status.name, repo)
+        repos, named = self.issue_statuses()
         these = "this repository" if len(repos) == 1 else "both repositories" if len(repos) == 2 else f"the {len(repos)} repositories"
+        has = "this repository has" if len(repos) == 1 else "these repositories have"
         if not named:
-            print(f"States: {'this repository has' if len(repos) == 1 else 'these repositories have'} no issue statuses, so a state goes by open and closed.")
-            return
+            print(f"States: {has} no issue statuses, so a state goes by open and closed.")
+        names = list(named)
         ours = [*syncvalues.STATES, *self.words]
-        none = (NO_COUNTERPART, "")
-        made = [name for name in named if not any(name in row.github for row in syncconfig.STATE_ROWS)]
+        made = [name for name in named if not any(name in row.github for row in syncvalues.BUILT_IN)]
         for name in made:
-            at = menu(f'The issue status "{name}" of {named[name]} has no counterpart among the local states. Which state means the same?', [*((state, "") for state in ours), none], len(ours))
+            at = menu(f'The issue status "{name}" of {named[name]} has no counterpart among the local states. Which state means the same?', [*((state, "") for state in ours), (NO_COUNTERPART, "")], len(ours))
             if at < len(ours):
-                self.row("state", ours[at], name)
-        theirs = list(named)
+                before = self.carried(names)
+                self.status_row(ours[at], name, named)
+                self.told(before, names)
+        theirs = [(name, "") for name in names] or [(name, PLAINLY[syncvalues.plain_of((name,))[0]]) for name in syncvalues.STATUSES]
+        which = "Which issue status means the same?" if named else f"Which issue status means the same? {has.capitalize()} none, so each stands for an issue that is open or closed."
         for word in self.words:
             if any(word in sided(row["local"]) for row in self.sync.get("value_mappings", {}).get("state", ())):
                 continue
-            at = menu(f'The state "{word}" of your files has no counterpart on GitHub. Which issue status means the same?', [*((name, "") for name in theirs), none], len(theirs))
+            at = menu(f'The state "{word}" of your files has no counterpart on GitHub. {which}', [*theirs, (NO_ISSUE_FILES, "")])
             if at < len(theirs):
-                self.row("state", word, theirs[at])
-        if not made and not self.words:
+                before = self.carried(names)
+                self.word_row(word, theirs[at][0])
+                self.told(before, names)
+        if named and not made and not self.words:
             print(f"States: the built-in table fits the issue statuses of {these}.")
 
     def setting(self, held: dict[str, Any], key: str, question: str, read: Callable[[str], object] = str) -> None:
@@ -794,7 +923,7 @@ def setup_arguments(sub: argparse.ArgumentParser) -> None:
         "It asks one question at a time, from the side you start from, GitHub or this machine, and shows before each what both sides hold: where you start; which repository or GitHub Project; "
         "which product or project in CoDuck, or which folder of Markdown files; where a new issue is made; which issues, all of them or those that the filters pass; what is synced; "
         "which state and which issue status mean the same, where the built-in table has no counterpart for one; more settings, only after a yes; the name; and the file the sync config is kept in, which is yours to keep. "
-        "The return key takes the default, which each question shows. It then prints the sync config, runs the checks of coduck gh sync new, prints what a first sync run would create on each side with the links of coduck gh sync plan, "
+        "The return key takes the default where a question has one, which it shows; a question that names a thing has none and is asked again. It then prints the sync config, runs the checks of coduck gh sync new, prints what a first sync run would create on each side with the links of coduck gh sync plan, "
         "asks once more where the repository in which twins are made is public, and asks whether to register. It writes nothing before the yes to that last question: after it, it makes a local project that you asked for, writes the file, and registers the sync config. "
         "A no ends it with 0, and an end of the input or an interrupt with 1, each with nothing written. It makes no product, no repository and no GitHub Project. "
         "It needs gh, GitHub's command line program, on the PATH."
@@ -836,7 +965,7 @@ def setup_command(args: argparse.Namespace) -> int:
         with open(file, "xb") as written:
             written.write(raw)
     except OSError as error:
-        raise common.Refused(f"the sync config cannot be written to {file}: {error.strerror or error}") from None
+        raise common.Refused(f"the sync config cannot be written to {file}: {error.strerror or error}; nothing was registered") from None
     print(f"wrote {file}")
     try:
         again = syncrun.registration(name, raw, None)
@@ -844,7 +973,7 @@ def setup_command(args: argparse.Namespace) -> int:
             raise common.Refused(f"the repository {again.config.create_repo}, in which the sync config creates twins, is public now, so anyone can read everything that is synced there")
     except common.Refused as refused:
         raise common.Refused(f"{refused}; the sync config is in {file}, and coduck gh sync new {name} {file} registers it once that is mended") from None
-    with writing():
+    with writing(f"the sync config is not registered: it is in {file}, and coduck gh sync new {name} {file} registers it"):
         syncrun.kept(again, sys.stdout)
     return 0
 

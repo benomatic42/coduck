@@ -35,7 +35,7 @@ import ghsyncfixtures as gs
 import repositoryfixtures as rp
 import statefixtures as sf
 import syncconfigcases as cases
-from coduck import syncconfig, syncdb
+from coduck import syncconfig, syncdb, syncvalues
 from conftest import CLIUSER, WEBUSER, Result, environment, git_config
 
 PRODUCT, REPO, LOGIN = gs.PRODUCT, gs.REPO, gh.LOGIN
@@ -47,6 +47,8 @@ PROMPT = "> "
 LIMIT = 90
 # The child Python of a test of setup as a version that syncs every sync attribute: the command as cli.main runs it.
 EVERY = "import sys\nfrom coduck import cli, syncconfig, syncrun\nsyncconfig.BUILT = frozenset(syncconfig.ATTRIBUTES)\nsyncrun.WRITE_PAUSE = 0\nsyncrun.DOUBT_SECONDS = 0\nsys.exit(cli.main(sys.argv[1:]))\n"
+# The child Python of a test of setup whose database waits a fifth of a second for another process that writes it.
+HURRIED = "import sys\nfrom coduck import cli, syncdb, syncrun\nsyncdb.TIMEOUT = 0.2\nsyncrun.WRITE_PAUSE = 0\nsyncrun.DOUBT_SECONDS = 0\nsys.exit(cli.main(sys.argv[1:]))\n"
 # What the stand-in takes the queries of GraphQL for, which read alone.
 QUERIES = ("statuses", "project", "items", "items-of")
 NO_TERMINAL = (
@@ -56,6 +58,9 @@ NO_TERMINAL = (
 STOPPED = "coduck: coduck gh sync setup was stopped before its last question was answered with yes, so nothing was registered and nothing was written\n"
 NOTHING = "Nothing was registered, and nothing was written.\n"
 ROOTED_IN_A_PROJECT = "a sync config rooted in a project is refused at registration in this version"
+NO_PROJECT_SYNC = "coduck: the sync config is rooted in a project, and this version of the GitHub sync syncs products alone\n"
+STATUSES = "Draft, Backlog, Todo, In progress, In review, Done, Not planned and Duplicate"
+NO_ISSUE_FILES = "none: files in this state are no issue files, and the sync leaves them out"
 REWRITE_CONFIG = f'format = 1\n\n[project.coduck]\nproject = "{REWRITE}"\n\n[project.github]\nproject = "{BOARD}"\ncreate_in = "{REPO}"\n'
 
 
@@ -63,12 +68,12 @@ class Setup:
     """coduck gh sync setup at a pseudo terminal: its standard input is the terminal, which does not echo, and what
     it prints comes through pipes, so that a test reads the questions alone."""
 
-    def __init__(self, sync: gs.Sync, cwd: Path, every: bool = False, env: dict[str, str | None] | None = None) -> None:
+    def __init__(self, sync: gs.Sync, cwd: Path, every: bool = False, env: dict[str, str | None] | None = None, code: str | None = None) -> None:
         self.master, slave = pty.openpty()
         quiet = termios.tcgetattr(slave)
         quiet[3] &= ~termios.ECHO
         termios.tcsetattr(slave, termios.TCSANOW, quiet)
-        command = [sys.executable, "-c", EVERY, "gh", "sync", "setup"] if every else gh.syncing("gh", "sync", "setup")
+        command = [sys.executable, "-c", code or EVERY, "gh", "sync", "setup"] if every or code else gh.syncing("gh", "sync", "setup")
         self.proc = subprocess.Popen(command, cwd=cwd, env=environment({**sync.stand_in.env(), **(env or {})}), stdin=slave, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
         os.close(slave)
         assert self.proc.stdout is not None
@@ -158,11 +163,12 @@ def every(monkeypatch) -> None:
 
 @pytest.fixture
 def started(sync: gs.Sync, tmp_path: Path) -> Iterator:
-    """Starts setup in the folder of the test, or in the one given; after the test every child has ended."""
+    """Starts setup in the folder of the test, or in the one given, in the child Python of the code where one is
+    given; after the test every child has ended."""
     made: list[Setup] = []
 
-    def start(cwd: Path | None = None, every: bool = False, env: dict[str, str | None] | None = None) -> Setup:
-        made.append(Setup(sync, tmp_path if cwd is None else cwd, every, env))
+    def start(cwd: Path | None = None, every: bool = False, env: dict[str, str | None] | None = None, code: str | None = None) -> Setup:
+        made.append(Setup(sync, tmp_path if cwd is None else cwd, every, env, code))
         return made[-1]
 
     yield start
@@ -201,6 +207,19 @@ def config_in(out: str) -> str:
             break
         lines.append(line[2:])
     return "\n".join(lines).strip("\n") + "\n"
+
+
+def last_question(setup: Setup) -> str:
+    """What setup printed up to its last question, for a sync config rooted in a project. This version refuses such
+    a sync config at the checks of new, before that question: a test that needs it registered is an expected
+    failure where setup ended with exactly that refusal, and fails where it ended in any other way."""
+    block = setup.asked()
+    if block is not None:
+        return block
+    ran = setup.closed()
+    if (ran.status, ran.err) == (1, NO_PROJECT_SYNC):
+        pytest.xfail(ROOTED_IN_A_PROJECT)
+    raise AssertionError(f"setup ended before its last question with {ran.status}; it printed:\n{ran.out}\nand on standard error:\n{ran.err}")
 
 
 def registered() -> dict[str, dict]:
@@ -290,14 +309,16 @@ def test_setup_is_refused_without_gh_before_anything_else(sync, isolated, tmp_pa
 
 
 def test_setup_takes_no_argument_and_its_help_names_new(sync, tmp_path):
-    """setup takes no argument and no option but -h, whose text says that it asks at a terminal and that a script
-    uses new."""
+    """setup takes no argument and no option but -h, whose text says that it asks at a terminal, that a script uses
+    new, and that the return key takes a default only where a question has one."""
     given = sync.run(tmp_path, "gh", "sync", "setup", "work")
     helped = sync.run(tmp_path, "gh", "sync", "setup", "-h")
 
     assert (given.status, given.out) == (2, "")
     assert (helped.status, helped.err) == (0, "")
-    assert all(words in " ".join(helped.out.split()) for words in ("usage: coduck gh sync setup [-h]", "terminal", "coduck gh sync new"))
+    said = " ".join(helped.out.split())
+    assert all(words in said for words in ("usage: coduck gh sync setup [-h]", "terminal", "coduck gh sync new"))
+    assert "The return key takes the default where a question has one, which it shows; a question that names a thing has none and is asked again." in said
 
 
 # Rule 806: nothing is written before the last yes.
@@ -323,7 +344,7 @@ def test_the_guided_way_from_this_machine_registers_a_product_sync(sync, started
     assert options(said[1]) == ["A product in CoDuck (2 products, 4 issues) default", "A project in CoDuck (no open projects)", "A folder of Markdown files"]
     assert options(said[2]) == [f"{PRODUCT} 4 issues", "2-notes no issues"]
     assert "  States in use: inbox (1), proposed (1), todo (1), in progress (1).\n  Labels in use: search (1).\n" in said[3]
-    assert f"  private. {LOGIN} may write issues and create labels there.\n  The repository has the issue statuses Draft, Backlog, Todo, In progress, In review, Done, Not planned and Duplicate.\n" in said[4]
+    assert f"  private, 1 issue. {LOGIN} may write issues and create labels there.\n  The repository has the issue statuses {STATUSES}.\n" in said[4]
     assert options(said[4]) == ["all of them default", "a part of them"]
     assert "  2 issues in inbox or proposed stay local, by the default filter.\n" in said[5]
     assert options(said[5]) == ["everything this version syncs default", "a choice"]
@@ -359,7 +380,8 @@ def test_the_guided_way_from_github_builds_a_project_sync(sync, started, isolate
     """The first transcript of the design, answered with its defaults, up to the sync config it builds: a user who
     starts from GitHub names a GitHub Project, and setup shows its issues by repository and what it leaves out, the
     open projects of CoDuck with their boards, and the repositories a new twin can be made in, the one that holds
-    most issues of the GitHub Project first."""
+    most issues of the GitHub Project first. What stands beside an option stands in one column, after the widest
+    option that has something beside it."""
     boards(isolated, sync)
     before = everything(isolated, sync, tmp_path)
     setup = started()
@@ -371,22 +393,25 @@ def test_the_guided_way_from_github_builds_a_project_sync(sync, started, isolate
     assert options(said[2]) == ["A project in CoDuck default", "A folder of Markdown files"]
     assert options(said[3]) == [f"{REWRITE} 3 issues on its board", f"{SITE} 1 issue on its board", "a new project"]
     assert options(said[4]) == [f"{REPO} holds 3 issues of the GitHub Project default", f"{DOCS} holds 1 issue of the GitHub Project", "another repository"]
+    assert f"\n  1. {REPO}    holds 3 issues of the GitHub Project    default\n  2. {DOCS}    holds 1 issue of the GitHub Project\n  3. another repository\n" in said[4]
     assert options(said[5]) == ["all of them default", "a part of them"]
     assert "  1 issue on the board in inbox or proposed stays local, by the default filter.\n" in said[6]
     assert config_in(ran.out) == REWRITE_CONFIG
     assert everything(isolated, sync, tmp_path) == before and writes(sync.github) == []
 
 
-@pytest.mark.xfail(strict=True, reason=ROOTED_IN_A_PROJECT)
 def test_the_guided_way_from_github_registers_a_project_sync(sync, started, isolated, tmp_path):
     """The first transcript of the design to its end: after the yes the project sync is registered from the file
     setup wrote."""
     boards(isolated, sync)
     setup = started()
 
-    setup.answers(*FROM_GITHUB, LAST)
+    setup.answers(*FROM_GITHUB)
+    last = last_question(setup)
+    setup.type("")
     ran = setup.closed()
 
+    assert question(last) == LAST[0]
     assert (ran.status, ran.err) == (0, "")
     assert (tmp_path / "parser-rewrite.toml").read_text() == REWRITE_CONFIG
     assert sorted(registered()) == ["parser-rewrite"]
@@ -471,7 +496,6 @@ def test_setup_makes_no_project_before_the_last_yes(sync, started, isolated, tmp
     assert sorted(name for name in sf.files_at(store) if name.startswith("projects/")) == [f"projects/{REWRITE}.md", f"projects/{SITE}.md"]
 
 
-@pytest.mark.xfail(strict=True, reason=ROOTED_IN_A_PROJECT)
 def test_setup_makes_the_project_the_user_asked_for_after_the_last_yes(sync, started, isolated, tmp_path):
     """The checks of new pass for a sync config whose local project setup is about to make. No look can read the
     board of a project that is not there, so in the place of the plan setup says that the board starts empty. At
@@ -480,7 +504,7 @@ def test_setup_makes_the_project_the_user_asked_for_after_the_last_yes(sync, sta
     store = boards(isolated, sync)
     setup = started()
     setup.answers(*NEW_PROJECT)
-    last = setup.asked() or ""
+    last = last_question(setup)
     at_the_question = sf.files_at(store)
 
     setup.type("yes")
@@ -497,10 +521,13 @@ def test_setup_makes_the_project_the_user_asked_for_after_the_last_yes(sync, sta
 
 
 def test_setup_refuses_before_its_last_question_what_new_would_refuse(sync, started, every, isolated, tmp_path):
-    """The checks of new run before the last question. A sync config that maps a label differently than a sync
-    config of the same state repository does is refused there, in the words of new, after setup printed it: the
-    last question is not asked, no file is written, nothing is registered, and the project that the user asked for
-    is not made."""
+    """The checks of new run before the last question, and a sync config that they refuse is refused there, in the
+    words of new, after setup printed it: the last question is not asked, no file is written, nothing is
+    registered, and the project that the user asked for is not made. This version refuses every sync config rooted
+    in a project, and that refusal is the one held here. Its label row maps a label differently than a sync config
+    of the same state repository does, which is what refuses it once a sync config rooted in a project is
+    registered; test_a_sync_config_that_new_refuses_is_refused_in_the_words_of_new holds those words for a product
+    sync."""
     store = boards(isolated, sync)
     gs.kept("other", gs.coduck_config(more='[[sync.value_mappings.labels]]\nlocal = "bug"\ngithub = "defect"\n'), "default")
     before = everything(isolated, sync, tmp_path)
@@ -522,7 +549,7 @@ def test_setup_refuses_before_its_last_question_what_new_would_refuse(sync, star
     ran = setup.closed()
 
     assert left is None, "setup asked no question after it printed the sync config"
-    assert (ran.status, ran.err.startswith("coduck: ")) == (1, True)
+    assert (ran.status, ran.err) == (1, NO_PROJECT_SYNC)
     assert '[[sync.value_mappings.labels]]\nlocal = "bug"\ngithub = "flaw"\n' in config_in(ran.out)
     assert everything(isolated, sync, tmp_path) == before and writes(sync.github) == []
     assert f"projects/{MADE}.md" not in sf.files_at(store)
@@ -578,7 +605,7 @@ def test_a_public_repository_gets_a_question_of_its_own(sync, started, isolated,
     agreed.answers(*FROM_THIS_MACHINE, (public[0], "yes"), LAST)
     ran = agreed.closed()
 
-    assert f"  public: anyone can read its issues. {LOGIN} may write issues and create labels there.\n" in said[4]
+    assert f"  public, no issues yet: anyone can read its issues. {LOGIN} may write issues and create labels there.\n" in said[4]
     assert (stopped.status, stopped.err, stopped.out.endswith(NOTHING), "Register it?" in stopped.out) == (0, "", True, False)
     assert after_the_no == before
     assert (ran.status, ran.err, sorted(registered())) == (0, "", ["work"])
@@ -794,6 +821,23 @@ def test_setup_shows_the_files_of_a_folder_and_what_is_wrong_with_those_that_are
     assert "  States in use: todo (1), in progress (1).\n  Labels in use: search (1).\n" in said[3]
 
 
+def test_setup_shows_how_many_issues_a_repository_holds_and_the_labels_they_carry(sync, started, isolated):
+    """For the repository that a product sync is rooted in setup shows, beside what the login of gh may do there
+    and its issue statuses, how many issues it holds, a pull request being none, and the labels they carry with
+    the number of issues that carry each."""
+    gs.seeded(isolated)
+    sync.github.repo(REPO)
+    sync.github.issue(REPO, "Search is slow", labels=("bug", "search"))
+    sync.github.issue(REPO, "Export to PDF", labels=("bug",))
+    sync.github.pull_request(REPO)
+    setup = started()
+
+    said = setup.answers(("Where do you start?", "1"), ("Which repository or GitHub Project?", REPO), ("Where do its issues go on this machine?", ""))
+    setup.stopped()
+
+    assert said[2].startswith(f"  private, 2 issues. {LOGIN} may write issues and create labels there.\n  The repository has the issue statuses {STATUSES}.\n  Labels in use: bug (2), search (1).\n")
+
+
 def test_setup_asks_again_for_a_repository_it_cannot_use(sync, started, isolated):
     """A repository that gh cannot read, one whose issues are turned off and one in which the login of gh may not
     write issues are not taken: setup says why, in the words of new, and asks again."""
@@ -816,6 +860,106 @@ def test_setup_asks_again_for_a_repository_it_cannot_use(sync, started, isolated
     assert said[4].startswith("  Type a repository as OWNER/NAME.\n")
     assert said[5].startswith(f"  gh cannot read the repository acme/nowhere as {LOGIN}: GitHub answered 404, Not Found; the GitHub sync makes no repository\n")
     assert said[6].startswith(f"  {LOGIN}, the login of gh, may not write issues in the repository acme/read-only: the GitHub sync needs the right to push there or to triage its issues\n")
+
+
+def test_setup_asks_again_for_a_github_project_it_cannot_use_and_takes_one_of_a_user(sync, started, isolated, tmp_path):
+    """A GitHub Project that the login of gh may not change is not taken, since a project sync puts issues into
+    it: setup says so and asks again. One of a user is typed as users/NAME/projects/NUMBER and taken as one of an
+    organization is; one that holds no issue yet is shown so."""
+    boards(isolated, sync)
+    sync.github.project("orgs/acme/projects/8", "Locked", can_update=False)
+    sync.github.project("users/ada/projects/2", "Notes")
+    before = everything(isolated, sync, tmp_path)
+    setup = started()
+
+    said = setup.answers(
+        ("Where do you start?", "1"),
+        ("Which repository or GitHub Project?", "orgs/acme/projects/8"),
+        ("Which repository or GitHub Project?", "users/ada/projects/2"),
+        ("Where do its issues go on this machine?", ""),
+    )
+    setup.stopped()
+
+    assert said[2].startswith(f"  {LOGIN}, the login of gh, may not change the GitHub Project orgs/acme/projects/8, which a project sync needs.\n")
+    assert said[3].startswith('  GitHub Project "Notes": no issues yet.\n')
+    assert options(said[3]) == ["A project in CoDuck default", "A folder of Markdown files"]
+    assert everything(isolated, sync, tmp_path) == before and writes(sync.github) == []
+
+
+def test_a_twin_can_be_made_in_another_repository_than_those_of_the_github_project(sync, started, isolated, tmp_path):
+    """At the question of the repository of a new twin, the option another repository asks for one, typed as
+    OWNER/NAME. An answer of another form is asked for again, and the repository is read and shown as every
+    repository is, without the number of its issues, which are not in the sync set."""
+    boards(isolated, sync)
+    sync.github.repo("acme/else")
+    before = everything(isolated, sync, tmp_path)
+    twin = "In which repository is a twin made for an issue that starts here?"
+    setup = started()
+
+    said = setup.answers(*FROM_GITHUB[:4], (twin, "3"), ("Which repository? Type it as OWNER/NAME.", "else"), ("Which repository? Type it as OWNER/NAME.", "acme/else"), *FROM_GITHUB[5:])
+    ran = setup.refused_all()
+
+    assert said[6].startswith("  Type a repository as OWNER/NAME.\n")
+    assert said[7].startswith(f"  private. {LOGIN} may write issues and create labels there.\n  The repository has the issue statuses {STATUSES}.\n")
+    assert config_in(ran.out) == REWRITE_CONFIG.replace(f'create_in = "{REPO}"', 'create_in = "acme/else"')
+    assert everything(isolated, sync, tmp_path) == before and writes(sync.github) == []
+
+
+def test_a_machine_without_an_open_project_is_asked_for_a_new_one(sync, started, isolated, tmp_path):
+    """Where CoDuck holds no open project, the issues of a GitHub Project can go to a new project alone: setup says
+    so, leaves the question of the project out, and asks for the title of the new one."""
+    gs.seeded(isolated)
+    sync.github.repo(REPO)
+    sync.github.project(BOARD, "Parser rewrite")
+    before = everything(isolated, sync, tmp_path)
+    setup = started()
+
+    said = setup.answers(("Where do you start?", "1"), ("Which repository or GitHub Project?", BOARD), ("Where do its issues go on this machine?", "1"), ("Title of the new project? [Parser rewrite]", ""))
+    setup.stopped()
+
+    assert said[3].startswith("  CoDuck holds no open project here, so a new one is made.\n")
+    assert everything(isolated, sync, tmp_path) == before and writes(sync.github) == []
+
+
+def test_setup_asks_again_for_an_answer_it_cannot_read(sync, started, isolated, tmp_path):
+    """An answer that setup cannot read is asked for again, with why: no value where one is needed, a value in the
+    form of TOML that does not read, a value named twice, which the checks of a sync config refuse, an answer to a
+    question of yes or no that is neither, and a file in a folder that does not exist. At the last question an
+    answer that is neither registers nothing: the question comes again, and a no then writes nothing."""
+    gs.seeded(isolated)
+    sync.github.repo(REPO)
+    before = everything(isolated, sync, tmp_path)
+    labels = "Which labels? Separate them with commas."
+    setup = started()
+
+    said = setup.answers(
+        *FROM_THIS_MACHINE[:4],
+        (f"Which issues of {PRODUCT}?", "2"),
+        ("Which filter do you set?", "1"),
+        ("What must an issue hold to pass it?", "labels"),
+        ("All of these labels, or any one of them?", ""),
+        (labels, ""),
+        (labels, '["search'),
+        (labels, "search, search"),
+        (labels, "search"),
+        ("What must an issue hold to pass it?", ""),
+        ("Which filter do you set?", ""),
+        ("What is synced?", ""),
+        ("More settings? [no]", "perhaps"),
+        ("More settings? [no]", ""),
+        ("Name of the sync config? [work]", ""),
+        ("In which file is it kept? [work.toml]", "nowhere/work.toml"),
+        ("In which file is it kept? [work.toml]", ""),
+        ("Register it? [yes]", "maybe"),
+        ("Register it? [yes]", "n"),
+    )
+    ran = setup.closed()
+
+    refused = {9: "Type a value.", 10: 'That is no list and no string as TOML writes one, as ["a, b", "c"].', 11: 'sync.filters.labels.any names "search" twice'}
+    refused |= {16: "Answer yes or no.", 19: f"The folder {tmp_path / 'nowhere'} does not exist.", 21: "Answer yes or no."}
+    assert {at: said[at].partition("\n")[0] for at in refused} == {at: f"  {words}" for at, words in refused.items()}
+    assert (ran.status, ran.err, ran.out.endswith(NOTHING)) == (0, "", True)
+    assert everything(isolated, sync, tmp_path) == before and writes(sync.github) == []
 
 
 def test_setup_asks_again_for_a_name_that_is_taken_and_a_file_that_is_there(sync, started, isolated, tmp_path):
@@ -849,8 +993,9 @@ def test_setup_asks_again_for_a_name_that_is_taken_and_a_file_that_is_there(sync
 
 def test_setup_asks_which_state_an_issue_status_of_the_repository_means(sync, started, isolated, tmp_path):
     """An issue status that the owner of the repository made has no counterpart in the built-in table of states.
-    setup names it, offers the seven states and none, which is the default, and writes a row for the state the user
-    chose."""
+    setup names it, offers the seven states and none, which is the default, writes a row for the state the user
+    chose, and says what that row changed: paused, which the built-in table writes as Todo, is written as the
+    issue status from then on."""
     gs.seeded(isolated)
     sync.github.repo(REPO)
     sync.github.add_status(REPO, "Blocked", "started")
@@ -863,14 +1008,105 @@ def test_setup_asks_which_state_an_issue_status_of_the_repository_means(sync, st
     ran = setup.closed()
 
     assert options(said[6]) == ["inbox", "proposed", "todo", "in progress", "paused", "complete", "cancelled", "none: it stays without a counterpart default"]
+    assert said[7].startswith('  So the state "paused" is written as the issue status "Blocked" and the issue status "Blocked" arrives as the state "paused".\n')
+    assert not said[8].startswith("  So ")
     assert (ran.status, ran.err) == (0, "")
     assert (tmp_path / "work.toml").read_text() == gs.coduck_config(more='[[sync.value_mappings.state]]\nlocal = "paused"\ngithub = "Blocked"\n')
 
 
+# How the built-in table of states carries each state and each issue status, by their names.
+WRITTEN_AS = {"inbox": "Backlog", "proposed": "Draft", "todo": "Todo", "in progress": "In progress", "paused": "Todo", "complete": "Done", "cancelled": "Not planned"}
+ARRIVES_AS = {"Draft": "proposed", "Backlog": "inbox", "Todo": "todo", "In progress": "in progress", "In review": "in progress", "Done": "complete", "Not planned": "cancelled", "Duplicate": "cancelled"}
+ARRIVES = 'the issue status "{}" arrives as the state "{}"'
+# For the answers to the questions about the issue statuses Blocked and On hold: the rows setup writes, the lines it
+# says after each answer, and what is carried otherwise than the built-in table carries it.
+STATUS_ROWS = {
+    ("todo", ""): (
+        ['local = ["todo", "paused"]\ngithub = ["Todo", "Blocked"]'],
+        [ARRIVES.format("Blocked", "todo"), None],
+        {},
+        {"Blocked": "todo"},
+    ),
+    ("paused", "todo"): (
+        ['local = "paused"\ngithub = "Blocked"', 'local = "todo"\ngithub = ["Todo", "On hold"]'],
+        ['the state "paused" is written as the issue status "Blocked" and ' + ARRIVES.format("Blocked", "paused"), ARRIVES.format("On hold", "todo")],
+        {"paused": "Blocked"},
+        {"Blocked": "paused", "On hold": "todo"},
+    ),
+    ("todo", "paused"): (
+        ['local = "todo"\ngithub = ["Todo", "Blocked"]', 'local = "paused"\ngithub = "On hold"'],
+        [ARRIVES.format("Blocked", "todo"), 'the state "paused" is written as the issue status "On hold" and ' + ARRIVES.format("On hold", "paused")],
+        {"paused": "On hold"},
+        {"Blocked": "todo", "On hold": "paused"},
+    ),
+    ("in progress", "in progress"): (
+        ['local = "in progress"\ngithub = ["In progress", "In review", "Blocked", "On hold"]'],
+        [ARRIVES.format("Blocked", "in progress"), ARRIVES.format("On hold", "in progress")],
+        {},
+        {"Blocked": "in progress", "On hold": "in progress"},
+    ),
+    ("cancelled", "inbox"): (
+        ['local = "cancelled"\ngithub = ["Not planned", "Duplicate", "Blocked"]', 'local = "inbox"\ngithub = ["Backlog", "On hold"]'],
+        [ARRIVES.format("Blocked", "cancelled"), ARRIVES.format("On hold", "inbox")],
+        {},
+        {"Blocked": "cancelled", "On hold": "inbox"},
+    ),
+}
+
+
+def carried(text: str) -> tuple[dict[str, str | None], dict[str, str | None]]:
+    """How the sync config of the text carries a state in a repository with the eight issue statuses, Blocked and On
+    hold, by their names: what each state is written as, and what each issue status arrives as."""
+    names = [*syncvalues.STATUSES, "Blocked", "On hold"]
+    found = syncvalues.value_map("state", syncconfig.checked(tomllib.loads(text), Path.home()).rows["state"], statuses=[syncvalues.Status(name, None, name, "") for name in names])
+    return {state: found.github_of(state) for state in syncvalues.STATES}, {name: found.local_of(name) for name in names}
+
+
+@pytest.mark.parametrize("answers", STATUS_ROWS)
+def test_a_row_for_an_issue_status_changes_how_no_other_value_is_carried(sync, started, isolated, tmp_path, answers):
+    """A user who says which state an issue status of the owner means the same as gets a row by which that issue
+    status arrives as that state, and by which every other value is carried as before: a state that is the first of
+    its row of the built-in table keeps what it is written as, and so do the other values of that row. paused
+    alone, which stands behind todo in its row, is written as the issue status from then on. setup says after each
+    answer what the row changed, and nothing after an answer of none."""
+    gs.seeded(isolated)
+    sync.github.repo(REPO)
+    sync.github.add_status(REPO, "Blocked", "started")
+    sync.github.add_status(REPO, "On hold", "started")
+    rows, told, written, arrives = STATUS_ROWS[answers]
+    asks = [f'The issue status "{name}" of {REPO} has no counterpart among the local states. Which state means the same?' for name in ("Blocked", "On hold")]
+    setup = started()
+
+    said = setup.answers(*FROM_THIS_MACHINE[:6], (asks[0], answers[0]), (asks[1], answers[1]), *FROM_THIS_MACHINE[6:], LAST)
+    ran = setup.closed()
+
+    assert (ran.status, ran.err) == (0, "")
+    text = (tmp_path / "work.toml").read_text()
+    assert text == gs.coduck_config(more="\n\n".join(f"[[sync.value_mappings.state]]\n{row}" for row in rows) + "\n")
+    assert [block.partition("\n")[0] if block.startswith("  So ") else None for block in said[7:9]] == [None if line is None else f"  So {line}." for line in told]
+    assert carried(text) == (WRITTEN_AS | written, ARRIVES_AS | {"Blocked": None, "On hold": None} | arrives)
+
+
+def test_a_row_for_an_issue_status_names_no_issue_status_that_the_repository_lacks(sync, started, isolated, tmp_path):
+    """The row that setup writes for a state that is the first of its row of the built-in table holds, of that row,
+    the issue statuses that the repository has, since a registration refuses a row that names one it lacks."""
+    gs.seeded(isolated)
+    sync.github.repo(REPO, statuses=["Todo", "In review", "Done"])
+    sync.github.add_status(REPO, "Blocked", "started")
+    setup = started()
+
+    setup.answers(*FROM_THIS_MACHINE[:6], (f'The issue status "Blocked" of {REPO} has no counterpart among the local states. Which state means the same?', "in progress"), *FROM_THIS_MACHINE[6:], LAST)
+    ran = setup.closed()
+
+    assert (ran.status, ran.err, sorted(registered())) == (0, "", ["work"])
+    assert (tmp_path / "work.toml").read_text() == gs.coduck_config(more='[[sync.value_mappings.state]]\nlocal = "in progress"\ngithub = ["In review", "Blocked"]\n')
+
+
 def test_setup_asks_which_issue_status_a_state_word_of_the_files_means(sync, started, isolated, tmp_path):
     """A state word of a folder of files that is none of the seven states has no counterpart on GitHub. setup names
-    each, offers the issue statuses of the repository, and writes a row for each that the user gave one; a file
-    with such a word counts as an issue file."""
+    each, offers the issue statuses of the repository, writes a row for each that the user gave one, as a user
+    writes it by hand, and says what that row changed, the states of the built-in table among it; a file with such
+    a word counts as an issue file."""
     sync.github.repo(REPO)
     folder = tmp_path / "issues"
     folder.mkdir()
@@ -896,16 +1132,78 @@ def test_setup_asks_which_issue_status_a_state_word_of_the_files_means(sync, sta
     ran = setup.closed()
 
     assert "  2 files match the pattern, 2 of them issue files.\n  States in use: doing (1), done (1).\n" in said[2]
-    assert options(said[6]) == ["Draft", "Backlog", "Todo", "In progress", "In review", "Done", "Not planned", "Duplicate", "none: it stays without a counterpart default"]
+    assert options(said[6]) == ["Draft", "Backlog", "Todo", "In progress", "In review", "Done", "Not planned", "Duplicate", NO_ISSUE_FILES]
+    assert said[7].startswith('  So the state "doing" is written as the issue status "In progress", the state "in progress" is written as the issue status "In review" and the issue status "In progress" arrives as the state "doing".\n')
+    assert said[8].startswith('  So the state "done" is written as the issue status "Done", the state "complete" has no counterpart on GitHub and the issue status "Done" arrives as the state "done".\n')
     assert (ran.status, ran.err) == (0, "")
     assert (tmp_path / "issues.toml").read_text() == gs.files_config(folder, more=rows)
 
 
-def test_setup_says_how_many_local_issues_the_filters_select(sync, started, isolated, tmp_path):
+def words_of_files(tmp_path: Path, *states: str) -> tuple[Path, list[tuple[str, str]]]:
+    """A folder with one issue file in each of the states; answers it with the answers of a user who starts from
+    this machine, up to the question about what is synced."""
+    folder = tmp_path / "issues"
+    folder.mkdir()
+    for at, state in enumerate(states, 1):
+        (folder / f"{at}-issue.md").write_text(issue_file(f"Issue {at}", state))
+    return folder, [("Where do you start?", "2"), ("Which files?", str(folder)), ("Which repository or GitHub Project on GitHub?", REPO), ("Where is the file of a new issue made?", ""), ("Which issues?", ""), ("What is synced?", "")]
+
+
+def test_a_state_word_of_the_files_is_asked_about_in_a_repository_without_issue_statuses(sync, started, isolated, tmp_path):
+    """A repository without issue statuses reads a row by what its issue status stands for there, so setup asks
+    about each state word of the files there too: it offers the issue statuses of the built-in table, each with
+    what an issue is in such a repository, and writes a row for the one chosen. The files in those states are then
+    issue files of the sync config, for which a first sync run would create twins."""
+    sync.github.repo(REPO, statuses=False)
+    folder, start = words_of_files(tmp_path, "doing", "done")
+    which = "of your files has no counterpart on GitHub. Which issue status means the same? This repository has none, so each stands for an issue that is open or closed."
+    rows = '[[sync.value_mappings.state]]\nlocal = "doing"\ngithub = "In progress"\n\n[[sync.value_mappings.state]]\nlocal = "done"\ngithub = "Done"\n'
+    setup = started()
+
+    said = setup.answers(*start, (f'The state "doing" {which}', "In progress"), (f'The state "done" {which}', "Done"), ("More settings? [no]", ""), ("Name of the sync config? [issues]", ""), ("In which file is it kept? [issues.toml]", ""), LAST)
+    ran = setup.closed()
+
+    assert said[6].startswith("States: this repository has no issue statuses, so a state goes by open and closed.\n")
+    assert options(said[6]) == ["Draft open", "Backlog open", "Todo open", "In progress open", "In review open", "Done closed as completed", "Not planned closed as not planned", "Duplicate closed as not planned", NO_ISSUE_FILES]
+    assert "\n  1. Draft          open\n" in said[6] and "\n  7. Not planned    closed as not planned\n" in said[6] and f"\n  9. {NO_ISSUE_FILES}\n" in said[6]
+    assert said[7].startswith('  So the state "doing" is written as an issue that is open.\n')
+    assert said[8].startswith('  So the state "done" is written as an issue that is closed as completed, the state "complete" has no counterpart on GitHub and an issue that is closed as completed arrives as the state "done".\n')
+    assert "\nA sync run would create 2 issues on GitHub and 0 issues locally.\n" in said[11] and "not an issue file" not in said[11]
+    assert (ran.status, ran.err, sorted(registered())) == (0, "", ["issues"])
+    assert (tmp_path / "issues.toml").read_text() == gs.files_config(folder, more=rows)
+
+
+def test_a_state_word_of_the_files_has_no_default_and_none_leaves_its_files_out(sync, started, isolated, tmp_path):
+    """The question about a state word of the files has no default, so the return key asks it again: without a row
+    the word is no state the sync config knows, and the files in that state are no issue files. The option that
+    writes no row says so, and after it the plan before the last question names each such file."""
+    sync.github.repo(REPO)
+    folder, start = words_of_files(tmp_path, "doing", "todo")
+    doing = 'The state "doing" of your files has no counterpart on GitHub. Which issue status means the same?'
+    setup = started()
+
+    said = setup.answers(*start, (doing, ""), (doing, "9"), ("More settings? [no]", ""), ("Name of the sync config? [issues]", ""), ("In which file is it kept? [issues.toml]", ""))
+    last = setup.asked() or ""
+    setup.type("no")
+    ran = setup.closed()
+
+    assert options(said[6])[-1] == NO_ISSUE_FILES and "default" not in said[6]
+    assert said[7].startswith("  Type a number from 1 to 9.\n")
+    assert not said[8].startswith("  So ")
+    assert "\nA sync run would create 1 issue on GitHub and 0 issues locally.\n" in last
+    assert f'\nnot an issue file: {folder / "1-issue.md"}: line 2: "doing" is no state the sync config knows; ' in last
+    assert question(last) == LAST[0] and config_in(ran.out) == gs.files_config(folder)
+
+
+def test_setup_says_how_many_issues_of_each_side_the_filters_select(sync, started, isolated, tmp_path):
     """A user who syncs a part of the issues sets any of the three filters, one sync attribute at a time, and setup
-    says how many local issues are in the sync set once the filters are set."""
+    says how many issues of each side are in the sync set once the filters are set: of the local issues, and of
+    the issues of the repository, which it read at the question of the repository."""
     gs.seeded(isolated)
     sync.github.repo(REPO)
+    sync.github.issue(REPO, "Search is slow", labels=("search",), author="ada")
+    sync.github.issue(REPO, "Export to PDF", labels=("ui",))
+    sync.github.issue(REPO, "Tabs in code", author="ada")
     setup = started(every=True)
     filters = [
         (f"Which issues of {PRODUCT}?", "2"),
@@ -926,11 +1224,43 @@ def test_setup_says_how_many_local_issues_the_filters_select(sync, started, isol
 
     assert options(said[5]) == ["the filter of both sides, written with local values", "the local filter, which narrows this machine's side alone", "the GitHub filter, which narrows the side of GitHub alone", "no more filters default"]
     assert options(said[7]) == ["any one of them default", "all of them"]
-    assert f"  1 of the 4 issues of {PRODUCT} is in the sync set.\n" in said[15]
+    assert f"  1 of the 4 issues of {PRODUCT} is in the sync set.\n  1 of the 3 issues of {REPO} is in the sync set.\n" in said[15]
     assert (ran.status, ran.err) == (0, "")
     assert (tmp_path / "work.toml").read_text() == (
         f'format = 1\n\n[product.coduck]\nproduct = "{PRODUCT}"\n\n[product.github]\nrepo = "{REPO}"\n\n[product.github.filters]\nauthor = ["ada"]\n\n[sync.filters]\nlabels = {{ any = ["search", "ui"] }}\n'
     )
+
+
+@pytest.mark.parametrize("statuses", [True, False])
+def test_the_state_of_the_github_filter_is_asked_for_as_issue_statuses(sync, started, isolated, tmp_path, statuses):
+    """The state of the GitHub filter holds issue statuses, and a local state named there would pass no issue on
+    GitHub. So setup asks for issue statuses and names those of the repository, or, for a repository without issue
+    statuses, says what the names of the built-in table stand for there; a name that is none of them, as a local
+    state, is not taken, and the question comes again. The issues of the repository that pass are counted."""
+    gs.seeded(isolated)
+    sync.github.repo(REPO, statuses=statuses)
+    sync.github.issue(REPO, "Search is slow")
+    sync.github.issue(REPO, "Export to PDF", status="Todo" if statuses else None, state="open" if statuses else "closed")
+    sync.github.issue(REPO, "Tabs in code", status="Done" if statuses else None, state="closed")
+    has = f"This repository has {STATUSES}." if statuses else "This repository has none, so name them as GitHub does: Done stands for an issue closed as completed, Not planned for one closed as not planned, and Todo for an open one."
+    which = f"Which issue statuses? {has} Separate them with commas."
+    filters = [
+        (f"Which issues of {PRODUCT}?", "2"),
+        ("Which filter do you set?", "3"),
+        ("What must an issue hold to pass it? Name one of state, labels and author; nothing ends this filter.", "state"),
+        (which, "todo"),
+        (which, "Done"),
+        ("What must an issue hold to pass it?", ""),
+        ("Which filter do you set?", ""),
+    ]
+    setup = started()
+
+    said = setup.answers(*FROM_THIS_MACHINE[:4], *filters, *FROM_THIS_MACHINE[5:])
+    ran = setup.refused_all()
+
+    assert said[8].startswith(f'  "todo" is none of {STATUSES}.\n')
+    assert f"  2 of the 4 issues of {PRODUCT} are in the sync set.\n  {'1 of the 3 issues' if statuses else '2 of the 3 issues'} of {REPO} {'is' if statuses else 'are'} in the sync set.\n" in said[11]
+    assert config_in(ran.out) == f'format = 1\n\n[product.coduck]\nproduct = "{PRODUCT}"\n\n[product.github]\nrepo = "{REPO}"\n\n[product.github.filters]\nstate = ["Done"]\n'
 
 
 def test_setup_asks_again_for_a_value_that_a_sync_config_cannot_hold(sync, started, isolated, tmp_path):
@@ -1012,6 +1342,78 @@ def test_a_sync_config_that_is_refused_after_the_yes_stays_in_its_file(sync, sta
     assert ran.err.startswith(f"coduck: gh cannot read the repository {REPO} as {LOGIN}: GitHub answered 404")
     assert ran.err.endswith(f"; the sync config is in {file}, and coduck gh sync new work {file} registers it once that is mended\n")
     assert file.read_text() == gs.coduck_config()
+
+
+def test_a_file_that_came_to_be_after_its_question_is_not_written_over(sync, started, isolated, tmp_path):
+    """setup writes the file after the yes and writes over none: where a file came to be at the path since the
+    question of the file, setup is refused in words that say that nothing was registered, the file is as its maker
+    left it, and no sync config is registered."""
+    gs.seeded(isolated)
+    sync.github.repo(REPO)
+    setup = started()
+    setup.answers(*FROM_THIS_MACHINE)
+    assert question(setup.asked() or "") == LAST[0]
+
+    file = tmp_path / "work.toml"
+    file.write_text("kept\n")
+    setup.type("yes")
+    ran = setup.closed()
+
+    assert (ran.status, ran.err) == (1, f"coduck: the sync config cannot be written to {file}: File exists; nothing was registered\n")
+    assert (file.read_text(), registered(), "wrote " in ran.out) == ("kept\n", {}, False)
+
+
+def test_a_repository_that_turned_public_after_the_questions_is_not_registered(sync, started, isolated, tmp_path):
+    """The question of a public repository is asked for a repository that is public when the checks of new run
+    before the last question. Where the repository in which twins are made turned public after that, the user never
+    agreed to it: the checks that setup runs again after the yes find it, nothing is registered, the file stays,
+    and the refusal names the command that registers it."""
+    gs.seeded(isolated)
+    sync.github.repo(REPO)
+    setup = started()
+    setup.answers(*FROM_THIS_MACHINE)
+    assert question(setup.asked() or "") == LAST[0]
+
+    with sync.github.changing() as hub:
+        hub["repos"][REPO]["private"] = False
+    setup.type("yes")
+    ran = setup.closed()
+
+    file = tmp_path / "work.toml"
+    assert (ran.status, ran.out.endswith(f"wrote {file}\n"), registered()) == (1, True, {})
+    assert ran.err == (
+        f"coduck: the repository {REPO}, in which the sync config creates twins, is public now, so anyone can read everything that is synced there; "
+        f"the sync config is in {file}, and coduck gh sync new work {file} registers it once that is mended\n"
+    )
+    assert file.read_text() == gs.coduck_config()
+
+
+def test_a_database_that_another_process_writes_after_the_yes_leaves_the_file_and_names_new(sync, started, isolated, tmp_path):
+    """The registration after the yes is one write of the database of the GitHub sync. Where another process holds
+    a write of it open for longer than the database waits, setup has written the file by then: it is refused in
+    words that say so and that name the command that registers the file, not in those of new, which wrote nothing.
+    The file holds the sync config, nothing is registered, and that command registers it once the other write
+    ended."""
+    gs.seeded(isolated)
+    sync.github.repo(REPO)
+    setup = started(code=HURRIED)
+    setup.answers(*FROM_THIS_MACHINE)
+    assert question(setup.asked() or "") == LAST[0]
+
+    with syncdb.Db().transaction():
+        setup.type("yes")
+        ran = setup.closed()
+        meanwhile = registered()
+    file = tmp_path / "work.toml"
+    after = sync.run(tmp_path, "gh", "sync", "new", "work", file)
+
+    assert (ran.status, ran.out.endswith(f"wrote {file}\n"), meanwhile) == (1, True, {})
+    assert ran.err == (
+        "coduck: another process is writing the database of the GitHub sync, as a sync run does, and did not end its write within 0.2 seconds; "
+        f"the sync config is not registered: it is in {file}, and coduck gh sync new work {file} registers it\n"
+    )
+    assert file.read_text() == gs.coduck_config()
+    assert (after.status, after.err, sorted(registered())) == (0, "", ["work"])
 
 
 # Rule 809: every sync config that the schema takes can be built.

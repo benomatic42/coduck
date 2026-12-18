@@ -541,11 +541,12 @@ again.
 1. Where you start.
 2. What on that side. For CoDuck it lists the products with their numbers of issues, or the open projects with the
    issues on their boards, and then the states and the labels in use. For files you type a folder or a pattern, as
-   `~/work/issues/*.md`, and it shows how many files match, which of them are no issue files and why, and the
-   states and the labels in use. A repository or a GitHub Project is typed, as `acme/work` or
-   `orgs/acme/projects/7`, and it shows the login that gh runs as and what is there: for a repository whether it is
-   private or public, what that login may do in it, and its issue statuses; for a GitHub Project its issues by
-   repository, and the pull requests, the drafts and the items that login may not see, which a sync leaves out.
+   `~/work/issues/*.md`, and it shows how many files match, which of them are no issue files and why, and the states
+   and the labels in use. A repository or a GitHub Project is typed, as `acme/work` or `orgs/acme/projects/7`, and
+   it shows the login that gh runs as and what is there: for a repository whether it is private or public, how many
+   issues it holds, what that login may do in it, its issue statuses and the labels that its issues carry; for a
+   GitHub Project its issues by repository, and the pull requests, the drafts and the items that login may not see,
+   which a sync leaves out.
 3. Its counterpart on the other side, in the same way. For a local project that is missing, choose "a new project":
    `setup` asks for its title and its product. It makes no product, no repository and no GitHub Project.
 4. Where a new issue is made, where that is still open: for a project sync the repository of a new twin, by default
@@ -553,12 +554,17 @@ again.
    the folder `archive`.
 5. Which issues: all of them by default, or a part, by any of the three filters, one sync attribute at a time. For
    CoDuck it says how many issues in `inbox` or `proposed` the default filter keeps local, and after the filters how
-   many local issues are in the sync set.
+   many issues of each side are in the sync set: the local ones, and those of the repository. The state of the
+   GitHub filter holds issue statuses, which it names, and it takes no other name there.
 6. What is synced: everything this version syncs by default, or a choice of the sync attributes that are synced
    and of those that are left out.
-7. Which values mean the same. It asks nothing where the built-in table of states fits. For an issue status that
-   the owner of a repository made, it offers the local states, and for a state word of your files that is none of
-   the seven states, the issue statuses of the repository; it writes a row for each counterpart you choose.
+7. Which values mean the same. It asks nothing where the built-in table of states fits. For an issue status that the
+   owner of a repository made, it offers the local states. The return key leaves the issue status without a
+   counterpart; a state you choose gets a row by which the issue status arrives as that state and nothing else
+   changes, but for `paused`, which is written as that issue status from then on. For a state word of your files
+   that is none of the seven states, it offers the issue statuses of the repository, with no default: without a row
+   the files in that state are no issue files, and the sync leaves them out. After each row it says what the row
+   changed.
 8. More settings, only after a yes: `since`, `text_merge`, `poll_interval`, for CoDuck `username`, for a product
    sync another product for a new local issue and another repository for a new twin, and rows of an attribute
    value mapping. The return key leaves a setting out of the sync config. A value that holds a comma is typed as
@@ -596,7 +602,7 @@ Which product?
   Labels in use: bug (31), docs (12).
 Which repository on GitHub? gh runs as octocat.
 > acme/python-client-work
-  private. octocat may write issues and create labels there.
+  private, no issues yet. octocat may write issues and create labels there.
   The repository has the issue statuses Draft, Backlog, Todo, In progress, In review, Done, Not planned and Duplicate.
 Which issues of 2-python-client?
   1. all of them                                     default
