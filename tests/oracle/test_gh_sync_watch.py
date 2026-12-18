@@ -22,7 +22,8 @@ import signal
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Generator, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -50,7 +51,13 @@ QUIET = 5
 NEVER = 3600
 INTERRUPTED = 130
 NO_GH = "coduck: coduck gh sync watch runs gh, GitHub's command line program, which is not on the PATH; install it from https://cli.github.com and log in with gh auth login\n"
-NOT_AGREED = "coduck: no sync run of the sync config work was agreed to yet, so coduck gh sync watch creates no issue on either side; run coduck gh sync run work once and agree to its plan\n"
+NOT_AGREED = "coduck: no sync run of the sync config work was agreed to yet, so coduck gh sync watch creates no issue on either side; run coduck gh sync run work and agree to a plan that writes something\n"
+CLOSED = "coduck: the output of coduck gh sync watch was closed, so it ended\n"
+RETIRED = "coduck: the sync config work is retired, and no sync run is made for it any more; coduck gh sync list lists the sync configs\n"
+# The seconds between two polls of a watch whose test counts on a poll that comes no sooner.
+SLOW = 5
+# The project of a project sync, and the GitHub Project it is synced with.
+BOARD, ON_GITHUB = "1-search", "orgs/acme/projects/1"
 # What the stand-in takes the queries of GraphQL for, which read alone.
 QUERIES = ("statuses", "project", "items", "items-of")
 # The fields of a line of watch -j: the sync config, and those of an entry of the sync log as log -j gives it.
@@ -94,6 +101,29 @@ def synced(sync: gs.Sync, isolated, cwd: Path, issues: dict[str, str] = TWO) -> 
     store = started(sync, isolated, issues)
     agreed(sync, cwd)
     return store
+
+
+def project_synced(sync: gs.Sync, isolated) -> Path:
+    """A state repository with the two issues and two projects, and a project sync of the first project with a
+    GitHub Project, registered by hand as NAME, since coduck gh sync new registers no project sync yet; answers the
+    state repository."""
+    store = gs.seeded(isolated, TWO)
+    sf.hand_commit(store, {f"projects/{BOARD}.md": sf.project("Search", product=PRODUCT), "projects/2-export.md": sf.project("Export", product=PRODUCT)}, when=None)
+    sync.github.repo(REPO)
+    sync.github.project(ON_GITHUB, "Search")
+    gs.kept(NAME, f'format = 1\n\n[project.coduck]\nproject = "{BOARD}"\n\n[project.github]\nproject = "{ON_GITHUB}"\ncreate_in = "{REPO}"\n', "default")
+    return store
+
+
+@contextmanager
+def lock_held() -> Generator[None]:
+    """Holds the lock of a sync run in another process for as long as the block goes."""
+    holder = subprocess.Popen([sys.executable, "-c", HOLDER], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    try:
+        assert holder.stdout is not None and holder.stdout.readline() == "held\n"
+        yield
+    finally:
+        holder.communicate("\n", timeout=30)
 
 
 def text_of(store: Path, name: str) -> str:
@@ -221,6 +251,13 @@ class Watching:
     def err(self) -> str:
         return self.said.read_text()
 
+    def says(self, timeout: float = WAIT) -> str:
+        """What the watch said on standard error, read once it holds a whole line or the timeout has passed."""
+        deadline = time.monotonic() + timeout
+        while not self.err().endswith("\n") and time.monotonic() < deadline:
+            time.sleep(0.1)
+        return self.err()
+
     def goes(self) -> bool:
         return self.proc.poll() is None
 
@@ -311,7 +348,8 @@ def test_watch_makes_no_create_before_a_sync_run_was_agreed_to(sync, isolated, w
     """A sync config that no sync run was agreed to: the watch creates nothing on either side, neither a twin for a
     local issue nor a local issue for an issue on GitHub, at its first sync run and at a later one, and says so once.
     A sync run that printed its plan where nobody could answer is no agreement. What needs no create is written: a
-    pair that a twin field makes by hand is merged."""
+    pair that a twin field makes by hand is merged. Each of these sync runs ends with 3, as one that leaves creates
+    for a later sync run, so that coduck gh sync show says that something is left."""
     sync.github.repo(REPO)
     arriving = sync.github.issue(REPO, "Search is slow")
     paired = sync.github.issue(REPO, "Sort by date", status="Todo")
@@ -325,7 +363,7 @@ def test_watch_makes_no_create_before_a_sync_run_was_agreed_to(sync, isolated, w
     second = ended(2)
     stopped = running.interrupt()
 
-    assert (unasked.status, first, second) == (3, [0], [0, 0])
+    assert (unasked.status, first, second) == (3, [3], [3, 3])
     assert (stopped.status, stopped.err) == (INTERRUPTED, NOT_AGREED)
     assert (sorted(sf.files_at(store)), pairs(), writes(sync.github)) == (before, {"2-sort-by-date": paired}, [f"update {paired}"])
     assert (sync.github.state_of(paired)["title"], arriving in pairs().values()) == ("Sort by day", False)
@@ -350,6 +388,24 @@ def test_watch_creates_once_a_sync_run_was_agreed_to(sync, isolated, watch, tmp_
     assert pairs() == {"1-fold-accents": FIRST, "2-sort-by-date": SECOND, "3-search-is-slow": arriving}
     assert (sync.github.state_of(SECOND)["title"], text_of(store, "3-search-is-slow")) == ("Sort by date", issue("Search is slow", twin=arriving))
     assert (stopped.status, stopped.err) == (INTERRUPTED, "")
+
+
+def test_a_watch_that_goes_creates_once_a_sync_run_is_agreed_to(sync, isolated, watch, tmp_path):
+    """The agreement can come while the watch goes: a watch that started on a sync config that no sync run was
+    agreed to holds its creates back, and once coduck gh sync run was agreed to from another terminal, the same
+    watch creates the twin of a local issue that comes into the sync set, with no start anew."""
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents")})
+
+    running = watch()
+    held_back = ended(1)
+    agreed(sync, tmp_path)
+    edited(store, "2-sort-by-date", issue("Sort by date"))
+    twin = running.until("create-github")
+    stopped = running.interrupt()
+
+    assert (held_back, "2-sort-by-date" in twin) == ([3], True)
+    assert (pairs(), sync.github.state_of(SECOND)["title"]) == ({"1-fold-accents": FIRST, "2-sort-by-date": SECOND}, "Sort by date")
+    assert (stopped.status, stopped.err) == (INTERRUPTED, NOT_AGREED)
 
 
 # Rule 786: files.
@@ -383,7 +439,7 @@ def test_watch_is_refused_for_a_name_that_is_no_sync_config_and_for_one_that_is_
     assert retired.status == 0
     assert [sf.outcome(one) for one in refused] == [
         (1, "", "coduck: there is no sync config nowhere; coduck gh sync list lists them\n"),
-        (1, "", "coduck: the sync config work is retired, and no sync run is made for it any more; coduck gh sync list lists the sync configs\n"),
+        (1, "", RETIRED),
     ]
 
 
@@ -414,6 +470,35 @@ def test_a_change_of_a_local_issue_that_is_synced_starts_a_sync_run(sync, isolat
     assert (at_start, changed, commented, left_alone, taken_on) == ([0] * 2, [0] * 3, [0] * 4, [0] * 4, [0] * 5)
     assert (sync.github.state_of(FIRST)["title"], sync.github.state_of(third)["title"]) == ("Fold accents and case", "Crash on every paste")
     assert (pairs(), f"twin: {third}\n" in text_of(store, "3-crash-on-paste")) == ({"1-fold-accents": FIRST, "2-sort-by-date": SECOND, "3-crash-on-paste": third}, True)
+    assert running.goes()
+
+
+def test_a_change_of_an_issue_that_only_another_sync_config_syncs_starts_no_sync_run(sync, isolated, watch, tmp_path):
+    """Two sync configs of one state repository share its pairs cache and its choices, and each syncs a product of
+    its own. A change of an issue of the other product, which has a twin and a pair there, starts no sync run of
+    this sync config, and neither does a choice that is recorded for it. A change of an issue of its own then
+    starts one."""
+    theirs, elsewhere = "2-web", "acme/web"
+    gs.seeded(isolated, TWO | {"3-shrink-images": sf.issue("Shrink images", product=theirs, state="todo")}, {PRODUCT: sf.product("Work"), theirs: sf.product("Web")})
+    sync.github.repo(REPO)
+    sync.github.repo(elsewhere)
+    sync.registered(NAME, gs.coduck_config())
+    sync.registered("web", gs.coduck_config(theirs, elsewhere))
+    agreed(sync, tmp_path)
+    other = sync.run(tmp_path, "gh", "sync", "run", "-y", "web", timeout=WAIT)
+
+    running = watch()
+    ended(1 + 1)
+    sync.run(tmp_path, "issue", "set", "3-shrink-images", "title", "Shrink every image")
+    taken("3-shrink-images", "title", "local")
+    running.more()
+    left_alone = runs()
+    sync.run(tmp_path, "issue", "set", "1-fold-accents", "title", "Fold accents and case")
+    own = ended(3)
+
+    assert (other.status, pairs()) == (0, {"1-fold-accents": FIRST, "2-sort-by-date": SECOND, "3-shrink-images": f"{elsewhere}#1"})
+    assert (left_alone, own) == ([0] * 2, [0] * 3)
+    assert (sync.github.state_of(FIRST)["title"], sync.github.state_of(f"{elsewhere}#1")["title"]) == ("Fold accents and case", "Shrink images")
     assert running.goes()
 
 
@@ -476,26 +561,22 @@ def test_a_choice_for_an_open_item_starts_a_sync_run_at_once(sync, isolated, wat
 
 def test_a_change_of_the_board_of_a_project_sync_starts_a_sync_run(sync, isolated, watch, tmp_path):
     """The watch of a project sync hears that an issue was put onto the board of its project or taken off it: a
-    sync run starts at once, with no poll. A change of the board of another project starts none. The sync config is
-    registered by hand here, since coduck gh sync new registers no project sync yet."""
-    board, other, on_github = "1-search", "2-export", "orgs/acme/projects/1"
-    store = gs.seeded(isolated, TWO)
-    sf.hand_commit(store, {f"projects/{board}.md": sf.project("Search", product=PRODUCT), f"projects/{other}.md": sf.project("Export", product=PRODUCT)}, when=None)
-    sync.github.repo(REPO)
-    sync.github.project(on_github, "Search")
-    gs.kept(NAME, f'format = 1\n\n[project.coduck]\nproject = "{board}"\n\n[project.github]\nproject = "{on_github}"\ncreate_in = "{REPO}"\n', "default")
+    sync run starts at once, with no poll. A change of the board of another project starts none. No sync run of the
+    sync config was agreed to, so the sync run that finds an issue on the board holds its twin back and ends with
+    3."""
+    project_synced(sync, isolated)
 
     running = watch()
     at_start = ended(1)
-    sync.run(tmp_path, "project", "add", other, "issues", "2-sort-by-date")
+    sync.run(tmp_path, "project", "add", "2-export", "issues", "2-sort-by-date")
     running.more()
     elsewhere = runs()
-    sync.run(tmp_path, "project", "add", board, "issues", "1-fold-accents")
+    sync.run(tmp_path, "project", "add", BOARD, "issues", "1-fold-accents")
     put_on = ended(2)
-    sync.run(tmp_path, "project", "remove", board, "issues", "1-fold-accents")
+    sync.run(tmp_path, "project", "remove", BOARD, "issues", "1-fold-accents")
     taken_off = ended(3)
 
-    assert (at_start, elsewhere, put_on, taken_off) == ([0], [0], [0] * 2, [0] * 3)
+    assert (at_start, elsewhere, put_on, taken_off) == ([0], [0], [0, 3], [0, 3, 0])
     assert running.goes()
 
 
@@ -577,6 +658,39 @@ def test_watch_j_prints_each_entry_of_the_sync_log_as_it_is_written(sync, isolat
     assert (stopped.status, stopped.out, stopped.err) == (INTERRUPTED, "", "")
 
 
+def test_watch_prints_the_line_of_a_step_that_failed_and_of_the_failure_that_stays(sync, isolated, watch, tmp_path):
+    """A write that GitHub refuses for good ends its step as failed and leaves a failure that stays, an open item.
+    The watch prints the line that coduck gh sync log prints for the entry that says failed, with what GitHub
+    answered, and then the line of the open item. With -j it prints the two entries of such a step, the one that
+    says begun and the one that says failed, and no line for the open item."""
+    synced(sync, isolated, tmp_path)
+    before = len(logged())
+
+    running = watch()
+    ended(1 + 1)
+    sync.github.refuse("update", 422, "Validation Failed")
+    sync.run(tmp_path, "issue", "set", "1-fold-accents", "title", "Fold accents and case")
+    failed = running.take(2)
+    in_text = running.interrupt()
+    following = watch("-j")
+    ended(4)
+    sync.github.refuse("update", 422, "Validation Failed")
+    sync.run(tmp_path, "issue", "set", "2-sort-by-date", "title", "Sort by day")
+    printed = [json.loads(line) for line in following.take(2)]
+    ended(5)
+    in_json = following.interrupt()
+
+    entries = logged(before)
+    answer = "GitHub answered 422: Validation Failed"
+    assert [(entry["step"], entry["result"], entry["local"]) for entry in entries] == [("write-github", "begun", "1-fold-accents"), ("write-github", "failed", "1-fold-accents"), ("write-github", "begun", "2-sort-by-date"), ("write-github", "failed", "2-sort-by-date")]
+    assert failed == [f'{entries[1]["at"]}  run 3  step {entries[1]["step_id"]}  write-github  failed  1-fold-accents  {FIRST}  title: "Fold accents" to "Fold accents and case"  {answer}', f"open item  failure  1-fold-accents  {FIRST}  title"]
+    assert failed[0] == log_lines(sync, tmp_path)[before + 1]
+    assert printed == [{"config": NAME, **entry} for entry in log_json(sync, tmp_path)[before + 2 :]]
+    assert [(entry["result"], entry["answer"]) for entry in printed] == [("begun", None), ("failed", answer)]
+    assert [(one.status, one.out, one.err) for one in (in_text, in_json)] == [(INTERRUPTED, "", "")] * 2
+    assert (runs()[2:], open_items()) == ([3] * 3, [("failure", "1-fold-accents", FIRST, "title"), ("failure", "2-sort-by-date", SECOND, "title")])
+
+
 # Rule 789: how the watch ends, and what it works on.
 
 
@@ -650,8 +764,31 @@ def test_watch_ends_with_1_once_its_output_is_closed(sync, isolated, watch, tmp_
     running.proc.stdout.close()
     status = running.proc.wait(timeout=WAIT)
 
-    assert (status, running.err()) == (1, "coduck: the output of coduck gh sync watch was closed, so it ended\n")
+    assert (status, running.err()) == (1, CLOSED)
     assert lock_is_free()
+
+
+def test_watch_ends_with_1_once_its_output_is_closed_while_a_sync_run_goes(sync, isolated, watch, tmp_path):
+    """A watch whose reader goes away while it makes a sync run finds its output closed at the line it prints
+    then. It carries that sync run to its end, and then ends with 1 and says so, in place of going on out of sight.
+    Here the watch has a change to carry, and its output is closed while the first request of its sync run waits
+    for the stand-in for GitHub, which the test holds meanwhile."""
+    synced(sync, isolated, tmp_path)
+    sync.run(tmp_path, "issue", "set", "1-fold-accents", "title", "Fold accents and case")
+    before = len(sync.stand_in.starts())
+    with sync.github.changing():
+        running = watch()
+        deadline = time.monotonic() + WAIT
+        while len(sync.stand_in.starts()) == before and time.monotonic() < deadline:
+            time.sleep(0.1)
+        asking = (len(sync.stand_in.starts()) > before, runs())
+        assert running.proc.stdout is not None
+        running.proc.stdout.close()
+    status = running.proc.wait(timeout=WAIT)
+
+    assert asking == (True, [0])
+    assert (status, running.err()) == (1, CLOSED)
+    assert (runs(), sync.github.state_of(FIRST)["title"], lock_is_free()) == ([0, 0], "Fold accents and case", True)
 
 
 def test_watch_ends_with_1_once_the_product_is_gone(sync, isolated, watch, tmp_path):
@@ -667,6 +804,36 @@ def test_watch_ends_with_1_once_the_product_is_gone(sync, isolated, watch, tmp_p
     assert (stopped.status, stopped.out, stopped.err) == (1, "", f"coduck: the product {PRODUCT}, which the sync config work names, is not there any more\n")
 
 
+def test_watch_ends_with_1_once_the_project_of_a_project_sync_is_gone(sync, isolated, watch, tmp_path):
+    """When the project that a project sync names is no more, the watch ends with 1 at the sync run that the change
+    starts and says so, after what it said as it started, since no sync run of this sync config was agreed to."""
+    store = project_synced(sync, isolated)
+
+    running = watch()
+    ended(1)
+    sf.hand_commit(store, {f"projects/{BOARD}.md": None}, when=None)
+    stopped = running.ends()
+
+    assert (stopped.status, stopped.out, stopped.err) == (1, "", f"{NOT_AGREED}coduck: the project {BOARD}, which the sync config work names, is not there any more\n")
+    assert (runs(), lock_is_free()) == ([0], True)
+
+
+def test_watch_ends_with_1_once_the_github_project_of_a_project_sync_is_gone(sync, isolated, watch, tmp_path):
+    """When GitHub knows the GitHub Project of a project sync no more, a failure that stays, the watch ends with 1
+    at its next sync run and says what GitHub answered."""
+    project_synced(sync, isolated)
+
+    running = watch()
+    ended(1)
+    with sync.github.changing() as hub:
+        del hub["projects"][ON_GITHUB]
+    sync.run(tmp_path, "project", "add", BOARD, "issues", "1-fold-accents")
+    stopped = running.ends()
+
+    assert (stopped.status, stopped.out, stopped.err) == (1, "", f"{NOT_AGREED}coduck: gh cannot reach {ON_GITHUB} on GitHub, which answered 404: Could not resolve to a ProjectV2 with the number 1.\n")
+    assert (runs(), lock_is_free()) == ([0], True)
+
+
 def test_watch_ends_with_1_once_its_sync_config_is_retired(sync, isolated, watch, tmp_path):
     """A sync config that is retired while its watch goes gets no sync run any more: the watch ends with 1 at its
     next one and says so."""
@@ -678,26 +845,34 @@ def test_watch_ends_with_1_once_its_sync_config_is_retired(sync, isolated, watch
     stopped = running.ends()
 
     assert retired.status == 0
-    assert (stopped.status, stopped.out, stopped.err) == (1, "", "coduck: the sync config work is retired, and no sync run is made for it any more; coduck gh sync list lists the sync configs\n")
+    assert (stopped.status, stopped.out, stopped.err) == (1, "", RETIRED)
 
 
 def test_watch_waits_out_a_failure_that_goes_away(sync, isolated, watch, tmp_path):
-    """A gh that does not reach GitHub is a failure that goes away: the watch says so in one line, makes no sync
-    run meanwhile, and goes on at a later poll, which carries what changed in between."""
+    """A gh that does not reach GitHub is a failure that goes away: the watch says so in one line, however many of
+    its sync runs find it so, and starts no sync run before its next poll, also not for a change of a local issue
+    that comes meanwhile, so that no request goes to GitHub between two polls. The sync run of the poll at which gh
+    reaches GitHub again carries what changed in between. Here gh fails for the three tries of two sync runs."""
     synced(sync, isolated, tmp_path)
 
-    running = watch(poll=1)
+    running = watch(poll=SLOW)
     ended(1 + 1)
-    sync.github.refuse("user", 0, "error connecting to api.github.com", times=6)
+    before = len(sync.github.requests())
+    sync.github.refuse("user", 0, "error connecting to api.github.com", times=2 * 3)
     sync.run(tmp_path, "issue", "set", "1-fold-accents", "title", "Fold accents and case")
-    carried = running.take(1)
+    said = running.says().splitlines()
+    sync.run(tmp_path, "issue", "set", "2-sort-by-date", "title", "Sort by day")
+    carried = running.take(2)
     stopped = running.interrupt()
 
-    said = stopped.err.splitlines()
-    assert ("write-github" in carried[0], sync.github.state_of(FIRST)["title"]) == (True, "Fold accents and case")
+    asked = sync.github.requests()[before:]
+    failed = [at for at, one in enumerate(asked) if one.status == 0]
     assert (len(said), said[0].startswith("coduck: gh cannot reach GitHub: "), "error connecting to api.github.com" in said[0]) == (1, True, True)
     assert said[0].endswith("; coduck gh sync watch goes on at its next poll")
-    assert stopped.status == INTERRUPTED
+    assert failed == list(range(failed[0], failed[0] + 2 * 3))
+    assert [asked[at + 1].at - asked[at].at >= SLOW for at in (failed[2], failed[5])] == [True, True]
+    assert (["write-github" in line for line in carried], sync.github.state_of(FIRST)["title"], sync.github.state_of(SECOND)["title"]) == ([True, True], "Fold accents and case", "Sort by day")
+    assert (stopped.status, stopped.err.splitlines()) == (INTERRUPTED, said)
 
 
 def test_watch_works_on_the_state_repository_it_started_on(sync, isolated, watch, tmp_path):
@@ -728,19 +903,32 @@ def test_watch_waits_for_the_lock_of_a_sync_run(sync, isolated, watch, tmp_path)
     GitHub nothing, and makes its sync run once the lock is free. An interrupt while it waits ends it with 130."""
     synced(sync, isolated, tmp_path)
     before = len(sync.github.requests())
-    holder = subprocess.Popen([sys.executable, "-c", HOLDER], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-    try:
-        assert holder.stdout is not None and holder.stdout.readline() == "held\n"
+    with lock_held():
         running, interrupted = watch(), watch()
         waiting = (running.more(), runs(), running.goes(), len(sync.github.requests()))
         stopped = interrupted.interrupt()
-    finally:
-        holder.communicate("\n", timeout=30)
     after = ended(1 + 1)
 
     assert waiting == ([], [0], True, before)
     assert (stopped.status, stopped.out, stopped.err) == (INTERRUPTED, "", "")
     assert (after, len(sync.github.requests()) > before, running.goes()) == ([0, 0], True, True)
+
+
+def test_a_sync_config_retired_while_its_watch_waits_for_the_lock_gets_no_sync_run(sync, isolated, watch, tmp_path):
+    """The watch takes its sync config as it is once it holds the lock, since the wait can be long: a sync config
+    that is retired while its watch waits for another sync run to end gets no sync run once the lock is free, and
+    the watch ends with 1, asking GitHub nothing."""
+    synced(sync, isolated, tmp_path)
+    before = len(sync.github.requests())
+    with lock_held():
+        running = watch()
+        waiting = (running.more(), running.goes())
+        retired = sync.run(tmp_path, "gh", "sync", "retire", NAME)
+    stopped = running.ends()
+
+    assert (waiting, retired.status) == (([], True), 0)
+    assert (stopped.status, stopped.out, stopped.err) == (1, "", RETIRED)
+    assert (runs(), len(sync.github.requests()), lock_is_free()) == ([0], before, True)
 
 
 def test_between_two_sync_runs_of_the_watch_another_sync_run_goes_through(sync, isolated, watch, tmp_path):

@@ -677,6 +677,10 @@ class Run:
         self.arisen: list[dict] = []
         # The writes of this sync run that got no answer, each with its step, which a later round takes up again.
         self.unanswered: dict[tuple[str, str, str], int] = {}
+        # Of the last plan carried out: the local issues of its sync set and of its pairs, and how many of its
+        # creates a watch held back.
+        self.synced: frozenset[str] = frozenset()
+        self.held_back = 0
 
     # The sync log.
 
@@ -867,10 +871,15 @@ class Run:
     def allowed(self, plan: Plan) -> Plan:
         """Rule 785: the plan that the sync run carries out. A watch never makes the first creates of a sync config:
         while no sync run of it was agreed to, the plan of a sync run that a watch makes is carried out without its
-        creates, which stay for a sync run that the user agrees to. Any other plan is carried out as it is."""
+        creates, which stay for a sync run that the user agrees to and are counted as held back, so that the sync
+        run ends with 3. Any other plan is carried out as it is. The sync run keeps which local issues the plan had
+        in the sync set or among the pairs it merges, for the watch."""
+        self.synced, self.held_back = plan.sets.local | frozenset(plan.sets.paired), 0
         if self.asked.how != "watch" or self.sides.row["agreed"] is not None:
             return plan
-        return replace(plan, steps=tuple(step for step in plan.steps if step.step not in CREATES))
+        kept = tuple(step for step in plan.steps if step.step not in CREATES)
+        self.held_back = len(plan.steps) - len(kept)
+        return replace(plan, steps=kept)
 
     def keep(self, look: Look) -> None:
         """Rules 693 and 737: keeps in the database what a look read, once the sync run may write: the issues read
@@ -1260,7 +1269,7 @@ class Run:
         each conflict, merged text that waits and twin that is gone which arose in it, and the report is made from
         the entries of the sync log of this sync run and printed. The sync run ends with 0 where nothing is left,
         and with 3 where an open item remains, a step failed or stayed open, an issue was skipped, or creates are
-        left for a later sync run."""
+        left for a later sync run, those among them that a watch held back (rule 785)."""
         run = self.numbered()
         had = {(item["kind"], item["local"], item["github"], item["attribute"]) for item in self.db.open_items(self.name)}
         items = [item for item in plan.open_items if item["local"] not in self.remerged or item["kind"] not in syncplan.OPEN.values()]
@@ -1276,7 +1285,7 @@ class Run:
         entries = [entry for entry in self.db.log(self.name, self.began) if entry["run"] == run]
         left = replace(plan, open_items=tuple(self.db.open_items(self.name)))
         report = syncplan.report_json(self.name, run, 0, entries, left, folder)
-        report["status"] = 3 if syncplan.left_over(report) else 0
+        report["status"] = 3 if syncplan.left_over(report) or self.held_back else 0
         self.ended(report["status"])
         if self.json_out:
             self.out.write(printed(report))
@@ -1337,18 +1346,32 @@ def item_line(item: Mapping[str, object]) -> str:
     return "  ".join(["open item", *(str(one) for one in item_key(item) if one is not None)])
 
 
-def spoken(out: TextIO, lines: Iterable[str]) -> None:
-    """Writes each line, flushed at once, and nothing once the output is closed, which the watch finds at its next
-    turn."""
-    try:
-        for line in lines:
-            out.write(f"{line}\n")
-            out.flush()
-    except BrokenPipeError:
-        # What the stream still buffers would fail again when the interpreter flushes it on its way out.
-        os.dup2(os.open(os.devnull, os.O_WRONLY), out.fileno())
-    except ValueError:
-        pass
+class Output:
+    """The standard output of a watch, written a line at a time. `closed` says that a write found it closed, as
+    when the program that read it is gone: nothing more is written to it then, and the watch ends once the sync
+    run that goes is over."""
+
+    def __init__(self, out: TextIO) -> None:
+        self.out, self.closed = out, False
+
+    def say(self, lines: Iterable[str]) -> None:
+        """Writes each line, flushed at once."""
+        if self.closed:
+            return
+        try:
+            for line in lines:
+                self.out.write(f"{line}\n")
+                self.out.flush()
+        except BrokenPipeError:
+            self.closed = True
+            # What the stream still buffers would fail again when the interpreter flushes it on its way out.
+            null = os.open(os.devnull, os.O_WRONLY)
+            try:
+                os.dup2(null, self.out.fileno())
+            finally:
+                os.close(null)
+        except ValueError:
+            self.closed = True
 
 
 class Told(Db):
@@ -1356,8 +1379,8 @@ class Told(Db):
     sync run writes for its sync config once the entry is committed: with -j the entry as log -j gives it, with the
     sync config before its fields, and else the line of an entry that ends its step."""
 
-    def __init__(self, name: str, json_out: bool, out: TextIO) -> None:
-        self.name, self.json_out, self.out = name, json_out, out
+    def __init__(self, name: str, json_out: bool, output: Output) -> None:
+        self.name, self.json_out, self.output = name, json_out, output
         self.last: int | None = None
         super().__init__()
         self.last = self.connection.execute("SELECT COALESCE(MAX(seq), 0) FROM log").fetchone()[0]
@@ -1375,56 +1398,67 @@ class Told(Db):
             return
         self.last = found[-1]["seq"]
         if self.json_out:
-            spoken(self.out, (json.dumps({"config": self.name, **entry_shown(entry)}, ensure_ascii=False) for entry in found))
+            self.output.say(json.dumps({"config": self.name, **entry_shown(entry)}, ensure_ascii=False) for entry in found)
         else:
             names = {status.id: status.name for listed in self.status_lists().values() for status in listed or ()}
-            spoken(self.out, (entry_line(entry_shown(entry), names) for entry in found if entry["result"] in syncdb.ENDED))
+            self.output.say(entry_line(entry_shown(entry), names) for entry in found if entry["result"] in syncdb.ENDED)
 
 
-def turn(name: str, json_out: bool, out: TextIO, db: Db) -> None:
-    """Rules 788 and 790: one sync run of a watch, which waits for the lock where another sync run holds it, writes
-    without asking, and prints each entry of the sync log as it writes it and, without -j, each open item that it
-    leaves and that was not open before. The report of the sync run is not printed."""
-    row, config = at_home(name)
+def turn(name: str, json_out: bool, output: Output, db: Db) -> frozenset[str]:
+    """Rules 787, 788 and 790: one sync run of a watch, which waits for the lock where another sync run holds it,
+    writes without asking, and prints each entry of the sync log as it writes it and, without -j, each open item
+    that it leaves and that was not open before. The report of the sync run is not printed. The sync config is
+    taken as it is once the lock is held, since the wait can be long: one that was retired meanwhile, or whose
+    product is gone, gets no sync run, and an agreement that came meanwhile holds. It is read before the wait as
+    well, so that a sync config that is refused waits for nothing. Answers the local issues that the last plan of
+    the sync run had in the sync set of the sync config or among the pairs it merges."""
+    at_home(name)
     with syncdb.lock(True):
+        row, config = at_home(name)
         before = {item_key(item) for item in db.open_items(name)}
-        told = Told(name, json_out, out)
+        told = Told(name, json_out, output)
         try:
-            Run(sides_of(name, row, config, told), Asked("watch"), json_out, io.StringIO()).go()
+            run = Run(sides_of(name, row, config, told), Asked("watch"), json_out, io.StringIO())
+            run.go()
         finally:
             told.close()
         if not json_out:
-            spoken(out, (item_line(item) for item in db.open_items(name) if item_key(item) not in before))
+            output.say(item_line(item) for item in db.open_items(name) if item_key(item) not in before)
+        return run.synced
 
 
-def heard(config: Config, repository: str, db: Db, lines: Sequence[Mapping[str, object]]) -> bool:
+def heard(config: Config, repository: str, synced: frozenset[str] | None, lines: Sequence[Mapping[str, object]]) -> bool:
     """Rule 787: whether one of the lines that coduck watch gives is of something the sync config syncs: of the
-    project of a project sync, as when an issue is put onto its board or taken off it, or of a local issue that is
-    of a pair of the pairs cache, that names a twin, or that is in the sync set of the sync config as it is now. Any
-    other line starts no sync run."""
+    project of a project sync, as when an issue is put onto its board or taken off it, or of a local issue that the
+    last plan of the watch had in the sync set of the sync config or among the pairs it merges, `synced`, None
+    while the watch made no plan yet, or that is in the sync set as it is now, as one that the change brought into
+    it. Any other line starts no sync run, also where its issue has a twin: the pairs cache of a state repository
+    holds the pairs of every sync config of it."""
     if config.root == "project" and any(line["kind"] == "project" and line["name"] == config.project for line in lines):
         return True
     named = {line["name"] for line in lines if line["kind"] == "issue"}
     if not named:
         return False
-    store = syncstores.store_of(config, repository)
-    if named & {pair.local for pair in db.pairs(store.key)}:
+    if synced is not None and named & synced:
         return True
-    return any(local.key in named and (local.twin is not None or syncplan.selected_locally(config, local)) for local in store.read())
+    return any(local.key in named and syncplan.selected_locally(config, local) for local in syncstores.store_of(config, repository).read())
 
 
 def watch(name: str, json_out: bool, out: TextIO, present: Callable[[], None] = lambda: None) -> int:
     """Rules 785 to 790: makes a sync run of the sync config NAME, which is one for issues in CoDuck, whenever
     something changed, until it is interrupted, which answers 130, or can no longer work, which is refused and so
     ends the command with 1: gh is gone, which `present` refuses, GitHub refuses gh, the product or the project of
-    the sync config is gone, the sync config is retired, or the output is closed.
+    the sync config is gone, the sync config is retired, or the output is closed, which the watch finds between two
+    sync runs or at a line that it prints during one, and then ends once that sync run is over.
 
     A sync run starts as the watch starts; for a line that coduck watch gives for a change of a local issue or of
     the board that the sync config syncs, read in this process as coduck watch reads them, without the changes made
     under the name of the sync, so that what a sync run writes starts none, but for what it writes under another
     name, as a comment under the login of its author; at every poll, `POLL_SECONDS` or else the poll_interval of
-    the sync config after the last sync run ended; and at once for a choice of the user that was recorded since the
-    last sync run started. A gh that does not reach GitHub is waited out until the next poll, and said once.
+    the sync config after the last sync run ended; and at once for a choice of the user for one of the local issues
+    of its last plan that was recorded since the last sync run started. A gh that does not reach GitHub is waited
+    out and said once: until the next poll no sync run starts, whatever changes meanwhile, since the sync run of
+    the poll reads all of it.
 
     Each sync run waits for the lock, writes without asking, and makes no create while no sync run of the sync
     config was agreed to, which is said once as the watch starts. An open item does not stop the watch. It works on
@@ -1434,10 +1468,11 @@ def watch(name: str, json_out: bool, out: TextIO, present: Callable[[], None] = 
             raise common.Refused(f"coduck gh sync watch is for issues in CoDuck, and the sync config {name} syncs files; run coduck gh sync run {name} at an interval, as from a timer, or from a watcher of the files")
         row, config = at_home(name)
         if row["agreed"] is None:
-            print(f"coduck: no sync run of the sync config {name} was agreed to yet, so coduck gh sync watch creates no issue on either side; run coduck gh sync run {name} once and agree to its plan", file=sys.stderr, flush=True)
+            print(f"coduck: no sync run of the sync config {name} was agreed to yet, so coduck gh sync watch creates no issue on either side; run coduck gh sync run {name} and agree to a plan that writes something", file=sys.stderr, flush=True)
         db = Db()
         key = syncconfig.store_key(config, row["repository"])
         filters = watching.Filters(kinds=WATCHED, caller=syncstores.WRITER)
+        output = Output(out)
         # Read before the refs, so that a write this value misses moved its ref after they were listed.
         moved, looked = common.signalled(), time.monotonic()
         where = state.repository()
@@ -1447,13 +1482,14 @@ def watch(name: str, json_out: bool, out: TextIO, present: Callable[[], None] = 
         seen.seed(where, held)
         changed, due, away = True, 0.0, False
         read: set[tuple[object, ...]] = set()
-        while not watching.closed(out):
-            choices = {tuple(choice.values()) for choice in db.waiting(key)}
-            if changed or choices - read or time.monotonic() >= due:
+        synced: frozenset[str] | None = None
+        while not (output.closed or watching.closed(out)):
+            choices = {tuple(choice.values()) for choice in db.waiting(key) if synced is None or choice["local"] in synced}
+            if time.monotonic() >= due or (not away and (changed or choices - read)):
                 present()
                 changed, read = False, choices
                 try:
-                    turn(name, json_out, out, db)
+                    synced = turn(name, json_out, output, db)
                     away = False
                 except Away as failure:
                     if not away:
@@ -1468,7 +1504,7 @@ def watch(name: str, json_out: bool, out: TextIO, present: Callable[[], None] = 
             seen.look()
             now = watching.tips(where)
             if where is not None and now != held:
-                changed = heard(config, row["repository"], db, list(watching.lines(where, watching.unseen(watching.changes(where, held, now), seen), filters)))
+                changed = heard(config, row["repository"], synced, list(watching.lines(where, watching.unseen(watching.changes(where, held, now), seen), filters))) or changed
             held = now
         raise common.Refused("the output of coduck gh sync watch was closed, so it ended")
     except KeyboardInterrupt:
