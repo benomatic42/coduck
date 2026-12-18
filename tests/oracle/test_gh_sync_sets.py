@@ -295,6 +295,32 @@ def test_the_local_filter_and_the_github_filter_each_narrow_their_own_side():
     assert (set(wide.sets.local), set(wide.sets.gh)) == ({A, B, D}, {G, H, J, f"{REPO}#45"})
 
 
+def test_the_github_filter_on_a_state_is_compared_with_the_state_an_issue_read_on_github_holds():
+    """Rule 667: on GitHub the state of an issue is the id of an issue status where its repository has issue
+    statuses, and open or closed with a reason where it has none. A plan holds no names of issue statuses, so it
+    compares the state of the GitHub filter with those values as its World gives it: the sync run that builds the
+    World gives that filter's state in them, the ids or the words, and a filter that still named an issue status by
+    its name would pass no issue. The filter of both sides names local states and goes through the attribute value
+    mapping in either kind of repository."""
+    ids = {name: f"IS_{at}" for at, name in enumerate(syncvalues.STATUSES)}
+    with_statuses = {REPO: {"state": syncvalues.value_map("state", (), statuses=[syncvalues.Status(found, at, name, "open") for at, (name, found) in enumerate(ids.items())])}}
+    without = {REPO: {"state": syncvalues.value_map("state", ())}}
+    by_id = [pc.remote(G, state=ids["Todo"]), pc.remote(H, state=ids["Done"]), pc.remote(J, state=ids["In review"])]
+    by_word = [pc.remote(G, state="open"), pc.remote(H, state="closed:completed"), pc.remote(J, state="closed:not_planned")]
+
+    def gh(remotes, maps, **filters) -> set[str]:
+        return set(planned(pc.coduck_config(**filters), [], remotes, maps=maps).sets.gh)
+
+    assert gh(by_id, with_statuses, github=Filter(state=(ids["Todo"], ids["In review"]))) == {G, J}
+    assert gh(by_id, with_statuses, github=Filter(state=("Todo", "In review"))) == set()
+    assert gh(by_id, with_statuses, both=Filter(state=("todo",))) == {G}
+    assert gh(by_id, with_statuses, both=Filter(state=("in progress", "complete"))) == {H, J}
+    assert gh(by_word, without, github=Filter(state=("closed:completed", "closed:not_planned"))) == {H, J}
+    assert gh(by_word, without, github=Filter(state=("Done",))) == set()
+    assert gh(by_word, without, both=Filter(state=("complete",))) == {H}
+    assert gh(by_word, without, both=Filter(state=("todo",))) == {G}
+
+
 # Rule 668.
 
 
@@ -505,6 +531,30 @@ def test_a_twin_that_moved_is_followed_before_any_write_of_its_pair():
     assert shown(plan.steps) == shown(again.steps) == [step("follow", A, X, before=X, after=f"{REPO}#77"), step("write-github", A, f"{REPO}#77", "title", f"Title of {X}", "Changed here")]
 
 
+def test_local_issues_that_name_one_issue_by_the_address_it_had_and_by_the_one_it_moved_to_name_one_twin():
+    """Rule 656: a twin is one issue on GitHub, at whatever address a twin field names it. Where one local issue
+    names it by the address it had and another by the address it moved to, the two name one twin: both and the twin
+    are in no set, the twin is not followed, nothing is written to it though both local issues differ from it, the
+    pairs cache takes no pair for it, and each is the open item of a twin that is named twice, which names the twin
+    by the address it has now. So is it where the look listed the twin in its new repository as well, and for one
+    pair merged anew."""
+    there = f"{REPO}#77"
+    old, new = pc.local(A, X, title="Changed in A"), pc.local(B, there, title="Changed in B")
+    moved = pc.remote(X, at=there)
+    world = pc.world(pc.coduck_config(), [old, new, pc.local(C)], [moved, pc.remote(H)], [pc.cached(A, X, title=(f"Title of {X}", f"Title of {X}"))], under={there: X})
+    listed = replace(world, remotes={**world.remotes, there: moved})
+
+    plan, again = syncplan.plan(world), syncplan.plan(listed)
+
+    assert dict(plan.reading.named_twice) == dict(again.reading.named_twice) == {there: (A, B)}
+    assert (syncplan.read_world(world), syncplan.read_world(listed)) == (plan.reading, again.reading)
+    assert found_sets(plan) == found_sets(again) == ({H}, {C}, {}, (C,), (H,))
+    assert shown(plan.steps) == shown(again.steps) == [step("create-github", C, where=REPO), step("create-local", github=H, where=PRODUCT)]
+    assert items(plan) == items(again) == [("named-twice", A, there, None), ("named-twice", B, there, None)]
+    assert [syncplan.pair_steps(found, key) for found in (world, listed) for key in (A, B)] == [()] * 4
+    assert [syncplan.merges(found, key) for found in (world, listed) for key in (A, B)] == [{}] * 4
+
+
 def test_a_pair_whose_twin_was_not_read_gets_no_step():
     """A paired local issue whose twin the World holds neither as read nor as failed gets no step and no open item:
     the sync run reads every twin it merges."""
@@ -563,3 +613,20 @@ def test_a_plan_is_a_function_of_its_world_alone():
     assert syncplan.plan(world) == plan
     assert replace(syncplan.plan(turned), world=world) == plan
     assert len(plan.steps) > 3 and len(plan.open_items) == 2
+
+
+def test_keys_that_differ_in_the_zeros_before_a_number_alone_have_one_order():
+    """Rule 668: the order of the local keys is one order, in whatever order a World holds its local issues. Two
+    files whose names differ in the zeros before a number alone, as `07.md` and `7.md`, stand at the place of that
+    number among the others and by their names between the two, so the same plan comes of the same issues, and the
+    same file gets its twin where the World allows one create alone."""
+    seven, zero_seven, one, zero_one = (f"{pc.FOLDER}/{name}.md" for name in ("7", "07", "issue-1", "issue-01"))
+    locals = [pc.local(seven, G, title=f"Title of {G}"), pc.local(zero_seven, H, title=f"Title of {H}"), pc.local(one), pc.local(zero_one)]
+    remotes = [pc.remote(G), pc.remote(H)]
+    steps = [step("found", zero_seven, H), step("found", seven, G), step("create-github", zero_one, where=REPO), step("create-github", one, where=REPO)]
+
+    plans = [planned(pc.files_config(), found, remotes) for found in (locals, locals[::-1])]
+    capped = [planned(pc.files_config(), found, remotes, creates_allowed=1) for found in (locals, locals[::-1])]
+
+    assert [shown(plan.steps) for plan in plans] == [steps] * 2
+    assert [(shown(plan.steps), plan.creates_left) for plan in capped] == [(steps[:3], 1)] * 2

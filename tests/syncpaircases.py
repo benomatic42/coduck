@@ -63,14 +63,20 @@ def case(
 
 CASES = [
     case("no field names a twin and the pairs cache is empty: nothing to read", (), ((A, None, True), (B, None, True)), ()),
-    # Row 1: two or more fields name the same twin. Nothing of the pairs cache changes for them.
+    # Row 1: two or more fields name the same twin. Nothing of the pairs cache changes for a pair that holds that twin
+    # with a local issue that names it or that is not there; a pair that no field names any more is dropped by row 5,
+    # so that no local issue and no twin is ever left in two pairs.
     case("two issues name one twin", (1,), ((A, G, True), (B, G, True)), (), named_twice={G: (A, B)}),
     case("two issues name one twin, one of them in the pair the pairs cache holds: that pair stays as it is", (1,), ((A, G, True), (B, G, True)), ((A, G),), named_twice={G: (A, B)}),
     case("three issues name one twin and a fourth is a known pair", (1, 2), ((C, G, True), (A, G, True), (B, G, True), (D, H, True)), ((D, H),), named_twice={G: (A, B, C)}, known=(D,)),
-    case("one of two that name a twin had another twin in the pairs cache: its pair stays as it is", (1,), ((A, G, True), (B, G, True)), ((A, H),), named_twice={G: (A, B)}),
+    case("one of two that name a twin had another twin in the pairs cache: its field names that twin no more, and the pair is dropped", (1, 5), ((A, G, True), (B, G, True)), ((A, H),), named_twice={G: (A, B)}, unpaired=(A,)),
     case("a file renamed, with two files naming its twin: row 1 and no rename, and the pair of the old path stays", (1,), ((NEW_PATH, G, True), (COPY, G, True)), ((OLD_PATH, G),), named_twice={G: (COPY, NEW_PATH)}),
+    case("two issues name the twin of an issue that is gone: the pair of the gone issue stays as it is", (1,), ((A, G, True), (B, G, True)), ((C, G),), named_twice={G: (A, B)}),
     case("an issue file and a file that is none name one twin", (1,), ((FILE, G, True), (OTHER_FILE, G, False)), (), named_twice={G: (FILE, OTHER_FILE)}),
-    case("a twin named twice whose pair of the pairs cache has an issue that names it no more: that pair stays too", (1,), ((A, G, True), (B, G, True), (C, None, True)), ((C, G),), named_twice={G: (A, B)}),
+    case("a twin named twice that the pairs cache holds with an issue whose field is empty now: that pair is dropped", (1, 5), ((A, G, True), (B, G, True), (C, None, True)), ((C, G),), named_twice={G: (A, B)}, unpaired=(C,)),
+    case("a twin named twice that the pairs cache holds with an issue that names another twin now: that pair is dropped", (1, 4, 5), ((A, G, True), (B, G, True), (C, H, True)), ((C, G),), named_twice={G: (A, B)}, unseen={C: H}, unpaired=(C,)),
+    case("a field names the twin of a file whose header broke, its twin field among it: the two name one twin, and the pair is kept", (1, 7), ((FILE, None, False), (OTHER_FILE, G, True)), ((FILE, G),), named_twice={G: (FILE, OTHER_FILE)}, broken=(FILE,)),
+    case("an issue names the twin of an issue that CoDuck cannot read any more", (1, 7), ((A, None, False), (B, G, True)), ((A, G),), named_twice={G: (A, B)}, broken=(A,)),
     # Row 2: a field names a twin, and the pairs cache holds that same pair.
     case("a pair the pairs cache knows", (2,), ((A, G, True),), ((A, G),), known=(A,)),
     case("a known pair beside an issue that names no twin", (2,), ((A, G, True), (B, None, True)), ((A, G),), known=(A,)),
