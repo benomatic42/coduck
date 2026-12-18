@@ -432,6 +432,9 @@ class Handler(BaseHTTPRequestHandler):
                     raise Failure(409, str(refused), {"digest": refused.digest}) from None
             case "POST", ["api", folder, name, "comments"] if folder in comments.FOLDERS:
                 action = comments.action_of(json_object(data))
+                # Rule 606: the page starts the mirrored thread, and brings in nothing of what the twin holds.
+                if action["kind"] in comments.BROUGHT:
+                    raise common.Malformed(f"a request writes no {action['kind']} action on comments: it brings in what the twin of an issue holds")
                 return written(comments.act(state.reviewer(), comments.FOLDERS[folder], name, action, issues.current()))
             case "GET", ["api", folder] if folder in issues.KIND_OF:
                 return reply(issues.listing(issues.KIND_OF[folder], issues.current()))

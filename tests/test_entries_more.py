@@ -216,7 +216,7 @@ def test_a_reopen_replays_on_a_ref_another_instance_moved(coduck, isolated, note
 
     assert (g.commit_info(store, COMMENTS).parents, g.version_of(store, COMMENTS), ef.held()) == ([came], reopened, [])
     assert [event["type"] for event in sf.comment_threads(store, "issues", "1-a")[tid]] == ["open", "message", "resolve", "reopen"]
-    assert json.loads(sf.comment_files(store, "issues", "1-a")["comments.json"])["format"] == 2
+    assert json.loads(sf.comment_files(store, "issues", "1-a")["comments.json"])["format"] == 3
 
 
 def test_a_resolve_that_changes_nothing_on_a_replay_keeps_its_version(coduck, isolated, note, tmp_path):

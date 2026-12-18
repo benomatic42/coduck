@@ -77,8 +77,12 @@ class Part:
     - product and remote: inputs product or remote; over the same key, the value before;
     - labels: inputs added and removed;
     - ready: over approval, the action id of the approving Post all, or the commit of one of before.
-    On the comments of an issue or a project, rule 392, comment makes thread, reply takes inputs thread, and resolve
-    and reopen take inputs thread and over messages, as on a review.
+    On the comments of an issue or a project, rules 392 and 612, comment makes thread and message and takes inputs
+    mirrored, whether it starts the mirrored thread; reply takes inputs thread and makes message; resolve and reopen
+    take inputs thread and over messages, as on a review; mirror takes inputs thread; receive, a comment that arrives,
+    takes inputs comment, its address, and thread where it names one, and makes message and, where it names no thread,
+    thread, the id of the thread it opens where the issue has no mirrored one; edit takes inputs thread, message, the
+    id of the message it changes, and body, comment or both.
     On the pins ref, rule 416, pin and unpin of a project take inputs project; pin of a view inputs view, its name,
     page and query; unpin of a view inputs view; rename inputs name, the new name, and over view, the name it was
     made over; star and unstar inputs issue or review, the name of the thing they mark.
@@ -116,14 +120,19 @@ class Review:
 
 @dataclass(frozen=True)
 class Comments:
-    """The comments ref of an issue or a project as it is where a part would apply, rules 369 and 392: its thing, by
-    its kind and name, as "issue 19"; whether its ref exists; whether the thing's file is on main; and its threads by
-    id, each a mapping as a thread of a Review is, of which the rules read messages and resolved."""
+    """The comments ref of an issue or a project as it is where a part would apply, rules 369, 392 and 612: its thing,
+    by its kind and name, as "issue 19"; whether its ref exists; whether the thing's file is on main; its threads by
+    id; and whether the thing has a twin, which only an issue has. A thread is a mapping as a thread of a Review is,
+    of which the rules read messages and resolved, and besides: mirrored, whether it carries the mark of the mirrored
+    thread; anchored, whether it is on lines of the thing's text; messages_ids, the id of each of its messages in
+    their order, #N for a message of before, N its place from 1; comments, by the id of a message the address of its
+    comment, for each message that holds one; and bodies, by the id of a message the body it has now."""
 
     name: str = ""
     exists: bool = True
     on_main: bool = True
     threads: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
+    twinned: bool = False
 
 
 @dataclass(frozen=True)
@@ -261,6 +270,15 @@ WORDS = {
     "remote changed": "the remote of review {name} changed meanwhile",
     # Rule 392: why a part on the comments of an issue or a project is held back.
     "no thing": "there is no {name}",
+    # Rules 603 to 608: why a mark of the mirrored thread, and a part on a mirrored thread, is held back.
+    "mirror on lines": "thread {thread} of {name} is on lines of its text, and a thread on lines is not mirrored",
+    "mirror resolved": "thread {thread} of {name} is resolved; open it again before it is mirrored",
+    "mirror taken": "thread {thread} of {name} is mirrored already, and an issue has one mirrored thread",
+    "no twin": "{name} has no twin, so no thread of it is mirrored",
+    "no twin message": "{name} has no twin, so its mirrored thread {thread} takes no message",
+    "no resolve mirrored": "thread {thread} of {name} is mirrored, and a mirrored thread does not resolve",
+    "not mirrored": "thread {thread} of {name} is not mirrored, and a comment arrives in the mirrored thread alone",
+    "no message held": "message {message} of thread {thread} is held back with the entry that wrote it",
     # Rule 416: why a part on the pins ref is held back, in the words its write is refused with when it is made now.
     "view taken": "a view named {view} is pinned already",
     "no view": "no view named {view} is pinned",
@@ -397,6 +415,102 @@ def has_thread(part: Part, now: Review) -> str | None:
 
 def on_main(part: Part, now: Comments) -> str | None:
     return None if now.on_main else said("no thing", **about(part, now))
+
+
+def mirrored_in(now: Comments) -> str | None:
+    """Rule 603: the id of the thread of the comments that carries the mark of the mirrored thread, None where none
+    does."""
+    return next((tid for tid, thread in now.threads.items() if thread.get("mirrored")), None)
+
+
+def receiving(part: Part, now: Comments) -> str | None:
+    """Rules 607 and 612: the thread a comment that arrives is written in: the one it names, else the mirrored thread
+    of the comments; None where it names none and no thread is mirrored, so that it opens the thread it made."""
+    return part.inputs.get("thread") or mirrored_in(now)
+
+
+def alone(part: Part, now: Comments) -> str | None:
+    """Rule 603: no other thread of the comments carries the mark."""
+    other = mirrored_in(now)
+    return None if other is None else said("mirror taken", name=now.name, thread=other)
+
+
+def twinned(part: Part, now: Comments) -> str | None:
+    """Rule 603: a thread is marked as mirrored only on an issue that has a twin."""
+    return None if now.twinned else said("no twin", name=now.name)
+
+
+def mirrors(part: Part, now: Comments) -> str | None:
+    """Rule 603: a new thread that starts as the mirrored one needs what a mark needs: no other mirrored thread and
+    a twin; any other new thread needs neither."""
+    return (alone(part, now) or twinned(part, now)) if part.inputs.get("mirrored") else None
+
+
+def on_whole(part: Part, now: Comments) -> str | None:
+    thread = thread_of(part, now)
+    return said("mirror on lines", **about(part, now)) if thread is not None and thread.get("anchored") else None
+
+
+def unresolved(part: Part, now: Comments) -> str | None:
+    thread = thread_of(part, now)
+    return said("mirror resolved", **about(part, now)) if thread is not None and thread["resolved"] else None
+
+
+def unmirrored(part: Part, now: Comments) -> str | None:
+    """Rule 604: a mirrored thread does not resolve."""
+    thread = thread_of(part, now)
+    return said("no resolve mirrored", **about(part, now)) if thread is not None and thread.get("mirrored") else None
+
+
+def takes_message(part: Part, now: Comments) -> str | None:
+    """Rule 605: a mirrored thread takes a message only while the issue has a twin."""
+    thread = thread_of(part, now)
+    return said("no twin message", **about(part, now)) if thread is not None and thread.get("mirrored") and not now.twinned else None
+
+
+def receives(part: Part, now: Comments) -> str | None:
+    """Rules 603, 605 and 612: a comment arrives in the mirrored thread, named or not, of an issue that has a twin,
+    and where no thread is mirrored in a thread of its own, whose id must be free, which needs a twin as a mark does."""
+    tid = receiving(part, now)
+    if tid is None:
+        return free("thread", "thread")(part, now) or twinned(part, now)
+    thread = now.threads.get(tid)
+    if thread is None:
+        return said("no thread", name=now.name, thread=tid)
+    if not thread.get("mirrored"):
+        return said("not mirrored", name=now.name, thread=tid)
+    return None if now.twinned else said("no twin message", name=now.name, thread=tid)
+
+
+def message_held(part: Part, now: Comments) -> str | None:
+    """Rule 602: an edit needs the message it names."""
+    thread = thread_of(part, now)
+    return None if thread is not None and part.inputs["message"] in thread["messages_ids"] else said("no message held", message=part.inputs["message"], **about(part, now))
+
+
+def marked(part: Part, now: Comments) -> bool:
+    thread = thread_of(part, now)
+    return thread is not None and bool(thread.get("mirrored"))
+
+
+def arrived(part: Part, now: Comments) -> bool:
+    """Rule 608: a comment whose address a message of the thread it would be written in holds writes nothing, so
+    that a comment two instances bring in ends as one message."""
+    thread = now.threads.get(receiving(part, now) or "")
+    return thread is not None and part.inputs["comment"] in thread["comments"].values()
+
+
+def unchanged(part: Part, now: Comments) -> bool:
+    """Rules 602 and 608: an edit writes nothing where its message has the body it gives and holds the address it
+    gives, each where it gives one, and where another message of the thread holds the address it gives."""
+    thread = thread_of(part, now)
+    message = part.inputs["message"]
+    if thread is None or message not in thread["messages_ids"]:
+        return False
+    address = part.inputs.get("comment")
+    if address is not None and any(held == address for other, held in thread["comments"].items() if other != message):
+        return True
+    return ("body" not in part.inputs or thread["bodies"].get(message) == part.inputs["body"]) and (address is None or thread["comments"].get(message) == address)
 
 
 def messages_held(part: Part, now: Review) -> str | None:
@@ -653,11 +767,19 @@ RULES: dict[tuple[type, str], Rule] = {
     (Review, "head"): Rule(needs=(is_open("next round"), record_holds(SPAN, "head moved")), nothing=record_is(("head", "mergeBase"))),
     (Review, "remote"): Rule(needs=(record_holds(("remote",), "remote changed"),), nothing=record_is(("remote",))),
     # Rule 392: the comments of an issue or a project, with the rules of a review's threads: a new thread needs the
-    # thing's file on main and makes the ref where it is absent, and the rest need their thread.
-    (Comments, "comment"): Rule(needs=(on_main, free("thread", "thread")), on_absent=True),
-    (Comments, "reply"): Rule(needs=(has_thread,), on_absent=True),
-    (Comments, "resolve"): Rule(needs=(has_thread, messages_held), nothing=in_state(True), on_absent=True),
+    # thing's file on main and makes the ref where it is absent, and the rest need their thread. Rules 603 to 605: one
+    # thread of an issue that has a twin carries the mark of the mirrored thread, a thread on the whole issue that is
+    # not resolved; it does not resolve, and takes a message only while the issue has a twin.
+    (Comments, "comment"): Rule(needs=(on_main, free("thread", "thread"), mirrors), on_absent=True),
+    (Comments, "reply"): Rule(needs=(has_thread, takes_message), on_absent=True),
+    (Comments, "resolve"): Rule(needs=(has_thread, unmirrored, messages_held), nothing=in_state(True), on_absent=True),
     (Comments, "reopen"): Rule(needs=(has_thread, messages_held), nothing=in_state(False), on_absent=True),
+    (Comments, "mirror"): Rule(needs=(has_thread, on_whole, unresolved, alone, twinned), nothing=marked, on_absent=True),
+    # Rules 607 and 608: a comment that arrives is a message of the mirrored thread that holds the comment's address,
+    # and opens that thread where the issue has none; an edit changes the body of a message, gives it the address of
+    # its comment, or both, and needs its thread and its message alone.
+    (Comments, "receive"): Rule(needs=(on_main, receives), nothing=arrived, on_absent=True),
+    (Comments, "edit"): Rule(needs=(has_thread, message_held), nothing=unchanged, on_absent=True),
     # Rule 416: the pins, which a first pin makes: a pin and a star always land, an unpin and the removal of a star
     # too, each NOTHING where it is set or gone already; a pin of a view needs its name free and is NOTHING where a
     # view holds its page and query; a rename needs the view it was made over and its new name free, and is NOTHING

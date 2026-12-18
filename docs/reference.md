@@ -1440,6 +1440,23 @@ thing's latest activity.
   and the rows and cards of a board, show "N open threads" while any is open and "N waiting for you" while any
   waits, the rows of Issues "N threads waiting" while any waits, and the tab Brief of a project counts the open
   threads on it.
+- **The mirrored thread.** An issue that has a twin, the field `twin` of its header, can have one thread that is
+  marked as mirrored: its messages are also the comments of the twin, and every other thread of the issue stays
+  local. The reviewer starts it on the page, in one of two ways, each offered only on an issue that has a twin and
+  no mirrored thread yet. "Mirror this thread", a checkbox in the foot of the field of a new comment, posts that
+  comment as the first message of the mirrored thread. Mirror, in the foot of an open thread on the whole issue,
+  marks that thread, which sends all its messages. Either way the message at the foot of the window confirms the
+  request, as "requested this thread (3 messages) to be mirrored". No command starts a mirrored thread. A thread on
+  a passage has no Mirror, and a resolved one has it once it is open again. The mirrored thread stands in a block
+  of its own above the other threads of the comments section, headed "Mirrored thread", with "Mirrored" in its
+  head; it folds from its chat icon and unfolds from its row as every open thread does, and has no Resolve, since
+  a mirrored thread does not resolve. A message in it says "not synced" until it holds the address of its comment,
+  which the GitHub sync writes once it has posted the message. A comment that arrived from the twin is a message
+  under the GitHub login of its author, at the time it was written there, and the messages of the thread stand in
+  the order of their times. A message that an edit changed shows "Edited: 1 earlier version", or the number of
+  them, which unfolds its earlier texts, the oldest first. A project has no twin and no mirrored thread. While the
+  issue has no twin, as after `twin` was emptied, the thread keeps its place, its mark and its messages, and a
+  reply sent to it is refused in the server's words, which its field shows with what you wrote.
 - **A long text** of an issue, of more than 2,400 characters, is folded, so that its comments stay in reach: "Show
   the whole text, N lines" shows it, and "Fold the text" folds it again. A text that holds an open composer, of a
   passage or of a reply to a thread under a block, is shown whole and offers no fold.
@@ -2174,7 +2191,11 @@ kept](#how-comments-are-kept) for what they write.
   commit or that commit's id where it carries none, or `version: none` before the first comment. A thread's first
   line says where it is and its state, as `thread 5be07d21 on the issue, open`, `thread 0c9a4e17 on lines 7 to 8,
   open, now lines 9 to 10`, or for a thread whose lines changed `..., outdated` and `..., outdated, placed at line
-  9`; its events follow as `review show` prints a review's. `-j` prints the JSON the server answers.
+  9`; its events follow as `review show` prints a review's. The mirrored thread of an issue says so after where it
+  is, as `thread 5be07d21 on the issue, mirrored, open`; its messages come in the order of their times, a message
+  shows the text it has now, and the lines `NAME marked it as mirrored at TIME`, `NAME edited message ID at TIME:`
+  with the new text, and `NAME recorded ADDRESS as the comment of message ID at TIME` stand where the log holds
+  them. `-j` prints the JSON the server answers, with `"mirrored": true` on that thread and false on every other.
 - `coduck issue show -u [-j] ISSUE` prints what `comments` prints, but of the threads only the open ones whose last
   word is another name's, a message the caller posted for the reviewer being the caller's own word, and the resolved
   ones another name answered in after the caller's last write to the comments ref, marked as `review show -u` marks
@@ -2187,10 +2208,13 @@ kept](#how-comments-are-kept) for what they write.
   lines 9 to 12 are not in it`, and so are lines that `main` changes before the command writes, as outdated at
   once; `-l` in another form is a usage error.
 - `coduck issue reply [-w] ISSUE THREAD FILE` adds a message to a thread and prints
-  `reply in thread 5be07d21 of issue NAME`.
+  `reply in thread 5be07d21 of issue NAME`. A reply in the mirrored thread is posted to the twin by the GitHub
+  sync, as it is; while the issue has no twin it is refused, as `issue NAME has no twin, so its mirrored thread
+  5be07d21 takes no message`. No verb, and no `-w`, marks a thread as mirrored.
 - `coduck issue resolve ISSUE THREAD` and `coduck issue reopen ISSUE THREAD` print
   `thread 5be07d21 of issue NAME: resolved`, or `: open`. Resolving a resolved thread, or reopening an open one,
-  writes its event again.
+  writes its event again. A resolve of the mirrored thread is refused, as `thread 5be07d21 of issue NAME is
+  mirrored, and a mirrored thread does not resolve`.
 - `coduck issue wait [-s VERSION] [-t SECONDS] ISSUE` returns as soon as a name other than the caller's has written
   to the comments on the issue after VERSION, a version that `comments` or `show -u` printed: a thread, a reply, a
   resolve or a reopen. It prints each new commit's subject with its events and then `version: <id>`, and exits 0. A
@@ -2444,7 +2468,9 @@ prints those too.
   `commit`. The commits are those of the line of first parents of `main`: a merge counts by what it changes against
   its first parent, with `action` null as a commit made by hand, and the commits of the line it merged give no line
   of their own, so that no change is printed twice.
-- `comment`, `reply`, `resolve` and `reopen`, a commit on the issue's comments ref, with `thread`, the thread's id.
+- `comment`, `reply`, `resolve`, `reopen`, `mirror`, `receive` and `edit`, a commit on the issue's comments ref,
+  with `thread`, the thread's id: a new thread, a message, a resolve, a reopen, the mark of the mirrored thread, a
+  comment that arrived from the issue's twin, and an edit of a message.
 - `attach`, a file that a commit on `main` adds to the issue's folder of [attached files](#attached-files), with
   `asset`, its address, as `/assets/issues/12-split-the-parser/crash.png`; it comes after the `file` lines of its
   commit, one line for each file in the order of their paths. A change of an attached file prints nothing.
@@ -3398,21 +3424,53 @@ project `refs/coduck/comments/projects/NAME`, NAME being the name of the thing's
 is on `main`: a comment changes no file, moves no `version`, and is no change of the thing in its history; it is the
 thing's latest activity.
 
-- The tree of each commit of the ref holds `comments.json`, `{"format": 2, "kind": "issue", "name": NAME}`, with
+- The tree of each commit of the ref holds `comments.json`, `{"format": 3, "kind": "issue", "name": NAME}`, with
   `project` for a project, and one log per thread, `threads/ID.jsonl`, ID being eight hex digits, one event per line:
-  `open`, `message` with its `body`, `resolve` and `reopen`. Every event has `author`, `role`, `reviewer` or `agent`,
-  and `at`, and one that a command posted for the reviewer has `through`. The opening of a thread on lines also
-  holds its `anchor`, `{"path", "side": "new", "startLine", "endLine", "blob"}`, `blob` being the id git gives the
-  text of the file it was written on as a blob, or, for a thread written before format 2, `commit`, the commit of
-  `main` it was written at; the lines it was written on, `lines`; and, when it was opened on words the reader
-  selected, `quote`. The package ships the JSON Schemas of both files under `coduck/stored/comments/2/`, and those
-  of format 1 under `coduck/stored/comments/1/`; `coduck state migrate` brings a ref of format 1 to format 2 (see [The
-  step to format 9](#the-step-to-format-9)).
+  `open`, `message` with its `body`, `resolve`, `reopen`, `mirror` and `edit`. Every event has `author`, `role`,
+  `reviewer` or `agent`, and `at`, and one that a command posted for the reviewer has `through`. The opening of a
+  thread on lines also holds its `anchor`, `{"path", "side": "new", "startLine", "endLine", "blob"}`, `blob` being
+  the id git gives the text of the file it was written on as a blob, or, for a thread written before format 2,
+  `commit`, the commit of `main` it was written at; the lines it was written on, `lines`; and, when it was opened on
+  words the reader selected, `quote`. The package ships the JSON Schemas of both files under
+  `coduck/stored/comments/3/`, and those of formats 1 and 2 under `coduck/stored/comments/1/` and
+  `coduck/stored/comments/2/`; `coduck state migrate` brings a ref of format 1 or 2 to format 3 (see [The step to
+  format 9](#the-step-to-format-9)).
+- From format 3 a `message` holds `id`, eight hex digits that no other message of the comments has. A message
+  written before has none and is named by its place among the messages of its thread, `#1` for the first. An
+  `edit` changes an earlier message of its thread, which it names in `message` by that id: it holds `body`, the
+  message's new text, `comment`, or both. So the log of a thread still only grows, and the earlier texts of a
+  message stay in it. `comment` is the address of the comment that the twin of the issue holds of the message, one
+  run of characters without white space that CoDuck keeps as it is given and never takes apart; a message holds it
+  from the start when it arrived from the twin, and gets it by an `edit` once the message was posted there. A
+  message without one has not been posted. A `mirror` marks its thread as the mirrored thread of the issue.
+- **The mirrored thread** is the one thread of an issue that holds a `mirror` event. The mark lands only on a
+  thread of an issue that has a twin, a `twin` in the header of its file on `main` of the form `OWNER/NAME#N`,
+  while no other thread of the issue carries it, and never on a thread on lines or on a resolved one; made again on
+  the thread that carries it, it writes nothing. Six things are refused: a resolve of a mirrored thread (`thread ID
+  of issue NAME is mirrored, and a mirrored thread does not resolve`); a mark on a thread on lines (`... is on
+  lines of its text, and a thread on lines is not mirrored`); a mark on a resolved thread (`... is resolved; open
+  it again before it is mirrored`); a second marked thread (`thread ID of issue NAME is mirrored already, and an
+  issue has one mirrored thread`); a mark on a thread of an issue that has no twin (`issue NAME has no twin, so no
+  thread of it is mirrored`), which is what a project always answers; and a message in the mirrored thread of an
+  issue that has no twin (`issue NAME has no twin, so its mirrored thread ID takes no message`). Where `twin` is
+  emptied, the thread keeps its mark and its messages. The mark is the reviewer's, made on the page: a command, and
+  a command that writes for the reviewer, is refused with `a thread is marked as mirrored by the reviewer alone, in
+  the page: no command starts a mirrored thread`.
+- **What the GitHub sync writes there.** Two actions have no command and no route, and are made by the code that
+  brings in what the twin holds. A comment that arrives is one commit `receive comment on issue NAME`: a `message`
+  with the comment's text and its address, under the name and at the time the comment was written under, on the
+  agent's side, in the mirrored thread; where the issue has none it opens that thread, whose `open` and `mirror`
+  bear that name and time too. It lands only while no message of the thread holds that address, and otherwise
+  writes nothing, so a comment that two machines bring in ends as one message. An edit is one commit `edit message
+  ID in thread ID of issue NAME`; it needs its thread and its message alone, and writes nothing where it changes
+  nothing or where another message of the thread holds the address it gives. The view gives the messages of the
+  mirrored thread in the order of their times.
 - Every write is one commit on the ref, the first with no parent, set on the condition of the ref's old value and
   made again when another writer moved it first, so a thread's log only grows and no comment is lost. Its message
   names the action, as `comment on issue 448-keep-the-anchor`, `reply to thread 5be07d21 of issue
-  448-keep-the-anchor`, `resolve thread ...` or `reopen thread ...`, with the trailers `Role`, `Through` for a
-  message posted for the reviewer, and `Coduck`. Its author is the name of whoever wrote, with an empty email, the
+  448-keep-the-anchor`, `resolve thread ...`, `reopen thread ...` or `mirror thread ...`, with the trailers `Role`,
+  `Through` for a message posted for the reviewer, and `Coduck`. Its author is the name of whoever wrote, with an
+  empty email, the
   names being read as for a change on `main`.
 - A comment needs the thing's file on `main`, whether CoDuck can read that file or not. A thread is on the whole
   thing or on lines of its file, counted from 1 over the whole file, the header included, as `coduck state problems`
@@ -3423,7 +3481,8 @@ thing's latest activity.
   file comes back.
 - A comments ref that this version cannot read is refused as a whole and repaired by nothing: one whose newest commit
   holds anything but `comments.json` and logs of threads, a file there that is no plain file, a `comments.json` that
-  is not exactly the record of its thing in format 2, or a line of a log that is no event of format 2. Every read of
+  is not exactly the record of its thing in format 3, a ref of format 2 that `coduck state migrate` has not brought
+  on among them, or a line of a log that is no event of format 3. Every read of
   its comments, every write to it and every command on it then refuse, with `the comments ref REF holds what this
   version cannot read:` and the reason, and the counts of comments leave it out.
 
@@ -4109,11 +4168,11 @@ how to undo it before the server of 1.0.0 starts.
 
 ## The step to format 9
 
-After moving in, `coduck state migrate` brings every review of format 8 and every ref of comments of format 1 in the
-state repository to format 9 and format 2, the formats this version reads. Stop every server of the state repository
-first, so that none writes while it runs. Its steps, in this order:
+After moving in, `coduck state migrate` brings every review of format 8 and every ref of comments of format 1 or 2
+in the state repository to format 9 and format 3, the formats this version reads. Stop every server of the state
+repository first, so that none writes while it runs. Its steps, in this order:
 
-1. It reads which reviews are in format 8 and which refs of comments are in format 1. With none, it prints `every
+1. It reads which reviews are in format 8 and which refs of comments are in format 1 or 2. With none, it prints `every
    review and every ref of comments of the state repository is in the format this version reads`, writes none of
    them and goes on with the pins, step 6.
 2. Where the state repository has a remote, it fetches the remote's branches, its reviews, its comments and its pins
@@ -4134,7 +4193,8 @@ first, so that none writes while it runs. Its steps, in this order:
    machine and has it; with neither, it becomes what follows the first folder after `refs/remotes/`, as a local
    branch. `head` and `mergeBase` are the span a finished review recorded, or for an open one the commits that the
    `Head` and `Merge-Base` trailers name of its newest commit whose two differ, read in the state repository and
-   checked in no clone, or null where no commit names two. A ref of comments gets `comments.json` in format 2. Each
+   checked in no clone, or null where no commit names two. A ref of comments gets `comments.json` in format 3, and
+   every log of a thread stays as it is: a message written before has no id, and is named by its place. Each
    commit is made of the state repository, its author and committer `coduck`, its dates its parent's and its action
    id made of its parent's id, so two copies of one state make the same commits; only where a review's base came
    from its clone's remote can two copies that both migrate before either pushed make two commits of it, and the
@@ -4144,7 +4204,7 @@ first, so that none writes while it runs. Its steps, in this order:
 5. It checks that every ref holds the commit made for it and that every review reads, and prints a line for each
    review whose remote's branch it read as a local branch, as `review 12-fix-the-parser: its base
    refs/remotes/upstream/main is read as the local branch main, since no remote of this machine names it; coduck
-   review set base mends it`, then what it did, as `brought 2 reviews to format 9 and 1 ref of comments to format 2
+   review set base mends it`, then what it did, as `brought 2 reviews to format 9 and 1 ref of comments to format 3
    in the state repository`.
 6. Last, unless it refused anything, it brings in the pins of a version before 1.5.0, which kept them in the file
    `pins.json` beside the state repository, while nothing but the migration wrote the pins: while the pins ref,
@@ -4554,23 +4614,31 @@ The routes of comments read and write the comments refs (see [How comments are k
 names in full, as the routes of things take them. Every write is one commit on the thing's comments ref, as
 `coduck.webuser`, or else `user.name`, on the reviewer's side, and none moves `main`:
 
-- `GET /api/issues/NAME/comments` and `GET /api/projects/NAME/comments` answer `{"version", "main", "path",
-  "textLine", "digest", "threads"}`: the newest commit of the ref, null before the first comment; the commit of
-  `main` read; the path of the thing's file; the line of that file, counted from 1, where the text below the title
-  starts, null when there is none; the digest that the watch answers as `comments`, at the time of the read, null
-  while there is no comments ref at all, so that a page can tell an answer older than what the watch told; and each
-  thread, in the order of the ids, as `{"id", "anchor", "position", "place",
-  "outdated", "state", "waiting", "events"}`, with `quote` on a thread opened with one. On a thread on the whole
-  thing `anchor`, `position` and `place` are null; `state` is `open` or `resolved`, and `waiting` is true on an open
-  thread whose last word is the agent side's. Each event has `type`, `author`, `role` and `at`, and `through`,
-  `body`, `anchor`, `lines` and `quote` where they apply. A thing whose file is not on `main` answers 404, as
-  "there is no issue NAME".
+- `GET /api/issues/NAME/comments` and `GET /api/projects/NAME/comments` answer `{"version", "main", "path", "blob",
+  "textLine", "twinned", "digest", "threads"}`: the newest commit of the ref, null before the first comment; the
+  commit of `main` read; the path of the thing's file; the id git gives the text of that file there as a blob; the
+  line of that file, counted from 1, where the text below the title starts, null when there is none; whether the
+  thing has a twin at that `main`, which only an issue has; the digest that the watch answers as `comments`, at the
+  time of the read, null while there is no comments ref at all, so that a page can tell an answer older than what
+  the watch told; and each thread, in the order of the ids, as `{"id", "anchor", "position", "place", "outdated",
+  "state", "mirrored", "waiting", "events"}`, with `quote` on a thread opened with one. On a thread on the whole
+  thing `anchor`, `position` and `place` are null; `state` is `open` or `resolved`; `mirrored` is true on the
+  mirrored thread of an issue; and `waiting` is true on an open thread whose last word is the agent side's. Each
+  event has `type`, `author`, `role` and `at`, and `through`, `body`, `anchor`, `lines`, `quote` and `message` where
+  they apply. A message also has `id`, its own or `#N` by its place for one written before format 3; `body`, the
+  text it has now; `comment`, the address of its comment, null while it holds none; and `versions`, its earlier
+  texts, the oldest first. The messages of the mirrored thread stand in the order of their times, every other event
+  at its place in the log. A thing whose file is not on `main` answers 404, as "there is no issue NAME".
 - `POST` to the same path writes one action and answers `{"version"}`, the new version of the ref, and for a new
   thread also `thread`, its id: `{"kind": "thread", "body"}` on the whole thing, with
   `"anchor": {"startLine", "endLine", "blob"}` on lines of its file, `blob` being the `blob` the view gave, the id
   git gives the text of the file it was read in, and with an anchor perhaps `"quote"`, the words
-  selected, one line of 1 to 300 characters; `{"kind": "reply", "thread", "body"}`; `{"kind": "resolve", "thread"}`;
-  and `{"kind": "reopen", "thread"}`. The anchor's `commit` is the full id of a commit of `main`, the `main` of the
+  selected, one line of 1 to 300 characters, or without an anchor `"mirrored": true`, which starts the mirrored
+  thread; `{"kind": "reply", "thread", "body"}`; `{"kind": "resolve", "thread"}`; `{"kind": "reopen", "thread"}`;
+  and `{"kind": "mirror", "thread"}`, which marks a thread as the mirrored one. What a mirrored thread refuses, as
+  [How comments are kept](#how-comments-are-kept) lists it, answers 409, a new thread on lines with `mirrored` 400,
+  and so do the actions `receive` and `edit`, which no request writes. The anchor's `commit` is the full id of a
+  commit of `main`, the `main` of the
   view the page shows, and its lines are read there. When `main` changed one of them since, the thread is refused
   with 400 as "a thread on lines 7 to 8 of issues/NAME.md at C would be outdated at once; its commit must be on main
   of the state repository, and its lines unchanged from there to main"; lines that only moved are taken, and the

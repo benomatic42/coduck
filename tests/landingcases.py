@@ -3,8 +3,11 @@ repository: for each kind of write of a review, a part and the review as it is w
 what its landing rule answers (`LANDINGS`); the sixteen combinations of the branch relation and the state relation
 for an approval (`APPROVALS`) and for a done (`DONES`), each with what the request answers and, where the write is
 made, what the replay answers on the review as the row gives it; the merges of a description (`MERGES`); the
-refusals of the requests (`APPROVAL_REQUESTS`, `DONE_REQUESTS`); and a replay after a done (`AFTER_A_DONE`). Data
-alone: a part and a review are the fields of `model.Part` and `model.Review`, which the tests make of them."""
+refusals of the requests (`APPROVAL_REQUESTS`, `DONE_REQUESTS`); and a replay after a done (`AFTER_A_DONE`). For the
+comments of an issue or a project, rules 392 and 603 to 608: a part and the comments as they are where it would apply,
+with what its landing rule answers (`COMMENT_LANDINGS`), and a replay on comments whose mirrored thread another
+instance marked (`MIRRORED_ELSEWHERE`). Data alone: a part, a review and the comments of a thing are the fields of
+`model.Part`, `model.Review` and `model.Comments`, which the tests make of them."""
 
 import hashlib
 from typing import Any, NamedTuple
@@ -595,4 +598,187 @@ AFTER_A_DONE = [
         review(notes=PENDING_NOTE, **AT_THE_REMOTE),
         (HELD, Naming(NO_POST, CHANGED_SINCE)),
     ),
+]
+
+
+# ==== the comments of an issue or a project, rules 392 and 603 to 608
+
+ISSUE = "issue 19-wait-misses-a-comment"
+# The address of a comment a message holds, and another; a text read as it is written and never taken apart.
+ADDRESS = "https://example.test/owner/pond/issues/7#comment-41"
+OTHER_ADDRESS = "https://example.test/owner/pond/issues/7#comment-42"
+ARRIVED_AT = "2026-12-01T08:30:00Z"
+
+# The words of each reason of rules 392 and 603 to 608, for the issue ISSUE.
+NO_THING = f"there is no {ISSUE}"
+NO_TWIN = f"{ISSUE} has no twin, so no thread of it is mirrored"
+
+
+def on_lines(thread_id: str) -> str:
+    return f"thread {thread_id} of {ISSUE} is on lines of its text, and a thread on lines is not mirrored"
+
+
+def open_first(thread_id: str) -> str:
+    return f"thread {thread_id} of {ISSUE} is resolved; open it again before it is mirrored"
+
+
+def mirror_taken(thread_id: str) -> str:
+    return f"thread {thread_id} of {ISSUE} is mirrored already, and an issue has one mirrored thread"
+
+
+def no_message_without_twin(thread_id: str) -> str:
+    return f"{ISSUE} has no twin, so its mirrored thread {thread_id} takes no message"
+
+
+def no_resolve_mirrored(thread_id: str) -> str:
+    return f"thread {thread_id} of {ISSUE} is mirrored, and a mirrored thread does not resolve"
+
+
+def not_mirrored(thread_id: str) -> str:
+    return f"thread {thread_id} of {ISSUE} is not mirrored, and a comment arrives in the mirrored thread alone"
+
+
+def message_held(message: str, thread_id: str) -> str:
+    return f"message {message} of thread {thread_id} is held back with the entry that wrote it"
+
+
+def talk(messages: tuple = TWO, *, resolved: bool = False, mirrored: bool = False, anchored: bool = False, comments: dict | None = None, bodies: dict | None = None) -> dict:
+    """A thread of the comments on an issue or a project as it is: its messages by their ids (a message of before by
+    its place, as #1), whether it is resolved, whether it is the mirrored one, whether it is on lines of the text,
+    the address of its comment that each message holds, by the message's id, and the body each message has now."""
+    return {
+        "messages": len(messages),
+        "resolved": resolved,
+        "ids": [],
+        "applied": [],
+        "mirrored": mirrored,
+        "anchored": anchored,
+        "messages_ids": list(messages),
+        "comments": comments or {},
+        "bodies": {message: "Why one line?" for message in messages} | (bodies or {}),
+    }
+
+
+def comments(*, name: str = ISSUE, exists: bool = True, on_main: bool = True, twinned: bool = True, threads: dict | None = None) -> dict:
+    """The fields of the comments of a thing as they are where a part would apply, rule 392: the thing, whether its
+    ref exists, whether its file is on main, whether it has a twin, and its threads."""
+    return {"name": name, "exists": exists, "on_main": on_main, "twinned": twinned, "threads": threads or {}}
+
+
+def said(mirrored: bool = False, thread_id: str = OTHER_THREAD) -> dict:
+    """A new thread on the whole thing, which the reviewer may start as the mirrored one."""
+    return part("comment", {"body": "Why one line?"} | ({"mirrored": True} if mirrored else {}), made={"thread": thread_id, "message": THREAD_MESSAGE})
+
+
+def answer(thread_id: str = THREAD) -> dict:
+    return part("reply", {"thread": thread_id, "body": "Fixed."}, made={"message": REPLY_MESSAGE})
+
+
+def mirror(thread_id: str = THREAD) -> dict:
+    return part("mirror", {"thread": thread_id})
+
+
+def receive(address: str = ADDRESS, thread_id: str | None = None, opens: str = OTHER_THREAD) -> dict:
+    """A comment that arrives: in the thread it names or else the mirrored one, and where the issue has none in a
+    thread of its own, whose id it made."""
+    inputs = {"body": "Seen on the pond too.", "author": "octocat", "at": ARRIVED_AT, "comment": address}
+    return part("receive", inputs | ({} if thread_id is None else {"thread": thread_id}), made={"message": REPLY_MESSAGE} | ({"thread": opens} if thread_id is None else {}))
+
+
+def amend(message: str = MESSAGE, thread_id: str = THREAD, **changed: str) -> dict:
+    """An edit of a message, named by its id: a new body, the address of its comment, or both."""
+    return part("edit", {"thread": thread_id, "message": message, **changed})
+
+
+def comment_case(title: str, made: dict, verdict: str, reason: str | None = None, /, **now) -> LandingCase:
+    return LandingCase(title, made, comments(**now), verdict, reason)
+
+
+PLAIN_THREAD = {THREAD: talk()}
+MIRRORED_THREAD = {THREAD: talk(mirrored=True)}
+POSTED_THREAD = {THREAD: talk(mirrored=True, comments={MESSAGE: ADDRESS})}
+BESIDE_A_MIRRORED = {THREAD: talk(), OTHER_THREAD: talk((THREAD_MESSAGE,), mirrored=True)}
+
+# Rules 392 and 603 to 608, one or more cases for each row of the writes of comments: one that lands, one held with
+# each of the row's reasons, and one that answers NOTHING where the row has that.
+COMMENT_LANDINGS = [
+    # comment, a new thread
+    comment_case("a new thread on a thing whose file is on main lands", said(), LANDS),
+    comment_case("the first thread of a thing lands on a ref that does not exist", said(), LANDS, exists=False),
+    comment_case("a new thread on a thing whose file main lacks is held", said(), HELD, NO_THING, on_main=False),
+    comment_case("a new thread whose id the comments hold is held", said(), HELD, taken(OTHER_THREAD), threads={OTHER_THREAD: talk()}),
+    comment_case("a new thread on an issue without a twin lands", said(), LANDS, twinned=False),
+    comment_case("a new mirrored thread on an issue with a twin lands", said(mirrored=True), LANDS, threads=PLAIN_THREAD),
+    comment_case("a new mirrored thread on an issue without a twin is held", said(mirrored=True), HELD, NO_TWIN, twinned=False),
+    comment_case("a new mirrored thread beside a mirrored one is held", said(mirrored=True), HELD, mirror_taken(THREAD), threads=MIRRORED_THREAD),
+    # reply
+    comment_case("a reply to a thread lands", answer(), LANDS, threads=PLAIN_THREAD),
+    comment_case("a reply to a resolved thread lands", answer(), LANDS, threads={THREAD: talk(resolved=True)}),
+    comment_case("a reply to a thread the comments lack is held", answer(), HELD, thread_held(THREAD)),
+    comment_case("a reply in the mirrored thread of an issue with a twin lands", answer(), LANDS, threads=MIRRORED_THREAD),
+    comment_case("a reply in the mirrored thread of an issue without a twin is held", answer(), HELD, no_message_without_twin(THREAD), threads=MIRRORED_THREAD, twinned=False),
+    comment_case("a reply in another thread of an issue without a twin lands", answer(), LANDS, threads=PLAIN_THREAD, twinned=False),
+    # resolve, reopen
+    comment_case("a resolve over the messages the thread holds lands", resolve(), LANDS, threads=PLAIN_THREAD),
+    comment_case("a resolve that missed a message is held", resolve(), HELD, came_in(THREAD), threads={THREAD: talk((*TWO, REPLY_MESSAGE))}),
+    comment_case("a resolve of a resolved thread is nothing", resolve(), NOTHING, threads={THREAD: talk(resolved=True)}),
+    comment_case("a resolve of the mirrored thread is held", resolve(), HELD, no_resolve_mirrored(THREAD), threads=MIRRORED_THREAD),
+    comment_case("a resolve of the mirrored thread of an issue without a twin is held", resolve(), HELD, no_resolve_mirrored(THREAD), threads=MIRRORED_THREAD, twinned=False),
+    comment_case("a resolve of a thread beside the mirrored one lands", resolve(), LANDS, threads=BESIDE_A_MIRRORED),
+    comment_case("a reopen over the messages the thread holds lands", resolve("reopen"), LANDS, threads={THREAD: talk(resolved=True)}),
+    comment_case("a reopen of an open thread is nothing", resolve("reopen"), NOTHING, threads=PLAIN_THREAD),
+    # mirror
+    comment_case("a mirror of an open thread on the whole issue lands", mirror(), LANDS, threads=PLAIN_THREAD),
+    comment_case("a mirror of the thread that holds it is nothing", mirror(), NOTHING, threads=MIRRORED_THREAD),
+    comment_case("a mirror of the thread that holds it is nothing without a twin too", mirror(), NOTHING, threads=MIRRORED_THREAD, twinned=False),
+    comment_case("a mirror of a thread the comments lack is held", mirror(), HELD, thread_held(THREAD)),
+    comment_case("a mirror of a thread on lines of the text is held", mirror(), HELD, on_lines(THREAD), threads={THREAD: talk(anchored=True)}),
+    comment_case("a mirror of a resolved thread is held", mirror(), HELD, open_first(THREAD), threads={THREAD: talk(resolved=True)}),
+    comment_case("a mirror beside a mirrored thread is held", mirror(), HELD, mirror_taken(OTHER_THREAD), threads=BESIDE_A_MIRRORED),
+    comment_case("a mirror on an issue without a twin is held", mirror(), HELD, NO_TWIN, threads=PLAIN_THREAD, twinned=False),
+    # receive
+    comment_case("a comment that arrives lands in the mirrored thread", receive(), LANDS, threads=MIRRORED_THREAD),
+    comment_case("a comment that arrives in the thread it names lands", receive(thread_id=THREAD), LANDS, threads=MIRRORED_THREAD),
+    comment_case("a comment that arrives where no thread is mirrored opens one", receive(), LANDS, threads=PLAIN_THREAD),
+    comment_case("the first comment that arrives lands on a ref that does not exist", receive(), LANDS, exists=False),
+    comment_case("a comment whose address a message of the thread holds is nothing", receive(), NOTHING, threads=POSTED_THREAD),
+    comment_case("a comment whose address a message holds is nothing without a twin too", receive(), NOTHING, threads=POSTED_THREAD, twinned=False),
+    comment_case("a comment of another address lands beside the one held", receive(OTHER_ADDRESS), LANDS, threads=POSTED_THREAD),
+    comment_case("a comment that arrives on an issue without a twin is held", receive(), HELD, no_message_without_twin(THREAD), threads=MIRRORED_THREAD, twinned=False),
+    comment_case("a comment that would open a thread on an issue without a twin is held", receive(), HELD, NO_TWIN, threads=PLAIN_THREAD, twinned=False),
+    comment_case("a comment that arrives in a thread the comments lack is held", receive(thread_id=THREAD), HELD, thread_held(THREAD)),
+    comment_case("a comment that arrives in a thread that is not mirrored is held", receive(thread_id=THREAD), HELD, not_mirrored(THREAD), threads=PLAIN_THREAD),
+    comment_case("a comment that would open a thread whose id is taken is held", receive(opens=THREAD), HELD, taken(THREAD), threads=PLAIN_THREAD),
+    comment_case("a comment that arrives on a thing whose file main lacks is held", receive(), HELD, NO_THING, on_main=False),
+    # edit
+    comment_case("an edit that changes the body of its message lands", amend(body="Why two lines?"), LANDS, threads=PLAIN_THREAD),
+    comment_case("an edit that gives its message the address of its comment lands", amend(comment=ADDRESS), LANDS, threads=MIRRORED_THREAD),
+    comment_case("an edit of a message of before names it by its place", amend("#2", body="Why two lines?"), LANDS, threads={THREAD: talk(("#1", "#2"))}),
+    comment_case("an edit needs no twin", amend(comment=ADDRESS), LANDS, threads=MIRRORED_THREAD, twinned=False),
+    comment_case("an edit to the body its message has is nothing", amend(body="Why one line?"), NOTHING, threads=PLAIN_THREAD),
+    comment_case("an edit to the address its message holds is nothing", amend(comment=ADDRESS), NOTHING, threads=POSTED_THREAD),
+    comment_case("an edit to the body and the address its message has is nothing", amend(body="Why one line?", comment=ADDRESS), NOTHING, threads=POSTED_THREAD),
+    comment_case("an edit to an address another message of the thread holds is nothing", amend(OTHER_MESSAGE, comment=ADDRESS), NOTHING, threads=POSTED_THREAD),
+    comment_case("an edit of the body beside the address its message holds lands", amend(body="Why two lines?", comment=ADDRESS), LANDS, threads=POSTED_THREAD),
+    comment_case("an edit in a thread the comments lack is held", amend(body="Why two lines?"), HELD, thread_held(THREAD)),
+    comment_case("an edit of a message the thread lacks is held", amend(REPLY_MESSAGE, body="Why two lines?"), HELD, message_held(REPLY_MESSAGE, THREAD), threads=PLAIN_THREAD),
+]
+
+# Rule 612 on rule 369: on another instance the reviewer marked OTHER_THREAD as mirrored while this instance,
+# offline, marked THREAD, replied in it, resolved OTHER_THREAD, took in a comment and gave a message its address.
+# Each part landed on the local comments as they were when it was made; in the replay it is judged on the remote's
+# comments with the parts before it that landed, where the one mirrored thread is the remote's.
+BOTH_PLAIN = {THREAD: talk(), OTHER_THREAD: talk((THREAD_MESSAGE,))}
+MINE_MIRRORED = {THREAD: talk(mirrored=True), OTHER_THREAD: talk((THREAD_MESSAGE,))}
+MINE_REPLIED = {THREAD: talk((*TWO, REPLY_MESSAGE), mirrored=True), OTHER_THREAD: talk((THREAD_MESSAGE,))}
+MINE_RESOLVED = {THREAD: talk((*TWO, REPLY_MESSAGE), mirrored=True), OTHER_THREAD: talk((THREAD_MESSAGE,), resolved=True)}
+THEIRS_MIRRORED = {THREAD: talk(), OTHER_THREAD: talk((THREAD_MESSAGE,), mirrored=True)}
+THEIRS_REPLIED = {THREAD: talk((*TWO, REPLY_MESSAGE)), OTHER_THREAD: talk((THREAD_MESSAGE,), mirrored=True)}
+MIRRORED_ELSEWHERE = [
+    Step(mirror(), comments(threads=BOTH_PLAIN), (LANDS, None), comments(threads=THEIRS_MIRRORED), (HELD, mirror_taken(OTHER_THREAD))),
+    Step(answer(), comments(threads=MINE_MIRRORED), (LANDS, None), comments(threads=THEIRS_MIRRORED), (LANDS, None)),
+    Step(part("resolve", {"thread": OTHER_THREAD}, {"messages": 1}), comments(threads=MINE_REPLIED), (LANDS, None), comments(threads=THEIRS_REPLIED), (HELD, no_resolve_mirrored(OTHER_THREAD))),
+    Step(receive(opens="2b3c4d5e"), comments(threads=MINE_RESOLVED), (LANDS, None), comments(threads=THEIRS_REPLIED), (LANDS, None)),
+    Step(receive(thread_id=THREAD), comments(threads=MINE_RESOLVED), (LANDS, None), comments(threads=THEIRS_REPLIED), (HELD, not_mirrored(THREAD))),
+    Step(amend(comment=OTHER_ADDRESS), comments(threads=MINE_RESOLVED), (LANDS, None), comments(threads=THEIRS_REPLIED), (LANDS, None)),
 ]

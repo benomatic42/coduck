@@ -7,7 +7,13 @@ write is one commit on the ref, the first a root commit, set by compare and swap
 comment is lost. A comment needs the thing's file on main, whether it can be read or not; the ref of a thing whose
 file is gone is kept and shown nowhere. A comment moves no version of main, but it is the latest activity of the
 thing it is on, rule 200, which issues.commented reads from the ref's newest commit. A ref this version cannot read,
-by what its tree holds, is refused as a whole and repaired by nothing."""
+by what its tree holds, is refused as a whole and repaired by nothing.
+
+From format 3, rules 600 to 612: a message has an id and may hold the address of its comment, an edit event changes
+the body or that address of an earlier message, which it names by its id, and a mirror event marks one thread of an
+issue as the mirrored one, whose messages are also the comments of the issue's twin. The address is a text that
+nothing here takes apart, and nothing here reaches the twin: the actions receive and edit are for the code that
+does."""
 
 from __future__ import annotations
 
@@ -17,18 +23,23 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
-from coduck import common, git, issues, model, review
+from coduck import common, git, issues, model, review, tasks
 from coduck import state as store
 
-# The format of comments.json, rule 353: from 2 a thread on lines names the text it was written on by its blob.
-FORMAT = 2
+# The format of comments.json: from 2 a thread on lines names the text it was written on by its blob, rule 353; from
+# 3 a message has an id and may hold the address of its comment, and the events edit and mirror exist, rule 600.
+FORMAT = 3
 PREFIX = issues.COMMENTS
 KINDS = ("issue", "project")
 # The kind of thing each folder of comments refs holds the comments of, as the routes and the refs name the folders.
 FOLDERS = {issues.FOLDERS[kind]: kind for kind in KINDS}
 QUOTE_LENGTH = 300
-FIELDS = {"thread": {"body"}, "reply": {"thread", "body"}, "resolve": {"thread"}, "reopen": {"thread"}}
-OPTIONAL = {"thread": {"anchor", "quote"}}
+FIELDS = {"thread": {"body"}, "reply": {"thread", "body"}, "resolve": {"thread"}, "reopen": {"thread"}, "mirror": {"thread"}, "receive": {"body", "author", "at", "comment"}, "edit": {"thread", "message"}}
+OPTIONAL = {"thread": {"anchor", "quote", "mirrored"}, "receive": {"thread"}, "edit": {"body", "comment"}}
+# Rule 606: the actions that no request of the page makes, since they bring in what the twin holds.
+BROUGHT = ("receive", "edit")
+BY_THE_REVIEWER = "a thread is marked as mirrored by the reviewer alone, in the page: no command starts a mirrored thread"
+ON_THE_WHOLE = "a thread on lines of the text is not mirrored: the mirrored thread is on the whole issue"
 ANCHOR = ("startLine", "endLine", "blob")
 EMPTY = "a message holds more than space"
 CURRENT = "its blob must be a text the file had on main of the state repository, and its lines unchanged from there to main"
@@ -40,8 +51,17 @@ PLAIN = "100644"
 NOT_PLAIN = {"100755": "an executable file"} | git.NOT_PLAIN
 TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:[+-][0-9]{2}:[0-9]{2}|Z)")
 # The fields of an event of each type besides type, author, role and at, which every event has.
-EVENTS = {"open": {"through", "anchor", "lines", "quote"}, "message": {"through", "body"}, "resolve": set(), "reopen": set()}
+EVENTS = {"open": {"through", "anchor", "lines", "quote"}, "message": {"through", "id", "body", "comment"}, "resolve": set(), "reopen": set(), "mirror": set(), "edit": {"message", "body", "comment"}}
 EVERY = {"type", "author", "role", "at"}
+# Rule 601: how a message is named: by the id it was written with, or, written before format 3, by its place among
+# the messages of its thread, counted from 1.
+MESSAGE = re.compile(r"[0-9a-f]{8}|#[1-9][0-9]*")
+# Rule 607: the address of a comment, one run of characters without white space, kept as it is given.
+ADDRESS = re.compile(r"[^\s\x00-\x1f\x7f]+")
+# Rule 603: the form of the twin of an issue, OWNER/NAME#N with N from 1, as the header of its file holds it.
+TWIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+#[1-9][0-9]*")
+# The verbs whose commit adds a message, which gets an id, rule 601.
+SAID = ("comment", "reply", "receive")
 
 
 def ref(kind: str, name: str) -> str:
@@ -96,6 +116,14 @@ def is_quote(value: object) -> bool:
     return isinstance(value, str) and 0 < len(value) <= QUOTE_LENGTH and "\n" not in value and "\r" not in value
 
 
+def is_address(value: object) -> bool:
+    return isinstance(value, str) and ADDRESS.fullmatch(value) is not None
+
+
+def is_body(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
 def is_event(event: object) -> bool:
     """Whether a line of a thread's log, read as JSON, is an event in this version's format, as event.schema.json
     of the comments has it, and on lines that run forwards."""
@@ -109,7 +137,12 @@ def is_event(event: object) -> bool:
     if "through" in event and (event["role"] != common.REVIEWER or not is_name(event["through"])):
         return False
     if kind == "message":
-        return isinstance(event["body"], str) and bool(event["body"].strip())
+        named = "id" not in event or (isinstance(event["id"], str) and review.ID.fullmatch(event["id"]) is not None)
+        return is_body(event.get("body")) and named and ("comment" not in event or is_address(event["comment"]))
+    if kind == "edit":
+        named = isinstance(event.get("message"), str) and MESSAGE.fullmatch(event["message"]) is not None
+        changes = ("body" in event or "comment" in event) and ("body" not in event or is_body(event["body"])) and ("comment" not in event or is_address(event["comment"]))
+        return named and changes
     if kind == "open":
         lines = event.get("lines", [])
         paired = ("anchor" in event) == ("lines" in event) and ("quote" not in event or "anchor" in event)
@@ -215,6 +248,70 @@ def waiting(thread: dict) -> bool:
     return thread["state"] == "open" and bool(said) and said[-1].get("role") == common.AGENT
 
 
+def messages_read(events: list[dict]) -> list[dict]:
+    """Rules 601, 602 and 607: the messages of a thread's log in its order, each as its id, the one it was written
+    with or, written before format 3, #N by its place from 1; the body it has now; the address of its comment, None
+    while it holds none; and its earlier bodies, oldest first. An edit event changes the first message of its id, and
+    one that names no message of the log changes nothing."""
+    found: list[dict] = []
+    by_id: dict[str, dict] = {}
+    for event in events:
+        if event["type"] == "message":
+            message = {"id": event.get("id") or f"#{len(found) + 1}", "body": event["body"], "comment": event.get("comment"), "versions": []}
+            found.append(message)
+            by_id.setdefault(message["id"], message)
+        elif event["type"] == "edit" and event["message"] in by_id:
+            message = by_id[event["message"]]
+            if "body" in event and event["body"] != message["body"]:
+                message["versions"].append(message["body"])
+                message["body"] = event["body"]
+            if "comment" in event:
+                message["comment"] = event["comment"]
+    return found
+
+
+def is_mirrored(events: list[dict]) -> bool:
+    """Rule 603: whether a thread's log holds the mark of the mirrored thread."""
+    return any(event["type"] == "mirror" for event in events)
+
+
+def moment(at: str) -> int:
+    """The seconds since the epoch of the time of an event, 0 for one that names no moment."""
+    try:
+        return common.seconds(at)
+    except ValueError:
+        return 0
+
+
+def shown_events(events: list[dict]) -> list[dict]:
+    """Rules 602, 607 and 609: the events of a thread as the view gives them: each message with its id, the body it
+    has now, the address of its comment and its earlier bodies, as messages_read reads them, and every other event as
+    it is. In the mirrored thread the messages stand in the order of their times, those of one second in the order of
+    the log, each other event at its place in the log, since a comment that arrives carries the time it was written
+    at."""
+    read = iter(messages_read(events))
+    shown = [event | next(read) if event["type"] == "message" else event for event in events]
+    if is_mirrored(events):
+        places = [at for at, event in enumerate(shown) if event["type"] == "message"]
+        ordered = sorted((shown[at] for at in places), key=lambda event: moment(event["at"]))
+        for at, event in zip(places, ordered, strict=True):
+            shown[at] = event
+    return shown
+
+
+def has_twin(where: Path, main: str | None, kind: str, name: str) -> bool:
+    """Rule 603: whether the thing has a twin at the commit of main given: an issue whose file there has a header
+    that holds twin, one value in the form OWNER/NAME#N. A project has none, and neither has a file that is no text
+    or whose header cannot be read."""
+    if kind != "issue" or main is None:
+        return False
+    (data,) = git.read_blobs(where, [f"{main}:{issues.FOLDERS[kind]}/{name}.md"])
+    if data is None or tasks.why_no_text(data) is not None:
+        return False
+    found = issues.held(tasks.parse_header(data.decode()).get("twin"))
+    return found is not None and TWIN.fullmatch(found[1]) is not None
+
+
 def view(kind: str, name: str, cat: issues.Catalog | None = None) -> dict:
     """The comments on a thing named in full, as the page and comments -j show them: the version of its ref, None
     before the first comment, the version of main, the path of the thing's file and the blob of its text at that
@@ -222,7 +319,9 @@ def view(kind: str, name: str, cat: issues.Catalog | None = None) -> dict:
     each thread by id, with where its lines are on main and where it sits there, its state, whether it waits on the
     reviewer, and its events; and the digest of every comments ref, as the watch tells it, from the same listing of
     the refs as the version, so that a page can tell a view older than what the watch told. A refusal of the ref
-    carries that digest too."""
+    carries that digest too. Rules 602, 607, 609 and 610: each thread says whether it is the mirrored one, and its
+    events are those of shown_events; twinned says whether the thing has a twin at that main, so that the page knows
+    where a mirrored thread can start."""
     cat = catalog(cat)
     thing = issues.found_thing(cat, kind, name)
     where = store.repository()
@@ -240,9 +339,11 @@ def view(kind: str, name: str, cat: issues.Catalog | None = None) -> dict:
             opening = thread["events"][0] if thread["events"] else {}
             quote = {"quote": opening["quote"]} if "quote" in opening else {}
             sits = {key: thread[key] for key in ("position", "place", "outdated", "state")}
-            shown.append({"id": thread["id"], "anchor": thread["anchor"], **quote, **sits, "waiting": waiting(thread), "events": thread["events"]})
+            events = shown_events(thread["events"])
+            shown.append({"id": thread["id"], "anchor": thread["anchor"], **quote, **sits, "mirrored": is_mirrored(events), "waiting": waiting(thread | {"events": events}), "events": events})
     version = None if current is None else store.version_at(store.path(), current.commit)
-    return {"version": version, "main": cat.main_version, "path": thing.path, "blob": blob, "textLine": text_line(thing), "digest": digest, "threads": shown}
+    twinned = where is not None and has_twin(where, cat.version, kind, name)
+    return {"version": version, "main": cat.main_version, "path": thing.path, "blob": blob, "textLine": text_line(thing), "twinned": twinned, "digest": digest, "threads": shown}
 
 
 def text_blob(cat: issues.Catalog, thing: issues.Thing) -> str | None:
@@ -281,10 +382,48 @@ def quote_of(value: object) -> str:
     return quote
 
 
+def message_id(value: object) -> str:
+    if not isinstance(value, str) or not MESSAGE.fullmatch(value):
+        raise common.Malformed(f"not the id of a message: {value!r}")
+    return value
+
+
+def address_of(value: object) -> str:
+    if not is_address(value):
+        raise common.Malformed("the address of a comment is one run of characters without white space")
+    return str(value)
+
+
+def author_of(value: object) -> str:
+    if not is_name(value):
+        raise common.Malformed(f"not a name a message is written under: {value!r}")
+    return str(value)
+
+
+def time_of(value: object) -> str:
+    """The time a comment was written at, as an event holds a time: a date and a time of day with an offset or Z."""
+    if not isinstance(value, str) or not TIME.fullmatch(value):
+        raise common.Malformed(f"not a time of a message, as 2026-12-17T09:30:00Z: {value!r}")
+    try:
+        common.seconds(value)
+    except ValueError:
+        raise common.Malformed(f"not a time of a message, as 2026-12-17T09:30:00Z: {value!r}") from None
+    return value
+
+
+def flag_of(value: object) -> bool:
+    if type(value) is not bool:
+        raise common.Malformed("mirrored is true or false")
+    return value
+
+
 def action_of(data: object) -> dict:
     """The action a request or a command names, checked for its shape: a new thread with its message, on the whole
-    thing or with an anchor on lines of its file and then perhaps the words the reader selected there; a reply to a
-    thread; resolve or reopen a thread."""
+    thing or with an anchor on lines of its file and then perhaps the words the reader selected there, or on the
+    whole thing as the mirrored thread; a reply to a thread; resolve or reopen a thread; mirror, which marks a thread
+    as the mirrored one; receive, a comment that arrives with its body, the name and the time it was written under
+    and its address, in the thread it names or else the mirrored one; and edit, which gives a message of a thread,
+    named by its id, a new body, the address of its comment, or both."""
     if not isinstance(data, dict) or not isinstance(data.get("kind"), str) or data["kind"] not in FIELDS:
         raise common.Malformed(f"an action on comments is one of {', '.join(FIELDS)}")
     kind = data["kind"]
@@ -295,8 +434,24 @@ def action_of(data: object) -> dict:
         raise common.Malformed(f"a {kind} action takes {', '.join(sorted(FIELDS[kind]))}{also}")
     if "quote" in given and "anchor" not in given:
         raise common.Malformed("a quote is of the lines a thread is on, so it comes with an anchor")
-    parse: dict[str, Callable[[object], object]] = {"thread": thread_id, "body": lambda value: review.body_of(value, EMPTY), "anchor": anchor_of, "quote": quote_of}
-    return {"kind": kind} | {field: parse[field](data[field]) for field in sorted(given)}
+    if kind == "edit" and not given & OPTIONAL["edit"]:
+        raise common.Malformed("an edit action changes the body of its message, the address of its comment, or both")
+    parse: dict[str, Callable[[object], object]] = {
+        "thread": thread_id,
+        "body": lambda value: review.body_of(value, EMPTY),
+        "anchor": anchor_of,
+        "quote": quote_of,
+        "mirrored": flag_of,
+        "message": message_id,
+        "comment": address_of,
+        "author": author_of,
+        "at": time_of,
+    }
+    found = {"kind": kind} | {field: parse[field](data[field]) for field in sorted(given)}
+    if found.get("mirrored") and "anchor" in found:
+        raise common.Malformed(ON_THE_WHOLE)
+    # A thread that is not to be mirrored is the thread it was before the mark existed.
+    return {key: value for key, value in found.items() if key != "mirrored" or value}
 
 
 def outside(path: str, count: int, start: int, end: int) -> str:
@@ -325,17 +480,21 @@ def check_current(kind: str, name: str, anchor: dict, main: str) -> None:
 
 def act(by: common.Writer, kind: str, name: str, action: dict, cat: issues.Catalog | None = None) -> dict:
     """Writes one action, as action_of gives it, on the comments of a thing named in full, by the writer, in one
-    commit, and answers the new version of the ref and, for a new thread, its id. A thread on lines is checked
-    against main as it is when the write is made, as write checks the thing's file."""
+    commit, and answers the new version of the ref and the id of the thread a new thread or a comment that arrives
+    was written in. A thread on lines is checked against main as it is when the write is made, as write checks the
+    thing's file. Rule 606: the mark of the mirrored thread, on a thread or with a new one, is the reviewer's own,
+    made in the page: a writer of the agent's side, and a command that writes for the reviewer, is refused."""
     cat = catalog(cat)
     thing = issues.found_thing(cat, kind, name)
+    if (action["kind"] == "mirror" or action.get("mirrored")) and (by.role != common.REVIEWER or by.through is not None):
+        raise common.Refused(BY_THE_REVIEWER)
     on = anchored(cat, thing, action["anchor"]) if "anchor" in action else {}
-    inputs = {key: value for key, value in action.items() if key in ("thread", "body", "quote")} | on
+    inputs = {key: value for key, value in action.items() if key not in ("kind", "anchor")} | on
     return write(by, kind, name, VERBS[action["kind"]], inputs)
 
 
-# The word of each action on comments, the first of its commit's subject and the kind of its entry, rule 392.
-VERBS = {"thread": "comment", "reply": "reply", "resolve": "resolve", "reopen": "reopen"}
+# The word of each action on comments, the first of its commit's subject and the kind of its entry, rules 392 and 612.
+VERBS = {"thread": "comment", "reply": "reply", "resolve": "resolve", "reopen": "reopen", "mirror": "mirror", "receive": "receive", "edit": "edit"}
 
 
 def write(by: common.Writer, kind: str, name: str, verb: str, inputs: dict) -> dict:
@@ -347,7 +506,9 @@ def write(by: common.Writer, kind: str, name: str, verb: str, inputs: dict) -> d
     only a hand can make fail: the entry, never answered, then leaves the log and the action is made again on what
     the hand left, with a new entry, refused where the ref is gone or holds a history without the commit read
     before, since then another hand replaced the comments. A resolve or a reopen of a thread in the state it sets
-    already writes nothing. Answers the new version, and for a new thread its id."""
+    already writes nothing, and neither does a mark on the thread that carries it, a comment that arrives whose
+    address a message of the thread holds, or an edit that changes nothing. Answers the new version and the id of
+    the thread a new thread or a comment that arrives was written in."""
     where, refname, path = store.path(), ref(kind, name), f"{issues.FOLDERS[kind]}/{name}.md"
     seen: str | None = None
     failure = None
@@ -377,27 +538,41 @@ def write(by: common.Writer, kind: str, name: str, verb: str, inputs: dict) -> d
                 common.pause()
                 continue
             store.marked()
-            return {"version": entry["id"]} | part["made"]
+            return {"version": entry["id"]} | landed_in(kind, name, verb, part, current)
     raise common.Refused(f"could not update {refname}: {failure}")
 
 
+def landed_in(kind: str, name: str, verb: str, part: Mapping[str, Any], current: review.Snapshot | None) -> dict:
+    """Rule 612: the thread a write made or opened, on the comments it was made on: a new thread's id, and for a
+    comment that arrived the thread it was written in, the mirrored thread, which it may name, or else the one it
+    opened; nothing for any other write."""
+    if verb == "receive":
+        return {"thread": model.receiving(model.Part(verb, part["inputs"], part["over"], part["made"]), now_of(kind, name, current, True)) or part["made"]["thread"]}
+    return {"thread": part["made"]["thread"]} if verb == "comment" else {}
+
+
 def judged(kind: str, name: str, verb: str, inputs: dict, current: review.Snapshot | None, main: str) -> dict | None:
-    """Rules 353 and 392: the part of an action on the thing's comments made now on current, the ref's commit or None
-    before the first, and main: a new thread's id, made fresh, and its lines checked against main, a resolve's and a
-    reopen's number of messages; refused where the thread it names is missing or its landing rule does not hold, and
-    None where it lands as nothing."""
-    files = {} if current is None else current.files
+    """Rules 353, 392, 601 and 612: the part of an action on the thing's comments made now on current, the ref's commit
+    or None before the first, and main: the id of a new thread, also of the one a comment that arrives opens where no
+    thread is mirrored, made fresh, and a new thread's lines checked against main; the id of the message it adds, one
+    no message of the comments has; a resolve's and a reopen's number of messages; refused where the thread or the
+    message it names is missing or its landing rule does not hold, and None where it lands as nothing."""
+    now = now_of(kind, name, current, True, has_twin(store.path(), main, kind, name))
     made: dict = {}
     over: dict = {}
-    if verb == "comment":
-        if "anchor" in inputs:
-            check_current(kind, name, inputs["anchor"], main)
-        made["thread"] = review.fresh_id(review.ids_under(files, "threads/", ".jsonl"))
-    elif review.thread_file(inputs["thread"]) not in files:
+    if verb == "comment" and "anchor" in inputs:
+        check_current(kind, name, inputs["anchor"], main)
+    if "thread" in inputs and inputs["thread"] not in now.threads:
         raise common.NotFound(f"{kind} {name} has no thread {inputs['thread']}")
+    if verb == "comment" or (verb == "receive" and "thread" not in inputs):
+        made["thread"] = review.fresh_id(set(now.threads))
+    if verb in SAID:
+        made["message"] = review.fresh_id({message for thread in now.threads.values() for message in thread["messages_ids"]})
     if verb in ("resolve", "reopen"):
-        over["messages"] = messages_in(files, inputs["thread"])
-    landing = model.lands(model.Part(verb, inputs, over, made), now_of(kind, name, current, True))
+        over["messages"] = now.threads[inputs["thread"]]["messages"]
+    if verb == "edit" and inputs["message"] not in now.threads[inputs["thread"]]["messages_ids"]:
+        raise common.NotFound(f"thread {inputs['thread']} of {kind} {name} has no message {inputs['message']}")
+    landing = model.lands(model.Part(verb, inputs, over, made), now)
     if landing.verdict == model.HELD:
         raise common.Refused(landing.reason or "")
     return None if landing.verdict == model.NOTHING else {"ref": ref(kind, name), "inputs": inputs, "over": over, "made": made}
@@ -419,56 +594,97 @@ def anchor_on_main(where: Path, main: str | None, anchor: dict) -> dict:
     return review.moved_on_text(where, anchor, found[2])
 
 
-def messages_in(files: Mapping[str, bytes], tid: str) -> int:
-    """How many messages a thread holds, which a resolve and a reopen are made over, rule 392."""
-    return sum(1 for event in review.parse_events(files.get(review.thread_file(tid))) if event["type"] == "message")
-
-
 def subject_of(kind: str, name: str, verb: str, part: Mapping[str, Any]) -> str:
     """The subject of the commit of an action on the thing's comments, its first word the verb."""
-    if verb == "comment":
-        return f"comment on {kind} {name}"
+    if verb in ("comment", "receive"):
+        return f"{verb} on {kind} {name}" if verb == "comment" else f"{verb} comment on {kind} {name}"
     tid = part["inputs"]["thread"]
+    if verb == "edit":
+        return f"edit message {part['inputs']['message']} in thread {tid} of {kind} {name}"
     return f"reply to thread {tid} of {kind} {name}" if verb == "reply" else f"{verb} thread {tid} of {kind} {name}"
 
 
-def now_of(kind: str, name: str, current: review.Snapshot | None, file_on_main: bool) -> model.Comments:
-    """Rule 392: the thing's comments as the landing rules read them: whether the ref exists, whether the thing's file
-    is on main, and each thread's messages and state."""
+def now_of(kind: str, name: str, current: review.Snapshot | None, file_on_main: bool, twinned: bool = False) -> model.Comments:
+    """Rules 392 and 612: the thing's comments as the landing rules read them: whether the ref exists, whether the
+    thing's file is on main, whether the thing has a twin, and each thread as thread_now reads it."""
     threads = {}
     for path, data in (current.files if current is not None else {}).items():
         if THREAD_FILE.fullmatch(path):
-            events = review.parse_events(data)
-            threads[path.removeprefix("threads/").removesuffix(".jsonl")] = {"messages": sum(1 for e in events if e["type"] == "message"), "resolved": review.thread_state(events) == "resolved", "ids": [], "applied": []}
-    return model.Comments(f"{kind} {name}", current is not None, file_on_main, threads)
+            threads[path.removeprefix("threads/").removesuffix(".jsonl")] = thread_now(review.parse_events(data))
+    return model.Comments(f"{kind} {name}", current is not None, file_on_main, threads, twinned)
+
+
+def thread_now(events: list[dict]) -> dict:
+    """Rule 612: a thread as a landing rule reads it: how many messages it holds, whether it is resolved, whether it
+    is the mirrored one, whether it is on lines of the thing's text, the id of each message, and by those ids the
+    address of its comment that a message holds and the body it has now."""
+    read = messages_read(events)
+    return {
+        "messages": len(read),
+        "resolved": review.thread_state(events) == "resolved",
+        "ids": [],
+        "applied": [],
+        "mirrored": is_mirrored(events),
+        "anchored": review.anchor_of_thread(events) is not None,
+        "messages_ids": [message["id"] for message in read],
+        "comments": {message["id"]: message["comment"] for message in read if message["comment"] is not None},
+        "bodies": {message["id"]: message["body"] for message in read},
+    }
 
 
 def built(where: Path, entry: Mapping[str, Any], part: Mapping[str, Any], current: review.Snapshot | None, file_on_main: bool, main: str | None = None) -> str:
-    """Rules 353, 358, 389 and 392: the commit of the entry's part on the thing's comments made on current, the ref's
-    commit or None before the first: judged by its landing rule, refused in the words of its reason where it does not
-    land, and with its tree unchanged where it lands as nothing; its events at the entry's time by the entry's writer,
-    a new thread under the id the entry made, its anchor on lines moved to the thing's file at main, the commit of
-    main where it applies, where main's history lacks the text it was written on, as after a replay that merged it,
-    the first comment making comments.json. The same entry on the same commit and main makes the same commit."""
+    """Rules 353, 358, 389, 392 and 612: the commit of the entry's part on the thing's comments made on current, the
+    ref's commit or None before the first: judged by its landing rule, on the comments there and on whether the thing
+    has a twin at main, refused in the words of its reason where it does not land, and with its tree unchanged where
+    it lands as nothing; its events at the entry's time by the entry's writer, but those of a comment that arrives,
+    which bear the name and the time it was written under, a new thread under the id the entry made, its anchor on
+    lines moved to the thing's file at main, the commit of main where it applies, where main's history lacks the text
+    it was written on, as after a replay that merged it, the first comment making comments.json. The same entry on
+    the same commit and main makes the same commit."""
     kind, name = thing_of(part["ref"])
-    verb, inputs, by, at = entry["kind"], part["inputs"], store.writer_of(entry), entry["at"]
-    landing = model.lands(model.Part(verb, inputs, part["over"], part["made"]), now_of(kind, name, current, file_on_main))
+    verb, by = entry["kind"], store.writer_of(entry)
+    made = model.Part(verb, part["inputs"], part["over"], part["made"])
+    now = now_of(kind, name, current, file_on_main, has_twin(where, main, kind, name))
+    landing = model.lands(made, now)
     if landing.verdict == model.HELD:
         raise common.Refused(landing.reason or "")
-    files = {} if current is None else current.files
-    changes: dict[str, bytes] = {}
-    if landing.verdict == model.LANDS and verb == "comment":
+    changes = written(where, kind, name, made, now, {} if current is None else current.files, by, entry["at"], main) if landing.verdict == model.LANDS else {}
+    blobs = ({} if current is None else dict(current.blobs)) | dict(zip(changes, git.hash_blobs(where, list(changes.values())), strict=True))
+    message = store.message(subject_of(kind, name, verb, part), by, over=part["over"], made=entry)
+    return git.commit_tree(where, git.write_tree(where, blobs), [] if current is None else [current.commit], message, by.name, dates=store.dates_of(entry["at"]))
+
+
+def written(where: Path, kind: str, name: str, part: model.Part, now: model.Comments, files: Mapping[str, bytes], by: common.Writer, at: str, main: str | None) -> dict[str, bytes]:
+    """Rules 392, 601, 607 and 612: the files a part that lands changes of the thing's comments as its rule read
+    them, each the log of one thread with the part's events at its end, by the writer at the time given, and
+    comments.json where the part makes the ref. A message bears the id its part made, and none where a part of
+    before made none. A new thread that starts as the mirrored one holds the mark between its opening and its
+    message. A comment that arrives is a message under the name and at the time it was written under on the twin,
+    on the agent's side, with its address, in the thread model.receiving names; where there is none it opens the
+    mirrored thread, whose opening and mark bear that name and time too. The mark, an edit, a resolve and a reopen
+    record no session they came through, since their events take none."""
+    verb, inputs = part.kind, part.inputs
+    own = common.Writer(by.name, by.role)
+    first = {} if now.exists else {"comments.json": review.dump(record(kind, name))}
+    named = {"id": part.made["message"]} if "message" in part.made else {}
+    if verb == "comment":
         on = {key: inputs[key] for key in ("anchor", "lines", "quote") if key in inputs}
         if "blob" in on.get("anchor", {}):
             on["anchor"] = anchor_on_main(where, main, on["anchor"])
-        first = {"comments.json": review.dump(record(kind, name))} if current is None else {}
-        changes = first | review.appended(files, part["made"]["thread"], review.event("open", by, when=at, **on), review.event("message", by, when=at, body=inputs["body"]))
-    elif landing.verdict == model.LANDS:
-        event = review.event("message", by, when=at, body=inputs["body"]) if verb == "reply" else review.event(verb, by, when=at)
-        changes = review.appended(files, inputs["thread"], event)
-    blobs = ({} if current is None else dict(current.blobs)) | dict(zip(changes, git.hash_blobs(where, list(changes.values())), strict=True))
-    message = store.message(subject_of(kind, name, verb, part), by, over=part["over"], made=entry)
-    return git.commit_tree(where, git.write_tree(where, blobs), [] if current is None else [current.commit], message, by.name, dates=store.dates_of(at))
+        mark = [review.event("mirror", own, when=at)] if inputs.get("mirrored") else []
+        return first | review.appended(files, part.made["thread"], review.event("open", by, when=at, **on), *mark, review.event("message", by, when=at, **named, body=inputs["body"]))
+    if verb == "reply":
+        return review.appended(files, inputs["thread"], review.event("message", by, when=at, **named, body=inputs["body"]))
+    if verb == "receive":
+        sender, when = common.Writer(inputs["author"], common.AGENT), inputs["at"]
+        message = review.event("message", sender, when=when, **named, body=inputs["body"], comment=inputs["comment"])
+        tid = model.receiving(part, now)
+        if tid is not None:
+            return review.appended(files, tid, message)
+        return first | review.appended(files, part.made["thread"], review.event("open", sender, when=when), review.event("mirror", sender, when=when), message)
+    if verb == "edit":
+        return review.appended(files, inputs["thread"], review.event("edit", own, when=at, **{key: inputs[key] for key in ("message", "body", "comment") if key in inputs}))
+    return review.appended(files, inputs["thread"], review.event(verb, own, when=at))
 
 
 def replayed(where: Path, entry: dict, part: dict, parent: str | None) -> str:
@@ -509,7 +725,7 @@ def summary(cat: issues.Catalog | None = None) -> dict:
             continue
         for path, data in sorted(texts[refname].items()):
             if path != "comments.json":
-                events = review.parse_events(data)
+                events = shown_events(review.parse_events(data))
                 state = review.thread_state(events)
                 counts = found[issues.FOLDERS[kind]].setdefault(name, {"open": 0, "resolved": 0, "waiting": 0})
                 counts[state] += 1

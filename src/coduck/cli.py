@@ -447,8 +447,14 @@ def thing_attach_arguments(kind: str, sub: argparse.ArgumentParser) -> None:
 POSTED = f"Only a message can be posted for the reviewer, and only where git names the reviewer for the state repository, by {common.WEBUSER} or else user.name."
 
 
+# Rule 610: what the help of the verbs of comments says of the mirrored thread, which only an issue has.
+MIRRORED_SAID = {"issue": " The mirrored thread of an issue, whose messages are also the comments of the issue's twin, says so after where it is, and gives its messages in the order of their times.", "project": ""}
+MIRRORED_REPLY = {"issue": " A message in the mirrored thread of an issue is posted to the issue's twin as it is, and is refused while the issue has no twin.", "project": ""}
+MIRRORED_RESOLVE = {"issue": " The mirrored thread of an issue does not resolve.", "project": ""}
+
+
 def thing_comments_arguments(kind: str, sub: argparse.ArgumentParser) -> None:
-    sub.description = f"Show the threads on {issues.ARTICLE[kind]}, in the order of their ids, each with its messages: on the whole {kind}, or on the lines of its file it was written on, and then whether it is open or resolved and, for a thread on lines, where they are on main now, or that it is outdated, with the lines it sits on now when the diff that outdated it put them somewhere. The last line is the version of the comments, none before the first. To see only those that wait on the caller, run show -u."
+    sub.description = f"Show the threads on {issues.ARTICLE[kind]}, in the order of their ids, each with its messages: on the whole {kind}, or on the lines of its file it was written on, and then whether it is open or resolved and, for a thread on lines, where they are on main now, or that it is outdated, with the lines it sits on now when the diff that outdated it put them somewhere.{MIRRORED_SAID[kind]} The last line is the version of the comments, none before the first. To see only those that wait on the caller, run show -u."
     sub.add_argument("-j", dest="json", action="store_true", help="print JSON, as the server answers it, in which each thread carries position, its lines while it is current, and place, the lines it sits on")
     named_thing(kind, sub)
 
@@ -463,7 +469,7 @@ def thing_comment_arguments(kind: str, sub: argparse.ArgumentParser) -> None:
 
 
 def thing_reply_arguments(kind: str, sub: argparse.ArgumentParser) -> None:
-    sub.description = f"Add the message of FILE to a thread. With -w, post it for the reviewer: it is the reviewer's message, under the reviewer's name and on their side, and it records the caller's name as the one it was posted through. {POSTED}"
+    sub.description = f"Add the message of FILE to a thread. With -w, post it for the reviewer: it is the reviewer's message, under the reviewer's name and on their side, and it records the caller's name as the one it was posted through. {POSTED}{MIRRORED_REPLY[kind]}"
     sub.add_argument("-w", dest="for_reviewer", action="store_true", help="post the message for the reviewer, through the caller's name")
     named_thing(kind, sub)
     sub.add_argument("thread", metavar="THREAD", help="the thread's id")
@@ -471,7 +477,7 @@ def thing_reply_arguments(kind: str, sub: argparse.ArgumentParser) -> None:
 
 
 def thing_mark_arguments(kind: str, word: str, sub: argparse.ArgumentParser) -> None:
-    sub.description = f"{word} a thread."
+    sub.description = f"{word} a thread." + (MIRRORED_RESOLVE[kind] if word == "Resolve" else "")
     named_thing(kind, sub)
     sub.add_argument("thread", metavar="THREAD", help="the thread's id")
 
@@ -626,7 +632,7 @@ def clone_arguments(sub: argparse.ArgumentParser) -> None:
 
 
 def watch_arguments(sub: argparse.ArgumentParser) -> None:
-    sub.description = "Print one line of JSON for each change of an issue or a review that the filters keep, as it happens, and run until stopped: exit 130 on an interrupt, 0 once its output is closed, and 1 when it cannot read the state repository. It looks at main, the comments refs of issues and the review refs within a quarter of a second of a change CoDuck made and within three seconds of one made by hand, reads the state repository alone and writes nothing. A line holds at, the time of the change's commit; kind, issue or review; name, the thing's full name; event; by, the name the change was made under, as wait reads it; role, reviewer, agent or null; commit, the commit's id; subject, the first line of its message; and for an issue its state, product and labels, for a review its status, as its ref records it, product and labels, as the thing is when the line is printed, also for a line -s prints of an older change, null where it cannot be read. The filters are judged on the thing as it is then too. The events of an issue are file, a commit on main that changed its file, one line for each issue it changed, a merge by what it changed against its first parent and the commits it merged not at all, with action, the first word of a commit CoDuck made and null for one made by hand; comment, reply, resolve and reopen, with thread; and attach, a file a commit on main added to its folder of attached files, one line for each file, with asset, its address. Those of a review are open and the word of each action that wait counts as news, with thread where the action is on one, and attach as for an issue. The lines of one commit share its commit, so a line is known by its commit, its name, its event and, for an attach, its asset together. Changes made under the caller's name are left out."
+    sub.description = "Print one line of JSON for each change of an issue or a review that the filters keep, as it happens, and run until stopped: exit 130 on an interrupt, 0 once its output is closed, and 1 when it cannot read the state repository. It looks at main, the comments refs of issues and the review refs within a quarter of a second of a change CoDuck made and within three seconds of one made by hand, reads the state repository alone and writes nothing. A line holds at, the time of the change's commit; kind, issue or review; name, the thing's full name; event; by, the name the change was made under, as wait reads it; role, reviewer, agent or null; commit, the commit's id; subject, the first line of its message; and for an issue its state, product and labels, for a review its status, as its ref records it, product and labels, as the thing is when the line is printed, also for a line -s prints of an older change, null where it cannot be read. The filters are judged on the thing as it is then too. The events of an issue are file, a commit on main that changed its file, one line for each issue it changed, a merge by what it changed against its first parent and the commits it merged not at all, with action, the first word of a commit CoDuck made and null for one made by hand; comment, reply, resolve, reopen, mirror, receive and edit, with thread; and attach, a file a commit on main added to its folder of attached files, one line for each file, with asset, its address. Those of a review are open and the word of each action that wait counts as news, with thread where the action is on one, and attach as for an issue. The lines of one commit share its commit, so a line is known by its commit, its name, its event and, for an attach, its asset together. Changes made under the caller's name are left out."
     sub.add_argument("-k", dest="kinds", action="append", choices=watch.KINDS, metavar="KIND", help="watch issues or reviews alone, as issue or review, once per kind (default: both)")
     sub.add_argument("-p", dest="products", action="append", metavar="PRODUCT", help="keep what is of PRODUCT, in full, by its id or by its words, once per product, any of them")
     sub.add_argument("-i", dest="projects", action="append", metavar="PROJECT", help="keep what is in PROJECT, in full, by its id or by its words, once per project, any of them: an issue its board holds, also through the issues it is a part of, and a review it names or an issue on its board names")
@@ -1131,6 +1137,11 @@ def event_lines(item: dict) -> list[str]:
         return [f"  {who} gave the ready signal at {at}"]
     if kind == review.NEEDS_INPUT:
         return [f"  {who} marked the review as needing input at {at}"]
+    if kind == "mirror":
+        return [f"  {who} marked it as mirrored at {at}"]
+    if kind == "edit":
+        changed = [f"  {who} edited message {item['message']} at {at}:", *indented(item["body"], "    ")] if "body" in item else []
+        return [*changed, *([f"  {who} recorded {item['comment']} as the comment of message {item['message']} at {at}"] if "comment" in item else [])]
     return [f"  {who} {'resolved' if kind == 'resolve' else 'reopened'} it at {at}"]
 
 
@@ -1140,11 +1151,11 @@ def heading(thread: dict) -> str:
 
 def comment_heading(kind: str) -> Callable[[dict], str]:
     """How a thread on an issue or a project is headed: on the whole thing, or on the lines of its file it was
-    written on."""
+    written on, and, rule 610, that it is the mirrored thread where it is."""
 
     def head(thread: dict) -> str:
         anchor = thread["anchor"]
-        return f"thread {thread['id']} on " + (f"the {kind}" if anchor is None else lines_words(anchor["startLine"], anchor["endLine"]))
+        return f"thread {thread['id']} on " + (f"the {kind}" if anchor is None else lines_words(anchor["startLine"], anchor["endLine"])) + (", mirrored" if thread.get("mirrored") else "")
 
     return head
 
