@@ -876,10 +876,11 @@ def test_a_thread_with_an_open_post_of_another_sync_config_is_left_alone(sync, s
 
 
 def test_a_thread_whose_open_post_cannot_be_looked_up_is_left_alone_until_it_can(sync, server, isolated, tmp_path):
-    """Rule 794: where the comments of the twin cannot be read when the next sync run looks an open post up, the post
-    stays open, and that sync run takes no step on its thread: the comment that the post made is not brought in as a
-    message of its own. The sync run after it finds the comment, writes its address into the message, and posts
-    nothing."""
+    """Rules 794 and 824: where the comments of the twin cannot be read when the next sync run looks an open post up,
+    the post stays open, and that sync run takes no step on its thread: the comment that the post made is not brought
+    in as a message of its own. It could not finish a step that an earlier sync run left open: it says so in an entry
+    of its own, names the post among its failures, and ends with 1 once it carried out its plan. The sync run after
+    it finds the comment, writes its address into the message, and posts nothing."""
     _, twin = paired(sync, isolated, tmp_path)
     server.new_comment("issues", FOLD, ASKED, mirrored=True)
     waiting = mirrored()
@@ -888,14 +889,15 @@ def test_a_thread_whose_open_post_cannot_be_looked_up_is_left_alone_until_it_can
     sync.github.refuse("comments", 0, "error connecting to api.github.com", times=TRIES)
     read = len(sent(sync.github, "comments"))
 
-    first = report(sync, tmp_path, status=(0, 3))
+    first = report(sync, tmp_path, status=(1,))
     left = (mirrored(), steps(), len(sent(sync.github, "comments")))
     second = report(sync, tmp_path)
 
     (made,) = addresses(sync.github, twin)
     assert killed.status == KILLED, (killed.status, killed.out, killed.err)
-    assert left == (waiting, [("post", FOLD, twin, "comments", ["begun"])], read + TRIES)
-    assert (first["posted"], first["received"]) == ([], [])
+    assert left == (waiting, [("post", FOLD, twin, "comments", ["begun", "begun"])], read + TRIES)
+    assert (first["posted"], first["received"], [(one["step"], one["local"], one["github"], one["attribute"]) for one in first["failures"]]) == ([], [], [("post", FOLD, twin, "comments")])
+    assert first["failures"][0]["answer"].startswith(f"it got no answer, and gh cannot read the comments of {twin} to see whether GitHub made the comment: ")
     assert second["posted"] == [{"local": FOLD, "github": twin, "comment": made, "message": waiting.messages[0].id}]
     assert (second["received"], second["status"], mirrored()) == ([], 0, Thread(waiting.id, (replace(waiting.messages[0], comment=made),)))
     assert (len(sent(sync.github, "post")), said(sync.github, twin)) == (1, [(gh.LOGIN, ASKED)])

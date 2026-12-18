@@ -882,12 +882,44 @@ def shown(attribute: str | None, value: object) -> object:
     return value if attribute is None else syncvalues.described(attribute, value)
 
 
+def status_name(names: Mapping[str, Mapping[str, str]], github: str, value: object) -> object:
+    """Rule 820: the state of an issue on GitHub as a document gives it, which every command that prints one with
+    -j calls. The sync knows an issue status by its id, which says nothing to a reader: the id is the name that the
+    list of the repository of the issue gives it, as the lines of the commands print it. `names` holds, for each
+    repository, the name of each of its issue statuses by its id. A word of `syncvalues.PLAIN`, an id that the list
+    does not hold and a value that is no text stay as they are."""
+    return names.get(repository(github), {}).get(value, value) if isinstance(value, str) else value
+
+
+def named(entry: Mapping[str, object], names: Mapping[str, Mapping[str, str]]) -> dict:
+    """Rule 820: a write to GitHub as a document holds it, a step of a plan, a write of a report or an entry of the
+    sync log, with an issue status by its name: where the sync attribute is `state`, the id in `from` and in `to`
+    is the name of that issue status (`status_name`)."""
+    if entry.get("attribute") != "state" or entry.get("github") is None:
+        return dict(entry)
+    return {**entry, **{side: status_name(names, str(entry["github"]), entry[side]) for side in ("from", "to") if side in entry}}
+
+
+def in_names(document: Mapping, names: Mapping[str, Mapping[str, str]]) -> dict:
+    """Rule 820: a document of a plan or of the report of a sync run with each issue status by its name (`named`):
+    in the steps of a plan that write to GitHub, and in what a report pushed. A local write holds local states,
+    which stay. An entry of the sync log is given so by `syncrun.entry_shown`."""
+    found = dict(document)
+    if "steps" in found:
+        found["steps"] = [named(one, names) if one["step"] == "write-github" else one for one in found["steps"]]
+    if "pushed" in found:
+        found["pushed"] = [named(one, names) for one in found["pushed"]]
+    return found
+
+
 def plan_json(plan: Plan, links: Mapping[str, object]) -> dict:
     """Rule 734: the document of coduck gh sync plan -j: the sync config, its five sets, each a list of issues, a
     local issue by its key and an issue on GitHub by its address; every step of the plan in its order, with where a
     create creates; the links to look at the issues a sync run would create, with how many issues the local link
     shows that it would not create; the files that are no issue files; and how many creates on GitHub the plan
-    leaves for a later sync run."""
+    leaves for a later sync run. Rule 823: it holds the open items that a sync run would leave as well, each as
+    the report of a sync run gives one, with since null, since a plan keeps nothing: a conflict and a text that
+    waits are no steps, and a plan of the steps alone would say of them that a sync run writes nothing."""
     found = plan.sets
     return {
         "format": DOCUMENT,
@@ -902,6 +934,7 @@ def plan_json(plan: Plan, links: Mapping[str, object]) -> dict:
         "steps": [{"step": step.step, "local": step.local, "github": step.github, "attribute": step.attribute, "from": shown(step.attribute, step.before), "to": shown(step.attribute, step.after), "where": step.where} for step in plan.steps],
         "links": {"local": links.get("local"), "github": links.get("github"), "shown_too_many": links.get("shown_too_many", 0)},
         "not_issue_files": [dict(file) for file in plan.not_issue_files],
+        "open_items": [dict(item) for item in plan.open_items],
         "creates_left": plan.creates_left,
     }
 
@@ -998,7 +1031,12 @@ def value_words(attribute: str | None, value: object, names: Mapping[str, str]) 
 
 
 def change_words(entry: Mapping[str, object], names: Mapping[str, str]) -> str:
+    """The sync attribute of a step with its value before and after, in words. Rule 821: a step that writes
+    nothing, as a conflict and the mark of a text that was merged by lines, holds no value before or after, and
+    names its sync attribute alone."""
     attribute = entry["attribute"]
+    if entry["from"] is None and entry["to"] is None:
+        return str(attribute)
     return f"{attribute}: {value_words(str(attribute), entry['from'], names)} to {value_words(str(attribute), entry['to'], names)}"
 
 
@@ -1053,7 +1091,8 @@ def step_words(step: Mapping[str, object], names: Mapping[str, str]) -> str:
 def plan_lines(document: Mapping, names: Mapping[str, str]) -> list[str]:
     """Rule 733: the document of a plan as the lines coduck gh sync plan prints: the sets by their sizes, every step,
     where a sync run would create, how many messages it would post and how many comments it would bring in, the
-    links to look at the issues it would create first, and the files that are no issue files."""
+    links to look at the issues it would create first, the files that are no issue files, and the open items a sync
+    run would leave, each in the line that the report of a sync run prints for it (rule 823)."""
     sets, steps = document["sets"], document["steps"]
     return [
         f"sync config {document['config']}: {counted(len(sets['gh']), 'issue')} on GitHub and {counted(len(sets['local']), 'local issue')} in its sync sets, {counted(len(sets['paired']), 'pair')}",
@@ -1065,7 +1104,8 @@ def plan_lines(document: Mapping, names: Mapping[str, str]) -> list[str]:
 def summary_lines(document: Mapping) -> list[str]:
     """Rule 733: the lines the plan of a sync run ends with: how many issues a sync run would create on each side,
     how many messages it would post and how many comments it would bring in, the links to look at the issues it
-    would create first, the files that are no issue files, and the creates that are left for a later sync run."""
+    would create first, the files that are no issue files, the open items a sync run would leave, each in the line
+    that the report of a sync run prints for it (rule 823), and the creates that are left for a later sync run."""
     steps, links = document["steps"], document["links"]
     twins = [step for step in steps if step["step"] == "create-github"]
     arriving = [step for step in steps if step["step"] == "create-local"]
@@ -1086,9 +1126,16 @@ def summary_lines(document: Mapping) -> list[str]:
         if links["github"]:
             lines.append(f"  on GitHub        {links['github']}")
     lines += [f"not an issue file: {file['path']}: {file['problem']}" for file in document["not_issue_files"]]
+    if document["open_items"]:
+        lines.append(f"A sync run would leave {counted(len(document['open_items']), 'open item')}:")
+        lines += [f"  {status_line(MARKS.get(item['kind'], '?'), item['local'], item['github'], item['attribute'])}" for item in document["open_items"]]
     if document["creates_left"]:
         lines.append(f"{counted(document['creates_left'], 'create')} on GitHub {'is' if document['creates_left'] == 1 else 'are'} left for a later sync run.")
     return lines
+
+
+# The last line of the report of a sync run that ends with 1, rule 824.
+UNFINISHED = "A step that an earlier sync run left open could not be finished: this sync run ends with 1."
 
 
 def message_words(named: Mapping) -> str:
@@ -1134,7 +1181,7 @@ def report_lines(report: Mapping, names: Mapping[str, str]) -> list[str]:
     lines.append(f"folder: {report['folder']}")
     if report["creates_left"]:
         lines.append(f"{counted(report['creates_left'], 'create')} on GitHub {'is' if report['creates_left'] == 1 else 'are'} left for a later sync run.")
-    lines.append("Something is left: this sync run ends with 3." if report["status"] else "Nothing is left.")
+    lines.append(UNFINISHED if report["status"] == 1 else "Something is left: this sync run ends with 3." if report["status"] else "Nothing is left.")
     return lines
 
 

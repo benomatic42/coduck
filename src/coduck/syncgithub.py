@@ -277,7 +277,8 @@ class GitHub:
 
     def sent(self, method: str, path: str, body: object | None = None, headers: Mapping[str, str] | None = None, taken: Sequence[int] = ()) -> ApiAnswer:
         """Rule 685: one request through gh, answered with a status below 300 or one of those the caller takes; any
-        other answer, and a gh that got none, is a failure."""
+        other answer, and a gh that got none, is a failure. A gh that has no login for GitHub is neither kind of
+        failure: gh.NoLogin refuses the command as it is, and no caller here takes it (rule 827)."""
         try:
             answer = self.call(method, path, body, headers)
         except gh.Unreached as error:

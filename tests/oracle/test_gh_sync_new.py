@@ -896,7 +896,7 @@ def test_retire_ends_a_sync_config_and_keeps_its_pairs_and_its_log(sync, isolate
     db = syncdb.Db()
     row, _ = syncrun.active("work")
     db.keep_pair(row["store_key"], Cached("1-fold-accents", f"{REPO}#1", {"title": Base("Fold accents", "Fold accents")}, None))
-    db.begin(1, "work", row["digest"], Step("create-github", "1-fold-accents", None, None, None, None, REPO, None), gh.LOGIN)
+    db.note(db.begin(1, "work", row["digest"], Step("create-github", "1-fold-accents", None, None, None, None, REPO, None), gh.LOGIN), "done", github=f"{REPO}#1")
     before = (db.pairs(row["store_key"]), db.log("work"))
     asked = len(sync.github.requests())
 

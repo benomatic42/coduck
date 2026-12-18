@@ -199,11 +199,12 @@ def test_a_create_that_got_no_answer_is_looked_up_before_it_is_made_again(sync, 
     assert steps()[0] == ("create-github", "1-fold-accents", f"{REPO}#1", None, ["begun", "answered", "done"])
 
 
-def test_a_create_in_doubt_whose_issue_cannot_be_looked_up_refuses_the_sync_run(sync, isolated, tmp_path):
+def test_a_create_in_doubt_whose_issue_cannot_be_looked_up_ends_the_sync_run_before_its_plan(sync, isolated, tmp_path):
     """Where the issues that the login created cannot be listed, nobody knows whether the create that an earlier
-    sync run began made its twin. The sync run is refused before it plans anything, since its plan would hold a
-    local issue for the issue that GitHub made: no local issue is created, and the step stays open. The next sync
-    run that can list them takes the twin, and one issue was created in all."""
+    sync run began made its twin. The sync run ends with 1 before it plans anything, with a report that names the
+    step (rule 824), since its plan would hold a local issue for the issue that GitHub made: no local issue is
+    created, and the step stays open. The next sync run that can list them takes the twin, and one issue was
+    created in all."""
     store = started(sync, isolated, {"1-fold-accents": issue("Fold accents")})
     twin = f"{REPO}#1"
     cut_off(sync, tmp_path, "create", "after")
@@ -213,9 +214,9 @@ def test_a_create_in_doubt_whose_issue_cannot_be_looked_up_refuses_the_sync_run(
     between = (steps(), [name for name in sf.files_at(store) if name.startswith("issues/")], pair("1-fold-accents"))
     found = report(sync, tmp_path, status=(0,))
 
-    words = f"an earlier sync run began to create the twin of 1-fold-accents in {REPO} and got no answer, and gh cannot list the issues that {gh.LOGIN} created there to see whether GitHub made it"
-    assert sf.outcome(refused) == (1, "", f"coduck: {words}: GitHub answered 500: Server Error\n")
-    assert between == ([("create-github", "1-fold-accents", None, None, ["begun"])], ["issues/1-fold-accents.md"], None)
+    words = f"it got no answer, and gh cannot list the issues that {gh.LOGIN} created in {REPO} to see whether GitHub made the twin"
+    assert (refused.status, refused.err, json.loads(refused.out)["failures"]) == (1, "", [{"local": "1-fold-accents", "github": None, "attribute": None, "step": "create-github", "answer": f"{words}: GitHub answered 500: Server Error"}])
+    assert between == ([("create-github", "1-fold-accents", None, None, ["begun", "begun"])], ["issues/1-fold-accents.md"], None)
     assert (found["created"], len(sent(sync.github, "create")), sorted(sync.github.holds()["issues"])) == ({"local": [], "github": [{"local": "1-fold-accents", "github": twin, "where": REPO}]}, 1, [twin])
     assert text_of(store, "1-fold-accents") == issue("Fold accents", twin=twin)
 
@@ -345,7 +346,7 @@ def test_a_pair_whose_twin_field_was_written_is_committed_by_the_next_sync_run(s
 
     assert (found["created"]["github"], found["edits"], found["conflicts"], found["open_items"]) == ([{"local": "1-fold-accents", "github": twin, "where": REPO}], [], [], [])
     assert (len(sent(sync.github, "create")), sent(sync.github, "created"), len(sf.log(store))) == (1, [], commits)
-    assert [(one["attribute"], one["to"]) for one in found["pushed"]] == [("state", "S_3")]
+    assert [(one["attribute"], one["to"]) for one in found["pushed"]] == [("state", "Todo")]
     held = pair("1-fold-accents")
     assert held is not None and (held.twin, held.base["state"].local, held.base["state"].github) == (twin, "todo", "S_3")
     assert steps()[0] == ("create-github", "1-fold-accents", twin, None, ["begun", "answered", "done"])
@@ -367,7 +368,7 @@ def test_the_twin_field_and_the_pair_are_there_before_the_next_request(sync, iso
     assert left[0] == issue("Fold accents", twin=twin)
     assert held is not None and (held.twin, held.base["title"].local, held.base["state"].local, held.base["state"].github) == (twin, "Fold accents", "inbox", "S_2")
     assert left[2] == [("create-github", "1-fold-accents", twin, None, ["begun", "answered", "done"]), ("write-github", "1-fold-accents", twin, "state", ["begun"])]
-    assert (found["created"], [(one["attribute"], one["to"]) for one in found["pushed"]], found["conflicts"]) == ({"local": [], "github": []}, [("state", "S_3")], [])
+    assert (found["created"], [(one["attribute"], one["to"]) for one in found["pushed"]], found["conflicts"]) == ({"local": [], "github": []}, [("state", "Todo")], [])
     assert (len(sent(sync.github, "create")), sync.github.state_of(twin)["status"]) == (1, "Todo")
 
 
@@ -482,7 +483,7 @@ def test_a_sync_run_finishes_the_open_steps_of_its_own_sync_config_alone(sync, i
     assert (text_of(store, "1-fold-accents"), sync.github.state_of(twin)["status"], sorted(sync.github.holds()["issues"])) == (issue("Fold accents", twin=twin), "Backlog", [twin])
     assert ([results for word, *_, results in steps() if word == "create-github"], pair("1-fold-accents") is not None, sent(sync.github, "set-status")) == ([["begun", "answered", "done"]], True, [])
     agreed = report(sync, tmp_path, status=(0,))
-    assert ([(one["attribute"], one["to"]) for one in agreed["pushed"]], agreed["created"], sync.github.state_of(twin)["status"]) == ([("state", "S_3")], {"local": [], "github": []}, "Todo")
+    assert ([(one["attribute"], one["to"]) for one in agreed["pushed"]], agreed["created"], sync.github.state_of(twin)["status"]) == ([("state", "Todo")], {"local": [], "github": []}, "Todo")
     assert report(sync, tmp_path, name="notes", status=(0,))["created"] == {"local": [], "github": []}
 
 
@@ -571,8 +572,8 @@ def test_log_prints_the_entries_of_a_sync_config_as_text_and_as_json(sync, isola
     assert (as_json.status, as_json.err, list(found), [list(entry) for entry in entries]) == (0, "", ["format", "config", "entries"], [FIELDS] * 7)
     assert (found["format"], found["config"]) == (1, NAME)
     assert [{key: value for key, value in entry.items() if key != "at"} for entry in entries[3:]] == [
-        {"run": 1, "digest": digest, "step": "write-github", "step_id": 2, "local": "1-fold-accents", "github": twin, "attribute": "state", "from": "S_2", "to": "S_3", "login": gh.LOGIN, "result": "begun", "answer": None},
-        {"run": 1, "digest": digest, "step": "write-github", "step_id": 2, "local": "1-fold-accents", "github": twin, "attribute": "state", "from": "S_2", "to": "S_3", "login": gh.LOGIN, "result": "done", "answer": None},
+        {"run": 1, "digest": digest, "step": "write-github", "step_id": 2, "local": "1-fold-accents", "github": twin, "attribute": "state", "from": "Backlog", "to": "Todo", "login": gh.LOGIN, "result": "begun", "answer": None},
+        {"run": 1, "digest": digest, "step": "write-github", "step_id": 2, "local": "1-fold-accents", "github": twin, "attribute": "state", "from": "Backlog", "to": "Todo", "login": gh.LOGIN, "result": "done", "answer": None},
         {"run": 2, "digest": digest, "step": "write-github", "step_id": 3, "local": "1-fold-accents", "github": twin, "attribute": "title", "from": "Fold accents", "to": "Fold all accents", "login": gh.LOGIN, "result": "begun", "answer": None},
         {"run": 2, "digest": digest, "step": "write-github", "step_id": 3, "local": "1-fold-accents", "github": twin, "attribute": "title", "from": "Fold accents", "to": "Fold all accents", "login": gh.LOGIN, "result": "failed", "answer": "GitHub answered 422: Validation Failed"},
     ]

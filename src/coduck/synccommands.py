@@ -987,11 +987,11 @@ def new_arguments(sub: argparse.ArgumentParser) -> None:
         "or the project it names is a project there, or for files the folder that the pattern starts from exists; no other sync config of the same local issue store, not retired, maps a value of the same sync attribute to another value; "
         "gh reads the repository it names and the one in which it creates twins, each has issues, and the login of gh may push there or triage its issues; "
         "for a sync config rooted in a project, gh has the scope project, reads the GitHub Project, and its login may change it; gh reads each GitHub Project that the GitHub filter names; "
-        "and every issue status that a row names is one of the repository. Where the repository in which it creates twins is public, it is refused without -y. "
+        "and every issue status that a row names is one of the repository, and so is every state that the GitHub filter names, which is open or closed where the repository has no issue statuses. Where the repository in which it creates twins is public, it is refused without -y. "
         "The sync of a project has not been run against GitHub yet. "
-        "A sync config never changes once it is registered: to change one, register a new one with -r OLD. "
+        "A sync config never changes once it is registered: to change one, register a new one with -r OLD, which is refused while OLD has an open step, as coduck gh sync retire OLD is. "
         "One for CoDuck belongs to the state repository that is current now, and one for files reads and writes no state repository. "
-        "It needs gh, GitHub's command line program, on the PATH."
+        "It needs gh, GitHub's command line program, on the PATH, with a login for GitHub: without one it is refused in words that name gh auth login."
     )
     sub.add_argument("-r", dest="replaces", metavar="OLD", help="the sync config that NAME takes the place of: OLD is retired, and NAME goes on from the time up to which OLD read GitHub")
     sub.add_argument("-y", dest="public", action="store_true", help="register it though the repository in which it creates twins is public, where anyone can read everything that is synced")
@@ -1140,28 +1140,28 @@ def plan_arguments(sub: argparse.ArgumentParser) -> None:
         "the pairs it would take into the pairs cache or drop from it, each issue it would create, with the repository of a new twin and the product or the path of a new local issue, each sync attribute it would write to either side, with its value before and after, "
         "for a sync config rooted in a project each issue it would put into the project or take out of it on either side, and each file it would move into the archive or back, "
         "and for issues in CoDuck each message of a mirrored thread it would post and each comment of a twin it would bring in. "
+        "After the steps it lists the open items a sync run would leave, as a conflict or a merged text that waits, each in the line the report of a sync run prints for it, and it ends with 0 also where it lists one. "
         "Where it would create issues, it prints a link for each side to look at them first: for issues in CoDuck the Issues list of CoDuck's page at http://localhost:8090 with the product and the labels of the sync config, "
         "which can show more than a sync run would create, as proposed issues and issues that have a twin, and it says how many; for issues on GitHub the list of the repository's issues with a search text of the filters. For files there is no link, and the paths are printed. "
-        "The steps it prints are the exact ones; the links are for looking. It is refused as coduck gh sync run is, but that it takes no lock: it also works while a sync run goes. It needs gh, GitHub's command line program, on the PATH."
+        "The steps it prints are the exact ones; the links are for looking. It is refused as coduck gh sync run is, but that it takes no lock: it also works while a sync run goes. It needs gh, GitHub's command line program, on the PATH, with a login for GitHub: without one it is refused in words that name gh auth login."
     )
     sub.add_argument(
         "-j",
         dest="json",
         action="store_true",
-        help="print JSON: format, config, sets, with gh, local, paired, missing_remote and missing_local, each a list of issues, a local issue as local and an issue on GitHub as github; steps, each with step, local, github, attribute, from, to and where; "
-        "links, with local and github, each an address or null, and shown_too_many; not_issue_files, each with path, problem and github; and creates_left",
+        help="print JSON: format, config, sets, with gh, local, paired, missing_remote and missing_local, each a list of issues, a local issue as local and an issue on GitHub as github; steps, each with step, local, github, attribute, from, to and where, an issue status in from and to by its name; "
+        "links, with local and github, each an address or null, and shown_too_many; not_issue_files, each with path, problem and github; open_items, each with kind, local, github, attribute and since, which is null; and creates_left",
     )
     sub.add_argument("name", metavar="NAME", help="the sync config, by its name")
 
 
 def plan_command(args: argparse.Namespace) -> int:
     """Rule 733: prints the plan of a sync run of the sync config NAME, and writes nothing."""
-    plan, links = syncrun.plan_of(args.name)
-    document = syncplan.plan_json(plan, links)
+    document, names = syncrun.plan_document(args.name)
     if args.json:
         printed(document)
     else:
-        sys.stdout.write("".join(f"{line}\n" for line in syncplan.plan_lines(document, syncrun.status_names())))
+        sys.stdout.write("".join(f"{line}\n" for line in syncplan.plan_lines(document, names)))
     return 0
 
 
@@ -1171,20 +1171,21 @@ def run_arguments(sub: argparse.ArgumentParser) -> None:
         "but that for a sync config rooted in a project it also puts a new twin into the GitHub Project and takes a step of the project that was begun and not made; then it reads both sides and works out its plan, as coduck gh sync plan prints it. "
         "Without -y it prints the plan and asks Write this? [y/N], and writes after y or yes alone, what the plan showed and no more: an issue that changed on either side after the plan was made is skipped and named, and the next sync run shows it. "
         "A plan that holds no write to either side is carried out without a question. Where standard input is no terminal, as for an agent, a script or a timer, it prints the plan, writes nothing and ends with 3 where the plan holds a write. "
-        "With -y it prints no plan, asks nothing, and goes round, reading both sides again after it wrote, until a round writes nothing, three rounds at most. "
+        "With -y it prints no plan, asks nothing, and goes round, reading both sides again after it wrote, until a round writes nothing, three rounds at most. A sync run given -y, as one whose question was answered with yes, is kept as the agreement to what the sync config creates, also where its plan held nothing to write. "
         "It writes one request at a time, with a second after each write to GitHub, and creates 400 issues on GitHub in an hour at most; the creates beyond that are left for a later sync run. "
         "A conflict or a failure does not stop it: every other sync attribute and pair is merged. It then prints its report: what it wrote to each side, what it created, the messages of mirrored threads it posted, the comments it brought in and the edits of comments it took into their messages, "
         "what stays local because GitHub cannot take it, the pairs it found, dropped or followed to another repository, what it skipped, what failed, the open items it left, and the folder of open items, which it wrote. "
         "Exit 0 where nothing is left, and 3 where something is: an open item, a plan that holds a write and was not carried out, a step that failed or stayed open, an issue that was skipped, or creates left for a later sync run. "
         "It is refused, exit 1, while another sync run goes on this machine, where gh cannot reach GitHub, the repository or the GitHub Project, where the product or the project that the sync config names is gone, for files where the folder that the pattern starts from is gone, "
-        "for a sync config for CoDuck while another state repository is the current one, for a sync config that is retired, "
-        "and where an earlier sync run left a create without an answer and gh cannot list the issues its login created, to see whether GitHub made the twin. It needs gh, GitHub's command line program, on the PATH."
+        "for a sync config for CoDuck while another state repository is the current one, and for a sync config that is retired. "
+        "It ends with 1 as well, after a report that names the step, where it could not finish a step that an earlier sync run left open since its lookup on GitHub failed, as a create without an answer where gh cannot list the issues its login created, to see whether GitHub made the twin; it plans nothing over such a create. "
+        "A post without an answer whose comment gh cannot look up, and a step of a project whose lookup gets no answer and that the plan does not finish either, end it with 1 as well, after its plan was carried out. It needs gh, GitHub's command line program, on the PATH, with a login for GitHub: without one it is refused in words that name gh auth login."
     )
     sub.add_argument(
         "-j",
         dest="json",
         action="store_true",
-        help="print JSON, one document: where the sync run printed its plan and wrote nothing, that of coduck gh sync plan -j; else its report, with format, config, run, status, pushed and pulled, each with local, github, attribute, from and to, "
+        help="print JSON, one document: where the sync run printed its plan and wrote nothing, that of coduck gh sync plan -j; else its report, with format, config, run, status, pushed and pulled, each with local, github, attribute, from and to, an issue status by its name, "
         "created, with local and github, each a list with local, github and where, edited, the edits of comments taken into their messages, posted and received, each with local, github, comment and message, conflicts, stays_local, with local, github, attribute and value, left, edits, moved, renamed, dropped, skipped, not_issue_files, open_items, "
         "failures, each with local, github, attribute, step and answer, and for a post that failed message, the id of its message, creates_left and folder. "
         "At a terminal the plan and the question then go to standard error",
@@ -1210,13 +1211,13 @@ def watch_arguments(sub: argparse.ArgumentParser) -> None:
         "A change of any other issue starts none, as one of an issue that only another sync config syncs. "
         "Each sync run writes without asking and goes round as coduck gh sync run -y does, and waits while another sync run goes on this machine, where coduck gh sync run is refused. "
         "It never makes the first creates of a sync config: until one coduck gh sync run NAME was agreed to, at its question or with -y, it creates no issue on either side and says so once, on standard error, "
-        "and a sync run of it that held a create back ends with 3, as coduck gh sync show says of the last sync run. A sync run whose plan held nothing to write is no agreement. "
+        "and a sync run of it that held a create back ends with 3, as coduck gh sync show says of the last sync run. A sync run that was given -y is that agreement also where its plan held nothing to write; one without -y whose plan held nothing to write asked nothing and is none. "
         "It prints one line for each step of a sync run once the step ended, the line that coduck gh sync log prints for the entry that says done or failed, "
         "and one line for each open item when it arises: open item, its kind, the local issue, the twin and the sync attribute. A sync run that had nothing to do prints nothing. "
-        "An open item does not stop it: settle it from another terminal. Exit 130 on an interrupt, and 1, with the reason on standard error, once it can no longer work: gh is no longer on the PATH; "
+        "An open item does not stop it: settle it from another terminal. Exit 130 on an interrupt, and 1, with the reason on standard error, once it can no longer work: gh is no longer on the PATH, or has no login for GitHub, which is said in words that name gh auth login; "
         "GitHub refuses gh the repository or the GitHub Project, or the list of the issues its login created where an earlier sync run left a create without an answer; "
         "the product or the project that the sync config names is gone; the sync config was retired; or its output was closed, "
-        "where a sync run that goes then is carried to its end first. A gh that got no answer from GitHub, as one that is off the network or not logged in, is waited out, "
+        "where a sync run that goes then is carried to its end first. A gh that got no answer from GitHub, as one that is off the network, is waited out, "
         "also where it is that list which got no answer: one line on standard error, and no sync run before the next poll. "
         "It works on the state repository that was current when it started. It is refused for a sync config for files: run coduck gh sync run NAME at an interval, as from a timer, or from a watcher of the files. "
         "It needs gh, GitHub's command line program, on the PATH."
@@ -1320,13 +1321,13 @@ def diff_arguments(sub: argparse.ArgumentParser) -> None:
     sub.add_argument("attribute", nargs="?", metavar="ATTRIBUTE", choices=attributes(True), help=f"the sync attribute to print, one of {', '.join(attributes(True))}")
 
 
-def full(value: object, names: Mapping[str, str] | None = None) -> object:
-    """A value as diff -j gives it, in full: a set as a sorted list, and with the names of the issue statuses the
-    state of an issue on GitHub by the name of its issue status, since the id that GitHub knows it by says nothing
-    to a reader. A state with no issue status, and an id that the names do not hold, stay as they are."""
+def full(value: object, twin: str | None = None, names: Mapping[str, Mapping[str, str]] | None = None) -> object:
+    """A value as diff -j gives it, in full: a set as a sorted list, and with the twin and the names of the issue
+    statuses the state of that twin by the name of its issue status, as every document names one
+    (`syncplan.status_name`)."""
     if isinstance(value, frozenset):
         return sorted(value)
-    return names.get(value, value) if names is not None and isinstance(value, str) else value
+    return value if twin is None or names is None else syncplan.status_name(names, twin, value)
 
 
 def words(attribute: str, value: object, names: Mapping[str, str]) -> str:
@@ -1348,10 +1349,11 @@ def diff_command(args: argparse.Namespace) -> int:
     names = syncrun.status_names()
     if args.json:
         document = []
+        by_repository = syncrun.names_by_repository()
         for one in found:
-            statuses = names if one.attribute == "state" else None
-            base = None if one.base is None else {"local": full(one.base.local), "github": full(one.base.github, statuses)}
-            document.append({"attribute": one.attribute, "local": full(one.local), "github": full(one.github, statuses), "base": base} | ({} if one.merged is None else {"merged": one.merged, "clashes": one.clashes}))
+            there = (twin, by_repository) if one.attribute == "state" else ()
+            base = None if one.base is None else {"local": full(one.base.local), "github": full(one.base.github, *there)}
+            document.append({"attribute": one.attribute, "local": full(one.local), "github": full(one.github, *there), "base": base} | ({} if one.merged is None else {"merged": one.merged, "clashes": one.clashes}))
         printed({"format": FORMAT, "local": local, "github": twin, "attributes": document})
         return 0
     if not found:
@@ -1425,10 +1427,11 @@ def log_arguments(sub: argparse.ArgumentParser) -> None:
     sub.description = (
         "Print the sync log of the sync config NAME, every entry in the order it was written, or with -s those written at TIME or later. The sync log holds every step of every sync run of a sync config, and no entry of it is ever changed or removed. "
         "A step is one entry or several that share its number: the first, begun, is written before a write to GitHub or to a local issue and says what the sync run is about to do; answered follows where GitHub made a new twin, with its number, or a comment that a post made, with its address; "
-        "and the last says done or failed, with what GitHub answered where it failed. A step that changes neither side, as a pair found or dropped, a conflict or an issue skipped, is one entry, which says done. "
-        "A step whose last entry says neither done nor failed is open, and the next sync run of the sync config finishes it first, with entries that hold that sync run. "
+        "and the last says done or failed, with what GitHub answered where it failed. A step that changes neither side, as a pair found or dropped, a conflict, an issue skipped or the mark of a text that both sides changed and that was merged by lines, is one entry, which says done. "
+        "A step whose last entry says neither done nor failed is open, and the next sync run of the sync config finishes it first, with entries that hold that sync run. Sync runs and steps are numbered over all sync configs of the machine. "
+        "An entry that leaves its step open repeats begun or answered, with why at its end: a write that got no answer adds one, and so does a later sync run that could not finish the step, once for each cause, so that sync runs which fail alike add one between them. "
         "A line holds the time, the sync run, the number of the step, the step, what its entry says of it, the local issue, the twin, the sync attribute with its value before and after, a text as the number of its lines, "
-        "and for a step that puts an issue into the project of a sync config rooted in a project or takes it out, the project it changes or the path a file is moved to. "
+        "and for a step that puts an issue into the project of a sync config rooted in a project or takes it out, the project it changes or the path a file is moved to; a step that writes nothing, as a conflict, holds the sync attribute alone. "
         "The line of stays-local holds, in the place of a change, the assignees or the milestone of the local issue that GitHub cannot take and that stay local. "
         "An entry of a post names its message in the place of the sync attribute, as message ID, with the address of its comment once GitHub made it. "
         f"The log is on this machine, in the database of the GitHub sync, and nothing backs it up. It is printed for a retired sync config as well. {READS_ONLY}"
@@ -1437,7 +1440,7 @@ def log_arguments(sub: argparse.ArgumentParser) -> None:
         "-j",
         dest="json",
         action="store_true",
-        help="print JSON: format, config, and entries, each with at, run, digest, the digest of the sync config, step, step_id, which the entries of one step share, local, github, attribute, from, to, a text as its lines and its digest, "
+        help="print JSON: format, config, and entries, each with at, run, digest, the digest of the sync config, step, step_id, which the entries of one step share, local, github, attribute, from, to, a text as its lines and its digest and an issue status as its name, "
         "login, the login a write to GitHub was made under, result, begun, answered, done or failed, and answer",
     )
     sub.add_argument("-s", dest="since", metavar="TIME", help="print the entries written at this time or later, a time as 2026-12-15T16:03:35+00:00; one without an offset is read in UTC")
@@ -1450,10 +1453,10 @@ def log_command(args: argparse.Namespace) -> int:
     if all(row["name"] != args.name for row in db.configs()):
         raise common.Refused(syncdb.unknown(args.name))
     found = db.log(args.name, args.since)
+    names = syncrun.names_by_repository(db=db)
     if args.json:
-        printed({"format": FORMAT, "config": args.name, "entries": [syncrun.entry_shown(entry) for entry in found]})
+        printed({"format": FORMAT, "config": args.name, "entries": [syncrun.entry_shown(entry, names) for entry in found]})
         return 0
-    names = syncrun.status_names()
     for entry in found:
         print(syncrun.entry_line(entry, names))
     return 0
@@ -1462,18 +1465,22 @@ def log_command(args: argparse.Namespace) -> int:
 def retire_arguments(sub: argparse.ArgumentParser) -> None:
     sub.description = (
         "End the sync config NAME: no sync run is made for it any more. Its pairs stay in the pairs cache, each twin field stays in its issue, and its sync log stays; nothing is closed or deleted on either side, and the name stays taken. "
-        "It is refused for a name that is not registered and for a sync config that is retired already. It asks GitHub nothing, needs no gh and reads no screen name. "
+        "It is refused for a name that is not registered, for a sync config that is retired already, and while the sync config has an open step, a step that a sync run began and did not complete: the refusal names the step, and coduck gh sync run NAME finishes it. "
+        "A sync config whose file is gone or changed gets no sync run, so it is retired over such a step, which then keeps every sync config from creating a counterpart for the issue it names. It asks GitHub nothing, needs no gh and reads no screen name. "
         "It writes the database, so while a sync run has a write of it open it waits, and is refused where that write does not end."
     )
     sub.add_argument("name", metavar="NAME", help="the sync config, by its name")
 
 
 def retire_command(args: argparse.Namespace) -> int:
-    """Rule 724: retires the sync config NAME, whose pairs and sync log stay."""
+    """Rule 724: retires the sync config NAME, whose pairs and sync log stay. Rule 825: it is refused while the
+    sync config has an open step that a sync run can finish (`syncrun.retirable`), as coduck gh sync new -r is. The
+    steps are read in the transaction that retires, so that no sync run begins one between the two."""
     db = syncdb.Db()
     if syncrun.registered(db, args.name)["retired"] is not None:
         raise common.Refused(f"the sync config {args.name} is retired already")
-    with writing():
+    with writing(), db.transaction():
+        syncrun.retirable(db, args.name)
         db.retire(args.name)
     print(f"retired sync config {args.name}")
     return 0

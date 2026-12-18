@@ -45,6 +45,8 @@ INTERRUPTED = 130
 LISTED = 200
 # Seconds gh api may run before it is stopped with its group, read from the module each time it runs.
 API_SECONDS = 60
+# What gh ends with where a command needs a login for GitHub and gh has none: it then sends nothing.
+NO_LOGIN = 4
 # The status line of an answer as gh api prints it with its option -i, wherever it stands in what gh printed.
 STATUS_LINE = re.compile(rb"^HTTP/[0-9.]+ ([0-9]{3})(?:[ \t][^\r\n]*)?\r?$", re.MULTILINE)
 # The fields a look asks of gh pr list and gh pr view, each with the kinds of value it may hold.
@@ -81,12 +83,20 @@ class Unreached(Exception):
     is a failure that goes away."""
 
 
+class NoLogin(common.Refused):
+    """A request to GitHub's API that gh did not send, since it has no login for GitHub: gh printed no answer and
+    ended with NO_LOGIN, its own status for that. It refuses the command, in words that name the login, and stays
+    until the user logs in: it is no kind of Unreached, so that nothing which waits out a GitHub that was not
+    reached waits this out."""
+
+
 def api(method: str, path: str, body: object | None = None, headers: Mapping[str, str] | None = None) -> ApiAnswer:
     """Rule 685: one request to GitHub's API, carried by the user's own gh with the user's environment: gh api with
     its option -i, the method, each header, and the body as JSON on standard input, stopped with its group after
     API_SECONDS. It answers what GitHub answered whatever gh ends with, since gh ends with 1 for an answer of 304
     and for one of 400 or more and prints the answer all the same. A gh that cannot run, runs out of its time or
-    prints no status line got no answer, which fails as Unreached, in gh's own words where it has any."""
+    prints no status line got no answer, which fails as Unreached, in gh's own words where it has any; but one that
+    printed no answer and ended with NO_LOGIN has no login for GitHub, which is refused as NoLogin."""
     named = [part for name, value in (headers or {}).items() for part in ("-H", f"{name}: {value}")]
     given = None if body is None else json.dumps(body).encode()
     try:
@@ -96,6 +106,8 @@ def api(method: str, path: str, body: object | None = None, headers: Mapping[str
     except OSError as error:
         raise Unreached(f"gh api could not run: {error}") from None
     answer = answered(proc.stdout)
+    if answer is None and proc.returncode == NO_LOGIN:
+        raise NoLogin("gh is not logged in to GitHub, so it asked GitHub nothing: log in with gh auth login, and run this command again")
     if answer is None:
         raise Unreached(f"gh api got no answer: {proc.stderr.decode(errors='replace').strip() or proc.stdout.decode(errors='replace').strip()[:500] or f'it exited with {proc.returncode} and printed nothing'}")
     return answer

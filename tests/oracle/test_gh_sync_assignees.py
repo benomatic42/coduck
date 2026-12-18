@@ -119,6 +119,16 @@ def left_by_plan(sync: gs.Sync, cwd: Path) -> list[tuple[str, str, str | None]]:
     return [(kind, local, attribute) for kind, local, attribute in json.loads(done.stdout)]
 
 
+def listed_by_plan(sync: gs.Sync, cwd: Path) -> tuple[list[tuple[str, str, str | None]], list[str]]:
+    """The open items that coduck gh sync plan lists: those of plan -j, as `left_by_plan` gives those of a plan, and
+    the lines that plan prints for them, from the line that counts them on."""
+    ran, printed = (sync.run(cwd, "gh", "sync", "plan", *options, NAME) for options in (("-j",), ()))
+    assert (ran.status, ran.err, printed.status, printed.err) == (0, "", 0, ""), (ran.err, printed.err)
+    lines = printed.out.splitlines()
+    counted = next((at for at, line in enumerate(lines) if line.startswith("A sync run would leave ")), len(lines))
+    return [(one["kind"], one["local"], one["attribute"]) for one in json.loads(ran.out)["open_items"]], lines[counted:]
+
+
 def left_by_run(found: dict) -> list[tuple[str, str, str | None]]:
     """The open items that the report of a sync run holds, as `left_by_plan` gives those of a plan."""
     return [(one["kind"], one["local"], one["attribute"]) for one in found["open_items"]]
@@ -892,7 +902,8 @@ def test_the_plan_of_a_pair_it_finds_holds_what_the_sync_run_writes_and_leaves(s
     its twin field and whose local milestone the repository lacks. The plan holds no conflict of that milestone,
     as the sync run that carries it out leaves none; and where the user chose the local side, it holds no write of
     the milestone, as the sync run makes none. Once the repository has the milestone, the plan holds the conflicts
-    that the sync run leaves and the write that it makes."""
+    that the sync run leaves and the write that it makes. Rule 823: the open items that coduck gh sync plan lists,
+    in its lines and with -j, are those of that plan, made as the sync run merges the pair."""
     sync.github.repo(REPO, milestones=(MILESTONE,))
     bare = sync.github.issue(REPO, "Search is slow", status="Todo")
     other = sync.github.issue(REPO, "Export to PDF", status="Todo", milestone=MILESTONE)
@@ -901,10 +912,12 @@ def test_the_plan_of_a_pair_it_finds_holds_what_the_sync_run_writes_and_leaves(s
     syncdb.Db().wait("coduck:default", "3-crash-on-paste", "milestone", "take", "local", None)
 
     planned = (left_by_plan(sync, tmp_path), writes_of_plan(sync, tmp_path))
+    listed = listed_by_plan(sync, tmp_path)
     found = report(sync, tmp_path)
     with sync.github.changing() as hub:
         hub["repos"][REPO]["milestones"].append({"number": 2, "title": "2.0"})
     planned_later = (left_by_plan(sync, tmp_path), writes_of_plan(sync, tmp_path))
+    listed_later = listed_by_plan(sync, tmp_path)
     later = report(sync, tmp_path, status=3)
 
     conflicts = [("conflict", "1-search-is-slow", "milestone"), ("conflict", "2-export-to-pdf", "milestone")]
@@ -912,6 +925,7 @@ def test_the_plan_of_a_pair_it_finds_holds_what_the_sync_run_writes_and_leaves(s
     assert planned == (left_by_run(found), [(one["local"], one["attribute"], one["from"], one["to"]) for one in found["pushed"]]) == ([], [])
     assert (found["conflicts"], [one[0] for one in staying()]) == ([], ["1-search-is-slow", "2-export-to-pdf", "3-crash-on-paste"])
     assert planned_later == (left_by_run(later), [(one["local"], one["attribute"], one["from"], one["to"]) for one in later["pushed"]]) == (conflicts, write)
+    assert (listed, listed_later) == (([], []), (conflicts, ["A sync run would leave 2 open items:", f"  C 1-search-is-slow {bare} milestone", f"  C 2-export-to-pdf {other} milestone"]))
     assert (on_github(sync, bare), on_github(sync, other), on_github(sync, chosen), refused(sync)) == (([], None), ([], MILESTONE), ([], "2.0"), [])
 
 

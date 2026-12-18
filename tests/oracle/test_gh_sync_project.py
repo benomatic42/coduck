@@ -1383,11 +1383,12 @@ def test_an_open_step_of_the_project_is_not_taken_once_its_issue_names_the_twin_
 
 @pytest.mark.parametrize("answered", [True, False], ids=["the plan's step gets an answer", "no request of the sync run gets an answer"])
 def test_an_open_step_of_the_project_that_cannot_be_finished_is_under_the_sync_run_that_took_it_up(sync, isolated, tmp_path, answered):
-    """Rules 776 and 742: a sync run that finds an open step of the project and gets no answer where it reads the
-    items of the twin leaves the step open, with an entry of its own, and its plan takes the step up under the same
-    number. Where that request is answered, the step is done and the sync run reports the write as its own; where
-    it is not, the step stays open, and the sync run names it as a failure and ends with 3. The next sync run
-    finishes it, and the request that archives the item reaches GitHub once."""
+    """Rules 776, 742 and 824: a sync run that finds an open step of the project and gets no answer where it reads
+    the items of the twin leaves the step open, with an entry of its own, and its plan takes the step up under the
+    same number. Where that request is answered, the step is done and the sync run reports the write as its own;
+    where it is not, the step stays open, and the sync run names it as a failure and ends with 1, as for every step
+    of an earlier sync run that it could not finish. The next sync run finishes it, and the request that archives
+    the item reaches GitHub once."""
     hub(sync)
     twin = sync.github.issue(WORK, "Fold accents", status="Todo")
     sync.github.item(SPEC, twin)
@@ -1397,7 +1398,7 @@ def test_an_open_step_of_the_project_that_cannot_be_finished_is_under_the_sync_r
     cut_off(sync, tmp_path, "archive-item", "before")
     sync.github.refuse("items-of", 0, "error connecting to api.github.com", times=syncrun.TRIES * (1 if answered else 2))
 
-    found = report(sync, tmp_path, status=(0,) if answered else (3,))
+    found = report(sync, tmp_path, status=(0,) if answered else (1,))
     said = [(entry["run"], entry["result"]) for entry in syncdb.Db().log(NAME) if entry["step"] == "take-out"]
     later = report(sync, tmp_path)
 
@@ -1412,6 +1413,32 @@ def test_an_open_step_of_the_project_that_cannot_be_finished_is_under_the_sync_r
     assert [results[-1] for word, _, _, _, results in steps() if word == "take-out"] == ["done"]
     held_pair = pair_of("1-fold-accents")
     assert held_pair is not None and held_pair.base[SLOT] == Base(False, False)
+
+
+def test_a_step_of_the_project_that_could_not_be_finished_twice_alike_is_under_the_sync_run_that_ends_it(sync, isolated, tmp_path):
+    """Rules 776 and 824: a sync run that cannot finish an open step of the project says so in an entry of its own,
+    once for each cause: the next sync run, which gets no answer where it reads the items of the twin as the one
+    before did not, adds no entry for that. Its plan takes the step up under its number, and where the request is
+    answered then, the step is done under that sync run, which reports the write as its own and ends with 0: every
+    entry that a sync run writes for a step holds that sync run."""
+    hub(sync)
+    twin = sync.github.issue(WORK, "Fold accents", status="Todo")
+    sync.github.item(SPEC, twin)
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents", twin=twin)}, ("1-fold-accents",))
+    report(sync, tmp_path)
+    edited(store, {BOARD_FILE: board()})
+    cut_off(sync, tmp_path, "archive-item", "before")
+    sync.github.refuse("items-of", 0, "error connecting to api.github.com", times=syncrun.TRIES * 3)
+
+    first = report(sync, tmp_path, status=(1,))
+    second = report(sync, tmp_path)
+
+    said = [(entry["run"], entry["result"], entry["answer"] is None) for entry in syncdb.Db().log(NAME) if entry["step"] == "take-out"]
+    written = ([{"local": "1-fold-accents", "github": twin, "attribute": "projects", "from": True, "to": False}], [])
+    assert said == [(first["run"] - 1, "begun", True), (first["run"], "begun", False), (first["run"], "begun", False), (second["run"], "done", True)]
+    assert ([(one["local"], one["step"]) for one in first["failures"]], membership(first)) == ([("1-fold-accents", "take-out")], ([], []))
+    assert (membership(second), second["failures"], second["status"]) == (written, [], 0)
+    assert (len(ops(sync, 0, "archive-item")), held(sync)) == (1, {twin: True})
 
 
 @pytest.mark.parametrize("when", ["before", "after"])

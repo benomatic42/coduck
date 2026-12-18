@@ -52,7 +52,7 @@ NEVER = 3600
 INTERRUPTED = 130
 KILLED = -9
 NO_GH = "coduck: coduck gh sync watch runs gh, GitHub's command line program, which is not on the PATH; install it from https://cli.github.com and log in with gh auth login\n"
-NOT_AGREED = "coduck: no sync run of the sync config work was agreed to yet, so coduck gh sync watch creates no issue on either side; run coduck gh sync run work and agree to a plan that writes something\n"
+NOT_AGREED = "coduck: no sync run of the sync config work was agreed to yet, so coduck gh sync watch creates no issue on either side; run coduck gh sync run work and answer its question with yes, or run coduck gh sync run -y work\n"
 CLOSED = "coduck: the output of coduck gh sync watch was closed, so it ended\n"
 RETIRED = "coduck: the sync config work is retired, and no sync run is made for it any more; coduck gh sync list lists the sync configs\n"
 # The seconds between two polls of a watch whose test counts on a poll that comes no sooner.
@@ -605,6 +605,29 @@ def test_a_comment_that_the_sync_brings_in_starts_one_more_sync_run(sync, isolat
     assert sf.comment_tip(store, "issues", "1-fold-accents") is not None
 
 
+def test_watch_creates_after_a_sync_run_given_y_whose_plan_held_nothing_to_write(sync, isolated, watch, tmp_path):
+    """Rule 828: a sync run that was given -y is the agreement to the first creates of its sync config, also where
+    its plan held nothing to write. A watch that starts after it says nothing of an agreement that is missing, and
+    creates by itself: here the twin of an issue that comes into the sync set while the watch goes. The help of
+    watch says that such a sync run is the agreement."""
+    store = started(sync, isolated, {})
+    given = sync.run(tmp_path, "gh", "sync", "run", "-y", NAME, timeout=WAIT)
+
+    running = watch()
+    ended(1 + 1)
+    edited(store, "1-fold-accents", issue("Fold accents"))
+    created = running.until("create-github  done")
+    ended(3)
+    stopped = running.interrupt()
+    helped = " ".join(sync.run(tmp_path, "gh", "sync", "watch", "-h").out.split())
+
+    assert (given.status, "nothing to write" in given.out) == (0, True)
+    assert created.endswith(f"create-github  done  1-fold-accents  {FIRST}")
+    assert (stopped.status, stopped.err) == (INTERRUPTED, "")
+    assert (pairs(), text_of(store, "1-fold-accents"), runs()) == ({"1-fold-accents": FIRST}, issue("Fold accents", twin=FIRST), [0] * 3)
+    assert "A sync run that was given -y is that agreement also where its plan held nothing to write" in helped
+
+
 # Rule 788: what the watch prints.
 
 
@@ -663,6 +686,35 @@ def test_watch_j_prints_each_entry_of_the_sync_log_as_it_is_written(sync, isolat
     assert [(entry["step"], entry["result"], entry["local"], entry["attribute"]) for entry in printed] == [("write-github", "begun", "1-fold-accents", "title"), ("write-github", "done", "1-fold-accents", "title"), ("conflict", "done", "2-sort-by-date", "title")]
     assert (printed[1]["from"], printed[1]["to"], printed[1]["login"]) == ("Fold accents", "Fold accents and case", gh.LOGIN)
     assert (stopped.status, stopped.out, stopped.err) == (INTERRUPTED, "", "")
+
+
+def test_watch_names_an_issue_status_as_log_does(sync, isolated, watch, tmp_path):
+    """Rule 820: the sync knows an issue status by its id, and the sync log keeps that id. The watch gives the state
+    of a write to GitHub as coduck gh sync log does, by the name of the issue status: with -j in from and to of each
+    entry of the step, and else in the line of the entry that ended it."""
+    store = synced(sync, isolated, tmp_path)
+    before = len(logged())
+
+    following = watch("-j")
+    ended(1 + 1)
+    edited(store, "1-fold-accents", issue("Fold accents", "in progress", twin=FIRST))
+    printed = [json.loads(line) for line in following.take(2)]
+    ended(3)
+    in_json = following.interrupt()
+    running = watch()
+    ended(4)
+    edited(store, "2-sort-by-date", issue("Sort by date", "in progress", text="Newest first.", twin=SECOND))
+    line = running.take(1)
+    ended(5)
+    in_text = running.interrupt()
+
+    entries = logged(before)
+    assert [(entry["step"], entry["attribute"], entry["before"], entry["after"]) for entry in entries] == [("write-github", "state", "S_3", "S_4")] * 4
+    assert printed == [{"config": NAME, **entry} for entry in log_json(sync, tmp_path)[before : before + 2]]
+    assert [(entry["result"], entry["from"], entry["to"]) for entry in printed] == [("begun", "Todo", "In progress"), ("done", "Todo", "In progress")]
+    assert line == [f"{entries[3]['at']}  run 5  step {entries[3]['step_id']}  write-github  done  2-sort-by-date  {SECOND}  state: Todo to In progress"]
+    assert line == log_lines(sync, tmp_path)[before + 3 :]
+    assert [(one.status, one.out, one.err) for one in (in_json, in_text)] == [(INTERRUPTED, "", "")] * 2
 
 
 def test_watch_prints_the_line_of_a_step_that_failed_and_of_the_failure_that_stays(sync, isolated, watch, tmp_path):
@@ -853,6 +905,27 @@ def test_watch_ends_with_1_once_its_sync_config_is_retired(sync, isolated, watch
 
     assert retired.status == 0
     assert (stopped.status, stopped.out, stopped.err) == (1, "", RETIRED)
+
+
+def test_watch_ends_with_1_once_gh_has_no_login(sync, isolated, watch, tmp_path):
+    """Rule 827: a gh that has no login for GitHub is no failure that goes away, as a gh that did not reach GitHub
+    is, so the watch does not wait it out. At the sync run that meets it the watch ends with 1, in the words that
+    name gh auth login, and that sync run has no end. The help of watch says so, and no longer that a gh which is
+    not logged in is waited out. Here gh loses its login while the watch goes."""
+    synced(sync, isolated, tmp_path)
+    logged_out = sync.stand_in.program.with_name("gh-without-login")
+    logged_out.write_text(f"#!{sys.executable} -sS\nimport sys\nsys.stderr.write('To get started with GitHub CLI, please run:  gh auth login\\n')\nsys.exit(4)\n")
+    logged_out.chmod(0o755)
+
+    running = watch(poll=1)
+    ended(1 + 1)
+    os.replace(logged_out, sync.stand_in.program)
+    stopped = running.ends()
+    helped = " ".join(sync.run(tmp_path, "gh", "sync", "watch", "-h").out.split())
+
+    assert (stopped.status, stopped.out, stopped.err) == (1, "", "coduck: gh is not logged in to GitHub, so it asked GitHub nothing: log in with gh auth login, and run this command again\n")
+    assert (set(runs()), lock_is_free()) == ({0}, True)
+    assert ("has no login for GitHub" in helped, "not logged in" in helped) == (True, False)
 
 
 def test_watch_waits_out_a_failure_that_goes_away(sync, isolated, watch, tmp_path):

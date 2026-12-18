@@ -597,7 +597,9 @@ program, where that is installed, and the rest of CoDuck works without it.
   and writes nothing to either side. Never run `coduck gh sync setup`: it asks its questions of a person at a
   terminal and is refused without one.
 - `coduck gh sync list` prints the sync configs of the machine, and `coduck gh sync show NAME` one as it was
-  registered. A sync config never changes: to change one, write a new file and register it with `-r OLD`.
+  registered. A sync config never changes: to change one, write a new file and register it with `-r OLD`. That is
+  refused while OLD has a step that a sync run began and did not complete: the refusal names it, and a sync run of
+  OLD finishes it.
 - Before you change an issue that may be synced, or its `twin`, `coduck gh sync list ISSUE` says which sync configs
   have it in one of their sets, and in which: ISSUE is an issue as `coduck issue` names one, the path of an issue
   file, or an issue on GitHub as `OWNER/NAME#N`. It sends no request.
@@ -606,7 +608,8 @@ program, where that is installed, and the rest of CoDuck works without it.
   ends with 3 where the plan holds a write. Show the user that plan. Only `coduck gh sync run -y NAME` writes
   without a question, to GitHub and to the local issues, so give `-y` only where the user told you to sync. Exit 3
   from a sync run means that something is left, as a conflict or a write that failed, and its report says what;
-  exit 1 means that it was refused. `-j` gives the plan or the report as JSON, and `coduck gh sync log NAME` prints
+  exit 1 means that it was refused, or, after a report that says so, that it could not finish a step an earlier
+  sync run left open: run it again. `-j` gives the plan or the report as JSON, and `coduck gh sync log NAME` prints
   every step the sync runs took.
 - Exit 3 from `coduck gh sync status NAME` means that open items wait for the user: a conflict, a merged text that
   waits, a failure that stays, a twin that is gone, a paired file that is no issue file any more, or a twin that is
@@ -624,8 +627,8 @@ program, where that is installed, and the rest of CoDuck works without it.
   that two issues name, or a paired issue that cannot be read, is an open item that no entry holds. So read
   `coduck gh sync status NAME`, which lists the open items and ends with 3 while one waits, or
   `coduck gh sync list`, which counts those of each sync config, to tell whether one waits.
-- An issue names its twin on GitHub in the field `twin` of its header, and the sync pairs issues by that field
-  alone, so leave it as it is unless the user asks.
+- An issue names its twin on GitHub in the field `twin` of its header, and the GitHub sync pairs issues by that
+  field alone, so leave it as it is unless the user asks.
 - The sync carries the `assignees` and the `milestone` of an issue. The user's own name in CoDuck stands for their
   login on GitHub; any other assignee is the login of the same text. An assignee that GitHub cannot assign, and a
   milestone that the repository lacks, stays local: the sync creates no milestone, and the sync run that first
