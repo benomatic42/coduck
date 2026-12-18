@@ -1032,29 +1032,41 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   is in both as the log keeps it, a text as the number of its lines and its digest. The rows of `runs`, the time
   `configs.agreed` and the issues taken out of `github_issues` are written by the sync run through
   `Db.transaction`, for which `syncdb.Db` has no method of its own.
-- What a sync run cannot settle by itself it leaves as an open item (rules 755 to 762), which is always something
-  the user can settle: a `conflict`, a merged text that `waits`, a `failure` that stays, a twin that is `gone`, a
-  paired file that is a `not-issue-file`, and a twin that is `named-twice`. A sync run finishes every pair before it
-  asks anything, keeps the open items it leaves in the table `open_items`, replaced whole when it ends, and ends
-  with 3 while one remains; `coduck gh sync status` reads that table alone and ends the same way. A file that is no
-  issue file and has no twin is named in the plan and the report and is no open item. The folder of open items,
-  `open/NAME/`, is written whole at the end of every sync run that carried a plan out
-  (`syncdb.write_open_folder`): built beside its place and renamed into it, so that a stop leaves the old folder or
-  none and never a part of the new one. Its file `STATUS` is made from the open items and from the entries of the
-  sync log that the sync run wrote (`syncplan.status_lines`), and the four texts of a pair (`syncplan.text_sides`)
-  are the local text as the sync run read it, the text on GitHub as the database holds it, the text of the sync
-  base and the merge by lines of the two over that base, which is what `coduck gh sync diff` shows too; for a merge
-  that was written they are the texts from before its first write. `coduck gh sync take` and `coduck gh sync retry`
-  record and never write either side (`syncrun.take`, `syncrun.retry`): each is a row of the table `waiting`, made
-  with no request and no lock, so that it works while a sync run goes, and `status` and `diff` send no request and
-  take no lock either. A look reads a choice into its World, where the merge reads it only where it would leave the
-  open item. The sync run takes it out of `waiting` in the transaction that moves the sync base of its sync
-  attribute, or at its end where the two sides hold the same by then, each time with an entry `take` of the sync
-  log, which holds the side in a mapping, as the value after where it was written and as the value before where
-  it was dropped. A choice is never left to wait once its open item is gone, since it would settle a later
-  conflict that the user never saw. A try again takes its failure out of those that stay, with an entry `retry`,
-  once a sync run may write. ISSUE is read in one place, `syncrun.located`: a path that a sync config for files
-  selects, and else an issue of the current state repository.
+- What a sync run cannot settle by itself it leaves as an open item (rules 755 to 762), which is always something the
+  user can settle: a `conflict`, a merged text that `waits`, a `failure` that stays, a twin that is `gone`, a paired
+  file that is a `not-issue-file`, and a twin that is `named-twice`. A sync run finishes every pair before it asks
+  anything, keeps the open items it leaves in the table `open_items`, replaced whole when it ends, and ends with 3
+  while one remains; `coduck gh sync status` reads that table alone and ends the same way. A file that is no issue
+  file and has no twin is named in the plan and the report and is no open item. The folder of open items,
+  `open/NAME/`, is written whole at the end of every sync run that carried a plan out (`syncdb.write_open_folder`):
+  built beside its place and renamed into it, so that a stop leaves the old folder or none and never a part of the new
+  one. No command names a folder that is not there: the report of a sync run names the one it wrote, in a line of its
+  own whether an open item is left or not (`syncplan.report_lines`), and `status` names it only where it stands, with
+  null for it in its JSON otherwise. Its file `STATUS` is made from the open items and from the entries of the sync
+  log that the sync run wrote (`syncplan.status_lines`), and the four texts of a pair (`syncplan.text_sides`) are the
+  local text as the sync run read it, the text on GitHub as the database holds it, the text of the sync base and the
+  merge by lines of the two over that base, which is what `coduck gh sync diff` shows too; for a merge that was
+  written they are the texts from before its first write. The mark `M` and those texts are for a merge by lines alone,
+  which a write names by its `merged_text`: the text of a file that the user gave is none, and shows as its writes.
+  `coduck gh sync take` and `coduck gh sync retry` record and never write either side (`syncrun.take`,
+  `syncrun.retry`): each is a row of the table `waiting`, made with no request and no lock, so that it works while a
+  sync run goes, and `status` and `diff` send no request and take no lock either. A take and a retry of one sync
+  attribute are two rows, and a sync run that carried one out takes out that one alone (`Db.drop_waiting` with its
+  kind): the write that failed may be the write of the choice. A look reads a choice into its World, where the merge
+  reads it only where it would leave the open item. The sync run takes it out of `waiting` in the transaction that
+  moves the sync base of its sync attribute, or at its end where it has nothing left to settle
+  (`syncrun.choices_dropped`), each time with an entry `take` of the sync log, which holds the side in a mapping, as
+  the value after where it was written and as the value before where it was dropped. A choice waits while a sync
+  config of its local issue store has an open item for its local issue and its sync attribute, a conflict, a merged
+  text that waits or the failure of its write, and while the plan of the sync run holds a write of that sync attribute
+  which is not done, as for an issue that was skipped. It is never left to wait once nothing of that is left, as where
+  the two sides came to hold the same or the pair left the sync sets, since it would settle a later conflict that the
+  user never saw. A try again takes its failure out of those that stay, with an entry `retry`, once a sync run may
+  write. ISSUE is read in one place, `syncrun.located`: a path that a sync config for files selects, and else an issue
+  of the current state repository; a path is read from the folder the command runs in as the user reached it
+  (`syncrun.here`), since a pattern names its files under the path it was written with, symbolic links and all. With
+  `-j`, `diff` gives an issue status by its name, as its text does: the id that GitHub knows it by says nothing to a
+  reader.
 
 ## `coduck upgrade`
 

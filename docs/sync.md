@@ -318,6 +318,7 @@ sync run 1 of client
   created on GitHub  2-sort-by-date  acme/client-work#2  in acme/client-work
   pushed             1-fold-accents  acme/client-work#1  state: Backlog to Todo
   pushed             2-sort-by-date  acme/client-work#2  state: Backlog to In progress
+folder: /home/ada/.local/state/coduck/gh-sync/open/client
 Nothing is left.
 ```
 
@@ -369,8 +370,9 @@ and a set of labels is a sorted list.
 (`pushed`) and locally (`pulled`), the conflicts it found, the pairs it found in a `twin` field and had not seen,
 the twins it followed to another repository, the files it found under a new path, the pairs it dropped from the
 pairs cache, the pairs that are in no sync set any more, the issues it skipped, the steps that failed or stayed
-open, the files that are no issue files, the open items it left, and how many creates are left. The report is made
-from the sync log, so it holds what the log holds: a text as the number of its lines and its digest.
+open, the files that are no issue files, the open items it left, the folder of open items, and how many creates
+are left. The report is made from the sync log, so it holds what the log holds: a text as the number of its lines
+and its digest.
 
 With `-j`, `run` prints one JSON document. Where it printed its plan and wrote nothing, that is the document of
 `plan -j`. Else it is the report: `format`, `config`, `run`, the number of the sync run, `status`, the exit status,
@@ -472,42 +474,51 @@ made of it. A file under the pattern that is no issue file and has no twin, as a
 in the report of every sync run, with what is wrong with it, and skipped; it changes no exit status.
 
 **The folder of open items.** After every sync run the sync writes a folder among its own files,
-`gh-sync/open/NAME/` in CoDuck's state folder, and `run` and `status` print its path. It is written anew as a
-whole each time, so it holds what the last sync run left and nothing older; a sync run that only printed its plan
-and wrote nothing leaves it as it was. It holds:
+`gh-sync/open/NAME/` in CoDuck's state folder, and `run` and `status` print its path, in a line `folder: PATH`:
+`run` after every sync run that wrote it, also where no open item is left, and `status` once a sync run wrote one.
+It is written anew as a whole each time, so it holds what the last sync run left and nothing older; a sync run
+that only printed its plan and wrote nothing leaves it as it was. It holds:
 
 - a file `STATUS`, with a line for each open item and for each thing the sync run did: the mark, the local issue,
   its twin and the sync attribute, each after a blank, with a hyphen where there is none. Besides the six marks
   above, `M` is a text that merged by lines and was written to both sides, `>` a sync attribute written to GitHub,
-  `<` one written locally, and `+` an issue created;
+  `<` one written locally, and `+` an issue created. A text of a file of your own that the sync run wrote for a
+  choice is no merge by lines: it shows as its writes, `>` and `<`;
 - for each pair with a `C`, a `W` or an `M` on its text, a folder with four files: `local.md`, the local text,
   `github.md`, the text on GitHub, `base.md`, the text of the sync base, and `merged.md`, the merge by lines of the
   two, with the marks of git where they clash. A pair that has no sync base has an empty `base.md`. The folder of an
   issue in CoDuck has its name, and that of a file the name of the file without `.md`, a hyphen and eight
   characters made from its path.
 
-You can edit `merged.md`, or a copy of it, and give it to `take`.
+To settle a text with one you make of the two, mend a copy of `merged.md` and give that copy to `take`: the
+next sync run writes the folder anew, and what you changed inside it goes with that.
 
 **`coduck gh sync status [-j] NAME`** prints the open items that the last sync run of NAME left, a line each with
-since when it waits, then the folder, and how each kind among them is settled. It ends with 3 while there is one,
-and with 0 otherwise. With `-j` it prints `format`, `config`, `folder` and `open_items`, each with its `kind`
-(`conflict`, `waits`, `failure`, `gone`, `not-issue-file` or `named-twice`), `local`, `github`, `attribute` and
-`since`.
+since when it waits, then the folder, or that there is none where no sync run wrote one yet, and how each kind
+among them is settled. It ends with 3 while there is one, and with 0 otherwise. With `-j` it prints `format`,
+`config`, `folder`, which is null where there is none, and `open_items`, each with its `kind` (`conflict`, `waits`,
+`failure`, `gone`, `not-issue-file` or `named-twice`), `local`, `github`, `attribute` and `since`.
 
 **`coduck gh sync diff [-j] ISSUE [ATTRIBUTE]`** prints, for one pair, the local value, the value on GitHub and the
 sync base of each sync attribute in which the two differ, or of the one you name. For a text it prints the merge by
 lines. It reads the local issue as it is now and its twin as the sync last read it, so it asks GitHub nothing.
+With `-j` it prints the values in full, an issue status by its name, as the text does.
 
 **`coduck gh sync take ISSUE ATTRIBUTE SIDE`** settles a conflict or a merged text that waits. SIDE is `local` or
 `github` for the value of that side, `merged` for the merge of a text that waits, or the path of a file that holds
-the text you made of the two. It records the choice, and the next sync run writes it to both sides. The text of a
-file is read when you type the command, so the file may go after.
+the text you made of the two. It records the choice, and the next sync run writes it to both sides. `merged` is
+the merge by lines as that sync run makes it, of the two texts as they are then. The text of a file is read when
+you type the command, and written as it is, so the file may go after. A choice whose write is refused stays, with
+the failure, and a choice that has nothing left to settle by the end of a sync run, as where the two sides came to
+hold the same or the pair left the sync sets, is dropped: it never settles a later conflict that you did not see.
 
 **`coduck gh sync retry ISSUE [ATTRIBUTE]`** makes the next sync run try again what failed for good for that pair,
-or for one sync attribute of it.
+or for one sync attribute of it. A choice of `take` for that sync attribute stays, so a choice whose write was
+refused is written by that try.
 
 ISSUE names the local issue of the pair: an issue in CoDuck as `coduck issue` names one, in full, by its id or by
-its words, in the current state repository; a file by its path, absolute or from the folder you are in. `status`
+its words, in the current state repository; a file by its path, absolute or from the folder you are in, as your
+shell names that folder: reached through a symbolic link, it stays under the link. `status`
 and `diff` only read, and `take` and `retry` only record: none of the four needs gh, and all work while a sync run
 goes.
 
@@ -534,8 +545,15 @@ the next sync run writes the local title of 12-fix-x to acme/work#41
 ```
 
 The merge of the text is in `14-add-y/merged.md` of the folder. Read it, and take it as it is with `coduck gh sync
-take 14 text merged`, or edit it and give the file: `coduck gh sync take 14 text merged.md`. The next sync run
-writes both choices to both sides, and ends with 0 once nothing else is left.
+take 14 text merged`. To change it first, mend a copy and give the copy, by its path from the folder you are in:
+
+```
+$ cp /home/ada/.local/state/coduck/gh-sync/open/work/14-add-y/merged.md add-y.md
+$ coduck gh sync take 14 text add-y.md
+the next sync run writes the text of add-y.md to the text of 14-add-y and of acme/work#43
+```
+
+The next sync run writes both choices to both sides, and ends with 0 once nothing else is left.
 
 ## A project sync
 
