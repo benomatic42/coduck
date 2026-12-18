@@ -221,7 +221,9 @@ else `~/.local/state/coduck/gh-sync/`:
   last read of GitHub, the issue statuses of each repository, and the sync log, which only grows;
 - `configs/NAME.toml`, each sync config as it was registered;
 - `lock`, which one sync run holds at a time. A command that only reads, as `coduck gh sync list` and
-  `coduck gh sync show`, takes no lock.
+  `coduck gh sync show`, takes no lock;
+- `open/NAME/`, the folder of open items of each sync config, written anew after every sync run of it
+  ([What waits for you](#what-waits-for-you)).
 
 The folder is no part of a state repository: a machine that syncs files alone may have none, and a sync config runs
 on one machine, so it must not travel to the others on the remote. Nothing backs it up: `coduck state backup`, the
@@ -236,7 +238,101 @@ config had read GitHub; [the installation guide](../deploy/install.md) says what
 
 ## A sync run
 
-## Open items
+## What waits for you
+
+A sync run finishes the merge of every pair before it asks anything of you, as git finishes the merge of every
+file. It writes what needs no choice, and it leaves an **open item** for what does, so one conflict never keeps the
+other issues from syncing. An open item is always something that you can settle. There are six kinds, each with the
+mark that the sync prints for it:
+
+- `C`, **a conflict**: a sync attribute that both sides changed to different values, or that differs in a pair
+  that has no sync base yet, as one you paired by writing its `twin` field. Nothing is written for it. You settle it
+  by taking one side: `coduck gh sync take ISSUE ATTRIBUTE local`, or `github`, and for a text also a file of your
+  own.
+- `W`, **a merged text that waits**: a text that both sides changed and that merged by lines, in a sync config
+  with `text_merge = "confirm"` under `[sync]`. You settle it with `coduck gh sync take ISSUE text merged`, with
+  `local` or `github`, or with a file of your own.
+- `F`, **a failure that stays**: a write that GitHub or the local issue store refused, a twin that GitHub refused
+  to create, or a twin that the login of gh may not read. It is not tried again until one of the two sides changes.
+  Take the cause away, then `coduck gh sync retry ISSUE`.
+- `G`, **a twin that is gone**: a twin that was deleted on GitHub. Empty the `twin` field of the local issue to
+  get a new twin, or write another issue into it.
+- `H`, **a paired file that is no issue file any more**: a file that has a twin and whose header does not comply
+  any more, or an issue in CoDuck with a twin that CoDuck cannot read. Mend the header.
+- `T`, **a twin that is named twice**: an issue on GitHub that the `twin` fields of two or more local issues name.
+  Change or empty the fields until one local issue names it.
+
+`coduck gh sync run` and `coduck gh sync status` end with 3 while an open item remains.
+
+Some things are reported and are no open item. A text that merged by lines with `text_merge = "auto"`, the
+default, is written to both sides, and the sync run marks it `M` all the same, so that you can read what the merge
+made of it. A file under the pattern that is no issue file and has no twin, as a README, is named in the plan and
+in the report of every sync run, with what is wrong with it, and skipped; it changes no exit status.
+
+**The folder of open items.** After every sync run the sync writes a folder among its own files,
+`gh-sync/open/NAME/` in CoDuck's state folder, and `run` and `status` print its path. It is written anew as a
+whole each time, so it holds what the last sync run left and nothing older. It holds:
+
+- a file `STATUS`, with a line for each open item and for each thing the sync run did: the mark, the local issue,
+  its twin and the sync attribute, each after a blank, with a hyphen where there is none. Besides the six marks
+  above, `M` is a text that merged by lines and was written to both sides, `>` a sync attribute written to GitHub,
+  `<` one written locally, and `+` an issue created;
+- for each pair with a `C`, a `W` or an `M` on its text, a folder with four files: `local.md`, the local text,
+  `github.md`, the text on GitHub, `base.md`, the text of the sync base, and `merged.md`, the merge by lines of the
+  two, with the marks of git where they clash. A pair that has no sync base has an empty `base.md`. The folder of an
+  issue in CoDuck has its name, and that of a file the name of the file without `.md`, a hyphen and eight
+  characters made from its path.
+
+You can edit `merged.md`, or a copy of it, and give it to `take`.
+
+**`coduck gh sync status [-j] NAME`** prints the open items that the last sync run of NAME left, a line each with
+since when it waits, then the folder, and how each kind among them is settled. It ends with 3 while there is one,
+and with 0 otherwise. With `-j` it prints `format`, `config`, `folder` and `open_items`, each with its `kind`
+(`conflict`, `waits`, `failure`, `gone`, `not-issue-file` or `named-twice`), `local`, `github`, `attribute` and
+`since`.
+
+**`coduck gh sync diff [-j] ISSUE [ATTRIBUTE]`** prints, for one pair, the local value, the value on GitHub and the
+sync base of each sync attribute in which the two differ, or of the one you name. For a text it prints the merge by
+lines. It reads the local issue as it is now and its twin as the sync last read it, so it asks GitHub nothing.
+
+**`coduck gh sync take ISSUE ATTRIBUTE SIDE`** settles a conflict or a merged text that waits. SIDE is `local` or
+`github` for the value of that side, `merged` for the merge of a text that waits, or the path of a file that holds
+the text you made of the two. It records the choice, and the next sync run writes it to both sides. The text of a
+file is read when you type the command, so the file may go after.
+
+**`coduck gh sync retry ISSUE [ATTRIBUTE]`** makes the next sync run try again what failed for good for that pair,
+or for one sync attribute of it.
+
+ISSUE names the local issue of the pair: an issue in CoDuck as `coduck issue` names one, in full, by its id or by
+its words, in the current state repository; a file by its path, absolute or from the folder you are in. `status`
+and `diff` only read, and `take` and `retry` only record: none of the four needs gh, and all work while a sync run
+goes.
+
+**Settle a conflict, and approve a merged text.** A colleague renamed an issue on GitHub while you renamed it
+locally, and both of you edited the text of another, in a sync config with `text_merge = "confirm"`. The sync run
+carries everything else, leaves the two open items and ends with 3:
+
+```
+$ coduck gh sync status work
+sync config work: 2 open items
+C  12-fix-x  acme/work#41  title  since 2026-12-18T09:30:00+00:00
+W  14-add-y  acme/work#43  text   since 2026-12-18T09:30:00+00:00
+folder: /home/ada/.local/state/coduck/gh-sync/open/work
+C: a conflict. coduck gh sync diff ISSUE ATTRIBUTE prints both values and the sync base, and coduck gh sync take ISSUE ATTRIBUTE local, or github, takes one of them; for a text, a file of your own can take their place.
+W: a merged text that waits. coduck gh sync take ISSUE text merged takes the merge, and local, github or a file of your own takes another text.
+$ coduck gh sync diff 12 title
+12-fix-x and acme/work#41
+title
+  local   Fix x and y
+  github  Fix x, please
+  base    Fix x
+$ coduck gh sync take 12 title local
+the next sync run writes the local title of 12-fix-x to acme/work#41
+```
+
+The merge of the text is in `14-add-y/merged.md` of the folder. Read it, and take it as it is with `coduck gh sync
+take 14 text merged`, or edit it and give the file: `coduck gh sync take 14 text merged.md`. The next sync run
+writes both choices to both sides, and ends with 0 once nothing else is left.
 
 ## A project sync
 
