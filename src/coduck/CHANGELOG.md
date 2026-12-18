@@ -14,6 +14,28 @@ the fields of an issue file and how CoDuck writes a header. The package ships tw
 `coduck/stored/issuefile/1/`: `header.schema.json`, the JSON Schema of those fields, and `cases.json`, the cases
 that both of CoDuck's readers are tested on, so that a program of your own can be checked against them. CoDuck
 reads and writes headers as it did.
+**An issue** can hold three more fields in its header, each of which may be left out: `twin`, the issue on GitHub it
+is paired with, as `OWNER/NAME#N`; `assignees`, the people it is assigned to; and `milestone`. The format of the
+state repository stays 1: a version before 1.8.0 keeps the three as written and shows them among an issue's other
+fields.
+
+- `coduck issue set ISSUE twin OWNER/NAME#N` sets the twin, N being a number from 1 up, and the new command
+  `coduck issue unset ISSUE twin` empties it and prints `twin of issue NAME: none`.
+- `coduck issue add ISSUE assignees PERSON ...` and `coduck issue remove ISSUE assignees PERSON ...` change the
+  assignees, each a line of text as a label is.
+- No command sets the milestone: it is written by hand, or by `coduck gh sync`.
+- `coduck issue show` prints the three on lines of their own, where they hold a value, and its `-j` gives `twin`,
+  `milestone` and `assignees` for an issue that holds them. An issue that holds none of the three prints what it
+  printed before, with `-j` too. The page shows them under "The header of the file, as written".
+- A twin in another form than `OWNER/NAME#N`, two values or a value in brackets where the twin or the milestone
+  goes, and a milestone of blanks alone are problems of the issue's file, which `coduck state problems` lists: CoDuck
+  uses none of the fields of such a file and refuses to change it, as for a state it does not know, until the file is
+  mended by hand. A file that held a field of one of the three names before 1.8.0, for something of its own, is read
+  by these rules too: run `coduck state problems` after the upgrade.
+- The server takes them as it takes the other fields: `PUT /api/issues/NAME/twin` and
+  `PUT /api/issues/NAME/milestone` set a value, a `value` of null taking the twin away as it takes the origin of a
+  product away, `POST /api/issues/NAME/assignees` adds and removes assignees, and `POST /api/changes` takes all
+  three.
 
 ## 1.7.2, 2026-12-17
 

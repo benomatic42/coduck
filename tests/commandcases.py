@@ -85,6 +85,7 @@ TREE = tuple(
             "coduck issue show [-u] [-j] ISSUE",
             "coduck issue new [-p PRODUCT] [-s STATE] [-l LABEL] [-i PROJECT] [-c ISSUE] (-t TITLE [FILE] | FILE)",
             "coduck issue set ISSUE FIELD VALUE [VALUE ...]",
+            "coduck issue unset ISSUE FIELD",
             "coduck issue add [-b ITEM] ISSUE FIELD ITEM [ITEM ...]",
             "coduck issue remove ISSUE FIELD ITEM [ITEM ...]",
             "coduck issue move [-b ITEM] ISSUE FIELD ITEM",
