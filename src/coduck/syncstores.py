@@ -86,8 +86,8 @@ def text_of(raw: str, header: tasks.Header) -> str:
 
 
 def twin_of(found: tasks.Field | None) -> str | None:
-    """The twin that the field twin of a header names: its one value, where that is an issue on GitHub as
-    OWNER/NAME#N; None for a field that is not there or holds anything else."""
+    """The twin that the field twin of the header of a file names: its one value, where that is an issue on GitHub
+    as OWNER/NAME#N; None for a field that is not there or holds anything else."""
     return found.value if found is not None and found.value is not None and issues.TWIN.fullmatch(found.value) else None
 
 
@@ -131,6 +131,13 @@ def store_of(config: Config, repository: str | None) -> Store:
 # ==== the store of CoDuck
 
 
+def twin_in(header: tasks.Header) -> str | None:
+    """The twin that the header of an issue of CoDuck names, read as CoDuck reads the one value of a field, which a
+    list on lines of one item gives as well; None where it names none, or cannot be read."""
+    found = issues.held(header.get("twin"))
+    return found[1] if found is not None and issues.TWIN.fullmatch(found[1]) else None
+
+
 def held_by(thing: issues.Thing, attribute: str) -> object:
     """The value of a sync attribute, or the twin, that a usable issue of CoDuck holds, in its one form."""
     if attribute == "title":
@@ -139,7 +146,7 @@ def held_by(thing: issues.Thing, attribute: str) -> object:
         return text_of(thing.raw or "", thing.header)
     if attribute in SETS:
         return frozenset(thing.items(attribute))
-    return twin_of(thing.field("twin")) if attribute == "twin" else thing.value(attribute)
+    return twin_in(thing.header) if attribute == "twin" else thing.value(attribute)
 
 
 def nothing(snapshot: state.Snapshot) -> None:
@@ -185,7 +192,7 @@ class CoduckStore:
             thing = cat.things["issue"][name]
             stamp = issues.changed_of(cat, thing)
             changed = 0.0 if stamp is None else float(common.seconds(stamp.at))
-            twin = twin_of(thing.header.get("twin"))
+            twin = twin_in(thing.header)
             if thing.usable:
                 values = {attribute: held_by(thing, attribute) for attribute in VALUES}
                 found.append(Local(name, twin, values, None, changed, thing.value("product"), frozenset(cat.projects_of.get(name, ())), False))
@@ -195,7 +202,7 @@ class CoduckStore:
 
     def twin_now(self, local: str) -> str | None:
         thing = self.catalog().things["issue"].get(local)
-        return None if thing is None else twin_of(thing.header.get("twin"))
+        return None if thing is None else twin_in(thing.header)
 
     def text(self, local: str) -> str:
         thing = issues.found_thing(self.catalog(), "issue", local)
@@ -223,20 +230,16 @@ class CoduckStore:
         that is another by then is merged by lines by CoDuck, and skipped only where the two clash. Answers the
         value read back."""
         self.here()
-        if attribute in SETS:
-            changes = self.set_changes(local, attribute, over, frozenset(many(attribute, value)))
-        elif attribute == "text":
-            text = one(attribute, value)
-            changes = [self.made_over(local, attribute, None, lambda thing: issues.set_text_change("issue", local, text, over=(thing.text or "") if held_by(thing, "text") == over else one("text", over)))]
-        elif attribute == "title":
-            title = one(attribute, value)
-            changes = [self.made_over(local, attribute, over, lambda thing: issues.set_value_change("issue", local, "title", title, over=thing.title))]
-        elif attribute in ("state", "milestone"):
-            new = None if value is None else one(attribute, value)
-            changes = [self.made_over(local, attribute, over, lambda thing: issues.set_value_change("issue", local, attribute, new, over=thing.value(attribute) or ""))]
-        else:
+        if attribute not in VALUES:
             raise ValueError(f"the store of CoDuck writes no {attribute}")
-        self.written(changes)
+        if attribute in SETS:
+            self.written(self.set_changes(local, attribute, over, frozenset(many(attribute, value))))
+        elif attribute == "text":
+            text, base = one(attribute, value), one(attribute, over)
+            self.written([self.made_over(local, attribute, over, lambda thing: issues.set_text_change("issue", local, text, over=(thing.text or "") if held_by(thing, "text") == base else base))])
+        else:
+            new = None if value is None else one(attribute, value)
+            self.written([self.made_over(local, attribute, over, lambda thing: issues.set_value_change("issue", local, attribute, new, over=(thing.title if attribute == "title" else thing.value(attribute)) or ""))])
         return held_by(issues.changeable(self.catalog(), "issue", local), attribute)
 
     def write_twin(self, local: str, over: str | None, twin: str | None) -> None:
@@ -558,8 +561,8 @@ class FilesStore:
     def rewritten(self, local: str, attribute: str, over: object, value: object) -> File:
         """Rules 705, 708 and 709: the file at the path written with one sync attribute or its twin changed, from
         the bytes the store read: refused for a file that is no issue file or would be none after, and skipped
-        where the file holds another value than `over` or changed since it was read. Answers the file as it reads
-        after."""
+        where the file holds another value than `over` or changed since it was read. A value the file holds already
+        writes nothing. Answers the file as it reads after."""
         was = self.basis(local)
         file = self.parsed(local, was[0])
         if file.raw is None or file.problem is not None:
@@ -576,7 +579,8 @@ class FilesStore:
             raise common.Refused(f"{local} would be no issue file: {after.problem}")
         if attribute == "text" and issues.title_line(file.raw, file.header) is None and issues.title_line(raw, after.header) is not None:
             raise common.Refused(f"the text holds a heading of level one, and {local} has no title, so it would become its title")
-        self.replaced(local, was, data)
+        if data != was[0]:
+            self.replaced(local, was, data)
         return after
 
     def replaced(self, local: str, was: tuple[bytes, int], data: bytes) -> None:

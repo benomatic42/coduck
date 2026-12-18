@@ -342,17 +342,22 @@ def test_a_write_to_a_file_changes_what_it_names_and_keeps_every_other_byte(tmp_
     assert expected == issue_file("owner: 'Team \"A\" '", "state: in progress", "links:", "  - https://example.test/a", "estimate: 3", "assignees:", "  - eva", body="Kept above the title.\n\n# The second\n\nA new text.\n\nIn two paragraphs.\n")
 
 
-def test_a_write_to_a_file_keeps_the_mode_of_the_file(tmp_path):
-    """Rule 709: the file written in the place of the old one has the permissions the old one had."""
+def test_a_write_to_a_file_keeps_the_mode_of_the_file_and_a_value_it_holds_writes_nothing(tmp_path):
+    """Rule 709: the file written in the place of the old one has the permissions the old one had, and a write of
+    the value the file holds leaves the file as it is, its time of modification too. A store that did not read the
+    file writes it over the bytes it holds then."""
     folder = folder_of(tmp_path, {"1-first.md": FIRST})
     path = folder / "1-first.md"
     path.chmod(0o640)
+    os.utime(path, (WHEN, WHEN))
     store = files_store(folder)
-    store.read()
 
-    store.write(str(path), "state", "todo", "paused")
+    same = store.write(str(path), "state", "todo", "todo")
+    untouched = path.stat().st_mtime
+    other = store.write(str(path), "state", "todo", "paused")
 
-    assert path.stat().st_mode & 0o777 == 0o640
+    assert (same, untouched, other) == ("todo", float(WHEN), "paused")
+    assert (path.stat().st_mode & 0o777, path.read_text()) == (0o640, FIRST.replace("state: todo", "state: paused"))
 
 
 def test_a_write_through_a_link_writes_the_file_it_leads_to(tmp_path):
@@ -560,6 +565,7 @@ FILES = sf.PRODUCTS | {
     "issues/1-a.md": sf.issue("A", state="todo", text=TEXT, labels=["bug", "ui"], assignees=["eva"], milestone="1.8.0", twin="acme/work#3", children=["3-c"]),
     "issues/2-b.md": sf.issue("B", product="2-coducks-page"),
     "issues/3-c.md": sf.issue("C", state="proposed"),
+    "issues/5-e.md": sf.issue("E", state="paused", twin=["acme/work#5"]),
     "issues/4-d.md": "# D, with no header\n",
     "projects/1-board.md": sf.project("Board", issues=["1-a", "2-b"]),
     "projects/2-other.md": sf.project("Other", issues=["1-a"]),
@@ -590,9 +596,9 @@ BY_THE_SYNC = ("gh-sync", ("Role: agent", f"Coduck: {VERSION}"))
 
 def test_the_store_of_coduck_gives_every_issue_with_its_values_its_twin_its_boards_and_its_last_commit(isolated):
     """Rules 711 and 712: every issue of the state repository is a local issue named by its name, with its sync
-    attributes, its twin as written, its product, the projects whose issues name it, never through an issue it is a
-    part of, and the time of the last commit that changed its file. An issue that CoDuck cannot read has no sync
-    attributes and says what is wrong with it."""
+    attributes, its twin as CoDuck reads the field, a list on lines of one item among it, its product, the projects
+    whose issues name it, never through an issue it is a part of, and the time of the last commit that changed its
+    file. An issue that CoDuck cannot read has no sync attributes and says what is wrong with it."""
     where = sf.state_path(isolated)
     sf.seed(isolated, FILES)
     sf.hand_commit(where, {"issues/2-b.md": sf.issue("B, renamed", product="2-coducks-page")})
@@ -606,6 +612,7 @@ def test_the_store_of_coduck_gives_every_issue_with_its_values_its_twin_its_boar
         Local("2-b", None, {"title": "B, renamed", "text": "", "state": "inbox"} | EMPTY, None, float(sf.T1), "2-coducks-page", frozenset({"1-board"}), False),
         Local("3-c", None, {"title": "C", "text": "", "state": "proposed"} | EMPTY, None, float(sf.T0), "1-coduck", frozenset(), False),
         Local("4-d", None, None, "line 1: an issue's file opens with a header: its fields between two lines of three hyphens", float(sf.T0), None, frozenset(), False),
+        Local("5-e", "acme/work#5", {"title": "E", "text": "", "state": "paused"} | EMPTY, None, float(sf.T0), "1-coduck", frozenset(), False),
     ]
     assert store.text("1-a") == TEXT
 
@@ -716,8 +723,8 @@ def test_a_new_issue_in_coduck_is_made_as_issue_new_makes_one_with_its_twin_in_t
     by_command = issues.create_issue(common.Writer("someone", common.AGENT), "Read the record once", "First.\n\nSecond.", "2-coducks-page", "todo", ["bug", "ui"])["name"]
     extra = "assignees:\n  - eva\nmilestone: 1.8.0\ntwin: acme/work#7\n"
 
-    assert (name, by_command) == ("5-read-the-record-once", "6-read-the-record-once")
-    assert [ef.subject(where, sha) for sha in made] == ["create issue 5-read-the-record-once"]
+    assert (name, by_command) == ("6-read-the-record-once", "7-read-the-record-once")
+    assert [ef.subject(where, sha) for sha in made] == ["create issue 6-read-the-record-once"]
     assert written_by(where, made[0]) == BY_THE_SYNC
     assert sf.file_at(where, f"issues/{name}.md") == sf.issue("Read the record once", product="2-coducks-page", state="todo", text="First.\n\nSecond.", labels=["bug", "ui"], assignees=["eva"], milestone="1.8.0", twin="acme/work#7")
     assert sf.file_at(where, f"issues/{name}.md").replace(extra, "") == sf.file_at(where, f"issues/{by_command}.md")
