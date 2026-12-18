@@ -101,12 +101,13 @@ machine that shares the state repository through its remote, and run no server o
   the state, the labels, the assignees and the milestone of an issue, for issues in CoDuck its comments, and for a
   project sync whether it is in the project. At a terminal it prints its plan and asks `Write this? [y/N]` before
   it writes; where standard input is no terminal, as for an agent or a script, it prints the plan, writes nothing
-  and ends with 3; with `-y` it writes without asking and goes round until nothing is left to write. It then prints
-  its report. It ends with 0 where nothing is left and with 3 where something is, as a conflict, a write that
-  failed or creates beyond the 400 of an hour, and is refused, with 1, while another sync run goes on the machine,
-  where gh cannot reach the repository or the GitHub Project, where the product, the project or the folder of the
-  files is gone, and while another state repository is the current one. `coduck gh sync plan [-j] NAME` prints what
-  a sync run would do, with a link to look at the issues it would create, and writes nothing.
+  and ends with 3 where the plan holds a write; with `-y` it writes without asking and goes round until nothing is
+  left to write. It then prints its report. It ends with 0 where nothing is left and with 3 where something is, as a
+  conflict, a write that failed or creates beyond the 400 of an hour, and is refused, with 1, while another sync run
+  goes on the machine, where gh cannot reach the repository or the GitHub Project, where the product, the project or
+  the folder of the files is gone, and while another state repository is the current one.
+  `coduck gh sync plan [-j] NAME` prints what a sync run would do, with a link to look at the issues it would
+  create, and writes nothing.
   `coduck gh sync log [-j] [-s TIME] NAME` prints the sync log, every step of every sync run; a sync run that was
   cut off is finished from it by the next one, so that no issue is created twice. `coduck gh sync new` prints the
   plan of a first sync run after the line of the registration, or, where that plan cannot be made just then, a line
