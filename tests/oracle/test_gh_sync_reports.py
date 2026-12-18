@@ -370,6 +370,31 @@ def test_a_sync_run_that_cannot_look_up_an_open_create_names_the_step_and_ends_w
     assert len([one for one in sync.github.requests() if one.op == "create"]) == 1
 
 
+def test_a_sync_run_that_plans_nothing_over_a_create_in_doubt_keeps_the_open_items_as_they_were(sync, isolated, tmp_path):
+    """A sync run that cannot look up an open create plans nothing, so it works out no open items of its own: its
+    report holds those that the sync run before left, each with the time since which it waits, and they stay the
+    open items of the sync config. Here a conflict waits when the create of a second issue is cut off. The sync run
+    that ends with 1 names the conflict as the one before left it, and it is an open item still after that sync
+    run, which wrote nothing to the pair."""
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents")})
+    twin = f"{REPO}#1"
+    report(sync, tmp_path, status=(0,))
+    sync.github.edit(twin, title="Fold accents and case")
+    edited(store, "1-fold-accents", issue("Fold all accents", twin=twin))
+    waiting = report(sync, tmp_path, status=(3,))["open_items"]
+    edited(store, "2-sort-by-date", issue("Sort by date"))
+    sync.github.cut("create", "after")
+    cut = run(sync, tmp_path, "-y")
+    sync.github.refuse("created", 500, "Server Error", times=3)
+
+    found = report(sync, tmp_path, status=(1,))
+    kept = syncdb.Db().open_items(NAME)
+
+    assert (cut.status, [(item["kind"], item["local"], item["github"], item["attribute"], bool(item["since"])) for item in waiting]) == (KILLED, [("conflict", "1-fold-accents", twin, "title", True)])
+    assert ([one["step"] for one in found["failures"]], found["open_items"], kept) == (["create-github"], waiting, waiting)
+    assert (text_of(store, "1-fold-accents"), sync.github.state_of(twin)["title"]) == (issue("Fold all accents", twin=twin), "Fold accents and case")
+
+
 def test_any_open_step_that_a_sync_run_could_not_finish_is_named_and_ends_it_with_1(sync, isolated, tmp_path, monkeypatch, capsys):
     """What says that an open step could not be finished is one function of a sync run, for a step of any kind:
     it writes an entry of this sync run that repeats what the step says of itself, with why, and the report, which is
