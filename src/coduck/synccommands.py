@@ -382,8 +382,13 @@ class Setup:
 
     def project(self, spec: str) -> None:
         """Reads a GitHub Project with its items and shows its issues by repository and what a project sync leaves
-        out; refused where gh cannot read it or its login may not change it."""
+        out; refused where gh cannot read it or its login may not change it. Rule 843: where the answers of GitHub
+        name the scopes of the login and project is none of them, it is refused in the sentence of new before
+        GitHub is asked for the GitHub Project, whose answer would say the same at length."""
         login = self.login()
+        scopes = self.github.scopes()
+        if scopes is not None and "project" not in scopes:
+            raise common.Refused(syncrun.NO_SCOPE.format(login=login, project=spec))
         ident, title, may = syncrun.answered(f"the GitHub Project {spec} as {login}", lambda: self.github.project(spec))
         if not may:
             raise Again(f"{login}, the login of gh, may not change the GitHub Project {spec}, which a project sync needs.")

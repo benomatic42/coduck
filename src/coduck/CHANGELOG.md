@@ -119,7 +119,8 @@ machine that shares the state repository through its remote, and run no server o
   first sync run would create on each side with the links of `plan`, asks once more for a public repository, and
   writes nothing before the yes to `Register it?`: after it, it makes a local project you asked for, writes the
   file and registers the sync config. It is refused where its input is no terminal, so a script or an agent writes
-  the file and uses `new`.
+  the file and uses `new`. Where gh lacks the scope `project` for a GitHub Project, it says so in one sentence,
+  which names `gh auth refresh -s project`, and asks again.
 - An assignee is the same text on both sides, locally a name and on GitHub a login. In CoDuck your own name stands
   for a login: the one that `username` names under `github` in the sync config, or the login gh runs as. That
   login written as a local assignee is you as well, so it reaches the twin and nobody is named twice. Rows

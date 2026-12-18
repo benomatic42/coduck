@@ -173,6 +173,10 @@ def writable(github: syncgithub.GitHub, login: str, repo: str) -> syncgithub.Rep
     return found
 
 
+# Rule 777: what a login of gh without the scope project is told, by coduck gh sync new and by coduck gh sync setup.
+NO_SCOPE = "{login}, the login of gh, lacks the scope project, which a project sync needs to read and write the GitHub Project {project}; gh auth refresh -s project gives it"
+
+
 def reviewer_of(config: Config) -> str | None:
     """Rule 780: the reviewer's name, which stands for a login in a sync config for CoDuck; None for files, which
     have no such name, and where the settings name no reviewer."""
@@ -297,7 +301,7 @@ def registration(name: str, raw: bytes, replaces: str | None, making: str | None
     alike(others, lambda other: reviewer_clash(config, other, reviewer, login))
     scopes = github.scopes()
     if config.github_project is not None and scopes is not None and "project" not in scopes:
-        raise common.Refused(f"{login}, the login of gh, lacks the scope project, which a project sync needs to read and write the GitHub Project {config.github_project}; gh auth refresh -s project gives it")
+        raise common.Refused(NO_SCOPE.format(login=login, project=config.github_project))
     for spec in named_projects(config):
         found = answered(f"the GitHub Project {spec}", lambda spec=spec: github.project(spec), "; the GitHub sync makes no GitHub Project")
         if spec == config.github_project and not found[2]:

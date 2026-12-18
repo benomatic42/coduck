@@ -1087,7 +1087,8 @@ again.
    it shows the login that gh runs as and what is there: for a repository whether it is private or public, how many
    issues it holds, what that login may do in it, its issue statuses and the labels that its issues carry; for a
    GitHub Project its issues by repository, and the pull requests, the drafts and the items that login may not see,
-   which a sync leaves out.
+   which a sync leaves out. Where gh lacks the scope `project`, it says so in one sentence, which names
+   `gh auth refresh -s project`, and asks again.
 3. Its counterpart on the other side, in the same way. For a local project that is missing, choose "a new project":
    `setup` asks for its title and its product. It makes no product, no repository and no GitHub Project.
 4. Where a new issue is made, where that is still open: for a project sync the repository of a new twin, by default

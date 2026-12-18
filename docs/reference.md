@@ -2971,7 +2971,9 @@ order, each left out where the answers so far settled it:
   where gh cannot read it, where its issues are turned off, and where that login may neither push to it nor triage
   its issues. For a GitHub Project it shows the title, the number of its issues by repository, and how many pull
   requests, drafts and items that the login may not see it leaves out; it is not taken where gh cannot read it or
-  that login may not change it.
+  that login may not change it. Where the answers of GitHub name the scopes of the login and `project` is none of
+  them, `setup` asks GitHub nothing about the GitHub Project: it says so in the sentence that `new` refuses such a
+  sync config with, which names `gh auth refresh -s project`, and asks again.
 - On this machine: `Where do its issues go on this machine?` after a repository or a GitHub Project, with a product
   or a project in CoDuck as the default and a folder of Markdown files as the other option, or `Where are the local
   issues?` for a user who starts here, with a product in CoDuck as the default. Where CoDuck holds no product here,

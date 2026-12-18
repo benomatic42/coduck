@@ -1554,6 +1554,10 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   asked for is not there when those checks run, so `registration` is given its name (`making`), and the check that
   the project of a project sync is there takes that one as there (`syncrun.state_repository`); no look can read
   the board of a project that is not there, so setup says that its board starts empty in the place of the plan.
+  A GitHub Project is not read where the answers of GitHub name the scopes of the login of gh and `project` is
+  none of them (rule 843): `Setup.project` refuses it first, in `syncrun.NO_SCOPE`, the one sentence that
+  `registration` refuses such a sync config with, so that setup prints nothing of the answer of GitHub, which
+  says the same once for each field it asked for, and asks its question again.
   Only after the yes it
   makes that project, by the maker of `coduck project new` under the command user's name, with the name it gave it
   in the sync config, then writes the file, which it never writes over, runs `syncrun.registration` again on the

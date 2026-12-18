@@ -16,6 +16,7 @@ import select
 import signal
 import sqlite3
 import subprocess
+import termios
 import time
 from collections.abc import Sequence
 from dataclasses import replace
@@ -300,3 +301,78 @@ def test_an_interrupt_at_the_question_of_a_sync_run_ends_it_with_130_and_one_lin
     assert in_json == (130, "", planned.out + QUESTION + "\n" + INTERRUPTED)
     assert (database(), sync.github.holds(), sf.main(store)) == before
     assert [one.op for one in sync.github.requests()[mark:] if one.method != "GET" and one.op != "statuses"] == []
+
+
+# Rules 843 and 844: what coduck gh sync setup says at its questions.
+
+PROMPT = "> "
+BOARD = "orgs/acme/projects/7"
+NO_SCOPE = "  {login}, the login of gh, lacks the scope project, which a project sync needs to read and write the GitHub Project {project}; gh auth refresh -s project gives it\n"
+
+
+class Setup:
+    """coduck gh sync setup at a pseudo terminal that does not echo: what it printed before each question, and the
+    answers typed. A setup whose question does not come within a minute is killed."""
+
+    def __init__(self, sync: gs.Sync, cwd: Path) -> None:
+        self.typed, slave = pty.openpty()
+        quiet = termios.tcgetattr(slave)
+        quiet[3] &= ~termios.ECHO
+        termios.tcsetattr(slave, termios.TCSANOW, quiet)
+        self.proc = subprocess.Popen(gh.syncing("gh", "sync", "setup"), cwd=cwd, env=environment({**sync.stand_in.env()}), stdin=slave, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+        os.close(slave)
+        self.out = ""
+
+    def answers(self, *script: tuple[str, str]) -> list[str]:
+        """Answers each question of the script, which names how its line starts; gives what setup printed since the
+        answer before, up to the prompt of each."""
+        assert self.proc.stdout is not None
+        blocks = []
+        for starts, answer in script:
+            read = len(self.out)
+            end = time.monotonic() + 60
+            while not self.out.endswith(PROMPT):
+                ready, _, _ = select.select([self.proc.stdout], [], [], max(end - time.monotonic(), 0))
+                data = os.read(self.proc.stdout.fileno(), 65536) if ready else b""
+                if not data:
+                    self.proc.kill()
+                    raise AssertionError(f"the question {starts!r} did not come; setup printed:\n{self.out}")
+                self.out += data.decode()
+            block = self.out[read : -len(PROMPT)]
+            asked = next((line for line in reversed(block.splitlines()) if line and not line.startswith(" ")), "")
+            assert asked.startswith(starts), f"the question {starts!r} did not come, but {asked!r}; setup printed:\n{self.out}"
+            blocks.append(block)
+            self.out += "\n"
+            os.write(self.typed, f"{answer}\n".encode())
+        return blocks
+
+    def stopped(self) -> int:
+        """Ends the input of setup, which then ends with nothing written; gives its exit status."""
+        os.write(self.typed, b"\x04")
+        try:
+            self.proc.communicate(timeout=60)
+        finally:
+            self.proc.kill()
+            os.close(self.typed)
+        return self.proc.returncode
+
+
+@pytest.mark.parametrize("scopes", ["repo", "repo, read:project"])
+def test_setup_names_the_scope_that_gh_lacks_for_a_github_project_and_asks_again(sync, isolated, tmp_path, scopes):
+    """Rule 843: where the answers of GitHub name the scopes of the login of gh and project is none of them, setup
+    says so at the question of the GitHub Project, in the one sentence that coduck gh sync new refuses such a sync
+    config with, which names gh auth refresh -s project, and asks its question again. It does not ask GitHub for
+    the GitHub Project, so it prints nothing of what GitHub would answer."""
+    gs.seeded(isolated)
+    sync.github.repo(REPO)
+    sync.github.project(BOARD, "Roadmap")
+    sync.github.account(scopes=scopes)
+    setup = Setup(sync, tmp_path)
+
+    said = setup.answers(("Where do you start?", "1"), ("Which repository or GitHub Project?", BOARD), ("Which repository or GitHub Project?", BOARD), ("Which repository or GitHub Project?", REPO), ("Where do its issues go on this machine?", ""))
+    ended = setup.stopped()
+
+    assert said[2] == said[3] == NO_SCOPE.format(login=LOGIN, project=BOARD) + f"Which repository or GitHub Project? gh runs as {LOGIN}.\n"
+    assert said[4].startswith("  private, no issues yet.")
+    assert ([one.op for one in sync.github.requests() if one.op in ("project", "items")], "GitHub answered" in setup.out, ended) == ([], False, 1)
+
