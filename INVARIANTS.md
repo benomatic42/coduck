@@ -966,7 +966,13 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   (rule 663), and a pair without a sync base writes nothing where its issues differ (rule 661). An issue on GitHub
   is in the sync set by the address it has now and by the attribute value mappings of the repository it is in: the
   filter of both sides passes it where it holds a value that the mapping counts as the same as a local value the
-  filter names (rule 667), while the GitHub filter is compared with the values an issue read on GitHub holds. A
+  filter names (rule 667), while the GitHub filter is compared with the values an issue read on GitHub holds.
+  Every filter, that of both sides, the local one and the one of GitHub, names a label and a login, of an assignee
+  or of the author of an issue, without regard to case, as the merge compares them and through the same
+  `syncconfig.folded` (rules 810 and 811): a local issue labelled `bug` and its twin labelled `Bug` pass the same
+  filter, so the two issues of a pair never fall into different sets over the case of a letter, also where the
+  World holds no attribute value mapping of the twin's repository. A state, a milestone and a project a filter
+  names as they are written. A
   plan knows no issue status by its name, so the sync run that builds the World gives the `state` of that filter
   in those values, the ids of issue statuses or the words of `syncvalues.PLAIN`, and a filter that still held the
   names would pass no issue. The local keys and the addresses have one order, a run of digits read as its number
