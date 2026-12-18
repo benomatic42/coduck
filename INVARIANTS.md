@@ -907,6 +907,29 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   retiring keeps the pairs and the sync log. `gh sync list`, `gh sync show` and `gh sync retire` run no gh, read no
   screen name and take no lock, so that they work while a sync run goes (rule 725), and every command of
   `coduck gh sync` but `run`, `status` and `watch` ends with 0, 1 or 2 (rule 726).
+- The plan of a sync run is a function of its World alone (`syncplan.plan`, rules 655 to 669): the local issues of
+  one local issue store, the issues on GitHub that a look read, the pairs of that store in the pairs cache, the
+  attribute value mappings of each repository, the choices of the user, the failures that stay and what the open
+  steps of other sync configs name. It reads nothing and writes nothing, so that `plan` shows what `run` would do,
+  and the sync run that builds the World takes the steps in the order the plan gives them (rule 668): the edits of
+  the pairs cache, the creates on GitHub, the creates of local issues, then each pair by itself, then the project
+  of a project sync, then the comments. The twin fields are the truth (rule 657): a local issue and an issue on
+  GitHub are a pair exactly when the field of the local issue names the issue on GitHub, which `syncplan.read_pairs`
+  reads by the seven rows of the design, the first that fits holding, as the table of `tests/syncpaircases.py`
+  gives them. The pairs cache makes no pair and keeps none that no field names, but for a file that is there, is no
+  issue file and has no twin field that can be read; it adds the sync base and where each local issue was, by which
+  a renamed file keeps its pair. A sync run plans for its own local issue store alone (rule 655). Local issues
+  that name one twin are in no set, with that twin, and nothing of the pairs cache changes for them (rule 656). An
+  issue gets a counterpart only while it has none (rule 662), a pair is merged where one of its two issues is in a
+  sync set (rule 663), and a pair without a sync base writes nothing where its issues differ (rule 661). An issue
+  on GitHub is in the sync set by the address it has now and by the attribute value mappings of the repository it
+  is in: the filter of both sides passes it where it holds a value that the mapping counts as the same as a local
+  value the filter names (rule 667), while the GitHub filter is compared with the values an issue read on GitHub
+  holds, so the sync run that builds the World gives that filter's `state` in those values. A step of a create
+  holds where it creates and no values, which the sync run takes from the side it reads just before it creates.
+  Each kind of step is a part of its own that `plan` calls, as `membership_steps` and `comment_steps` are, and the
+  words `conflict`, `waits` and `merged` stand in the sync log alone: a plan holds the first two as open items, and
+  what moves a sync base without a write is no step either, which `syncplan.merges` gives.
 
 ## `coduck upgrade`
 
