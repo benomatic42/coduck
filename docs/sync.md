@@ -96,6 +96,32 @@ local = "done"
 github = "Done"
 ```
 
+A sync config with each of the three filters written out. It syncs the issues that carry the label `python`, on
+either side; of the local issues those in `todo` or `in progress` alone; and of the issues of the repository
+those alone that `ada` or `octocat` opened:
+
+```toml
+format = 1
+
+[product.coduck]
+product = "5-work"
+
+[product.coduck.filters]
+state = ["todo", "in progress"]
+
+[product.github]
+repo = "acme/work"
+
+[product.github.filters]
+author = ["ada", "octocat"]
+
+[sync.filters]
+labels = { any = ["python"] }
+```
+
+The local filter stands under `coduck`, or under `files` for a folder of files, the GitHub filter under `github`,
+and the filter of both sides under `sync`.
+
 A sync config is registered under a name and never changes after that: it is known by its name and by a digest of
 the bytes of its file. To change what is synced, you write a new file and register it in the place of the old one.
 The file you registered from is yours to keep where you keep such things: on a new machine, registering it again

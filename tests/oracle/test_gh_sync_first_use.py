@@ -28,7 +28,8 @@ import pytest
 import ghfixtures as gh
 import ghsyncfixtures as gs
 import statefixtures as sf
-from coduck import syncdb, tasks
+import syncconfigcases as sc
+from coduck import syncconfig, syncdb, tasks
 from coduck.syncvalues import Base
 from conftest import REVIEWER, environment
 
@@ -467,3 +468,29 @@ def test_setup_names_no_default_filter_where_the_local_filter_names_a_state(sync
 
     assert said[10].startswith(f"  2 of the 4 issues of {PRODUCT} are in the sync set.\n  0 of the 0 issues of {REPO} are in the sync set.\n")
     assert ("default filter" in "".join(said), ended) == (False, 1)
+
+
+# Rule 845: the page on the sync shows a whole sync config with the three filters.
+
+SYNC_PAGE = Path(__file__).resolve().parents[2] / "docs" / "sync.md"
+SHOWN_AFTER = "A sync config with each of the three filters written out"
+
+
+def test_the_page_on_the_sync_shows_a_whole_sync_config_with_each_of_the_three_filters():
+    """Rule 845: docs/sync.md shows one whole sync config in which each of the three filters is written out, so
+    that nobody has to guess the names of their tables. It is one of the sync configs that the table of the tests
+    holds as taken, byte for byte, and reads as the sentence above it says: the filter of both sides names a
+    label, the local filter two states, and the GitHub filter two authors."""
+    after = SYNC_PAGE.read_text().partition(SHOWN_AFTER)
+    shown = after[2].partition("```toml\n")[2].partition("```\n")[0]
+
+    config = syncconfig.checked(syncconfig.parsed(shown), Path("/home/ada"))
+
+    assert after[1] and shown == sc.THREE_FILTERS
+    assert sc.THREE_FILTERS in [case.text for case in sc.TAKEN]
+    assert (config.both, config.local, config.github) == (
+        syncconfig.Filter(labels=syncconfig.Choice(False, ("python",))),
+        syncconfig.Filter(state=("todo", "in progress")),
+        syncconfig.Filter(author=("ada", "octocat")),
+    )
+    assert [table in shown for table in ("[sync.filters]", "[product.coduck.filters]", "[product.github.filters]")] == [True] * 3

@@ -946,7 +946,9 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   they write for it differs in case alone, which a sync run writes nowhere; a milestone and a state are compared as
   written (rules 810 and 811). It compares the rows and the built-in table of states alone: the login that the
   reviewer's name stands for in CoDuck, `username` or the login that gh runs as, is no row, and gh's login is known
-  to the caller of `clash` alone, so `clash` does not compare it.
+  to the caller of `clash` alone, so `clash` does not compare it. The page `docs/sync.md` shows one whole sync
+  config with each of the three filters written out (rule 845), which is `THREE_FILTERS` of
+  `tests/syncconfigcases.py` byte for byte, a sync config the table holds as taken: change the two together.
 - One sync attribute of one pair is merged by `syncvalues.merge`, a function of its own values alone (rules 643 to
   653): the local value, the value on GitHub and the sync base. The base keeps both halves (`Base`), the value each
   side held when the two were last equal, and each side is compared with its own half, so nothing is ever translated
