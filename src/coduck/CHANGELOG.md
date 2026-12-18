@@ -3,6 +3,36 @@
 What changed in each version for someone who runs the `coduck` command, newest first. `coduck changes` prints the
 section of the version installed, and `coduck changes -s X.Y.Z` every section after version X.Y.Z.
 
+## 1.8.1, 2026-12-18
+
+1.8.0 was never published, so 1.8.1 is the first release with the GitHub sync and with comments in format 3. The
+section of 1.8.0 below says what came with them and holds for 1.8.1 as it is written, and `coduck changes -s 1.7.2`
+prints both sections. Beside that, 1.8.1 mends one thing: a machine that upgrades after another machine on the
+remote of its state repository did meets no refusal. No command changed, and 1.8.0 and 1.8.1 read and write the same
+state.
+
+**`coduck state migrate`**, which `coduck upgrade` runs:
+
+- Where the state repository has a remote, the migration fetches it and first takes in what the remote holds
+  further than this machine, as the server does: `main`, a review, a ref of comments or the pins that the remote
+  holds at a commit which comes after the one here. It pushes nothing. On a machine that upgrades after another
+  machine of its remote did, the remote holds each ref of comments one commit further, in format 3 already, and the
+  migration prints `took 83 refs of comments in from the remote of the state repository` and then `every review and
+  every ref of comments of the state repository is in the format this version reads`. `coduck upgrade` goes on and
+  starts the server. The migration of 1.8.0 refused each of those refs there, as `REF here is not what the remote
+  holds`, and the upgrade left the server stopped.
+- The line of what was taken in names `main` and the reviews too where the remote moved them, as `took main, 1
+  review and 83 refs of comments in from the remote of the state repository`. It is left out where nothing was taken
+  in, as on the first machine that upgrades and on a machine without a remote. What is still in an older format
+  after the taking in, as the comments of an issue that the remote does not hold, is rewritten as before, with its
+  line `brought 2 refs of comments to format 3 in the state repository`.
+- Refused still, with nothing rewritten, is a ref that the migration would rewrite and that differs from the remote
+  after the taking in. Its line now says how the two stand: `REF here holds commits that the remote lacks; start the
+  server of the version that wrote them, so that it pushes them, or mend it by hand, then run coduck state migrate
+  again`; `REF here and at the remote each hold commits that the other lacks; mend it by hand, then run coduck state
+  migrate again`; or, for a ref that a hand moved back here, `REF at the remote holds commits that this state
+  repository lacks, and they could not be taken in; mend it by hand, then run coduck state migrate again`.
+
 ## 1.8.0, 2026-12-18
 
 `coduck gh sync` keeps a set of local issues, those of a product or of a project in CoDuck or those in a folder of

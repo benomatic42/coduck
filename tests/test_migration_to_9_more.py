@@ -1,5 +1,7 @@
 """Paths of the step to format 9, rule 361, that the oracle leaves to the build: the copies of what the remote holds,
-a remote never pushed to, what the fetch writes and leaves out, a remote the fetch no longer finds, the base of a
+a remote never pushed to, what the fetch writes and leaves out, a remote the fetch no longer finds, a ref the remote
+holds further that cannot be taken in, a taking in where the state repository has no log of actions yet, the line of
+what was taken in for each family of refs, the base of a
 remote tracking branch as each remote shortens it and as the record's clone names its remote, the span of a review an
 older version merged or closed, a run stopped at its transaction, a backup of the migrated state and its restore, and
 the words for a review of format 8 kept in a clone."""
@@ -162,6 +164,9 @@ def test_a_ref_the_remote_lost_after_a_refused_run_is_migrated_by_the_next(repo,
     g.git(store, "config", "remote.origin.url", str(remote))
     elsewhere = g.git(store, "commit-tree", f"{tip}^{{tree}}", "-p", tip, input="reply by agent\n\nRole: agent\nCoduck: 1.4.1\n").strip()
     g.git(store, "push", "-q", str(remote), f"{elsewhere}:{ref}")
+    # A write here that the remote lacks, so that the two parted and the run takes nothing in.
+    here = g.git(store, "commit-tree", f"{tip}^{{tree}}", "-p", tip, input="reply by Eva\n\nRole: reviewer\nCoduck: 1.4.1\n").strip()
+    g.git(store, "update-ref", ref, here, tip)
     refused = coduck(tmp_path, "state", "migrate")
     g.git(remote, "update-ref", "-d", ref)
 
@@ -169,8 +174,57 @@ def test_a_ref_the_remote_lost_after_a_refused_run_is_migrated_by_the_next(repo,
 
     assert refused.status == 1, refused.out
     assert again.status == 0, again.err
-    assert g.commit_info(store, g.commit_of(store, ref)).parents == [tip]
+    assert g.commit_info(store, g.commit_of(store, ref)).parents == [here]
     assert g.refs(store, INCOMING) == {}
+
+
+def further_at_the_remote(store: Path, name: str, tmp_path: Path) -> tuple[str, str, str]:
+    """Sets a remote that holds the review one commit further than the state repository does, as a write of another
+    machine that this one never fetched. Answers the review's ref, its commit here and the one the remote holds."""
+    ref = g.review_ref(name)
+    tip = g.commit_of(store, ref)
+    remote = g.init_bare(tmp_path / "remotes" / "state.git")
+    g.git(store, "config", "remote.origin.url", str(remote))
+    further = g.git(store, "commit-tree", f"{tip}^{{tree}}", "-p", tip, input="reply by agent\n\nRole: agent\nCoduck: 1.4.1\n").strip()
+    g.git(store, "push", "-q", str(remote), f"{further}:{ref}")
+    return ref, tip, further
+
+
+def test_a_ref_behind_the_remote_that_is_not_taken_in_is_refused_in_words_of_its_own(repo, coduck, note, isolated, tmp_path):
+    store, name = kept_before(repo, coduck, note, isolated)
+    ref, tip, further = further_at_the_remote(store, name, tmp_path)
+    # The copy says that this machine held the remote's commit already, so a hand moved the ref back, which no taking in undoes.
+    g.git(store, "update-ref", f"{FETCHED}{ref.removeprefix('refs/')}", further)
+
+    result = coduck(tmp_path, "state", "migrate")
+
+    said = f"coduck: {ref} at the remote holds commits that this state repository lacks, and they could not be taken in; mend it by hand, then run coduck state migrate again\n"
+    assert sf.outcome(result) == (1, "every review of the clones is in the state repository\n", said)
+    assert (g.commit_of(store, ref), g.read_review(store, name).review["format"]) == (tip, 8)
+
+
+def test_a_state_repository_with_no_log_of_actions_takes_in_and_starts_its_log(repo, coduck, note, isolated, tmp_path):
+    store, name = kept_before(repo, coduck, note, isolated)
+    ref, _, further = further_at_the_remote(store, name, tmp_path)
+    log = store.parent / "actions.log"
+    log.unlink()
+
+    result = coduck(tmp_path, "state", "migrate")
+
+    assert sf.outcome(result) == (0, "every review of the clones is in the state repository\ntook 1 review in from the remote of the state repository\nbrought 1 review to format 9 in the state repository\n", "")
+    assert g.commit_info(store, g.commit_of(store, ref)).parents == [further]
+    assert g.refs(store, FETCHED) == {f"{FETCHED}{ref.removeprefix('refs/')}": further}
+    assert log.exists()
+
+
+def test_the_line_of_what_was_taken_in_names_main_the_reviews_the_comments_and_the_pins():
+    took = sf.coduck_module("migrations").took
+    every = ["refs/coduck/pins/home", "refs/coduck/comments/issues/1-a", "refs/coduck/branches/1-coduck/feature/@1", "refs/coduck/reviews/2-b", "refs/heads/main"]
+
+    assert took([]) == []
+    assert took(["refs/heads/main"]) == ["took main in from the remote of the state repository"]
+    assert took(every[:2]) == ["took 1 ref of comments and the pins in from the remote of the state repository"]
+    assert took(every) == ["took main, 2 reviews, 1 ref of comments and the pins in from the remote of the state repository"]
 
 
 def test_a_run_stopped_at_its_transaction_moves_no_ref_and_the_next_makes_what_an_undisturbed_run_makes(repo, coduck, note, isolated, tmp_path):

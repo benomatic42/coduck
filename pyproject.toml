@@ -1,6 +1,6 @@
 [project]
 name = "coduck"
-version = "1.8.0"
+version = "1.8.1"
 description = "A local review tool that keeps code reviews in git refs"
 readme = "README.md"
 requires-python = ">=3.12"

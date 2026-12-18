@@ -640,7 +640,8 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   and `coduck state problems` name it (`actions.remote_problems`). The view, `GET /api/remote`, gives the URL, the last
   push and the last fetch with how long each took, `pending`, true while a push goes or is about to start, the counts of
   the log, and those problems. Besides the sync, two commands fetch and no other: `coduck state migrate` fetches into
-  `refs/incoming/` to compare before the step to format 9, and `coduck state join` fetches the remote it joins. The
+  `refs/incoming/` before the step to format 9, takes in what the remote holds further by `actions.take_in`, with no
+  replay and no push, and compares what is left (rule 361), and `coduck state join` fetches the remote it joins. The
   pusher reads the configuration and decides to start a turn under its lock, so that no turn starts for a remote taken
   away meanwhile. A fetch or a push is stopped with its process group after `TIMEOUT`, when the server ends and when the
   server sets the remote anew, and a test of a new setting after `TEST` and when the server ends; nothing of their
@@ -677,8 +678,20 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   the step to format 9 inside the state repository (rule 361): it plans by reading alone every review of format 8
   and every comments ref of format 1 or 2, which it brings to format 3 by a commit that changes `comments.json`
   alone (rule 600), and with none writes nothing; where a remote is set, it fetches the remote's
-  refs into `refs/incoming/`, emptied first, refuses while the remote holds one of the refs it would rewrite at
-  another commit, and keeps the remote's commits under `refs/fetched/`; it builds one
+  refs into `refs/incoming/`, emptied first; takes in, as a turn of the sync does, what the remote holds further
+  (`migrations.taken_in`): each ref this state repository holds whose step, by `remote.steps_of`, is to take in,
+  `main` and every other ref of the sync beside those it would rewrite, set with its copy to the remote's commit by
+  `actions.take_in` under the write lock, the one implementation of a taking in, so that a machine which migrates
+  after another machine of its remote did holds what that one pushed, one commit further on each ref and in the
+  newer format; a ref new at the remote it leaves to the server's first turn, with no copy, so that the pins file is
+  read as before while this state repository has no pins ref; it replays nothing there,
+  since a replay would apply this version's appliers to a ref of an older format, and pushes nothing; it says what
+  it took in one line, `took main, 1 review and 83 refs of comments in from the remote of the state repository`,
+  the pins named last, and no line where no ref moved, and plans again; it refuses, rewriting nothing, while the
+  remote still holds one of the refs it would rewrite at another commit, in the words of how the two stand
+  (`migrations.DIFFERS`): this state repository holds commits the remote lacks, which the server of the version that
+  wrote them pushes, each holds commits the other lacks, or the remote holds commits that could not be taken in; and
+  it keeps the remote's commits under `refs/fetched/`; it builds one
   commit `migrate by coduck` on each ref, a function of the state repository, so that two copies of one state
   make the same commits (author and committer `coduck`, both dates its parent's, its action id made of its parent's
   id, no `Coduck` trailer, and a span taken from the record or the trailers, never from a clone); the one fact it may
@@ -1248,8 +1261,8 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   one that its owner made. A step that makes a file holds the path of that file, which `planned` makes of the number
   and the title of the issue on GitHub, since a plan knows the pattern alone and shows the step a sync run takes.
   So does a step that moves a file of the archive of which the pairs cache holds no path, to the path of a new file.
-  An interrupt at the question (rule 842) is caught where the answer is read and nowhere else: `Run.agreed` ends
-  the line of the question and raises `syncrun.Interrupted`, and `Run.go` ends the sync run with 130, the status
+  An interrupt at the question (rule 842) is caught where the question is written and its answer is read, and
+  nowhere else: `Run.agreed` ends the line of the question and raises `syncrun.Interrupted`, and `Run.go` ends the sync run with 130, the status
   of an interrupted `coduck gh sync watch`, after one line on standard error, `syncrun.INTERRUPTED`, and with
   nothing of the plan written; a sync run that has a number by then, since it finished a step of an earlier one,
   keeps 130 as its status. `coduck gh sync setup` keeps its own end: 1 for an interrupt and for the end of its

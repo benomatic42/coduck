@@ -4108,8 +4108,8 @@ Until there is one, the page says so in a notice under the bar (see [The top bar
   remote, one that holds a commit no write of CoDuck made while the remote moved on, and one a hand took away here
   while the remote holds it, are said, in the remote's view and by `coduck state problems`, and never taken in. Besides
   the server, two commands fetch: `coduck state join`, from the remote it joins, and `coduck state migrate`, into
-  `refs/incoming/` too, to compare what the remote holds before [the step to format 9](#the-step-to-format-9); no
-  other command does.
+  `refs/incoming/` too, before [the step to format 9](#the-step-to-format-9), where it takes in what the remote holds
+  further than this instance, pushes nothing, and compares the rest; no other command does.
 
 To restore the state repository from its remote, see `deploy/install.md`.
 
@@ -5072,15 +5072,33 @@ repository first, so that none writes while it runs. Its steps, in this order:
    review and every ref of comments of the state repository is in the format this version reads`, writes none of
    them and goes on with the pins, step 6.
 2. Where the state repository has a remote, it fetches the remote's branches, its reviews, its comments and its pins
-   into `refs/incoming/` of the state repository, a place of their own that nothing else reads and that each run
-   empties first, and refuses, writing nothing more, while the remote holds one of the refs it would change at
-   another commit than the state repository does, one line for each, as `refs/coduck/reviews/12-fix-the-parser
-   here is not what the remote holds; start the server of the version that wrote it, so that it pushes it, or mend
-   it by hand, then run coduck state migrate again`. A ref the remote lacks is changed all the same, and the next push
-   brings it there; `main` and what is in the format of this version already are not compared. A fetch that fails
-   is refused with git's words. The fetch names its refs on the command line, so it writes no setting, keeps no
-   `FETCH_HEAD`, follows no tag and prunes nothing. It then keeps, under `refs/fetched/`, the commit the remote holds
-   of `main` and of each ref of those families.
+   into `refs/incoming/` of the state repository, where the server's fetch keeps them too and which each run empties
+   first. A fetch that fails is refused with git's words. The fetch names its refs on the command line, so it writes
+   no setting, keeps no `FETCH_HEAD`, follows no tag and prunes nothing.
+
+   It then takes in what the remote holds further than this state repository, as a turn of the server's sync does:
+   `main`, a review, a ref of comments or the pins that the remote holds at a commit which comes after the one here,
+   so that this machine wrote nothing to it that the remote lacks, is set to the remote's commit. A ref that is new
+   at the remote it leaves for the server, which takes it in at its first turn. It pushes nothing, and it makes no
+   write of this machine again on what the remote holds, which the server alone does. It prints what it took in one
+   line, as `took main, 1 review and 83 refs of comments in from the remote of the state repository`, each part
+   where one moved and the pins named last, and no line where it took nothing; then it reads again what is in an
+   older format, and with nothing left it prints the line of step 1 and goes on with the pins. This is what a
+   machine meets that upgrades after another machine of its remote did: the remote holds each ref of comments one
+   commit further, in format 3 already, so nothing is left to change.
+
+   It refuses, changing no review and no ref of comments, while the remote still holds one of the refs it would
+   change at another commit than the state repository does, one line for each, in the words of how the two stand.
+   Where this machine holds commits the remote never got: `refs/coduck/reviews/12-fix-the-parser here holds commits
+   that the remote lacks; start the server of the version that wrote them, so that it pushes them, or mend it by
+   hand, then run coduck state migrate again`. Where each holds commits the other lacks:
+   `refs/coduck/reviews/12-fix-the-parser here and at the remote each hold commits that the other lacks; mend it by
+   hand, then run coduck state migrate again`. Where the remote holds it further and it could not be taken in, as
+   after a hand moved the ref back here: `refs/coduck/reviews/12-fix-the-parser at the remote holds commits that
+   this state repository lacks, and they could not be taken in; mend it by hand, then run coduck state migrate
+   again`. What it took in before it refused stays. A ref the remote lacks is changed all the same, and the next
+   push brings it there; `main` and what is in the format of this version already are not compared. It then keeps,
+   under `refs/fetched/`, the commit the remote holds of `main` and of each ref of those families.
 3. On each of those refs it makes one commit, `migrate by coduck`, written for neither side, that changes the record
    alone. A review's record loses `clone`, which goes into this machine's registry of clones with the review's
    product; `found` keeps its URL alone; `refs/heads/B` as `base` becomes the local branch `B`, and
@@ -5123,9 +5141,9 @@ repository first, so that none writes while it runs. Its steps, in this order:
 
 Nothing of a history is rewritten: every thread's log, edit, note and run specification stays byte for byte as it
 was, and so does every anchor that names a `commit`. Run again, it writes no review and no ref of comments. A run
-stopped before its transaction leaves `main`, every review and every ref of comments as it was, and the next run
-does it all again. The next server pushes the new commits at its start, each a fast forward of what the remote
-holds.
+stopped before its transaction leaves `main`, every review and every ref of comments as it was, but for what it
+took in from the remote, and the next run does the rest again. The next server pushes the new commits at its start,
+each a fast forward of what the remote holds.
 
 ## Where things are kept
 

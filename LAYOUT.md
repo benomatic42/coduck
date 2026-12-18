@@ -87,7 +87,8 @@ page file or fixtures file an entry of its own.
   (`resolved`), the view of the file the page shows (`linked_view`), the repository of a remote's URL
   (`remote_repository`), and the address that `coduck link` prints (`address`).
 - `src/coduck/migrations.py`: the steps of formats 1 to 7, which run in a clone, the step to format 8 (`to_8`), the step
-  to format 9 inside the state repository (`in_store`, with `to_9` for a review's record and `pinned` for the pins file
+  to format 9 inside the state repository (`in_store`, with `taken_in` for what the remote holds further than this
+  state repository, `to_9` for a review's record and `pinned` for the pins file
   of before 1.5.0), and `coduck state migrate`: the clones of the list of registered repos of before 1.0.0, the map
   file, the plan, the reader of epic and task files, the build and the one transaction in the state repository, its
   checks, and taking the reviews out of the clones; and the names of before, the ref and state folder of formats 1 to 5

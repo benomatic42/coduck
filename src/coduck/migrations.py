@@ -23,7 +23,18 @@ from datetime import datetime
 from pathlib import Path
 from typing import IO
 
-from coduck import actions, common, git, issues, names, pins, remote, review, tasks
+from coduck import (
+    actions,
+    common,
+    git,
+    issues,
+    model,
+    names,
+    pins,
+    remote,
+    review,
+    tasks,
+)
 from coduck import clones as registry
 from coduck import state as store
 
@@ -1918,8 +1929,8 @@ def moved_in(map_file: Path | None, cwd: Path | None, lines: list[str]) -> Repor
 
 
 # The step to format 9, rule 361, which runs inside the state repository: the families of refs it fetches from the
-# remote, each into INCOMING under the rest of its name, where nothing else reads it and nothing prunes it, and of
-# which it keeps the copy of main and of every ref of the state repository under FETCHED.
+# remote, each into INCOMING under the rest of its name, where the server's sync keeps what it fetched and nothing
+# prunes it, and of which it keeps the copy of main and of every ref of the state repository under FETCHED.
 NINE = 9
 # Rule 600: the formats of comments the step brings on, and the one it brings them to.
 COMMENTS_BEFORE = (1, 2)
@@ -2072,11 +2083,59 @@ def at_remote(where: Path) -> dict[str, str]:
     return {ref: tip for ref, tip in there.items() if ref == store.MAIN or ref.startswith(FAMILIES[1:])}
 
 
-def differing(older: Sequence[Older], there: Mapping[str, str]) -> list[str]:
-    """Rule 361: why the step refuses, writing nothing: each ref it would rewrite that the remote holds at another
-    commit than this state repository does, in order. One the remote lacks differs in nothing, and the first push
-    makes it there."""
-    return [f"{one.ref} here is not what the remote holds; start the server of the version that wrote it, so that it pushes it, or mend it by hand, then run coduck state migrate again" for one in sorted(older, key=lambda one: one.ref) if there.get(one.ref, one.tip) != one.tip]
+def further_there(where: Path, tips: Mapping[str, str]) -> list[str]:
+    """Rule 361: the refs this state repository holds whose step, as the server's sync reads it from the tips given
+    (remote.steps_of, rule 368), is to take in: those the remote holds further, this machine having written nothing
+    to them that the remote lacks. A ref new at the remote is none of them: the server's first turn takes it in, and
+    the migration gives it no copy (copied)."""
+    return [ref for ref, step in remote.steps_of(where, tips, {}).items() if step == model.TAKE_IN and ref in tips]
+
+
+def taken_in(where: Path) -> list[str]:
+    """Rule 361: takes in what the fetch saw the remote hold further than this state repository, as a turn of the
+    server's sync does and by its code: each ref of further_there, main and every other ref of the sync beside those
+    the step rewrites, is set with its copy to the commit the remote holds, under the write lock (actions.take_in,
+    rule 387), as after another machine of the remote migrated first. Nothing is built again on what the remote holds,
+    as a replay would with the appliers of this version on a ref of an older format, and nothing is pushed. Answers
+    the refs whose commit here moved."""
+    before = remote.listed(where)
+    if not further_there(where, before):
+        return []
+    with actions.locked():
+        before = remote.listed(where)
+        taken = actions.take_in(further_there(where, before))
+    now = git.read_anew(where, taken) if taken else {}
+    return [ref for ref in taken if now.get(ref) != before.get(ref)]
+
+
+def took(refs: Sequence[str]) -> list[str]:
+    """Rule 361: the one line of what the step took in from the remote: main, the reviews and the refs of comments by
+    their count, and the pins, each where one moved; no line where none did."""
+    families = [actions.family(ref) for ref in refs]
+    reviews, comments = families.count("review"), families.count("comments")
+    parts = ["main"] * ("main" in families) + [counted(reviews, "review")] * (reviews > 0) + [f"{counted(comments, 'ref')} of comments"] * (comments > 0) + ["the pins"] * ("pins" in families)
+    if not parts:
+        return []
+    listed = parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}"
+    return [f"took {listed} in from the remote of the state repository"]
+
+
+# Rule 361: why a ref the step would rewrite is refused, by how its commit here stands to the one the remote holds.
+DIFFERS = {
+    model.AHEAD: "{ref} here holds commits that the remote lacks; start the server of the version that wrote them, so that it pushes them, or mend it by hand, then run coduck state migrate again",
+    model.DIVERGED: "{ref} here and at the remote each hold commits that the other lacks; mend it by hand, then run coduck state migrate again",
+    model.BEHIND: "{ref} at the remote holds commits that this state repository lacks, and they could not be taken in; mend it by hand, then run coduck state migrate again",
+}
+
+
+def differing(where: Path, older: Sequence[Older], there: Mapping[str, str]) -> list[str]:
+    """Rule 361: why the step refuses, rewriting nothing: each ref it would rewrite that the remote holds at another
+    commit than this state repository does after the taking in, in order, in the words of how the two stand: this one
+    holds commits the remote lacks, which the server of the version that wrote them pushes; each holds commits the
+    other lacks; or the remote holds commits that could not be taken in. One the remote lacks differs in nothing, and
+    the first push makes it there."""
+    apart = [one for one in sorted(older, key=lambda one: one.ref) if there.get(one.ref, one.tip) != one.tip]
+    return [DIFFERS[model.relation(one.tip, there[one.ref], lambda ancestor, descendant: git.is_ancestor(where, ancestor, descendant))].format(ref=one.ref) for one in apart]
 
 
 def copied(where: Path, there: Mapping[str, str]) -> None:
@@ -2186,15 +2245,17 @@ def in_store(lines: list[str]) -> Report:
     """Rules 361 and 600: the step to format 9 inside the state repository, with every server of it stopped. Plans by
     reading alone the reviews of format 8 and the comments refs of formats 1 and 2, which it brings to format 3, a
     log of a thread staying as it is, and with none says so and rewrites none. Where a
-    remote is set, fetches it and refuses, writing nothing more, while the remote holds one of those refs at another
-    commit, and else sets the copy of each ref the remote holds to it. Builds the commit of each ref, objects alone,
-    puts the clone of each record into the registry, writes the
+    remote is set, fetches it, takes in what the server's sync would take in of it (taken_in), which it says in a line
+    of its own, and plans again, since a ref that another machine of the remote migrated first is then in the format
+    this version reads; refuses, rewriting nothing, while the remote still holds one of the refs left at another
+    commit (differing), and else sets the copy of each ref the remote holds to it. Builds the commit of each ref,
+    objects alone, puts the clone of each record into the registry, writes the
     state repository in one transaction of an update of every ref on the condition of the commit the plan read,
     planned and built again on what the refs hold when one moved meanwhile, and checks it. Nothing of a history is
     rewritten. Last, unless it refused anything, it brings the pins file in while nothing but the migration wrote the
     pins, rule 417. Answers the lines given with
-    its own, a line for each review whose remote's branch it reads as a local branch, the summary and the line of the
-    pins, and the refusals."""
+    its own, the line of what it took in, a line for each review whose remote's branch it reads as a local branch, the
+    summary and the line of the pins, and the refusals."""
     where = store.repository()
     if where is None:
         return Report(lines, [])
@@ -2203,7 +2264,11 @@ def in_store(lines: list[str]) -> Report:
         return pinned(where, [*lines, IN_FORMAT])
     if remote.configured() is not None:
         there = at_remote(where)
-        refused = differing(older, there)
+        lines = [*lines, *took(taken_in(where))]
+        older = older_in(where)
+        if not older:
+            return pinned(where, [*lines, IN_FORMAT])
+        refused = differing(where, older, there)
         if refused:
             return Report(lines, refused)
         copied(where, there)
