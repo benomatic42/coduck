@@ -1440,11 +1440,13 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   all (`syncplan.report_json`); without the entry of its own, a step that it took up again would stand under the sync
   run that began it, and a sync run that left a step open would end with 0.
   After a yes at a terminal, whether a local issue is in the project is a part of what the plan read of it
-  (`Run.held_to`), so an issue put onto the board or taken off it since is skipped. A look reads the whole list of the
+  (`Run.held_to`), so an issue put onto the board or taken off it since is skipped. A look reads the list of the
   items of each GitHub Project that the sync config names, the one a project sync is rooted in and those of its GitHub
-  filter (`syncrun.read_items`), since GitHub gives no list of what changed, and gives every issue with the GitHub
-  Projects it is an item of now, never with those the database kept; pull requests and drafts among the items are
-  dropped there, and nothing names them. An issue that was transferred is an item still, under the address it has now,
+  filter (`syncrun.read_items`), since GitHub gives no list of what changed: the whole list of each that a GitHub
+  filter names, and of the one a project sync is rooted in the items that its filters can pass, or the whole list where
+  nothing can be sent (rules 860 to 863, in the next bullet). It gives every issue with the GitHub Projects it is an
+  item of now, never with those the database kept; pull requests and drafts among the items are dropped there, and
+  nothing names them. An issue that was transferred is an item still, under the address it has now,
   which no twin field names: where a field names an address that is no item, and the node id the database keeps for that
   address is the node id of an item, the look gives that item under the address of the field too, as a twin that a read
   by its number found moved, with no request, so that the plan follows it and creates no local issue for it (rule 662),
@@ -1455,6 +1457,50 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   no more than that was run. A project sync for CoDuck names no product for a new local issue, so `at_home` gives it the
   product of its project (`syncrun.with_product`). The sync of a project was built against GitHub's published schema and
   the stand-in alone: nothing of it has been run against GitHub.
+- A look of a project sync asks GitHub for what its sync set needs, whatever the GitHub Project holds (rules 860 to
+  863). Rule 860: it lists the items of its GitHub Project with what the filters of the sync config can select, as the
+  `query` of that list, which GitHub reads in the words of a filter of a project view (`syncrun.item_queries`,
+  `syncgithub.item_query`, `GitHub.items`). The one law: together the lists never lack an item that
+  `syncplan.selected_on_github` passes. The plan applies the filters itself, so a query may select more than they do,
+  never less, and what cannot keep the law is not sent. Rule 861: three qualifiers are sent, and no other: `label:`
+  with names in quotes, one for each label of a choice of every and one with commas between the names for a choice of
+  any; `is:open` and `is:closed`; and `assignee:` with one login, a list for each login of a choice of any, `SPLIT` at
+  most, and the first login of a choice of every. They were tried on a GitHub Project of 7,575 items on 2026-12-18,
+  where each request cost one point: one label selected 131 items, 56 of them open and 75 closed, two labels with a
+  comma between them an item that holds either, two `label:` an item that holds both, and an assignee 90. GitHub
+  answered a qualifier that it does not know, and a milestone that is not there, with no item and with no error. So an
+  answer does not tell a query that GitHub cannot read from one that selects nothing, and a qualifier that was not tried
+  would empty a sync set without a word: none is ever sent. Not tried, and therefore not sent: `milestone:`, an
+  author, several assignees in one qualifier, `updated:`, of which it is not known whether it reads the time of the
+  item or of its issue, a label whose name holds a double quote, and with it one that holds a comma
+  (`syncgithub.QUOTABLE`), and a login of other characters than `syncgithub.LOGIN`. The GitHub filter goes in the
+  names of GitHub, and a label and an assignee of the filter of both sides as the one counterpart that the attribute
+  value mapping gives (`syncrun.counterparts`), which is the same in every repository. The state is sent for the
+  GitHub filter alone, by the issue statuses of the repository that the sync config creates twins in, in whose values a
+  plan reads that filter (`as_github_holds`): which issue statuses a local state of the filter of both sides stands
+  for is a matter of each repository, and the items of a GitHub Project are of any, so the law cannot be kept for it.
+  No time is sent: every look lists every item that passes, and an item has an update time of its own, which is not
+  that of its issue. Rule 862: a list that was asked with a query lacks an issue that passes it no more, and such an
+  issue is an item still, so a look never takes an issue for no item because such a list lacks it. It asks GitHub
+  about each issue that it knows as one of the GitHub Project and that its lists lack (`syncrun.known_to`), by its
+  node id, `syncgithub.NODES` in a request, for its update time and its item in each GitHub Project
+  (`GitHub.memberships`): the twins that the local issues of the sync set name; the twins of the pairs whose sync base
+  of projects the pairs cache keeps for the sync config, and of the local issues with a failure of a step of its
+  project, since `syncplan.membership` and the look read of those whether the twin is an item, also for a pair in no
+  sync set; and the issues that the database holds as items (`syncrun.kept_items`). An issue whose update time is the
+  one the database holds is taken from there. One whose update time is another, that is in another repository now, or
+  that GitHub cannot resolve, for which it gives null and an error of the type NOT_FOUND beside the data of the
+  others, is read by its number as a twin is (`by_number` in `looked`). Whether an issue is an item comes from that
+  answer alone: `read_items` answers the issues that the lists hold, and `looked` adds those of which the answer holds
+  an item of the GitHub Project that is not archived. A twin of the sync set that the database does not hold is read
+  by its number, as before, and asked about by the node id of that read. What the database holds of the GitHub
+  Projects of an issue is what the look that last read it by its number gave, and no write to a GitHub Project
+  changes it: it names issues to ask about, and is never the answer. Rule 863: where nothing can be sent, the look
+  reads the whole list, by the request that names no query, and asks about no issue, since what the whole list lacks
+  is no item; and every other GitHub Project that a filter names is listed whole. The stand-in for GitHub filters the
+  items as GitHub was seen to, and answers every other word of a query with no item and no error. The request by node
+  ids is that of rule 852 with the field `projectItems` of GitHub's published schema, which the request for the items
+  of one issue asks for as well, and was not run against GitHub with it.
 - The GitHub sync sends GitHub no assignee and no milestone that it cannot take (rules 780 to 782): GitHub refuses a
   whole create that names a login it cannot assign, and a whole update that names a milestone the repository lacks.
   What GitHub can take is asked and never assumed (`syncrun.Checks`): whether a login can be assigned to the issues

@@ -33,6 +33,18 @@ state.
   migrate again`; or, for a ref that a hand moved back here, `REF at the remote holds commits that this state
   repository lacks, and they could not be taken in; mend it by hand, then run coduck state migrate again`.
 
+**A project sync**, a sync config of `coduck gh sync` that is rooted in a project, now asks GitHub at every look
+for the items of its GitHub Project that its filters can select, and no longer for every item: the labels of a
+filter, open or closed where the filter of GitHub names states of one kind, and an assignee. It reads by its number
+only the issues of that list that changed. So a first look reads one issue for each item that passes, and a look
+after which nothing changed sends the one request for the list, whatever the GitHub Project holds: on a GitHub
+Project of 7,575 items a sync config that selects 131 of them by a label made about 7,600 requests at its first
+look and 76 at every later one. An issue that the sync knows and that the list holds no more, as a twin that lost
+its label, is asked about itself, a hundred in one request, so the sync still knows whether it is in the GitHub
+Project. No command and nothing that one prints changed. A sync config with no filter, and one whose filters name
+only a milestone, an author or the states of `[sync.filters]`, which are not sent, reads the whole list as before.
+"What a look costs" in `coduck docs sync` says what is sent.
+
 ## 1.8.0, 2026-12-18
 
 `coduck gh sync` keeps a set of local issues, those of a product or of a project in CoDuck or those in a folder of

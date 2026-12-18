@@ -865,9 +865,37 @@ file only into `archive` and back, writes over no file there, and renames none. 
 one leaves the project, and it syncs nothing of the project itself: not its title, its brief or the order of its
 board.
 
-**What a look costs.** GitHub gives no list of the items that changed since a time, so every look reads the whole
-list of the items of the GitHub Project, a hundred at a request, and then reads by its number each issue of that
-list whose update time is not the one the sync last read it with.
+**What a look costs.** The cost of a look follows the sync set, not the size of the GitHub Project. Every look
+asks GitHub for the list of the items of the GitHub Project, a hundred at a request, and sends with it what the
+filters of the sync config can select, so that GitHub leaves the other items out:
+
+- the labels of a filter: with `{ all = [...] }` the items that hold each of them, with `{ any = [...] }` those
+  that hold one of them;
+- open or closed, where every state that `[project.github.filters]` names is one of an open issue, or one of a
+  closed issue;
+- an assignee: one login, or with `{ any = [...] }` a list for each login, up to ten, and with `{ all = [...] }`
+  the first of them.
+
+The filter of GitHub is sent in its own names. A label and an assignee of `[sync.filters]` are sent as the name on
+GitHub that the value mapping gives them, where that is one name. The look then reads by its number each issue of
+the list whose update time is not the one the sync last read it with. So a first look reads one issue for each
+item that the filters can pass, and a look after which nothing changed sends the request for the list and reads no
+issue. The sync still applies every filter itself: what it sends only keeps GitHub from listing what no filter
+passes.
+
+An issue that the sync knows and that the list holds no more is asked about itself, a hundred in one request:
+whether it changed, and whether it is an item of the GitHub Project still. That is the twin of a local issue of the
+sync set, and an issue that the sync read as an item before. So a twin that lost its label is read once more and
+stays in the project, and a twin that a colleague took out is known as taken out. The sync never takes an issue
+for taken out because a list that was asked with a filter lacks it.
+
+Not sent are a milestone, an author, the states of `[sync.filters]`, a label whose name holds a double quote or a
+comma, and more than ten assignees of which any one counts. GitHub answers a word of a filter that it does not
+know with an empty list and no error, so the sync sends only the words that were tried on GitHub: labels, open or
+closed, and one assignee. And which issue statuses a local state stands for depends on the repository, while the
+items of a GitHub Project are of any repository. A sync config whose filters name nothing that is sent, as one with
+no filter or with a milestone alone, reads the whole list of items at every look, and at its first look every
+issue of it: on a GitHub Project of 7,575 items that is 76 requests at every look and about 7,600 at the first.
 
 **A product sync and GitHub Projects.** A product sync writes no `projects`. Its GitHub filter can name
 `projects`, each as `orgs/NAME/projects/NUMBER` or `users/NAME/projects/NUMBER`, with `{ all = [...] }` or
