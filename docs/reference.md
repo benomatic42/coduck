@@ -3191,14 +3191,19 @@ them.
 order the entries were written, and with `-s TIME` those written at TIME or later; a time without an offset is read
 in UTC, and a text that is no time is refused. A line holds the time, `run N`, `step N`, the step, what the entry
 says of it, the local issue and the twin where the step has them, the sync attribute with its value before and
-after, and what GitHub answered where the step failed. A step that writes nothing, as `conflict` and `merged`, holds
+after, and what GitHub answered where the step failed, or why the entry left the step open. A step that writes
+nothing, as `conflict` and `merged`, holds
 the sync attribute alone, as the report of a sync run prints a conflict, and with `-j` its `from` and `to` are null.
 
 The sync log holds every step of every sync run of a sync config, and no entry of it is ever changed or removed. A
 step is one entry or several that share its number: `begun`, written before a write to GitHub or to a local issue;
 `answered`, for a create, with the number of the new twin; and `done` or `failed`. A step that changes neither side
 is one entry, which says `done`. A step whose last entry says neither `done` nor `failed` is open, and the next
-sync run of the sync config finishes it first, with entries that hold that sync run. The steps are
+sync run of the sync config finishes it first, with entries that hold that sync run. An entry that leaves its step
+open repeats what the step said last, `begun` or `answered`, with why in its `answer`: the sync run that got no
+answer to a write adds one, and so does each later sync run that could not finish the step, as one that could not
+look up a create in doubt. So a step can hold `begun` several times, each with the sync run that wrote it. The
+steps are
 `create-github`, `create-local`, `write-github`, `write-local` and `follow`, which write, and `found`, `renamed`,
 `drop`, `conflict`, `waits`, `merged`, which marks a text that both sides changed and that was merged by lines and
 written, to each side that held another text, `gone`, `skip`, `left` and `back`, which do not. `left` says that a

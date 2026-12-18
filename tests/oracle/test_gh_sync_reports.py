@@ -377,6 +377,17 @@ def test_a_sync_run_that_cannot_look_up_an_open_create_names_the_step_and_ends_w
     assert len([one for one in sync.github.requests() if one.op == "create"]) == 1
 
 
+def test_the_docs_and_the_help_of_log_say_that_a_step_left_open_can_hold_begun_more_than_once(sync, tmp_path):
+    """A sync run that could not finish an open step adds an entry that repeats what the step said last, with why,
+    so the log of one create can hold begun several times, as above. A reader of the log meets such an entry with
+    nothing else to explain it, so the page on the GitHub sync, the reference and the help of log say what it is."""
+    helped = sync.run(tmp_path, "gh", "sync", "log", "-h")
+
+    said_so = "each later sync run that could not finish the step"
+    assert [name for name in ("sync.md", "reference.md") if said_so not in said(DOCS / name)] == []
+    assert (helped.status, said_so in " ".join(helped.out.split())) == (0, True)
+
+
 def test_a_sync_run_that_plans_nothing_over_a_create_in_doubt_keeps_the_open_items_as_they_were(sync, isolated, tmp_path):
     """A sync run that cannot look up an open create plans nothing, so it works out no open items of its own: its
     report holds those that the sync run before left, each with the time since which it waits, and they stay the

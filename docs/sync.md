@@ -526,14 +526,18 @@ both sides changed and that was merged by lines and written, to each side that h
 pair that left every sync set of the sync config (`left`) or came into one (`back`): one that had left, and one
 that the sync config did not make, as a pair made by hand, the first time it merges it. A step whose last entry
 says neither `done` nor `failed` is open. Each entry holds the sync run that wrote it, so the entries of a step that
-one sync run began and the next finished name both. The line of a write ends with the sync attribute and its value
+one sync run began and the next finished name both. A step that stays open can hold `begun` or `answered` more than
+once: a write that got no answer, and each later sync run that could not finish the step, adds an entry that
+repeats what the step said last, with why at the end of its line.
+The line of a write ends with the sync attribute and its value
 before and after. A step that writes nothing, as a conflict and the mark of a merged text, holds no value: its line
 ends with the sync attribute alone, as `title`, and with `-j` its `from` and its `to` are null.
 
 With `-j`, `log` prints `format`, `config`, and `entries`, a list with for each entry `at`, `run`, `digest`, the
 digest of the sync config, `step`, `step_id`, which the entries of one step share, `local`, `github`, `attribute`,
 `from`, `to`, `login`, the login a write to GitHub was made under, `result` (`begun`, `answered`, `done` or
-`failed`) and `answer`. `log` asks GitHub nothing, needs no gh, and works while a sync run goes and for a sync
+`failed`) and `answer`, which says why the step failed, as what GitHub answered, or why the entry left it open.
+`log` asks GitHub nothing, needs no gh, and works while a sync run goes and for a sync
 config that is retired. The log is on this machine alone, and nothing backs it up.
 
 **A sync run that was cut off.** A write to GitHub cannot be undone, so a sync run does not commit at its end
