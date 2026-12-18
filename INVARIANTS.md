@@ -788,6 +788,25 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   of CoDuck's modules each imports `common`, without its names that run git, `model`, `tasks` and those of the three
   that stand before it alone, so that their tests read tables with no repository, no database and no GitHub. So
   `syncvalues.STATES` repeats `issues.ISSUE_STATES`, and `tests/test_seam.py` holds the two equal.
+- A sync config is plain data: the TOML of its file as `syncconfig.parsed` reads it, which `syncconfig.checked`
+  checks with no repository, no database and no GitHub and reads into a `Config` (rules 620 to 625). The command
+  validates nothing with a schema, so the first of those checks, `syncconfig.shaped`, is the schema
+  `stored/syncconfig/1/syncconfig.schema.json` written by hand: the two take and refuse the same sync configs, and a
+  refusal names the key of the first error that jsonschema finds, which `tests/oracle/test_gh_sync_config.py` holds
+  for every case of `tests/syncconfigcases.py`. Change the schema, the checks and the table together. A pattern of
+  the schema is read as JSON Schema reads it, the whole string, so a repository with a line ending after it fits
+  none, where Python's own reading of the pattern's end lets it pass. Beyond the schema, a sync config is refused
+  where a value stands in two rows of one side of an attribute value mapping, where for CoDuck a local value of a
+  state row is none of the seven states, where a path that `create_in` makes is not matched by `glob` or lies in
+  `archive`, where `fields` names `comments` for files, and where `fields`, a filter or a mapping names a sync
+  attribute outside `syncconfig.BUILT`, the sync attributes this version syncs; `BUILT` is read from the module at
+  each check, and a sync attribute enters it with the change that builds it. `syncconfig.STATE_ROWS` is the built-in
+  table of states, held there because `syncconfig.py` stands before `syncvalues.py` in the order of the modules, and
+  `syncvalues.BUILT_IN` is the same table, which the test holds. A registered sync config never changes (rule 627):
+  it is known by its name and by `syncconfig.digest`, the SHA-256 of the bytes of its file, so what keeps a
+  registered sync config keeps those bytes and reads no others under that name. Two sync configs of one local issue
+  store, which `syncconfig.store_key` names, map no value of a sync attribute differently (rule 626):
+  `syncconfig.clash` gives the first value they do, by what a sync run writes to the other side for it under each.
 - One sync attribute of one pair is merged by `syncvalues.merge`, a function of its own values alone (rules 643 to
   653): the local value, the value on GitHub and the sync base. The base keeps both halves (`Base`), the value each
   side held when the two were last equal, and each side is compared with its own half, so nothing is ever translated
