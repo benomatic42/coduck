@@ -1304,7 +1304,7 @@ def test_the_report_holds_what_was_posted_and_received_beside_what_stays_local(s
     held = {one.author: one for one in mirrored().messages}
     ours, theirs = held[REVIEWER], held["mallard"]
     keys = list(found)
-    assert keys[keys.index("created") + 1 : keys.index("left")] == ["posted", "received", "conflicts", "stays_local"]
+    assert keys[keys.index("created") + 1 : keys.index("left")] == ["posted", "received", "edited", "conflicts", "stays_local"]
     assert found["posted"] == [{"local": FOLD, "github": twin, "comment": ours.comment, "message": ours.id}]
     assert found["received"] == [{"local": FOLD, "github": twin, "comment": theirs.comment, "message": theirs.id}]
     assert found["stays_local"] == [{"local": FOLD, "github": twin, "attribute": "assignees", "value": ["bob"]}]

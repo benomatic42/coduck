@@ -1185,7 +1185,7 @@ def run_arguments(sub: argparse.ArgumentParser) -> None:
         dest="json",
         action="store_true",
         help="print JSON, one document: where the sync run printed its plan and wrote nothing, that of coduck gh sync plan -j; else its report, with format, config, run, status, pushed and pulled, each with local, github, attribute, from and to, "
-        "created, with local and github, each a list with local, github and where, posted, received and edited, the edits of comments taken into their messages, each with local, github, comment and message, conflicts, stays_local, with local, github, attribute and value, left, edits, moved, renamed, dropped, skipped, not_issue_files, open_items, "
+        "created, with local and github, each a list with local, github and where, edited, the edits of comments taken into their messages, posted and received, each with local, github, comment and message, conflicts, stays_local, with local, github, attribute and value, left, edits, moved, renamed, dropped, skipped, not_issue_files, open_items, "
         "failures, each with local, github, attribute, step and answer, and for a post that failed message, the id of its message, creates_left and folder. "
         "At a terminal the plan and the question then go to standard error",
     )
