@@ -3091,6 +3091,8 @@ It first finishes what an earlier sync run of NAME began and did not complete: a
 its `twin` field and its pair, a create in doubt is looked up among the issues the login created since, once its
 step is 15 seconds old, and a write that was begun is ended, so that its pair is merged again. Finishing writes a
 `twin` field and commits a pair, and nothing else: what a twin differs in, as its state, is a write of the plan.
+For a project sync it also puts a new twin into the GitHub Project and takes a step of the project that was begun
+and not made, as "A project sync" says.
 The twin of a create is taken as GitHub holds it now, one that moved at its new place; where it cannot be read, or
 its local issue cannot, the step stays open, and a twin that was deleted ends it. Each entry that finishes a step
 holds this sync run. Then it reads both sides and works out its plan, as `plan` prints it.

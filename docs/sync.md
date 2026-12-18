@@ -494,7 +494,9 @@ alone: it commits step by step, and the log says how far it came. The next sync 
 finishes the open steps before it plans, also where it then writes nothing more because nobody could agree to its
 plan. Finishing a create writes the `twin` field and commits the pair, and no more: what the twin differs in from
 its local issue, as the state, which a create cannot give, is a write of the plan, shown and agreed to as every
-write. A sync run of another sync config leaves the open steps alone, and creates no counterpart for an issue that
+write. For a project sync, finishing also puts a new twin into the GitHub Project and takes a step of the project
+that was begun and not made (see "A project sync").
+A sync run of another sync config leaves the open steps alone, and creates no counterpart for an issue that
 such a step names.
 
 - **A create.** GitHub has no way to make a create safe to repeat. So the first entry of a create is committed

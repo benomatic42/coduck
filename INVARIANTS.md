@@ -1248,7 +1248,10 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   list holds none, and a write is ended, as done where its side holds the value and as one that never happened
   otherwise, so that the plan merges its pair again. Finishing a create writes the twin field and commits the pair
   and nothing else (`Run.adopt`): what the twin differs in, as the state that a create cannot give, has the sync
-  base the twin was made with and is a write of the plan, which waits for the agreement as every write does. The
+  base the twin was made with and is a write of the plan, which waits for the agreement as every write does. For a
+  project sync, finishing also puts the new twin into the GitHub Project where that holds no item of it
+  (`Run.joined`) and takes an open step of the project that was not made (`Run.finish_memberships`), as the rows of
+  an item, a board and a move in the table of the design say, before the plan and with no agreement of its own. The
   twin is taken as GitHub holds it now, one that moved at its new place; where it cannot be read, or its local
   issue cannot, the step stays open with the twin, and only a twin that was deleted ends it. `World.held` holds
   the issues of the open creates of the sync config itself beside what the open steps of other sync configs name,
