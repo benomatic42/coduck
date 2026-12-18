@@ -482,6 +482,8 @@ def holding(issue: str) -> dict[str, list[str]]:
 # What a sync run asks before it writes, and the answers that agree.
 QUESTION = "Write this? [y/N] "
 AGREES = ("y", "yes")
+# Rule 842: what a sync run says on standard error where it was interrupted at its question.
+INTERRUPTED = "coduck gh sync run was interrupted at its question, so nothing of its plan was written"
 # How many times one sync run sends a request that fails in a way that goes away, before it leaves its step open.
 TRIES = 3
 # The steps of a plan that bring the pairs cache in line with the twin fields, those that create an issue, and
@@ -507,6 +509,10 @@ CLOSED = {"completed": syncvalues.COMPLETED, "not_planned": syncvalues.NOT_PLANN
 CUT_OFF = "the sync run that began this step got no answer or was cut off"
 # What the last entry of a post says where GitHub answered it with another text than the message has.
 OTHER_TEXT = "GitHub keeps another text of this comment than was sent; the message takes it as an edit once the comments of the twin are read"
+
+
+class Interrupted(Exception):
+    """Rule 842: the user interrupted a sync run while it waited at its question."""
 
 
 class Unreachable(common.Refused):
@@ -1384,7 +1390,8 @@ class Run:
         without it the plan is printed and nothing is written. With the agreement given beforehand the sync run goes
         round until a round wrote nothing, `MAX_ROUNDS` at most; after a yes at the terminal it makes one round. It
         makes no further round once a create is in doubt, since a look would take the issue that GitHub may have
-        made for one without a local issue."""
+        made for one without a local issue. Rule 842: an interrupt at the question ends the sync run with 130 and
+        one line on standard error."""
         self.sides.anew()
         self.finish_creates()
         self.finish_memberships()
@@ -1393,7 +1400,14 @@ class Run:
         self.expected = {local.key: local.twin for local in look.world.locals} | self.expected
         self.close_writes(look.world)
         self.close_edits(look.world)
-        if not self.agreed(plan, found):
+        try:
+            agrees = self.agreed(plan, found)
+        except Interrupted:
+            if self.number is not None:
+                self.ended(watching.INTERRUPTED)
+            print(f"coduck: {INTERRUPTED}", file=sys.stderr)
+            return watching.INTERRUPTED
+        if not agrees:
             if self.number is not None:
                 self.ended(3)
             return 3
@@ -1416,7 +1430,8 @@ class Run:
         """Rule 732: whether the sync run may carry out its plan. A plan that holds no write to either side needs no
         agreement. The user agreed beforehand with -y, and a watch asks nothing. Otherwise the plan is printed, and
         the user is asked where standard input is a terminal: with -j the plan and the question go to standard
-        error, so that standard output holds one document."""
+        error, so that standard output holds one document. Rule 842: an interrupt at the question ends its line
+        and is `Interrupted`, with nothing of the plan written."""
         how = self.asked.how
         if not any(step.step in syncplan.WRITES for step in plan.steps) or how == "watch":
             return True
@@ -1428,7 +1443,12 @@ class Run:
                 asking = sys.stderr if self.json_out else self.out
                 asking.write(lines + QUESTION)
                 asking.flush()
-                agrees = sys.stdin.readline().strip().casefold() in AGREES
+                try:
+                    agrees = sys.stdin.readline().strip().casefold() in AGREES
+                except KeyboardInterrupt:
+                    asking.write("\n")
+                    asking.flush()
+                    raise Interrupted from None
             if not agrees:
                 self.out.write(printed(document) if self.json_out else "" if how == "terminal" else lines)
                 return False

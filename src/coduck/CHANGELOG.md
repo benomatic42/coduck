@@ -100,7 +100,8 @@ machine that shares the state repository through its remote, and run no server o
   local issue names, and for each pair writes what one side changed to the other. It syncs the title, the text,
   the state, the labels, the assignees and the milestone of an issue, for issues in CoDuck its comments, and for a
   project sync whether it is in the project. At a terminal it prints its plan and asks `Write this? [y/N]` before
-  it writes; where standard input is no terminal, as for an agent or a script, it prints the plan, writes nothing
+  it writes, and an interrupt at that question ends it with 130 and one line, with nothing of the plan written;
+  where standard input is no terminal, as for an agent or a script, it prints the plan, writes nothing
   and ends with 3; with `-y` it writes without asking and goes round until nothing is left to write. It then prints
   its report. It ends with 0 where nothing is left and with 3 where something is, as a conflict, a write that
   failed or creates beyond the 400 of an hour, and is refused, with 1, while another sync run goes on the machine,

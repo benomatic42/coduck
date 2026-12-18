@@ -10,6 +10,13 @@ GitHub."""
 from __future__ import annotations
 
 import json
+import os
+import pty
+import select
+import signal
+import sqlite3
+import subprocess
+import time
 from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -22,7 +29,7 @@ import ghsyncfixtures as gs
 import statefixtures as sf
 from coduck import syncdb, tasks
 from coduck.syncvalues import Base
-from conftest import REVIEWER
+from conftest import REVIEWER, environment
 
 PRODUCT, REPO, LOGIN = gs.PRODUCT, gs.REPO, gh.LOGIN
 NAME = "work"
@@ -231,3 +238,65 @@ def test_the_login_of_the_reviewer_named_in_another_case_is_sent_as_github_spell
     assert [body["assignees"] for _, body in sent(sync, "create")] == [[LOGIN], [LOGIN]]
     assert ([on_github(sync, f"{REPO}#{number}") for number in (2, 3)], held(store, "3-search-is-slow"), staying()) == ([[LOGIN], [LOGIN]], [REVIEWER], [])
     assert (sorted(sent(sync, "assignable", "assignees", since=mark)), arriving) == ([("assignable", LOGIN.upper()), ("assignees", "assignees")], f"{REPO}#1")
+
+
+# Rule 842: an interrupt at the question of a sync run.
+
+QUESTION = "Write this? [y/N] "
+INTERRUPTED = "coduck: coduck gh sync run was interrupted at its question, so nothing of its plan was written\n"
+
+
+def database() -> bytes:
+    """The bytes of the database of the GitHub sync, once what its write ahead log holds is in the file itself."""
+    path = syncdb.home() / "sync.db"
+    connection = sqlite3.connect(path)
+    connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    connection.close()
+    return path.read_bytes()
+
+
+def interrupted(sync: gs.Sync, cwd: Path, *args: object) -> tuple[int, str, str]:
+    """A sync run whose standard input is a terminal, interrupted once it asked its question, on standard output or
+    with -j on standard error: its exit status and what it printed to each. A sync run that does not ask or does
+    not end within a minute is killed."""
+    terminal, slave = pty.openpty()
+    proc = subprocess.Popen(gh.syncing("gh", "sync", "run", *args), cwd=cwd, env=environment({**sync.stand_in.env()}), stdin=slave, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    os.close(slave)
+    pipe = proc.stderr if "-j" in args else proc.stdout
+    assert pipe is not None
+    shown = b""
+    try:
+        end = time.monotonic() + 60
+        while not shown.decode().endswith(QUESTION):
+            ready, _, _ = select.select([pipe], [], [], max(end - time.monotonic(), 0))
+            read = os.read(pipe.fileno(), 65536) if ready else b""
+            assert read, f"the sync run asked nothing: it printed {shown.decode()!r}"
+            shown += read
+        proc.send_signal(signal.SIGINT)
+        out, err = proc.communicate(timeout=60)
+    finally:
+        proc.kill()
+        os.close(terminal)
+    asked = shown.decode()
+    return (proc.returncode, out.decode(), asked + err.decode()) if "-j" in args else (proc.returncode, asked + out.decode(), err.decode())
+
+
+def test_an_interrupt_at_the_question_of_a_sync_run_ends_it_with_130_and_one_line(sync, isolated, tmp_path):
+    """Rule 842: an interrupt while a sync run waits at its question, as Ctrl-C at a terminal, ends the command
+    with 130, as an interrupt ends coduck gh sync watch, with a line end after the question and one line on
+    standard error that says nothing of the plan was written: no traceback. With -j the question is on standard
+    error, and standard output stays empty. Nothing was written to either side, and the database of the GitHub
+    sync stays as it was byte for byte."""
+    sync.github.repo(REPO)
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents")})
+    before = (database(), sync.github.holds(), sf.main(store))
+    planned = sync.run(tmp_path, "gh", "sync", "plan", NAME)
+    mark = len(sync.github.requests())
+
+    plain = interrupted(sync, tmp_path, NAME)
+    in_json = interrupted(sync, tmp_path, "-j", NAME)
+
+    assert plain == (130, planned.out + QUESTION + "\n", INTERRUPTED)
+    assert in_json == (130, "", planned.out + QUESTION + "\n" + INTERRUPTED)
+    assert (database(), sync.github.holds(), sf.main(store)) == before
+    assert [one.op for one in sync.github.requests()[mark:] if one.method != "GET" and one.op != "statuses"] == []

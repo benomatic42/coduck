@@ -355,7 +355,8 @@ began.
 
 - Without `-y`, at a terminal, it prints its plan, as `plan` does, and asks `Write this? [y/N]`. After `y` or `yes`
   it writes what the plan showed, and no more, in one round. An issue that changed on either side after the plan
-  was made is skipped and named, and the next sync run shows it. After any other answer it writes nothing.
+  was made is skipped and named, and the next sync run shows it. After any other answer it writes nothing. An
+  interrupt at the question, Ctrl-C, ends it with 130 and one line that says nothing of the plan was written.
 - Where standard input is no terminal, as for an agent, a script or a timer, it does not ask: it prints the plan,
   writes nothing, and ends with 3.
 - A plan that holds no write to either side needs no yes: the sync run brings the pairs cache in line with the

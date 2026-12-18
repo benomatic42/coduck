@@ -2928,7 +2928,8 @@ the folder of open items of each sync config.
 
 A command of `coduck gh sync` exits 0 when it did what was asked, 1 when it was refused, with the reason on
 standard error, and 2 when it was not typed as a command; `coduck gh sync run` and `coduck gh sync status` exit 3
-when they did what was asked and something is left, and `coduck gh sync watch` 130 when it is interrupted. Each
+when they did what was asked and something is left, and `coduck gh sync watch` 130 when it is interrupted, as
+`coduck gh sync run` does when it is interrupted at its question. Each
 command that prints what it found takes `-j`, and then prints one JSON document in the place of its text, whose
 `format` is 1, but for `coduck gh sync watch -j`, which prints one JSON object on a line; a time in it is written as
 `2026-12-15T16:03:35+00:00`.
@@ -3233,7 +3234,11 @@ ends it. Each entry that finishes a step holds this sync run. Then it reads both
 
 - Without `-y`, at a terminal, it prints the plan and asks `Write this? [y/N]`. After `y` or `yes` it carries the
   plan out, in one round, and writes no more than the plan showed: an issue that changed on either side after the
-  plan was made is skipped and named. After any other answer it writes nothing and ends with 3.
+  plan was made is skipped and named. After any other answer it writes nothing and ends with 3. An interrupt at
+  the question, as Ctrl-C, ends it with 130: it ends the line of the question, prints `coduck: coduck gh sync run
+  was interrupted at its question, so nothing of its plan was written` on standard error, with no traceback, and
+  writes nothing of the plan; with `-j` standard output stays empty. A sync run that finished a step of an
+  earlier one before it asked keeps 130 as the status it ended with.
 - Where standard input is no terminal, it prints the plan, writes nothing and ends with 3.
 - A plan that holds no write to either side is carried out without a question: the pairs cache is brought in line
   with the `twin` fields.
