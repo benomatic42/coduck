@@ -231,7 +231,7 @@ def plan_arguments(sub: argparse.ArgumentParser) -> None:
         "-j",
         dest="json",
         action="store_true",
-        help="print JSON: format, config, sets, with gh, local, paired, missing_remote and missing_local, each a list of issues, a local issue as local and an issue on GitHub as github; steps, each with step, local, github, attribute, from, to and where; "
+        help="print JSON: format, config, sets, with gh, local, paired, missing_remote and missing_local, each a list of issues, a local issue as local and an issue on GitHub as github; steps, each with step, local, github, attribute, from, to and where, an issue status in from and to by its name; "
         "links, with local and github, each an address or null, and shown_too_many; not_issue_files, each with path, problem and github; and creates_left",
     )
     sub.add_argument("name", metavar="NAME", help="the sync config, by its name")
@@ -239,12 +239,11 @@ def plan_arguments(sub: argparse.ArgumentParser) -> None:
 
 def plan_command(args: argparse.Namespace) -> int:
     """Rule 733: prints the plan of a sync run of the sync config NAME, and writes nothing."""
-    plan, links = syncrun.plan_of(args.name)
-    document = syncplan.plan_json(plan, links)
+    document, names = syncrun.plan_document(args.name)
     if args.json:
         printed(document)
     else:
-        sys.stdout.write("".join(f"{line}\n" for line in syncplan.plan_lines(document, syncrun.status_names())))
+        sys.stdout.write("".join(f"{line}\n" for line in syncplan.plan_lines(document, names)))
     return 0
 
 
@@ -266,7 +265,7 @@ def run_arguments(sub: argparse.ArgumentParser) -> None:
         "-j",
         dest="json",
         action="store_true",
-        help="print JSON, one document: where the sync run printed its plan and wrote nothing, that of coduck gh sync plan -j; else its report, with format, config, run, status, pushed and pulled, each with local, github, attribute, from and to, "
+        help="print JSON, one document: where the sync run printed its plan and wrote nothing, that of coduck gh sync plan -j; else its report, with format, config, run, status, pushed and pulled, each with local, github, attribute, from and to, an issue status by its name, "
         "created, with local and github, each a list with local, github and where, posted, received, conflicts, left, edits, moved, renamed, dropped, skipped, not_issue_files, open_items, failures, each with local, github, attribute, step and answer, creates_left and folder. "
         "At a terminal the plan and the question then go to standard error",
     )
@@ -302,7 +301,7 @@ def log_arguments(sub: argparse.ArgumentParser) -> None:
         "-j",
         dest="json",
         action="store_true",
-        help="print JSON: format, config, and entries, each with at, run, digest, the digest of the sync config, step, step_id, which the entries of one step share, local, github, attribute, from, to, a text as its lines and its digest, "
+        help="print JSON: format, config, and entries, each with at, run, digest, the digest of the sync config, step, step_id, which the entries of one step share, local, github, attribute, from, to, a text as its lines and its digest and an issue status as its name, "
         "login, the login a write to GitHub was made under, result, begun, answered, done or failed, and answer",
     )
     sub.add_argument("-s", dest="since", metavar="TIME", help="print the entries written at this time or later, a time as 2026-12-15T16:03:35+00:00; one without an offset is read in UTC")
@@ -316,6 +315,7 @@ def log_command(args: argparse.Namespace) -> int:
         raise common.Refused(syncdb.unknown(args.name))
     found = db.log(args.name, args.since)
     entries = [{field: entry[column] for field, column in LOGGED.items()} for entry in found]
+    entries = syncplan.in_names({"entries": entries}, syncrun.names_by_repository())["entries"]
     if args.json:
         printed({"format": FORMAT, "config": args.name, "entries": entries})
         return 0

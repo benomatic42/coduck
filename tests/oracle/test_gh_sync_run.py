@@ -624,7 +624,7 @@ def test_the_documents_of_plan_and_run_with_j(sync, isolated, tmp_path):
         "run": 2,
         "status": 0,
         "pushed": [
-            {"local": "2-sort-by-date", "github": f"{REPO}#3", "attribute": "state", "from": "S_2", "to": "S_3"},
+            {"local": "2-sort-by-date", "github": f"{REPO}#3", "attribute": "state", "from": "Backlog", "to": "Todo"},
             {"local": "1-fold-accents", "github": twin, "attribute": "text", "from": {"lines": 1, "digest": was}, "to": {"lines": 2, "digest": digest}},
             {"local": "1-fold-accents", "github": twin, "attribute": "labels", "from": [], "to": ["search"]},
         ],
@@ -1235,7 +1235,7 @@ def test_an_issue_status_that_reaches_a_twin_which_moved_is_done_and_the_twin_is
     later = report(sync, tmp_path, status=(0,))
     (moved,) = places
     assert (status, found["failures"], found["open_items"]) == (0, [], [])
-    assert found["pushed"] == [{"local": "1-fold-accents", "github": twin, "attribute": "state", "from": STATUS_IDS["Todo"], "to": STATUS_IDS["In progress"]}]
+    assert found["pushed"] == [{"local": "1-fold-accents", "github": twin, "attribute": "state", "from": "Todo", "to": "In progress"}]
     assert found["moved"] == [{"local": "1-fold-accents", "from": twin, "to": moved}]
     assert [entry["result"] for entry in syncdb.Db().log(NAME) if (entry["run"], entry["step"], entry["attribute"]) == (found["run"], "write-github", "state")] == ["begun", "done"]
     assert (kept_twin, pair.twin, pair.base["state"]) == (None, moved, syncvalues.Base("in progress", STATUS_IDS["In progress"]))
@@ -1320,7 +1320,7 @@ def test_a_sync_run_binds_the_issue_statuses_of_another_repository_and_a_plan_bi
     found = report(sync, tmp_path, status=(0,))
 
     assert (planned.status, unbound, bound) == (0, None, STATUS_IDS)
-    assert found["pushed"] == [{"local": "1-sort-by-date", "github": far, "attribute": "state", "from": "S_3", "to": "S_4"}]
+    assert found["pushed"] == [{"local": "1-sort-by-date", "github": far, "attribute": "state", "from": "Todo", "to": "Doing"}]
     assert (sync.github.state_of(far)["status"], syncdb.Db().bound(NAME, OTHER)) == ("Doing", STATUS_IDS)
     assert [(status.id, status.name) for status in syncdb.Db().statuses(OTHER) or () if status.id in ("S_4", blocked)] == [("S_4", "Doing"), (blocked, "Blocked")]
 

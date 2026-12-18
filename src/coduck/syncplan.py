@@ -635,6 +635,32 @@ def shown(attribute: str | None, value: object) -> object:
     return value if attribute is None else syncvalues.described(attribute, value)
 
 
+def named(entry: Mapping[str, object], names: Mapping[str, Mapping[str, str]]) -> dict:
+    """Rule 820: a write to GitHub as a document holds it, a step of a plan, a write of a report or an entry of the
+    sync log, with an issue status by its name. The sync knows an issue status by its id, which says nothing to a
+    reader: where the sync attribute is `state`, the id in `from` and in `to` is the name that the list of the
+    repository of the twin gives it, as the lines of the commands print it. `names` holds, for each repository,
+    the name of each of its issue statuses by its id. A word of `syncvalues.PLAIN`, and an id that the list does
+    not hold, stay as they are."""
+    if entry.get("attribute") != "state" or entry.get("github") is None:
+        return dict(entry)
+    held = names.get(repository(str(entry["github"])), {})
+    return {**entry, **{side: held.get(value, value) for side in ("from", "to") if isinstance(value := entry.get(side), str)}}
+
+
+def in_names(document: Mapping, names: Mapping[str, Mapping[str, str]]) -> dict:
+    """Rule 820: a document of a plan, of the report of a sync run or of the sync log with each issue status by its
+    name (`named`): in the steps of a plan and the entries of the log that write to GitHub, and in what a report
+    pushed. A local write holds local states, which stay."""
+    found = dict(document)
+    for held in ("steps", "entries"):
+        if held in found:
+            found[held] = [named(one, names) if one["step"] == "write-github" else one for one in found[held]]
+    if "pushed" in found:
+        found["pushed"] = [named(one, names) for one in found["pushed"]]
+    return found
+
+
 def plan_json(plan: Plan, links: Mapping[str, object]) -> dict:
     """Rule 734: the document of coduck gh sync plan -j: the sync config, its five sets, each a list of issues, a
     local issue by its key and an issue on GitHub by its address; every step of the plan in its order, with where a

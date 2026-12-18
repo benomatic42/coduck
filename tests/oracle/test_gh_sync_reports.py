@@ -1,0 +1,124 @@
+"""Rules 820 to 829: what a plan, a report and the sync log of the GitHub sync tell their reader, and what a sync
+config is held to so that they can.
+
+A document that a command prints with -j names an issue status as the lines do, by its name, while the sync knows
+it by its id (820).
+
+Every command runs in the child Python of tests/ghsyncfixtures.py, with no pause after a write, against the stand-in
+for GitHub of tests/ghapi.py; no test reaches GitHub."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Sequence
+from pathlib import Path
+
+import pytest
+
+import ghfixtures as gh
+import ghsyncfixtures as gs
+import statefixtures as sf
+from coduck import syncdb
+from conftest import Result
+
+PRODUCT, REPO = gs.PRODUCT, gs.REPO
+OTHER = "acme/notes"
+NAME = "work"
+STORE = "coduck:default"
+# What the stand-in takes the queries of GraphQL for, which read alone.
+QUERIES = ("statuses", "project", "items", "items-of")
+
+
+@pytest.fixture
+def sync(tmp_path: Path) -> gs.Sync:
+    return gs.started(tmp_path)
+
+
+def issue(title: str, state: str = "todo", text: str | None = None, **fields: str | Sequence[str] | None) -> str:
+    """The file of an issue of the product of the tests."""
+    return sf.issue(title, product=PRODUCT, state=state, text=text, **fields)
+
+
+def started(sync: gs.Sync, isolated, issues: dict[str, str], config: str | None = None, name: str = NAME) -> Path:
+    """A state repository with the issues given, the repository of the tests on GitHub where it is not there yet,
+    and the smallest sync config of the two, or the one given, registered under the name; answers the state
+    repository."""
+    store = gs.seeded(isolated, issues)
+    if REPO not in sync.github.holds()["repos"]:
+        sync.github.repo(REPO)
+    sync.registered(name, gs.coduck_config() if config is None else config)
+    return store
+
+
+def run(sync: gs.Sync, cwd: Path, *args: object, name: str = NAME) -> Result:
+    return sync.run(cwd, "gh", "sync", "run", *args, name, timeout=120)
+
+
+def report(sync: gs.Sync, cwd: Path, name: str = NAME, status: tuple[int, ...] = (0, 3)) -> dict:
+    """One sync run that writes without asking; answers its report."""
+    ran = run(sync, cwd, "-j", "-y", name=name)
+    assert ran.status in status, (ran.status, ran.out, ran.err)
+    found = json.loads(ran.out)
+    assert found["status"] == ran.status
+    return found
+
+
+def planned(sync: gs.Sync, cwd: Path, name: str = NAME) -> dict:
+    """The document of the plan of a sync run."""
+    ran = sync.run(cwd, "gh", "sync", "plan", "-j", name)
+    assert (ran.status, ran.err) == (0, ""), (ran.status, ran.out, ran.err)
+    return json.loads(ran.out)
+
+
+def logged(sync: gs.Sync, cwd: Path, name: str = NAME) -> list[dict]:
+    """The entries of the sync log as log -j gives them."""
+    return json.loads(sync.run(cwd, "gh", "sync", "log", "-j", name).out)["entries"]
+
+
+def text_of(store: Path, name: str) -> str:
+    return sf.file_at(store, f"issues/{name}.md")
+
+
+def edited(store: Path, name: str, text: str) -> None:
+    """Changes the file of a local issue as a person does, by a commit on main of the state repository."""
+    sf.hand_commit(store, {f"issues/{name}.md": text}, when=None)
+
+
+def writes(github: gh.GitHub, since: int = 0) -> list[str]:
+    """The requests that came to the stand-in after the first `since` and that are no reads, each as what the
+    stand-in took it for with the address of its issue."""
+    return [f"{one.op} {one.address}" for one in github.requests()[since:] if one.method != "GET" and one.op not in QUERIES]
+
+
+# Rule 820: an issue status in a document is its name.
+
+
+def test_an_issue_status_is_its_name_in_the_documents_of_plan_run_and_log(sync, isolated, tmp_path):
+    """The sync knows an issue status by its id, and the sync log and the sync base keep that id. The documents
+    that plan, run and log print with -j give the state of a write to GitHub as the lines of those commands do, by
+    the name of the issue status: in the steps of a plan, also the plan that a sync run prints where nobody can
+    agree to it, in what a report pushed, and in the entries of the log. The values of a local write are local
+    states, and stay."""
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents")})
+    twin = f"{REPO}#1"
+    report(sync, tmp_path, status=(0,))
+    edited(store, "1-fold-accents", issue("Fold accents", "in progress", twin=twin))
+
+    plan = planned(sync, tmp_path)
+    unasked = json.loads(run(sync, tmp_path, "-j").out)
+    found = report(sync, tmp_path, status=(0,))
+    sync.github.edit(twin, status="Done")
+    pulled = report(sync, tmp_path, status=(0,))["pulled"]
+    entries = logged(sync, tmp_path)
+
+    step = {"step": "write-github", "local": "1-fold-accents", "github": twin, "attribute": "state", "from": "Todo", "to": "In progress", "where": None}
+    assert (plan["steps"], unasked["steps"]) == ([step], [step])
+    assert found["pushed"] == [{"local": "1-fold-accents", "github": twin, "attribute": "state", "from": "Todo", "to": "In progress"}]
+    assert pulled == [{"local": "1-fold-accents", "github": twin, "attribute": "state", "from": "in progress", "to": "complete"}]
+    assert [(entry["step"], entry["from"], entry["to"]) for entry in entries if entry["attribute"] == "state"] == [
+        *[("write-github", "Backlog", "Todo")] * 2,
+        *[("write-github", "Todo", "In progress")] * 2,
+        *[("write-local", "in progress", "complete")] * 2,
+    ]
+    kept = [(entry["before"], entry["after"]) for entry in syncdb.Db().log(NAME) if entry["step"] == "write-github" and entry["attribute"] == "state"]
+    assert (kept, syncdb.Db().pairs(STORE)[0].base["state"].github) == ([("S_2", "S_3")] * 2 + [("S_3", "S_4")] * 2, "S_6")

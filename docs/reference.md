@@ -3067,7 +3067,7 @@ a list with for each step its `step` (`found`, `renamed`, `drop`, `follow`, `cre
 `write-github` or `write-local`), `local`, `github`, `attribute`, `from`, `to` and `where`; `links`, with `local`
 and `github`, each an address or null, and `shown_too_many`; `not_issue_files`, each with `path`, `problem` and
 `github`; and `creates_left`. A text in `from` and `to` is `{"lines": N, "digest": SHA-256}`, and a set a sorted
-list.
+list. An issue status is its name, as `Todo`, as the lines print it, and not the id by which the sync knows it.
 
 It is refused as `coduck gh sync run` is, but that it takes no lock: it works while a sync run goes. It needs gh on
 the PATH.
@@ -3129,7 +3129,7 @@ Else it is the report: `format`, `config`, `run`, `status`, `pushed` and `pulled
 `github`; `dropped`, with `local`, `github` and `why`; `skipped`, with `local` and `why`; `not_issue_files`;
 `open_items`, each with `kind`, `local`, `github`, `attribute` and `since`; `failures`, with `local`, `github`,
 `attribute`, `step` and `answer`; `creates_left`; and `folder`. At a terminal the plan and the question go to
-standard error then.
+standard error then. An issue status in `from` and `to` of `pushed` is its name.
 
 It ends with 3 where an open item remains, also while there is nothing to write; where its plan holds a write and
 was not carried out; where a step failed or stayed open; where an issue was skipped; and where creates are left. It
@@ -3160,7 +3160,7 @@ that the sync config did not make, the first time the sync config merges it.
 With `-j`: `format`, `config`, and `entries`, a list with for each entry `at`, `run`, `digest`, the digest of the
 sync config, `step`, `step_id`, `local`, `github`, `attribute`, `from`, `to`, `login`, the login a write to GitHub
 was made under, `result` (`begun`, `answered`, `done` or `failed`) and `answer`. A text in `from` and `to` is the
-number of its lines and its digest.
+number of its lines and its digest, and an issue status its name.
 
 It is refused for a name that is not registered, and prints the log of a retired sync config. It asks GitHub
 nothing, needs no gh, reads no screen name, and works while a sync run goes.

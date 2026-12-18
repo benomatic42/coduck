@@ -387,7 +387,8 @@ With `-j`, `plan` prints one JSON document: `format`, 1; `config`; `sets`, with 
 `where`; `links`, with `local` and `github`, each an address or null, and `shown_too_many`; `not_issue_files`, the
 files under the pattern that are no issue files, each with `path`, `problem` and `github`; and `creates_left`. A
 text in `from` and `to` is the number of its lines and its digest, `{"lines": 2, "digest": "..."}`, never the text,
-and a set of labels is a sorted list.
+and a set of labels is a sorted list. An issue status is its name, as `Todo`, in every document that `plan`, `run`
+and `log` print, as in their lines: the id by which the sync knows an issue status stays inside the sync.
 
 **What is written, and how.**
 

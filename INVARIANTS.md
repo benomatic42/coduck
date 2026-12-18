@@ -1286,9 +1286,20 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   the place it left (`Paired.moved`). Where the twin cannot be read at its new place, nobody knows whether it holds
   the issue status, and the step has failed with the 301 of that read, with no failure kept either. The report of
   a sync run is made from the entries of the sync log that the sync run wrote (`syncplan.report_json`, rule 751),
-  and so is its text: a value is in both as the log keeps it, a text as the number of its lines and its digest. The
+  and so is its text: a value is in both as the log keeps it, a text as the number of its lines and its digest,
+  but for an issue status, which a document names (rule 820). The
   rows of `runs`, the time `configs.agreed` and the issues taken out of `github_issues` are written by the sync run
   through `Db.transaction`, for which `syncdb.Db` has no method of its own.
+- What a plan, a report and the sync log tell their reader (rules 820 to 829). The sync knows an issue status by
+  its id, and the sync log, the sync base and every plan keep that id. A document that a command prints with `-j`
+  names it as the lines do, by the name that the list of the repository of the twin gives the id
+  (`syncplan.named`, rule 820): `syncplan.in_names` does so for the steps `write-github` of a plan, for what a
+  report pushed and for the entries `write-github` of the sync log, and each command that prints such a document
+  passes it through that function, with the names by repository of `syncrun.names_by_repository`. A new document
+  that holds a write to GitHub goes through it as well. A local write holds local states, which stay, and so do a
+  word of `syncvalues.PLAIN` and an id that no list holds. `coduck gh sync plan` takes the names from the lists
+  that its look read (`syncrun.plan_document`), and `coduck gh sync log`, which asks GitHub nothing, from those
+  the database holds.
 
 ## `coduck upgrade`
 

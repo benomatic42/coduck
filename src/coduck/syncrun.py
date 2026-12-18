@@ -747,12 +747,30 @@ def status_names(github: GitHub | None = None) -> dict[str, str]:
     return {status.id: status.name for found in lists.values() for status in found or ()}
 
 
+def names_by_repository(github: GitHub | None = None) -> dict[str, dict[str, str]]:
+    """Rule 820: for each repository, the name of each of its issue statuses by its id, for the documents a command
+    prints: of the lists the database holds, and of those the command read of GitHub."""
+    lists = Db().status_lists() if github is None else github.lists
+    return {repo: {status.id: status.name for status in found or ()} for repo, found in lists.items()}
+
+
 def plan_of(name: str) -> tuple[Plan, dict]:
     """Rule 733: the plan of a sync run of the sync config NAME with its links, made from one look at both sides.
     It writes nothing: not to GitHub, not locally, and not to the database, where it keeps neither what it read nor
     the time it read up to, and binds no issue status. It takes no lock, so it also works while a sync run goes."""
     row, config = at_home(name)
     return planned(sides_of(name, row, config))[1:]
+
+
+def plan_document(name: str) -> tuple[dict, dict[str, str]]:
+    """Rules 734 and 820: the document of the plan of a sync run of the sync config NAME, as `plan_of` makes that
+    plan, with each issue status by its name, and the names of the issue statuses by their ids for the lines of
+    that document: both of the lists the database holds and of those the look read, so that an issue status which
+    the look met first has its name too."""
+    row, config = at_home(name)
+    sides = sides_of(name, row, config)
+    plan, links = planned(sides)[1:]
+    return syncplan.in_names(syncplan.plan_json(plan, links), names_by_repository(sides.github)), status_names(sides.github)
 
 
 def placed(config: Config, world: World, step: Step) -> Step:
@@ -1005,6 +1023,7 @@ class Run:
             return True
         if how != "yes":
             document = syncplan.plan_json(plan, found)
+            document = syncplan.in_names(document, names_by_repository(self.github))
             lines = "".join(f"{line}\n" for line in syncplan.plan_lines(document, status_names(self.github)))
             agrees = False
             if how == "terminal":
@@ -1477,6 +1496,7 @@ class Run:
         entries = [entry for entry in self.db.log(self.name, self.began) if entry["run"] == run]
         left = replace(plan, open_items=tuple(self.db.open_items(self.name)))
         report = syncplan.report_json(self.name, run, 0, entries, left, folder)
+        report = syncplan.in_names(report, names_by_repository(self.github))
         report["status"] = 3 if syncplan.left_over(report) else 0
         self.ended(report["status"])
         if self.json_out:
