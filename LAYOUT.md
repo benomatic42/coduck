@@ -196,7 +196,9 @@ page file or fixtures file an entry of its own.
   steps of a sync run in their order with the cap on creates (`plan`, of a `World`, and `pair_steps` for one pair
   merged anew, with `merges`, the merge of each of its sync attributes), what finishing an open step of the sync log
   does (`recovery`), the membership of the project of a project sync, the sets of comments of a mirrored thread, and
-  the JSON of a plan, of a report and of the open items (`plan_json`, `report_json`, `status_json`). It is pure as
+  the JSON of a plan, of a report and of the open items (`plan_json`, `report_json`, `status_json`), with the lines
+  a plan and a report are printed as (`plan_lines`, `report_lines`) and whether a report says that something is
+  left (`left_over`). It is pure as
   the two before it are, which it may import.
 - `src/coduck/syncdb.py`: what the GitHub sync keeps on a machine, in `gh-sync/` of the state folder (`home`),
   outside every state repository: the database `sync.db` (`Db`, sqlite3, which raises its own schema), with the
@@ -212,9 +214,10 @@ page file or fixtures file an entry of its own.
   request fails, for good (`Refusal`) or in a way that goes away (`Passing`); the issue statuses of each repository
   it met (`known`, `listed`); how often a list whose pages moved while it was read is read again (`READS`); and
   the call that waits after each write (`paced`).
-- `src/coduck/syncrun.py`: a sync run (`run`): the lock, finishing the open steps, the look at both sides, the plan
-  (`plan_of`), the agreement (`Asked`), the rounds, the execution of the steps with their entries in the sync log,
-  and the report; also the registration of a sync config (`register`), the loop of `coduck gh sync watch`
+- `src/coduck/syncrun.py`: a sync run (`run`, a `Run`): the lock, finishing the open steps, the look at both sides
+  (`looked`, a `Look`, through the `Sides` of a sync config), the plan (`plan_of`, with its links, `links_of`), the
+  agreement (`Asked`), the rounds, the execution of the steps with their entries in the sync log, and the report;
+  also the registration of a sync config (`register`), the loop of `coduck gh sync watch`
   (`watch`), and the recording of a choice or a try again for an open item (`found`, `take`, `retry`). `MAX_ROUNDS`,
   `CREATES_PER_HOUR`, `WRITE_PAUSE`, `DOUBT_SECONDS`, `MARGIN_SECONDS` and `ORIGIN` are read from the module at
   each use.

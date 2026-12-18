@@ -12,7 +12,6 @@ The module runs no program and reads no state repository: its tests run with no 
 import ast
 import dataclasses
 import hashlib
-import io
 import json
 import shutil
 import sqlite3
@@ -24,6 +23,7 @@ from pathlib import Path
 
 import pytest
 
+import ghsyncfixtures as gs
 import repositoryfixtures as rp
 import statefixtures as sf
 from coduck import cli, common, git, syncconfig, syncdb, syncvalues
@@ -707,40 +707,51 @@ def test_a_sync_config_stays_bound_to_the_id_that_the_name_of_a_status_had_when_
     assert (db.bound("plain", "acme/plain"), db.bound("gone", "acme/work")) == (None, None)
 
 
-@pytest.mark.xfail(strict=True, raises=AttributeError, reason="waits for the sync run, coduck.syncrun.run, which lists the issue statuses of a repository again where a read shows an issue status that the kept list lacks")
-def test_the_statuses_of_a_repository_are_read_again_where_a_read_shows_one_the_list_lacks(isolated, clock):
-    """The database holds the list of a repository as it was last read, Backlog and Todo. A sync run that reads an
-    issue in the status Blocked, which that list lacks, lists the statuses of the repository again and keeps the
-    new list, with Blocked. Beside the sync run, the test needs what stands in for GitHub: the repository acme/work
-    with the statuses Backlog, Todo and Blocked, and in it an issue of the sync set in the status Blocked."""
-    syncrun = sf.coduck_module("syncrun")
-    db = syncdb.Db()
-    db.register("work", RAW, config_of(), STORE, "default", None, {"Backlog": "S_1", "Todo": "S_3"})
-    db.keep_statuses("acme/work", (BACKLOG, TODO))
+def test_the_statuses_of_a_repository_are_read_again_where_a_read_shows_one_the_list_lacks(isolated, tmp_path):
+    """The database holds the list of a repository as it was last read, at the registration: Backlog and Todo. A
+    sync run that reads an issue in the status Blocked, which that list lacks, lists the statuses of the repository
+    again and keeps the new list, with Blocked. What stands in for GitHub holds the repository acme/work with the
+    statuses Backlog, Todo and Blocked, and in it an issue of the sync set in the status Blocked."""
+    sync = gs.started(tmp_path)
+    store = gs.seeded(isolated, {})
+    sync.github.repo(gs.REPO, statuses=("Backlog", "Todo"))
+    sync.registered("work", gs.coduck_config())
+    first = syncdb.Db().statuses(gs.REPO)
+    blocked = sync.github.add_status(gs.REPO, "Blocked", "planned")
+    sync.github.issue(gs.REPO, "Search is slow", status="Blocked")
 
-    status = syncrun.run("work", syncrun.Asked("yes"), False, io.StringIO())
+    ran = sync.run(tmp_path, "gh", "sync", "run", "-y", "work")
 
-    assert status in (0, 3)
-    assert db.statuses("acme/work") == (BACKLOG, TODO, Status("S_9", 9, "Blocked", "todo"))
+    assert ran.status == 0, ran.err
+    assert first == (Status("S_2", None, "Backlog", "backlog"), Status("S_3", None, "Todo", "planned"))
+    assert syncdb.Db().statuses(gs.REPO) == (*first, Status(blocked, None, "Blocked", "planned"))
+    assert "state: inbox\n" in sf.file_at(store, "issues/1-search-is-slow.md")
 
 
-@pytest.mark.xfail(strict=True, raises=AttributeError, reason="waits for the sync run, coduck.syncrun.run, which lists the issue statuses of a repository again where GitHub refuses the write of an issue status by its id")
-def test_the_statuses_of_a_repository_are_read_again_where_a_write_by_id_is_refused(isolated, clock):
+def test_the_statuses_of_a_repository_are_read_again_where_a_write_by_id_is_refused(isolated, tmp_path):
     """A sync config knows Todo by the id it had when the list was first read, S_3. Where the repository has lost
     that status since, GitHub refuses the write of it by its id, and the sync run then lists the statuses of the
-    repository again and keeps the new list, without Todo. Beside the sync run, the test needs what stands in for
-    GitHub: the repository acme/work with the status Backlog alone, which refuses a write of S_3, and the twin
-    acme/work#41 in Backlog; and the local issue 12-fix-x in the state todo, which it took after the sync base."""
-    syncrun = sf.coduck_module("syncrun")
-    db = syncdb.Db()
-    db.register("work", RAW, config_of(), STORE, "default", None, {"Backlog": "S_1", "Todo": "S_3"})
-    db.keep_statuses("acme/work", (BACKLOG, TODO))
-    db.keep_pair(STORE, Cached("12-fix-x", "acme/work#41", {"state": Base("backlog", "S_1")}, None))
+    repository again and keeps the new list, without Todo. What stands in for GitHub holds the repository acme/work,
+    which has the status Backlog alone by then and refuses a write of S_3, and the twin in Backlog; the local issue
+    took the state todo after the sync base."""
+    sync = gs.started(tmp_path)
+    sync.github.repo(gs.REPO, statuses=("Backlog", "Todo"))
+    twin = sync.github.issue(gs.REPO, "Fold accents")
+    store = gs.seeded(isolated, {"1-fold-accents": sf.issue("Fold accents", product=gs.PRODUCT, state="inbox", twin=twin)})
+    sync.registered("work", gs.coduck_config())
+    paired = sync.run(tmp_path, "gh", "sync", "run", "-y", "work")
+    bound = syncdb.Db().bound("work", gs.REPO)
+    with sync.github.changing() as hub:
+        hub["repos"][gs.REPO]["statuses"] = [one for one in hub["repos"][gs.REPO]["statuses"] if one["name"] != "Todo"]
+    sf.hand_commit(store, {"issues/1-fold-accents.md": sf.issue("Fold accents", product=gs.PRODUCT, state="todo", twin=twin)}, when=None)
 
-    status = syncrun.run("work", syncrun.Asked("yes"), False, io.StringIO())
+    refused = sync.run(tmp_path, "gh", "sync", "run", "-y", "work")
 
-    assert status in (0, 3)
-    assert db.statuses("acme/work") == (BACKLOG,)
+    assert (paired.status, refused.status) == (0, 3), paired.err + refused.err
+    assert bound == {"Backlog": "S_2", "Todo": "S_3"}
+    assert [one.body["variables"]["status"] for one in sync.github.requests() if one.op == "set-status" and isinstance(one.body, dict)] == ["S_3"]
+    assert syncdb.Db().statuses(gs.REPO) == (Status("S_2", None, "Backlog", "backlog"),)
+    assert sync.github.state_of(twin)["status"] == "Backlog"
 
 
 # The registered sync configs.

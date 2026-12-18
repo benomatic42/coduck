@@ -63,10 +63,11 @@ ONE_LINES = {
         "new": "register a sync config",
         "list": "list the sync configs",
         "show": "show a sync config as it was registered",
-        # The GitHub sync: plan and run.
+        "plan": "print what a sync run would do, and write nothing",
+        "run": "make one sync run of a sync config",
         # The GitHub sync: watch.
         # The GitHub sync: status, diff, take and retry.
-        # The GitHub sync: log.
+        "log": "print the sync log of a sync config",
         "retire": "end a sync config",
     },
     ("herdr",): {"discuss": "discuss one thread in a new tab of herdr"},
