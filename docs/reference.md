@@ -3151,7 +3151,9 @@ Once all hold, it keeps the issue statuses of the repository in the database, wi
 or the built-in table of states names, by which the sync knows that issue status from then on, and registers the
 sync config: the bytes of FILE as `configs/NAME.toml`, and its digest, the SHA-256 of those bytes. With `-r OLD`
 it then retires OLD, gives NAME the time up to which OLD had read the repository, and prints `retired sync config
-OLD, from whose last read of GitHub NAME goes on`.
+OLD, from whose last read of GitHub NAME goes on`. That time holds for the lists that OLD asked GitHub for: where
+the filters of NAME ask for others, the first look of NAME reads all that they can pass, and where they ask for the
+same, what changed since.
 
 A sync config for CoDuck belongs to the state repository that is current when it is registered. A sync config for
 files reads and writes no state repository, whichever one is current, and none need exist.

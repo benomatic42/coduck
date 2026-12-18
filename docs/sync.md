@@ -211,8 +211,9 @@ file and nothing on GitHub. It is refused, with exit 1 and nothing registered, w
 Neither the command nor the sync creates a product, a project, a repository or a GitHub Project.
 
 With `-r OLD`, NAME takes the place of the sync config OLD: OLD is retired, and NAME goes on from the time up to
-which OLD had read GitHub. It is refused while OLD has an open step, as `coduck gh sync retire OLD` is, and for
-the same reason.
+which OLD had read GitHub, where its filters ask GitHub for the same issues as those of OLD; where they ask for
+others, its first look reads all that they can pass. It is refused while OLD has an open step, as `coduck gh sync
+retire OLD` is, and for the same reason.
 
 A sync config for CoDuck belongs to the state repository that is current when it is registered (`coduck state
 list` shows which). A sync config for files reads and writes no state repository, whichever one is current, and can
