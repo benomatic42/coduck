@@ -23,7 +23,7 @@ import gitfixtures as g
 import logfixtures as lf
 import statefixtures as sf
 import storedfixtures as st
-from coduck import common, issues, state, syncstores, syncvalues, tasks
+from coduck import common, issues, state, syncconfig, syncstores, syncvalues, tasks
 from coduck import git as coduck_git
 from coduck.syncconfig import ATTRIBUTES, Config, Filter, Row
 from coduck.syncplan import Local
@@ -1117,3 +1117,49 @@ def test_a_sync_config_has_the_store_it_names(isolated, tmp_path):
     assert (type(of_coduck), of_coduck.key) == (syncstores.CoduckStore, "coduck:default")
     assert (type(of_files), of_files.key) == (syncstores.FilesStore, f"files:{folder}/*.md|")
     assert [local.problem is None for local in of_files.read()] == [True, True, False]
+
+
+# ==== the form of a value and the key of a store, each from one place
+
+
+def shouted(attribute: str, value: object, real=syncvalues.form) -> object:
+    """Another form of a value than the real one, which gives a title and a text in capitals and stays the same
+    when it is made again."""
+    formed = real(attribute, value)
+    return formed.upper() if attribute in ("title", "text") and isinstance(formed, str) else formed
+
+
+def test_both_stores_give_and_compare_a_title_and_a_text_in_the_form_of_syncvalues(isolated, tmp_path, monkeypatch):
+    """Rules 651 and 710: a store holds no form of a title or a text of its own. What it gives of them, a title that
+    a file takes from its name among it, what it merges, and what it compares a write with, is what syncvalues.form
+    makes, so that where that form is another, both stores give and compare that other one."""
+    body = "# The \t first #\n\nIts text.  \nSecond line.\n"
+    folder = folder_of(tmp_path, {"1-first.md": issue_file("state: todo", body=body), "2-second.md": issue_file("state: todo", body="No heading here.\n")})
+    where = sf.state_path(isolated)
+    first = sf.seed(isolated, sf.PRODUCTS | {"issues/1-a.md": issue_file("product: 1-coduck", "state: todo", body=body)})
+    files = (folder / "1-first.md").read_bytes()
+    stores = [(files_store(folder), str(folder / "1-first.md")), (coduck_store(), "1-a")]
+    monkeypatch.setattr(syncvalues, "form", shouted)
+
+    read = [[(values_of(local)["title"], values_of(local)["text"]) for local in store.read()] for store, _ in stores]
+    texts = [store.text(local) for store, local in stores]
+    answers = [store.write(local, attribute, value, value) for store, local in stores for attribute, value in (("title", "THE FIRST"), ("text", "ITS TEXT.  \nSECOND LINE."))]
+    merged = syncstores.merge_texts("One.\nTwo.\nThree.", "One, here.\nTwo.\nThree.", "One.\nTwo.\nThree, there.")
+
+    assert read == [[("THE FIRST", "ITS TEXT.  \nSECOND LINE."), ("2-SECOND", "NO HEADING HERE.")], [("THE FIRST", "ITS TEXT.  \nSECOND LINE.")]]
+    assert texts == ["ITS TEXT.  \nSECOND LINE."] * 2
+    assert answers == ["THE FIRST", "ITS TEXT.  \nSECOND LINE."] * 2
+    assert ((folder / "1-first.md").read_bytes(), sf.head(where)) == (files, first)
+    assert merged == ("ONE, HERE.\nTWO.\nTHREE, THERE.", 0)
+
+
+def test_both_stores_take_their_key_from_the_sync_config(isolated, tmp_path, monkeypatch):
+    """A store's key, which names it in the pairs cache, is the one that syncconfig.store_key gives its sync config,
+    so that a store and the cache never name one store in two ways."""
+    real = syncconfig.store_key
+    monkeypatch.setattr(syncconfig, "store_key", lambda config, repository: f"named:{real(config, repository)}")
+    files = replace(BLANK, glob=str(tmp_path / "*.md"), archive=str(tmp_path / "done"))
+
+    keys = [syncstores.store_of(CODUCK, "default").key, syncstores.store_of(files, None).key]
+
+    assert keys == ["named:coduck:default", f"named:files:{tmp_path}/*.md|{tmp_path}/done"]

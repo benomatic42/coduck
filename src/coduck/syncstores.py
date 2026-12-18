@@ -6,15 +6,14 @@ value it read. The store of files is the files that the pattern of a sync config
 tasks.parse_header, writes a header with tasks.with_field, and writes a file whole, skipping the write where the
 file changed since it was read. A text is merged by lines through git.py.
 
-Both give each value in one form, rule 710: a title with each run of blanks made one, a text as everything below
-the title without the blank lines at its two ends and with its line ends made equal, labels and assignees as sets,
-and a milestone as a text or None. A write names the value it was made over in that form."""
+Both give each value in the one form that syncvalues.form makes, rule 651, of what rule 710 bounds: a title as its
+heading holds it, and a text as everything below the title. A write names the value it was made over in that form,
+and a store's key is the one that syncconfig.store_key gives its sync config."""
 
 from __future__ import annotations
 
 import glob
 import os
-import re
 import secrets
 import stat
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -22,21 +21,19 @@ from contextlib import suppress
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, cast
 
-from coduck import common, git, issues, state, tasks
+from coduck import common, git, issues, state, syncconfig, syncvalues, tasks
 from coduck.syncconfig import Config
 from coduck.syncplan import Local
-from coduck.syncvalues import STATES
+from coduck.syncvalues import SETS, STATES
 
 # The screen name under which the GitHub sync writes into CoDuck.
 WRITER = "gh-sync"
 # The labels of the local text, the sync base and the text on GitHub on git's markers around a clash.
 SIDES = ("local", "sync base", "GitHub")
-# The sync attributes a store gives and writes, and those among them that are sets.
+# The sync attributes a store gives and writes.
 VALUES = ("title", "text", "state", "labels", "assignees", "milestone")
-SETS = ("labels", "assignees")
-BLANK_RUN = re.compile(f"[{tasks.BLANK}]+")
 
 
 class Skipped(Exception):
@@ -64,27 +61,11 @@ class Store(Protocol):
     def text(self, local: str) -> str: ...
 
 
-def title_form(title: str) -> str:
-    """A title in its one form, as syncvalues compares one: each run of blanks made one blank, and none at its
-    ends. The space and the tab alone are blanks, so any other white space stays as it is written."""
-    return " ".join(word for word in BLANK_RUN.split(title) if word)
-
-
-def text_form(text: str) -> str:
-    """Rule 710: a text in its one form, as syncvalues compares one: its line ends made equal, and without the
-    blank lines at its two ends, a line of blanks alone being one. Blanks at the end of a line stay, since two of
-    them are a line break."""
-    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
-    first = next((at for at, line in enumerate(lines) if line.strip(tasks.BLANK)), len(lines))
-    last = next((at for at in range(len(lines), first, -1) if lines[at - 1].strip(tasks.BLANK)), first)
-    return "\n".join(lines[first:last])
-
-
 def text_of(raw: str, header: tasks.Header) -> str:
     """Rule 710: the text of an issue, in its one form: everything after the line of its title, or after its header
     where it has no heading of level one. Lines between the header and the title are no part of it."""
     found = issues.title_line(raw, header)
-    return text_form(issues.split_lines(raw, header.body if found is None else found[0] + 1)[1])
+    return cast(str, syncvalues.form("text", issues.split_lines(raw, header.body if found is None else found[0] + 1)[1]))
 
 
 def twin_of(found: tasks.Field | None) -> str | None:
@@ -112,15 +93,15 @@ def many(attribute: str, value: object) -> list[str]:
 
 
 def formed(attribute: str, value: object) -> object:
-    """A sync attribute or a twin as a write is given it, in the one form in which a store gives what an issue
-    holds."""
-    if attribute == "title":
-        return title_form(one(attribute, value))
-    if attribute == "text":
-        return text_form(one(attribute, value))
-    if attribute in SETS:
-        return frozenset(many(attribute, value))
-    return None if value is None else one(attribute, value)
+    """A sync attribute or a twin as a write is given it, checked, in the one form in which a store gives what an
+    issue holds; a twin as it is given."""
+    if attribute in ("title", "text"):
+        checked: object = one(attribute, value)
+    elif attribute in SETS:
+        checked = many(attribute, value)
+    else:
+        checked = None if value is None else one(attribute, value)
+    return checked if attribute == "twin" else syncvalues.form(attribute, checked)
 
 
 def merge_texts(base: str, ours: str, theirs: str) -> tuple[str, int]:
@@ -128,7 +109,7 @@ def merge_texts(base: str, ours: str, theirs: str) -> tuple[str, int]:
     merges a file, each given and answered in its one form: the merged text, with git's markers around each clash,
     and the number of clashes."""
     merged, clashes = git.merge_texts(issues.lined(base), issues.lined(ours), issues.lined(theirs), SIDES)
-    return text_form(merged), clashes
+    return cast(str, syncvalues.form("text", merged)), clashes
 
 
 def store_of(config: Config, repository: str | None) -> Store:
@@ -154,13 +135,12 @@ def twin_in(header: tasks.Header) -> str | None:
 
 def held_by(thing: issues.Thing, attribute: str) -> object:
     """The value of a sync attribute, or the twin, that a usable issue of CoDuck holds, in its one form."""
-    if attribute == "title":
-        return title_form(thing.title)
+    if attribute == "twin":
+        return twin_in(thing.header)
     if attribute == "text":
         return text_of(thing.raw or "", thing.header)
-    if attribute in SETS:
-        return frozenset(thing.items(attribute))
-    return twin_in(thing.header) if attribute == "twin" else thing.value(attribute)
+    held = thing.title if attribute == "title" else thing.items(attribute) if attribute in SETS else thing.value(attribute)
+    return syncvalues.form(attribute, held)
 
 
 def nothing(snapshot: state.Snapshot) -> None:
@@ -175,7 +155,7 @@ class CoduckStore:
     def __init__(self, repository: str, config: Config) -> None:
         self.repository = repository
         self.config = config
-        self.key = f"coduck:{repository}"
+        self.key = syncconfig.store_key(config, repository)
 
     @cached_property
     def writer(self) -> common.Writer:
@@ -425,7 +405,7 @@ class FilesStore:
     def __init__(self, config: Config, known: frozenset[str]) -> None:
         self.config = config
         self.known = known
-        self.key = f"files:{config.glob or ''}|{config.archive or ''}"
+        self.key = syncconfig.store_key(config, None)
         self.kept: dict[str, tuple[bytes, int]] = {}
 
     def paths(self) -> list[str]:
@@ -456,14 +436,14 @@ class FilesStore:
         if problem is not None:
             return File(raw, header, twin, None, said(*problem))
         title = issues.title_line(raw, header)
-        values = {
-            "title": title_form(title[1]) if title is not None and title[1] else Path(path).name.removesuffix(".md"),
-            "text": text_of(raw, header),
+        held = {
+            "title": title[1] if title is not None and title[1] else Path(path).name.removesuffix(".md"),
             "state": value_in(header, "state"),
-            "labels": frozenset(items_in(header, "labels")),
-            "assignees": frozenset(items_in(header, "assignees")),
+            "labels": items_in(header, "labels"),
+            "assignees": items_in(header, "assignees"),
             "milestone": value_in(header, "milestone"),
         }
+        values = {attribute: text_of(raw, header) if attribute == "text" else syncvalues.form(attribute, held[attribute]) for attribute in VALUES}
         return File(raw, header, twin, values, None)
 
     def read(self) -> list[Local]:

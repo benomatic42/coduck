@@ -1058,9 +1058,9 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   a user saved. It makes a new file only at a path that is free. Both stores give a text in one form (rule 710):
   everything below the line of the title, or below the header where there is no heading of level one, without the
   blank lines at its two ends and with its line ends made equal, the blanks at the end of a line kept; and a title
-  with each run of blanks made one and none at its ends, the space and the tab alone being blanks, as
-  `syncvalues.form` gives both (rule 651), which the stores repeat until that function stands beside them.
-  `git.merge_texts` merges such texts by lines in a folder of the system's temporary folder and reads no repository.
+  with each run of blanks made one and none at its ends, the space and the tab alone being blanks: each value a
+  store gives, compares or merges is in the form that `syncvalues.form` makes (rule 651), which the stores call and
+  repeat nowhere, as they take their keys from `syncconfig.store_key`. `git.merge_texts` merges such texts by lines in a folder of the system's temporary folder and reads no repository.
 
 ## `coduck upgrade`
 
