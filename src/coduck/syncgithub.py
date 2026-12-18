@@ -314,17 +314,25 @@ def next_page(answer: ApiAnswer) -> str | None:
     return next((urllib.parse.urlsplit(address).query for address, said in LINKED.findall(answer.headers.get("link", "")) if 'rel="next"' in said), None)
 
 
-def item_query(labels: Sequence[Sequence[str]] = (), state: str = "all", assignee: str | None = None) -> str | None:
+def item_query(labels: Sequence[Sequence[str]] = (), state: str = "all", assignees: Sequence[Sequence[str]] = (), milestones: Sequence[str] = ()) -> str | None:
     """Rules 860 and 861: the query of a list of the items of a GitHub Project that selects the items which hold a
-    label of each group of labels, are in the state, open or closed, where it is not all, and are assigned to the
-    login: one `label:` for each group, with its names in quotes and commas between them, then `is:open` or
-    `is:closed`, then `assignee:` with the login. These are the qualifiers that were tried on GitHub, and no other
-    is ever sent, since GitHub answers one that it does not know with no item and no error. None where nothing is
-    given, which asks for the whole list, and ValueError for a label or a login that cannot be named (`QUOTABLE`,
-    `LOGIN`), an empty group and a state that is none of the three."""
-    if state not in ("open", "closed", "all") or not all(group and all(QUOTABLE.fullmatch(name) for name in group) for group in labels) or (assignee is not None and not LOGIN.fullmatch(assignee)):
-        raise ValueError(f"no labels, state and assignee that a query of items can name: {labels!r}, {state!r}, {assignee!r}")
-    words = [*("label:" + ",".join(f'"{name}"' for name in group) for group in labels), *([] if state == "all" else [f"is:{state}"]), *([] if assignee is None else [f"assignee:{assignee}"])]
+    label of each group of labels, are in the state, open or closed, where it is not all, are assigned to a login
+    of each group of logins, and are in one of the milestones: one `label:` for each group, with its names in
+    quotes and commas between them, then `is:open` or `is:closed`, then one `assignee:` for each group, with its
+    logins and commas between them, then one `milestone:` with the titles in quotes and commas between them. These
+    are the qualifiers that were tried on GitHub, and no other is ever sent, since GitHub answers one that it does
+    not know with no item and no error. None where nothing is given, which asks for the whole list, and ValueError
+    for a label or a title that cannot be named (`QUOTABLE`), a login that cannot be (`LOGIN`), an empty group and
+    a state that is none of the three."""
+    quoted, logins = [*labels, *([milestones] if milestones else [])], assignees
+    if state not in ("open", "closed", "all") or not all(group and all(QUOTABLE.fullmatch(name) for name in group) for group in quoted) or not all(group and all(LOGIN.fullmatch(login) for login in group) for group in logins):
+        raise ValueError(f"no labels, state, assignees and milestones that a query of items can name: {labels!r}, {state!r}, {assignees!r}, {milestones!r}")
+    words = [
+        *("label:" + ",".join(f'"{name}"' for name in group) for group in labels),
+        *([] if state == "all" else [f"is:{state}"]),
+        *("assignee:" + ",".join(group) for group in assignees),
+        *(["milestone:" + ",".join(f'"{title}"' for title in milestones)] if milestones else []),
+    ]
     return " ".join(words) or None
 
 

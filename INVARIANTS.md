@@ -1462,20 +1462,27 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   `query` of that list, which GitHub reads in the words of a filter of a project view (`syncrun.item_queries`,
   `syncgithub.item_query`, `GitHub.items`). The one law: together the lists never lack an item that
   `syncplan.selected_on_github` passes. The plan applies the filters itself, so a query may select more than they do,
-  never less, and what cannot keep the law is not sent. Rule 861: three qualifiers are sent, and no other: `label:`
-  with names in quotes, one for each label of a choice of every and one with commas between the names for a choice of
-  any; `is:open` and `is:closed`; and `assignee:` with one login, a list for each login of a choice of any, `SPLIT` at
-  most, and the first login of a choice of every. They were tried on a GitHub Project of 7,575 items on 2026-12-18,
-  where each request cost one point: one label selected 131 items, 56 of them open and 75 closed, two labels with a
-  comma between them an item that holds either, two `label:` an item that holds both, and an assignee 90. GitHub
-  answered a qualifier that it does not know, and a milestone that is not there, with no item and with no error. So an
-  answer does not tell a query that GitHub cannot read from one that selects nothing, and a qualifier that was not tried
-  would empty a sync set without a word: none is ever sent. Not tried, and therefore not sent: `milestone:`, an
-  author, several assignees in one qualifier, `updated:`, of which it is not known whether it reads the time of the
-  item or of its issue, a label whose name holds a double quote, and with it one that holds a comma
-  (`syncgithub.QUOTABLE`), and a login of other characters than `syncgithub.LOGIN`. The GitHub filter goes in the
-  names of GitHub, and a label and an assignee of the filter of both sides as the one counterpart that the attribute
-  value mapping gives (`syncrun.counterparts`), which is the same in every repository. The state is sent for the
+  never less, and what cannot keep the law is not sent. Rule 861: four qualifiers are sent, and no other, in one
+  query: `label:` with names in quotes, one for each label of a choice of every and one with commas between the names
+  for a choice of any; `is:open` and `is:closed`; `assignee:` with logins, one with commas between the logins for a
+  choice of any, however many, and one for each login of a choice of every; and one `milestone:` with the titles in
+  quotes and commas between them. They were tried on a GitHub Project of 7,575 items on 2026-12-18, where each request
+  cost one point: one label selected 131 items, 56 of them open and 75 closed, two labels with a comma between them an
+  item that holds either, and two `label:` an item that holds both; one assignee selected 90 items and another 106, the
+  two with a comma between them 196, and two `assignee:` none; a milestone selected 183 items, and so did its title
+  with one that is not there after a comma. GitHub answered a qualifier that it does not know, and a milestone that is
+  not there, with no item and with no error. So an answer does not tell a query that GitHub cannot read from one that
+  selects nothing, and a qualifier that was not tried would empty a sync set without a word: none is ever sent. Not
+  sent: an author, since `author:` with a login gave no item and it is not known whether GitHub knows the qualifier;
+  `updated:`, which reads the time of the item and not of its issue, and takes a day alone; a label and a title of a
+  milestone that hold a double quote, and with them those that hold a comma (`syncgithub.QUOTABLE`), and a login of
+  other characters than `syncgithub.LOGIN`. A choice of any with a name that cannot be sent is not sent, a milestone
+  with such a title is not, and of a choice of every such a name is left out. The GitHub filter goes in the names of
+  GitHub, and a label, an assignee and a milestone of the filter of both sides as the one counterpart that the
+  attribute value mapping gives (`syncrun.counterparts`), which is the same in every repository: a choice of any with a
+  name that has none or several is not sent, and of a choice of every assignee such a name is left out. Where both
+  filters name labels or assignees, both are sent, and where both name a milestone, the titles of both, and no
+  milestone where there is none. The state is sent for the
   GitHub filter alone, by the issue statuses of the repository that the sync config creates twins in, in whose values a
   plan reads that filter (`as_github_holds`): which issue statuses a local state of the filter of both sides stands
   for is a matter of each repository, and the items of a GitHub Project are of any, so the law cannot be kept for it.
@@ -1487,7 +1494,13 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   (`GitHub.memberships`): the twins that the local issues of the sync set name; the twins of the pairs whose sync base
   of projects the pairs cache keeps for the sync config, and of the local issues with a failure of a step of its
   project, since `syncplan.membership` and the look read of those whether the twin is an item, also for a pair in no
-  sync set; and the issues that the database holds as items (`syncrun.kept_items`). An issue whose update time is the
+  sync set; and the issues that the database holds as items with values that pass the filters
+  (`syncrun.kept_items`, by `syncplan.selected_on_github`, with the attribute value mappings and the issue statuses that
+  the database holds, and no request). The database holds every issue that a look once read as an item, as each item
+  of a look at the whole list before the sync config had a filter, so asking about each of those would cost a request
+  for every hundred items of the GitHub Project at every look. What a look asks about follows the sync set: an issue
+  held as an item that did not pass the filters when it was last read and passes them now is in the list, and of any
+  other a plan reads nothing. An issue whose update time is the
   one the database holds is taken from there. One whose update time is another, that is in another repository now, or
   that GitHub cannot resolve, for which it gives null and an error of the type NOT_FOUND beside the data of the
   others, is read by its number as a twin is (`by_number` in `looked`). Whether an issue is an item comes from that

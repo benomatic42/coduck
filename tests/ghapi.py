@@ -41,7 +41,10 @@ issue as well, rule 862, answers the item of the issue in each GitHub Project th
 The list of the items of a GitHub Project takes a query, rule 860, and filters as GitHub was seen to on a GitHub
 Project of 7,575 items: `label:` with names in quotes, of which an item holds one where commas stand between them,
 and every `label:` holds for an item; `is:open` and `is:closed`; `assignee:` with a login; a label and a login
-without regard to case; and any other qualifier, as any word that is none, selects nothing and is no error.
+without regard to case; `assignee:` with several logins and commas between them, to one of which an item is
+assigned, and every `assignee:` holds for an item; `milestone:` with titles in quotes and commas between them, in one
+of which an item is, a title that is not there selecting nothing; and any other qualifier, as any word that is none,
+selects nothing and is no error.
 A read with the tag of what it would answer is answered 304 with no body and
 is not counted against the requests left. The clock moves a second with every request and every change, and never
 runs behind the machine's.
@@ -653,9 +656,10 @@ def update_times(hub: dict, ids: Sequence[object], items: bool = False) -> tuple
 def queried(hub: dict, item: dict, query: str) -> bool:
     """Rule 860: whether an item of a GitHub Project passes a query of its list, as GitHub was seen to read one:
     each `label:` names labels in quotes with commas between them, of which the item holds one, in any case;
-    `is:open` and `is:closed` name its state; `assignee:` names a login that is assigned to it, in any case; and
-    every word of the query holds. Any other word selects nothing, a qualifier that GitHub does not know among
-    them, and so does a query that cannot be read, as one with an open quote. A draft and a redacted item hold
+    `is:open` and `is:closed` name its state; `assignee:` names logins with commas between them, of which one is
+    assigned to it, in any case; `milestone:` names titles in quotes with commas between them, of which one is its
+    milestone; and every word of the query holds. Any other word selects nothing, a qualifier that GitHub does not
+    know among them, and so does a query that cannot be read, as one with an open quote. A draft and a redacted item hold
     nothing that a qualifier names."""
     if QUERY.fullmatch(query) is None:
         return False
@@ -669,8 +673,10 @@ def queried(hub: dict, item: dict, query: str) -> bool:
             passes = any(spelled(content["labels"], label) is not None for label in re.findall(r'"([^"]*)"', value))
         elif name == "is" and value in ("open", "closed"):
             passes = content["state"] == value
-        elif name == "assignee" and value and '"' not in value:
-            passes = spelled(content["assignees"], value) is not None
+        elif name == "assignee" and '"' not in value and all(value.split(",")):
+            passes = any(spelled(content["assignees"], login) is not None for login in value.split(","))
+        elif name == "milestone" and NAMES.fullmatch(value):
+            passes = content["milestone"] in re.findall(r'"([^"]*)"', value)
         else:
             passes = False
         if not passes:

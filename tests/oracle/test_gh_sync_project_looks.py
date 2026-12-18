@@ -14,6 +14,7 @@ any qualifier that GitHub does not know. No test reaches GitHub."""
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -87,6 +88,13 @@ QUERIES = [
     ("is:closed", (4,)),
     ("assignee:mallard", (5, 6)),
     ('label:"python" is:open assignee:MALLARD', (6,)),
+    (f"assignee:mallard,{gh.LOGIN}", (5, 6, 8)),
+    ("assignee:mallard,no-such-login", (5, 6)),
+    (f"assignee:mallard assignee:{gh.LOGIN}", ()),
+    ('milestone:"1.9.0"', (6,)),
+    ('milestone:"1.9.0","2.0.0"', (6,)),
+    ('label:"Python" milestone:"1.9.0"', (6,)),
+    ('label:"docs" milestone:"1.9.0"', ()),
 ]
 # Queries that select nothing, with no error: a qualifier that GitHub does not know, and a milestone that is not there.
 NOTHING = ['no-such-qualifier:"Python"', 'label:"Python" no-such-qualifier:1', 'milestone:"2.0.0"', 'label:"Python" updated:>2026-01-01', "Python"]
@@ -152,31 +160,41 @@ def test_a_list_of_items_without_a_query_is_asked_for_as_before(sync):
 
 
 LABELS = [
-    ((["Python"],), "all", None, 'label:"Python"'),
-    ((["Python", "docs"],), "all", None, 'label:"Python","docs"'),
-    ((["Python"], ["docs"]), "all", None, 'label:"Python" label:"docs"'),
-    ((["good first issue"], ["a", "b"]), "open", "mallard", 'label:"good first issue" label:"a","b" is:open assignee:mallard'),
-    ((), "closed", None, "is:closed"),
-    ((), "all", "drake-2", "assignee:drake-2"),
-    ((), "all", None, None),
+    ((["Python"],), "all", (), (), 'label:"Python"'),
+    ((["Python", "docs"],), "all", (), (), 'label:"Python","docs"'),
+    ((["Python"], ["docs"]), "all", (), (), 'label:"Python" label:"docs"'),
+    ((["good first issue"], ["a", "b"]), "open", (["mallard"],), (), 'label:"good first issue" label:"a","b" is:open assignee:mallard'),
+    ((), "closed", (), (), "is:closed"),
+    ((), "all", (["drake-2"],), (), "assignee:drake-2"),
+    ((), "all", (["mallard", "drake-2"],), (), "assignee:mallard,drake-2"),
+    ((), "all", (["mallard"], ["drake-2"]), (), "assignee:mallard assignee:drake-2"),
+    ((), "all", (), ["v2.1 Islandica"], 'milestone:"v2.1 Islandica"'),
+    ((["Python"],), "open", (["a", "b"], ["c"]), ["1.9.0", "2.0.0"], 'label:"Python" is:open assignee:a,b assignee:c milestone:"1.9.0","2.0.0"'),
+    ((), "all", (), (), None),
 ]
 
 
-@pytest.mark.parametrize(("labels", "state", "assignee", "query"), LABELS, ids=[str(query) for *_, query in LABELS])
-def test_a_query_names_labels_a_state_and_one_assignee_in_the_words_that_were_tried(labels, state: str, assignee: str | None, query: str | None):
-    """Rules 860 and 861: the query of a list of items is made of the three qualifiers that were tried on GitHub
+@pytest.mark.parametrize(("labels", "state", "assignees", "milestones", "query"), LABELS, ids=[str(query) for *_, query in LABELS])
+def test_a_query_names_labels_a_state_assignees_and_milestones_in_the_words_that_were_tried(labels, state: str, assignees, milestones, query: str | None):
+    """Rules 860 and 861: the query of a list of items is made of the four qualifiers that were tried on GitHub
     and of no other: `label:` once for each group of labels of which an item must hold one, the names in quotes
-    with commas between them; `is:open` or `is:closed`; and `assignee:` with one login. Where nothing is given
-    there is no query, which asks for the whole list."""
-    assert syncgithub.item_query(labels, state, assignee) == query
+    with commas between them; `is:open` or `is:closed`; `assignee:` once for each group of logins to one of which
+    an item must be assigned, with commas between them; and one `milestone:` with the titles of which an item must
+    be in one, in quotes with commas between them. Where nothing is given there is no query, which asks for the
+    whole list."""
+    assert syncgithub.item_query(labels, state, assignees, milestones) == query
 
 
-@pytest.mark.parametrize(("labels", "state", "assignee"), [((['say "hi"'],), "all", None), ((["a,b"],), "all", None), (([],), "all", None), ((), "merged", None), ((), "all", "two logins"), ((), "all", 'a"b')])
-def test_a_query_never_names_what_was_not_tried_on_github(labels, state: str, assignee: str | None):
-    """Rule 861: a label whose name holds a double quote or a comma, a login of other letters than GitHub gives
-    one, and a state that is neither open nor closed are in no query: the query is refused, and never sent."""
-    with pytest.raises(ValueError, match="no labels, state and assignee that a query of items can name"):
-        syncgithub.item_query(labels, state, assignee)
+UNTRIED = [((['say "hi"'],), "all", (), ()), ((["a,b"],), "all", (), ()), (([],), "all", (), ()), ((), "merged", (), ()), ((), "all", (["two logins"],), ()), ((), "all", (['a"b'],), ()), ((), "all", (["a,b"],), ()), ((), "all", ([],), ()), ((), "all", (), ['say "hi"']), ((), "all", (), ["a,b"])]
+
+
+@pytest.mark.parametrize(("labels", "state", "assignees", "milestones"), UNTRIED)
+def test_a_query_never_names_what_was_not_tried_on_github(labels, state: str, assignees, milestones):
+    """Rule 861: a label and a title of a milestone that hold a double quote or a comma, a login of other letters
+    than GitHub gives one, a group of none and a state that is neither open nor closed are in no query: the query
+    is refused, and never sent."""
+    with pytest.raises(ValueError, match="no labels, state, assignees and milestones that a query of items can name"):
+        syncgithub.item_query(labels, state, assignees, milestones)
 
 
 # ==== the side of GitHub: the issues asked about by their node ids
@@ -363,6 +381,12 @@ def snake(github: str) -> str:
     return BOTH_FILTER + f'labels = {{ any = ["snake"] }}\n\n[[sync.value_mappings.labels]]\nlocal = "snake"\ngithub = {github}\n'
 
 
+def team(choice: str, github: str = '["Mallard", "login-3"]', local: str = "team") -> str:
+    """The filter of both sides on assignees as given, with the row by which the local name team, or the one
+    given, stands for two logins on GitHub, or for those given."""
+    return BOTH_FILTER + f'{choice}\n\n[[sync.value_mappings.assignees]]\nlocal = "{local}"\ngithub = {github}\n'
+
+
 # A sync config by what it adds to the smallest project sync, the queries of the lists that its look asks for, None
 # for the whole list, the places of a row of ten whose issues those lists hold, None for every item, and the places
 # of those that are in its sync set of GitHub.
@@ -379,13 +403,20 @@ LOOKS: list[tuple[str, str, list[str | None], tuple[int, ...] | None, tuple[int,
     ("issue statuses of open and of closed issues", PYTHON + 'state = ["Todo", "Done"]\n', ['label:"Python"'], (1, 2, 4, 6), (1, 2, 4, 6)),
     ("a local state of both sides", PYTHON + "\n" + BOTH_FILTER + 'state = ["complete"]\n', ['label:"Python"'], (1, 2, 4, 6), (4,)),
     ("one assignee", GITHUB_FILTER + 'assignees = { any = ["mallard"] }\n', ["assignee:mallard"], (5, 6), (5, 6)),
-    ("any of two assignees", GITHUB_FILTER + f'assignees = {{ any = ["Mallard", "{gh.LOGIN}"] }}\n', ["assignee:Mallard", f"assignee:{gh.LOGIN}"], (5, 6, 8), (5, 6, 8)),
-    ("every one of two assignees", GITHUB_FILTER + f'assignees = {{ all = ["{gh.LOGIN}", "Mallard"] }}\n', [f"assignee:{gh.LOGIN}"], (8,), ()),
+    ("any of two assignees", GITHUB_FILTER + f'assignees = {{ any = ["Mallard", "{gh.LOGIN}"] }}\n', [f"assignee:Mallard,{gh.LOGIN}"], (5, 6, 8), (5, 6, 8)),
+    ("every one of two assignees", GITHUB_FILTER + f'assignees = {{ all = ["{gh.LOGIN}", "Mallard"] }}\n', [f"assignee:{gh.LOGIN} assignee:Mallard"], (), ()),
     ("the reviewer's name in the filter of both sides", BOTH_FILTER + f'assignees = {{ any = ["{REVIEWER}"] }}\n', [f"assignee:{gh.LOGIN}"], (8,), (8,)),
-    ("more assignees than a look lists", PYTHON + f"assignees = {{ any = {json.dumps(ELEVEN)} }}\n", ['label:"Python"'], (1, 2, 4, 6), (6,)),
+    ("any of eleven assignees", PYTHON + f"assignees = {{ any = {json.dumps(ELEVEN)} }}\n", ['label:"Python" assignee:' + ",".join(ELEVEN)], (6,), (6,)),
+    ("assignees of both filters", GITHUB_FILTER + f'assignees = {{ any = ["Mallard", "login-3", "{gh.LOGIN}"] }}\n\n' + BOTH_FILTER + f'assignees = {{ any = ["{REVIEWER}"] }}\n', [f"assignee:Mallard,login-3,{gh.LOGIN} assignee:{gh.LOGIN}"], (8,), (8,)),
+    ("every one of two names of both sides", BOTH_FILTER + f'assignees = {{ all = ["{REVIEWER}", "Mallard"] }}\n', [f"assignee:{gh.LOGIN} assignee:Mallard"], (), ()),
+    ("any of two names of both sides, one with two logins", team(f'assignees = {{ any = ["team", "{REVIEWER}"] }}'), [None], None, (5, 6, 8)),
+    ("any of two names of both sides, one of them the login of the other", team(f'assignees = {{ any = ["Mallard", "{REVIEWER}"] }}', f'["Mallard", "{gh.LOGIN}"]', "Mallard"), [None], None, (5, 6, 8)),
+    ("every one of two names of both sides, one with two logins", team(f'assignees = {{ all = ["team", "{REVIEWER}"] }}'), [f"assignee:{gh.LOGIN}"], (8,), ()),
     ("a label, a state and an assignee", PYTHON + 'state = ["Todo"]\nassignees = { any = ["mallard"] }\n', ['label:"Python" is:open assignee:mallard'], (6,), (6,)),
-    ("a milestone", GITHUB_FILTER + 'milestone = ["1.9.0"]\n', [None], None, (6,)),
-    ("a milestone and a label", PYTHON + 'milestone = ["1.9.0"]\n', ['label:"Python"'], (1, 2, 4, 6), (6,)),
+    ("a milestone", GITHUB_FILTER + 'milestone = ["1.9.0"]\n', ['milestone:"1.9.0"'], (6,), (6,)),
+    ("one of two milestones and a label", PYTHON + 'milestone = ["2.0.0", "1.9.0"]\n', ['label:"Python" milestone:"2.0.0","1.9.0"'], (6,), (6,)),
+    ("a milestone of both sides", BOTH_FILTER + 'milestone = ["1.9.0"]\n', ['milestone:"1.9.0"'], (6,), (6,)),
+    ("a milestone that holds a double quote", GITHUB_FILTER + "milestone = ['say \"hi\"', '1.9.0']\n", [None], None, (6,)),
     ("an author", GITHUB_FILTER + 'author = ["Teal"]\n', [None], None, (8,)),
     ("an author and a label", GITHUB_FILTER + 'labels = { any = ["docs"] }\nauthor = ["mallard", "Teal"]\n', ['label:"docs"'], (2, 3), ()),
 ]
@@ -402,11 +433,13 @@ def test_a_look_asks_for_the_items_its_filters_can_pass_and_plans_as_the_whole_l
     choice of every label is a `label:` for each, and one of any label one `label:` with every name; a local label
     of the filter of both sides goes as the one label on GitHub that its row names, and is not sent where the row
     names two; a label that holds a double quote is not sent; the state of the GitHub filter is `is:open` or
-    `is:closed` where every state it passes is that, and the states of the filter of both sides are not sent; one
-    assignee is an `assignee:`, a choice of any of several is a list for each, of a choice of every one login is
-    sent, the reviewer's name goes as the login it stands for, and more than ten are not sent; and a milestone and
-    an author are never sent, so that a sync config which names nothing else reads the whole list, and asks about
-    no issue by its node id.
+    `is:closed` where every state it passes is that, and the states of the filter of both sides are not sent; a
+    choice of any assignee is one `assignee:` with every login, however many, and one of every assignee an
+    `assignee:` for each; the reviewer's name goes as the login it stands for; where both filters name assignees
+    both are sent; a choice of any with a local name that stands for two logins is not sent, and of a choice of
+    every such a name is left out; a milestone is one `milestone:` with every title, and is not sent where a title
+    holds a double quote; and an author is never sent, so that a sync config which names nothing else reads the
+    whole list, and asks about no issue by its node id.
 
     The GitHub Project holds 250 items of which a few pass, and 40 where the look reads the whole list. The look
     reads by its number each item that its lists hold, once, and beside them only the twins that the local issues
@@ -622,15 +655,15 @@ def test_a_look_with_nothing_changed_asks_for_the_list_and_reads_nothing_by_numb
 
 
 def test_a_sync_config_with_nothing_to_send_asks_what_it_asked_before(sync, isolated, tmp_path):
-    """Rule 863: a project sync whose filters name nothing that a query of items can hold, as one that names a
-    milestone alone, reads the whole list of items at every look, reads by its number each issue of it whose update
+    """Rule 863: a project sync whose filters name nothing that a query of items can hold, as one that names an
+    author alone, reads the whole list of items at every look, reads by its number each issue of it whose update
     time moved and each twin of a local issue of its sync set that is no item, and asks about no issue by its node
     id: an issue that the whole list lacks is no item."""
     hub(sync)
-    in_set, other, twin = sync.github.issue(WORK, "Fold accents", status="Todo", milestone="1.9.0"), sync.github.issue(NOTES, "Sort by date", status="Todo"), sync.github.issue(WORK, "Dark mode", status="Todo")
+    in_set, other, twin = sync.github.issue(WORK, "Fold accents", status="Todo", author="Teal"), sync.github.issue(NOTES, "Sort by date", status="Todo"), sync.github.issue(WORK, "Dark mode", status="Todo")
     for address in (in_set, other):
         sync.github.item(SPEC, address)
-    started(sync, isolated, {"1-dark-mode": issue("Dark mode", twin=twin)}, (), GITHUB_FILTER + 'milestone = ["1.9.0"]\n')
+    started(sync, isolated, {"1-dark-mode": issue("Dark mode", twin=twin)}, (), GITHUB_FILTER + 'author = ["Teal"]\n')
     asked = len(sync.github.requests())
 
     found = report(sync, tmp_path)
@@ -643,11 +676,40 @@ def test_a_sync_config_with_nothing_to_send_asks_what_it_asked_before(sync, isol
     assert asks(sync, asked) == [("items", None)] and sent(sync, 0, "memberships") == []
 
 
-def test_an_issue_that_the_database_holds_as_an_item_is_asked_about_where_the_list_lacks_it(sync, isolated, tmp_path):
+def test_a_look_asks_about_no_issue_that_the_database_holds_as_an_item_outside_the_sync_set(sync, isolated, tmp_path):
+    """Rule 862: what a look asks about by node ids follows the sync set, whatever the database holds. A project
+    sync that read the whole list of a GitHub Project of 250 items holds each of them as an item. Once it has a
+    filter on a label, a look lists the items that hold the label and asks about none of the others: of the issues
+    that the database holds as items, only one that passed the filters when it was last read and that the list
+    lacks is asked about, here the one that lost the label since, in one request, and it is read by its number.
+    The look after it, with nothing changed, sends the list alone."""
+    made = big_project(sync, holding=20)
+    lost = made[1]
+    started(sync, isolated, {}, (), PYTHON)
+    db, github = syncdb.Db(), syncgithub.GitHub()
+    for repo in (WORK, NOTES):
+        for found in github.changed(repo, None, None).issues:
+            db.keep_remote(replace(found, projects=frozenset({SPEC})), None)
+    sync.github.edit(lost, labels=[])
+    query = ("items", 'label:"Python"')
+    asked = len(sync.github.requests())
+
+    first = report(sync, tmp_path)
+    first_look = asks(sync, asked)
+    asked = len(sync.github.requests())
+    report(sync, tmp_path)
+
+    assert sorted(one["github"] for one in first["created"]["local"]) == sorted(places(made, 1, 2, 4, 6, holding=20) - {lost})
+    assert first_look[:3] == [query, ("memberships", None), ("issue", lost)] and [what for op, what in first_look if op == "issue"] == [lost]
+    assert [variables(one) for one in sent(sync, 0, "memberships")] == [{"ids": [sync.github.state_of(lost)["node_id"]]}]
+    assert asks(sync, asked) == [query]
+
+
+def test_an_issue_that_a_query_selects_and_the_filters_do_not_pass_is_not_asked_about(sync, isolated, tmp_path):
     """Rule 862: a query may select more than the filters pass, so a look reads issues that get no local issue, and
-    the database holds each as an item of the GitHub Project. Once such an issue passes the query no more, the look
-    asks about it by its node id and reads it by its number where it changed, as it does for a twin, though no
-    local issue names it; the plan is as before."""
+    the database holds each as an item of the GitHub Project. Such an issue is in no sync set by the values the
+    database holds, so once it passes the query no more, no look asks about it: should it pass the filters later,
+    the list holds it. The plan is as before."""
     hub(sync)
     todo, done = sync.github.issue(WORK, "Fold accents", status="Todo", labels=["Python"]), sync.github.issue(WORK, "Sort by date", status="Done", labels=["Python"])
     for address in (todo, done):
@@ -660,13 +722,13 @@ def test_an_issue_that_the_database_holds_as_an_item_is_asked_about_where_the_li
     asked = len(sync.github.requests())
     after = report(sync, tmp_path)
     first_look = asks(sync, asked)
+    sync.github.edit(todo, labels=["Python"], status="Done")
     asked = len(sync.github.requests())
-    report(sync, tmp_path)
+    back = report(sync, tmp_path)
 
     assert ([one["github"] for one in made["created"]["local"]], after["created"], after["pulled"]) == ([done], {"local": [], "github": []}, [])
-    assert first_look == [query, ("memberships", None), ("issue", todo)]
-    assert [variables(one) for one in sent(sync, 0, "memberships")] == [{"ids": [sync.github.state_of(todo)["node_id"]]}] * 2
-    assert asks(sync, asked) == [query, ("memberships", None)]
+    assert first_look == [query] and sent(sync, 0, "memberships") == []
+    assert asks(sync, asked)[:2] == [query, ("issue", todo)] and [one["github"] for one in back["created"]["local"]] == [todo]
 
 
 def test_a_look_asks_about_the_issues_that_its_plan_reads_as_items_or_as_none(sync, isolated):
@@ -674,23 +736,24 @@ def test_a_look_asks_about_the_issues_that_its_plan_reads_as_items_or_as_none(sy
     where its lists lack them: the twin of a local issue of the sync set; the twin of a pair whose sync base of the
     project the pairs cache keeps for this sync config, whatever that base says, and of a local issue with a
     failure of a step of its project, since a plan reads of those whether the twin is an item, also for a local
-    issue in no sync set; and an issue that the database holds as an item of the GitHub Project. Not among them
-    are the twin of a local issue outside the sync set that has neither, a pair of which only another project sync
-    keeps such a sync base, and an issue that the database holds as an item of another GitHub Project. Only a twin
-    of the sync set is read by its number where the database does not hold it."""
+    issue in no sync set; and an issue that the database holds as an item of the GitHub Project with values that
+    pass the filters. Not among them are the twin of a local issue outside the sync set that has neither, a pair of
+    which only another project sync keeps such a sync base, an issue that the database holds as an item of another
+    GitHub Project, and one that it holds as an item of this one with values that the filters do not pass. Only a
+    twin of the sync set is read by its number where the database does not hold it."""
     hub(sync)
     names = ("1-in-the-sync-set", "2-paired-in", "3-paired-out", "4-failing", "5-of-another-sync", "6-plain")
     twins = {name: f"{NOTES}#{number}" for number, name in enumerate(names, 1)}
     files = {name: issue(name, "todo" if name == names[0] else "proposed", twin=twin) for name, twin in twins.items()}
-    started(sync, isolated, files, names[:1])
+    started(sync, isolated, files, names[:1], PYTHON)
     sides = syncrun.sides_of(NAME, *syncrun.at_home(NAME))
     slot, other = f"projects {PROJECT} {SPEC}", f"projects 9-other {OTHER_SPEC}"
     for name, base in ((names[1], {slot: Base(True, True)}), (names[2], {slot: Base(False, False)}), (names[4], {other: Base(True, True)})):
         sides.db.keep_pair(sides.store.key, Cached(name, twins[name], base, None))
     sides.db.fail(sides.store.key, names[3], slot, "GitHub answered 403", False, True)
     sides.db.fail(sides.store.key, names[5], other, "GitHub answered 403", False, True)
-    for address, spec in ((f"{WORK}#7", SPEC), (f"{WORK}#8", OTHER_SPEC)):
-        sides.db.keep_remote(Remote(address, {"title": "Kept"}, f"I_{address}", gh.LOGIN, "2026-12-15T16:03:35Z", frozenset({spec})), None)
+    for address, spec, labels in ((f"{WORK}#7", SPEC, {"python"}), (f"{WORK}#8", OTHER_SPEC, {"python"}), (f"{WORK}#9", SPEC, {"docs"})):
+        sides.db.keep_remote(Remote(address, {"title": "Kept", "labels": frozenset(labels)}, f"I_{address}", gh.LOGIN, "2026-12-15T16:03:35Z", frozenset({spec})), None)
 
     known, selected = syncrun.known_to(sides, sides.store.read(), sides.db.pairs(sides.store.key))
 
