@@ -3013,7 +3013,9 @@ sides and works out its plan, as `plan` prints it.
 
 Carrying a plan out, it sends one request at a time, with a second after each write to GitHub. It creates a twin
 in the repository the sync config creates in, open, and then writes its issue status by a request of its own; it
-writes a twin that exists where it is, by its number. Before a write to a twin it reads the twin again by its
+writes a twin that exists where it is, by its number. Labels and assignees go as additions and removals, and a
+milestone by its number; a login that GitHub cannot assign and a milestone that the repository lacks are never sent
+(see "Assignees and milestone"). Before a write to a twin it reads the twin again by its
 number, with the tag of its last read, and merges the pair again where the twin changed. It compares every answer
 of GitHub with what it sent: a step whose answer holds another value has failed. A request that fails in a way that
 goes away is sent again, three times at most; a write that GitHub refuses has failed for good and is not sent again
@@ -3058,7 +3060,7 @@ step is one entry or several that share its number: `begun`, written before a wr
 is one entry, which says `done`. A step whose last entry says neither `done` nor `failed` is open, and the next
 sync run of the sync config finishes it first. The steps are `create-github`, `create-local`, `write-github`,
 `write-local` and `follow`, which write, and `found`, `renamed`, `drop`, `conflict`, `waits`, `merged`, `gone`,
-`skip`, `left` and `back`, which do not.
+`skip`, `left`, `back` and `stays-local`, which do not.
 
 With `-j`: `format`, `config`, and `entries`, a list with for each entry `at`, `run`, `digest`, the digest of the
 sync config, `step`, `step_id`, `local`, `github`, `attribute`, `from`, `to`, `login`, the login a write to GitHub
@@ -3075,6 +3077,36 @@ for it any more. Its pairs stay in the database, each `twin` field stays in its 
 nothing is closed or deleted on either side, and the name stays taken. It is refused for a name that is not
 registered and for a sync config that is retired already. It asks GitHub nothing, needs no gh and reads no screen
 name.
+
+#### Assignees and milestone
+
+`assignees` and `milestone` are sync attributes: a sync config syncs them unless `sync.fields` leaves them out or
+`sync.excluded_fields` names them. `sync.value_mappings` can hold rows for each, and each of the three filters can
+name them, `assignees` as `{ all = [...] }` or `{ any = [...] }` and `milestone` as a list of which an issue holds
+one.
+
+- **An assignee** is the same text on both sides, a local assignee and a login, unless a row of
+  `sync.value_mappings.assignees` names it. In a sync config for CoDuck the reviewer's name, `coduck.webuser` or
+  else git's `user.name`, stands for a login: `username` under `github`, or the login gh runs as where the sync
+  config names none. A row that names the reviewer's name takes it over, and where no setting names a reviewer, no
+  name stands for a login. For files nothing stands for a login, and `username` does nothing.
+- **A milestone** is the same text as the title of a milestone of the repository, unless a row of
+  `sync.value_mappings.milestone` names it. It is sent by the number that GitHub gives the milestone of that title,
+  in a create and in an update of the issue, and none is sent as null. The sync creates no milestone.
+- **What a sync run asks.** For each repository it meets, the one it creates twins in and that of each twin, a sync
+  run asks GitHub `GET repos/OWNER/NAME/assignees/LOGIN` once for each login, and reads the milestones of the
+  repository once, `GET repos/OWNER/NAME/milestones`. It asks about the assignees and the milestones of the local
+  issues it may write, those that have a twin or are in the local sync set, and only about a value that the rows
+  give a counterpart. `plan` and `new` ask the same. What GitHub answered is kept for that one command.
+- **What stays local.** A local assignee whose login GitHub cannot assign in the repository of the twin, and a
+  local milestone whose title that repository lacks, has no counterpart there. It is never sent, in a create, an
+  addition or an update, and never taken out of the local issue; the other assignees of the issue are synced as
+  usual. The sync log names it in one entry `stays-local`, with `local`, `github`, `attribute` and, in `from`, the
+  values that stay local, a list for `assignees` and the title for `milestone`; `to` is null. The entry is written
+  by the sync run that first finds the value, and again only after the value changed. It is no open item and
+  changes no exit status, and no report names it. Once GitHub can take the value, the next sync run sends it.
+- An answer of GitHub that holds other assignees or another milestone than the sync sent is a step that failed, as
+  for every sync attribute.
 
 ## Runnable blocks and their outputs
 

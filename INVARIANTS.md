@@ -1038,6 +1038,27 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   is in both as the log keeps it, a text as the number of its lines and its digest. The rows of `runs`, the time
   `configs.agreed` and the issues taken out of `github_issues` are written by the sync run through
   `Db.transaction`, for which `syncdb.Db` has no method of its own.
+- The GitHub sync sends GitHub no assignee and no milestone that it cannot take (rules 780 to 782): GitHub refuses a
+  whole create that names a login it cannot assign, and a whole update that names a milestone the repository lacks.
+  What GitHub can take is asked and never assumed (`syncrun.Checks`): whether a login can be assigned to the issues of
+  a repository, and the milestones of a repository with the number of each, each asked once for a command, so that the
+  next sync run asks anew. The answer goes into the attribute value mappings of that repository (`Checks.fitted`,
+  which `Sides.maps` calls): a local assignee whose login cannot be assigned there, and a local milestone whose title
+  the repository lacks, has no counterpart (`syncrun.without`), while what GitHub holds is read as before. So the
+  plan, a function of its World, holds no write of such a value, a create leaves it out (`syncrun.carried`), and the
+  merge leaves it where it is and names it as its sync base takes it in (`Merged.unmapped`), which `Run.stay_local`
+  writes as the entry `stays-local` of the sync log: once, and again only after the value changed. It is no open item
+  and no failure, and changes no exit status. The values asked about are the assignees and the milestones of the local
+  issues that a sync run may write, those that have a twin or are in the local sync set (`syncrun.may_send`), for
+  every repository a look meets, so that a twin elsewhere is asked about in its own repository; a command that makes
+  the mappings before its first look, as one that finishes a create, reads the local issues for it. Since the sync
+  base holds a value that stayed local, `syncrun.taking_part` takes that value out of the sync base a sync run merges
+  with once GitHub can take it, so that the merge reads it as gained since and the sync run writes it. A milestone
+  goes to GitHub by its number (`Checks.number`), which refuses a title the repository lacks and never sends it, and
+  the sync creates no milestone: no request of `syncgithub.py` does. Assignees go as additions and removals (rule
+  695), and an answer that leaves a login out is a step that failed (rule 745). In a sync config for CoDuck the
+  reviewer's name stands for a login (`syncrun.stands_for`), `username` or else the login gh runs as, in the mapping
+  and so in the filter of both sides; for files no name does.
 
 ## `coduck upgrade`
 

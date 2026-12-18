@@ -588,6 +588,10 @@ program, where that is installed, and the rest of CoDuck works without it.
   every step the sync runs took.
 - An issue names its twin on GitHub in the field `twin` of its header, and the sync pairs issues by that field
   alone, so leave it as it is unless the user asks.
+- The sync carries the `assignees` and the `milestone` of an issue. The user's own name in CoDuck stands for their
+  login on GitHub; any other assignee is the login of the same text. An assignee that GitHub cannot assign, and a
+  milestone that the repository lacks, stays local: the sync creates no milestone, and `coduck gh sync log NAME`
+  names such a value once, in an entry `stays-local`.
 
 ## A discussion of one thread, with herdr
 
