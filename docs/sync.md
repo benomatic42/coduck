@@ -359,6 +359,9 @@ began.
   `twin` fields and ends.
 - With `-y` it prints no plan and asks nothing. It then goes round: after a round that wrote, it reads both sides
   again and carries out what is left, so that what changed while it wrote is taken up, for three rounds at most.
+- A sync run that you gave `-y`, as one whose question you answered with yes, is kept as your agreement to what
+  the sync config creates, also where its plan held nothing to write. A sync run without `-y` whose plan holds no
+  write asks nothing, and is no agreement.
 
 ```
 $ coduck gh sync run client

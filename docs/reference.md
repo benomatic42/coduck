@@ -3107,6 +3107,10 @@ holds this sync run. Then it reads both sides and works out its plan, as `plan` 
   with the `twin` fields.
 - With `-y` it prints no plan and asks nothing, and goes round: after a round that wrote it reads both sides again
   and carries out what is left, three rounds at most.
+- The database keeps the time of the first sync run of a sync config that the user agreed to, by which what
+  writes without asking knows that its first creates were agreed to. A sync run that was given `-y`, as one whose
+  question was answered with yes, is that agreement, also where its plan held nothing to write; a sync run
+  without `-y` whose plan holds no write asks nothing and is none.
 
 Carrying a plan out, it sends one request at a time, with a second after each write to GitHub. It creates a twin
 in the repository the sync config creates in, open, and then writes its issue status by a request of its own; it

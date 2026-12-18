@@ -1338,7 +1338,11 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   `syncgithub.GitHub.sent` leaves it as it is, `attempt` sends nothing again for it, and no code of a sync run
   takes it for a refusal of GitHub or of a local issue store: it ends the command where it arises, as a refusal,
   and a step that was begun stays open for the next sync run (`Run.write`). What waits out a GitHub that was not
-  reached, as a watch does, tells the two apart by that type and never waits this one out.
+  reached, as a watch does, tells the two apart by that type and never waits this one out. `configs.agreed` is
+  the time of the first sync run of a sync config that the user agreed to, by which what writes without asking
+  knows that the first creates were agreed to. `Run.agreed` sets it for a sync run that was given `-y` and for
+  one whose question was answered with yes, the first also where its plan holds nothing to write (rule 828), and
+  never moves a time that is set; a sync run without `-y` whose plan holds no write asks nothing and sets none.
 
 ## `coduck upgrade`
 

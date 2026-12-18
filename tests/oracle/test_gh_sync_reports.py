@@ -12,7 +12,8 @@ checked against each other (626), which the docs say. A sync run that cannot fin
 since its lookup on GitHub failed, names that step in its report and ends with 1 (824). A sync config is not
 retired while it has an open step (825). The changelog and the skill call the GitHub sync by its name (580).
 A twin that was transferred into the repository of a sync config is known again by its node id (826). A gh that
-has no login for GitHub is a refusal of its own kind, which names the login and which nothing waits out (827).
+has no login for GitHub is a refusal of its own kind, which names the login and which nothing waits out (827). A
+sync run that was given -y is the agreement of the user, whatever its plan held (828).
 
 Every command runs in the child Python of tests/ghsyncfixtures.py, with no pause after a write, against the stand-in
 for GitHub of tests/ghapi.py; no test reaches GitHub."""
@@ -556,3 +557,30 @@ def test_a_login_that_is_lost_while_a_sync_run_writes_refuses_the_sync_run_and_f
     assert (status, said_then.out, said_then.err) == (1, "", f"coduck: {NO_LOGIN}\n")
     assert left == ([("write-github", "title", "begun")], [], "Fold accents")
     assert ([one["to"] for one in found["pushed"]], found["failures"], sync.github.state_of(twin)["title"]) == (["Fold all accents"], [], "Fold all accents")
+
+
+# Rule 828: a sync run that was given -y is the agreement.
+
+
+def agreed() -> str | None:
+    """The time of the first sync run of the sync config of the tests that the user agreed to, None for none."""
+    return syncdb.Db().configs()[0]["agreed"]
+
+
+def test_a_sync_run_given_y_is_the_agreement_also_where_its_plan_holds_nothing_to_write(sync, isolated, tmp_path):
+    """The database keeps the time of the first sync run that the user agreed to, by which what writes without
+    asking knows that the first creates of the sync config were agreed to. A sync run without -y whose plan holds
+    nothing to write asks no question, and is no agreement. A sync run that was given -y is one, also where its plan
+    held nothing to write, and the time of the first agreement stays."""
+    store = started(sync, isolated, {})
+
+    unasked = run(sync, tmp_path)
+    before = agreed()
+    given = run(sync, tmp_path, "-y")
+    first = agreed()
+    edited(store, "1-fold-accents", issue("Fold accents"))
+    wrote = run(sync, tmp_path, "-y")
+
+    assert (unasked.status, "nothing to write" in unasked.out, before) == (0, True, None)
+    assert (given.status, "nothing to write" in given.out, first is not None) == (0, True, True)
+    assert (wrote.status, agreed(), sync.github.state_of(f"{REPO}#1")["title"]) == (0, first, "Fold accents")
