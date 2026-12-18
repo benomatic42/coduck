@@ -810,9 +810,10 @@ def report_json(name: str, run: int, status: int, entries: Sequence[dict], plan:
     one finished it with: it is reported where they say done, as a twin that was created or a message that was
     posted, and is a failure where they leave it open; where they say that it never happened, it is none, since the
     plan takes up anew what is left of it. A message posted and a comment brought in are each named with the local
-    issue, its twin, the address of the comment and the id of the message. The plan gives what the log does not
-    hold: the files that are no issue files, the open items the sync run left, and how many creates it leaves for a
-    later one."""
+    issue, its twin, the address of the comment and the id of the message. Rule 638: a value that stays local,
+    which the sync log names in an entry `stays-local`, is in the report of the sync run that wrote the entry,
+    whatever its sync attribute. The plan gives what the log does not hold: the files that are no issue files, the
+    open items the sync run left, and how many creates it leaves for a later one."""
     done: dict[str, list[dict]] = {}
     failed: list[dict] = []
     for step in steps_logged(entries):
@@ -838,6 +839,7 @@ def report_json(name: str, run: int, status: int, entries: Sequence[dict], plan:
         "posted": listed("post", **pair, comment="after", message="before"),
         "received": listed("receive", **pair, comment="before", message="after"),
         "conflicts": listed("conflict", **pair, attribute="attribute"),
+        "stays_local": listed("stays-local", **pair, attribute="attribute", value="before"),
         "left": listed("left", **pair),
         "edits": listed("found", **pair),
         "moved": listed("follow", local="local", **{"from": "before", "to": "after"}),
@@ -954,10 +956,11 @@ def plan_lines(document: Mapping, names: Mapping[str, str]) -> list[str]:
 
 def report_lines(report: Mapping, names: Mapping[str, str]) -> list[str]:
     """Rules 751, 756 and 799: the report of a sync run as the lines coduck gh sync run prints: what it wrote to
-    each side, what it created, the messages it posted and the comments it brought in, the changes of the pairs
-    cache, what it skipped, what failed, the open items it left under their count, and the folder of open items,
-    which the sync run wrote, in a line of its own as status prints it: also where no open item is left, since the
-    folder alone holds the mark and the texts of a text that merged by lines and was written."""
+    each side, what it created, the messages it posted and the comments it brought in, the conflicts that arose,
+    what stays local, the changes of the pairs cache, what it skipped, what failed, the open items it left under
+    their count, and the folder of open items, which the sync run wrote, in a line of its own as status prints it:
+    also where no open item is left, since the folder alone holds the mark and the texts of a text that merged by
+    lines and was written."""
 
     def pair(entry: Mapping) -> str:
         return "  ".join(str(one) for one in (entry.get("local"), entry.get("github")) if one is not None)
@@ -970,6 +973,7 @@ def report_lines(report: Mapping, names: Mapping[str, str]) -> list[str]:
     lines += [f"  posted             {pair(one)}  message {one['message']} as {one['comment']}" for one in report["posted"]]
     lines += [f"  received           {pair(one)}  {one['comment']} as message {one['message']}" for one in report["received"]]
     lines += [f"  conflict           {pair(one)}  {one['attribute']}" for one in report["conflicts"]]
+    lines += [f"  stays local        {pair(one)}  {one['attribute']}: {value_words(one['attribute'], one['value'], names)}" for one in report["stays_local"]]
     lines += [f"  pair found         {pair(one)}" for one in report["edits"]]
     lines += [f"  twin moved         {one['local']}  from {one['from']} to {one['to']}" for one in report["moved"]]
     lines += [f"  renamed            from {one['from']} to {one['to']}  {one['github']}" for one in report["renamed"]]

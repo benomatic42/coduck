@@ -37,8 +37,9 @@ OTHER_REPO = "acme/notes"
 NO_GH = "coduck: coduck gh sync new runs gh, GitHub's command line program, which is not on the PATH; install it from https://cli.github.com and log in with gh auth login\n"
 BLOCKED = '[[sync.value_mappings.state]]\nlocal = "paused"\ngithub = "Blocked"\n'
 IN_REVIEW = '[[sync.value_mappings.state]]\nlocal = "paused"\ngithub = "In review"\n'
-# A row of a sync attribute that this version does not sync yet, so that it reads no sync config that holds it.
-NEXT = '[[sync.value_mappings.milestone]]\nlocal = "next"\ngithub = "1.8.0"\n'
+# Fields that name a sync attribute which this version does not sync yet, so that it reads no sync config that holds
+# them: every sync attribute that takes a row is synced by now.
+NEXT = '[sync]\nfields = ["title", "projects"]\n'
 # What the stand-in takes the queries of GraphQL for, which read alone.
 QUERIES = ("statuses", "project", "items", "items-of")
 # The eight issue statuses of a repository of the stand-in, each with its id.

@@ -86,7 +86,8 @@ machine that shares the state repository through its remote, and run no server o
   nothing to either side; it needs gh. It is refused where the file is no sync config, where the name is taken, where
   the product, the folder of the files or the repository is missing, where the login of gh may not write issues in
   the repository, where a row names an issue status the repository lacks, where another sync config of the same
-  local issues maps a value differently, and without `-y` where the repository is public. A sync config never
+  local issues maps a value differently or has your name stand for another login, and without `-y` where the
+  repository is public. A sync config never
   changes: `-r OLD` registers one in the place of OLD, which is retired. `coduck gh sync list [-j] [ISSUE]` prints
   every sync config, and with ISSUE, a local issue or an issue on GitHub as `OWNER/NAME#N`, only those that have it
   in one of their sets, with the names of those sets (`local`, `paired`, `missing_remote`, `gh`, `missing_local`),
@@ -98,7 +99,8 @@ machine that shares the state repository through its remote, and run no server o
 - `coduck gh sync run [-j] [-y] NAME` makes one sync run of a sync config: it reads both sides, creates a twin for
   each local issue of the sync config that has none and a local issue for each issue of the repository that no
   local issue names, and for each pair writes what one side changed to the other. It syncs the title, the text,
-  the state and the labels of an issue. At a terminal it prints its plan and asks `Write this? [y/N]` before it
+  the state, the labels, the assignees and the milestone of an issue. At a terminal it prints its plan and asks
+  `Write this? [y/N]` before it
   writes; where standard input is no terminal, as for an agent or a script, it prints the plan, writes nothing and
   ends with 3; with `-y` it writes without asking and goes round until nothing is left to write. It then prints
   its report. It ends with 0 where nothing is left and with 3 where something is, as a conflict, a write that
@@ -109,6 +111,14 @@ machine that shares the state repository through its remote, and run no server o
   the sync log, every step of every sync run; a sync run that was cut off is finished from it by the next one, so
   that no issue is created twice. `coduck gh sync new` prints the plan of a first sync run after the line of the
   registration, or, where that plan cannot be made just then, a line that says so, and ends with 0 either way.
+- An assignee is the same text on both sides, locally a name and on GitHub a login. In CoDuck your own name stands
+  for a login: the one that `username` names under `github` in the sync config, or the login gh runs as, and rows
+  under `sync.value_mappings.assignees` map other names; for files `username` does nothing. A milestone is known by
+  its title, which a row under `sync.value_mappings.milestone` can map. GitHub refuses a whole request that names a
+  login it cannot assign or a milestone the repository lacks, so the sync asks first and sends neither: such a
+  value stays in the local issue, and the sync run that first finds it names it once, in a line `stays local` of
+  its report, with `-j` in `stays_local`, and in the sync log, as `stays-local`. The next sync run sends it once
+  GitHub can take it. The sync creates no milestone.
 - A sync run finishes every pair before it asks anything, and leaves an open item for what only you can settle: a
   conflict, a text that merged by lines and waits, with `text_merge = "confirm"`, a failure that stays, a twin that
   is gone, a paired file that is no issue file any more, and a twin that two local issues name.

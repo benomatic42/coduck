@@ -1175,7 +1175,11 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
 - A sync config is registered by `syncrun.register` alone (rules 715 to 721), which `coduck gh sync new` runs. Its
   checks are `syncrun.registration`, which writes nothing anywhere, so that whatever registers a sync config runs
   the same checks first: it makes every check that asks GitHub nothing before its first request and sends requests
-  that read alone (the login, the repository, its issue statuses). `register` changes the database only once every
+  that read alone (the login, the repository, its issue statuses). The login gh runs as is the first of them, since
+  in a sync config for CoDuck that names no `username` the reviewer's name stands for it: two sync configs of one
+  state repository that both sync assignees are refused where that name stands for another login in each
+  (`syncrun.reviewer_clash`, rule 780), as two that map any other value differently are (rule 626), since they
+  share the issues and their pairs. `register` changes the database only once every
   check held and a public repository was agreed to, in one transaction, so that a refused
   registration leaves nothing registered and a registration writes nothing to either side. It creates no product
   and no repository. It registers a sync config for CoDuck under the state repository that is current then, read
@@ -1331,6 +1335,46 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   user reached it (`syncrun.here`), then under the folder as the system names it, and the one that a pattern selects
   is the key of the local issue. With `-j`, `diff` gives an issue status by its name, as its text does: the id that
   GitHub knows it by says nothing to a reader.
+- The GitHub sync sends GitHub no assignee and no milestone that it cannot take (rules 780 to 782): GitHub refuses a
+  whole create that names a login it cannot assign, and a whole update that names a milestone the repository lacks.
+  What GitHub can take is asked and never assumed (`syncrun.Checks`): whether a login can be assigned to the issues
+  of a repository, and the milestones of a repository with the number of each, each asked once for a sync run, which
+  starts with nothing asked (`Sides.anew`), so that the next sync run asks anew, also where one command makes
+  several. Only what the sync would send stays local, and what GitHub holds is read as ever. For an assignee the
+  answer goes into the attribute value mappings of that repository (`Checks.fitted`, which `Sides.maps` calls): a
+  local assignee whose login cannot be assigned there has no counterpart (`syncrun.without`), while the login an
+  issue on GitHub holds still means that name. So the plan, a function of its World, holds no write of such a login,
+  a create leaves it out (`syncrun.carried`), and the merge leaves it where it is and names it as its sync base
+  takes it in (`Merged.unmapped`); since the sync base then holds it beside what the two sides share,
+  `syncrun.taking_part` takes it out of the sync base a sync run merges with once GitHub can assign it, so that the
+  merge reads it as gained since and the sync run writes it. A milestone is one value, and its sync base holds
+  nothing but what the two sides last shared: a milestone whose title the repository lacks keeps its counterpart,
+  and only its write to a twin is kept back (`Checks.keeps_back`). A create leaves it out (`Checks.creating`), the
+  commit of a new pair makes no write of it, and for a pair whose merge would write it `taking_part` gives the merge
+  a sync base that holds what the two sides hold now, so that the plan holds no write, while the pairs cache keeps
+  the sync base as it was, also for a file under a new path (`Run.edit`). So a milestone that both sides held and
+  GitHub renamed or deleted arrives as any change made there, and one that stays local while GitHub changes the
+  milestone of the twin is a conflict, never a write over that change. A pair with no sync base of its milestone, as
+  one found through its twin field, keeps a milestone that the repository lacks back as well, where its twin holds
+  another or none: it is no conflict while GitHub cannot take the local one, and the conflict of rule 653 once the
+  repository has it. The World of a plan holds no pair for one that the plan finds, so `syncplan.plan` keeps no
+  milestone of such a pair back. `syncrun.planned`, from which `plan`, `new` and a sync run take the plan, therefore
+  puts the steps and the open items of the merge of such a pair by `taking_part` in the place of those the plan
+  holds for it (`syncrun.as_a_sync_run_merges`): a plan holds the writes a sync run makes and the open items it
+  leaves, and the sync run merges such a pair no second time. What stays local `Run.stay_local` writes as the entry
+  `stays-local` of the sync log: once, and again only after the value changed, which for a milestone it reads from
+  the last entry of the sync log about the milestone of the local issue. The report of a sync run names each such
+  entry that the sync run wrote, in `stays_local` and in a line `stays local` (`syncplan.report_json`, rule 638),
+  whatever its sync attribute, since a report is made from the sync log. It is no open item and no failure, and
+  changes no exit status. The values asked about are the assignees and the milestones of the local issues that a
+  sync run may write, those that have a twin or are in the local sync set (`syncrun.may_send`), for every repository
+  a look meets, so that a twin elsewhere is asked about in its own repository; a command that makes the mappings
+  before its first look, as one that finishes a create, reads the local issues for it. A milestone goes to GitHub by
+  its number (`Checks.number`), which refuses a title the repository lacks and never sends it, and the sync creates
+  no milestone: no request of `syncgithub.py` does. Assignees go as additions and removals (rule 695), and an answer
+  that leaves a login out is a step that failed (rule 745). In a sync config for CoDuck the reviewer's name stands
+  for a login (`syncrun.stands_for`), `username` or else the login gh runs as, in the mapping and so in the filter
+  of both sides; for files no name does.
 - `coduck gh sync watch` is a loop of sync runs of one sync config for issues in CoDuck (`syncrun.watch`, rules 785
   to 790), refused for files. It reads the state repository that its command chose as it started, so a switch
   changes nothing of what it works on. It starts a sync run only for what changed: as it starts; for a line that

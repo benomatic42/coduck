@@ -179,7 +179,7 @@ def test_a_create_is_not_made_twice_after_a_sync_run_was_cut_off(sync, isolated,
     assert found["created"]["github"] == [{"local": "1-fold-accents", "github": twin, "where": REPO}]
     assert (text_of(store, "1-fold-accents"), sync.github.state_of(twin)["status"]) == (issue("Fold accents", text="When a note is searched.", twin=twin), "Todo")
     held = pair("1-fold-accents")
-    assert held is not None and (held.twin, sorted(held.base), held.base["state"].github) == (twin, ["labels", "state", "text", "title"], "S_3")
+    assert held is not None and (held.twin, sorted(held.base), held.base["state"].github) == (twin, ["assignees", "labels", "milestone", "state", "text", "title"], "S_3")
     made = [(entry["step_id"], entry["run"], entry["result"]) for entry in syncdb.Db().log(NAME) if entry["step"] == "create-github"]
     assert made == ([(1, 1, "begun"), (1, 2, "answered"), (1, 2, "done")] if when == "after" else [(1, 1, "begun"), (1, 2, "failed"), (2, 2, "begun"), (2, 2, "answered"), (2, 2, "done")])
     assert (found["run"], found["status"], found["failures"], report(sync, tmp_path, status=(0,))["created"]) == (2, 0, [], {"local": [], "github": []})

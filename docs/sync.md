@@ -111,10 +111,10 @@ coduck gh sync run work
 
 `new` prints what a first sync run would do: how many issues it would create locally. `run` prints that plan and
 asks, and after your yes it makes a local issue for every issue of the repository, open and closed: with its title,
-its text and its labels, with the state that its issue status maps to, and with the issue on GitHub in `twin`. An
-issue that nobody looked at yet is in Backlog on GitHub and arrives as `inbox`. From then on `coduck gh sync watch
-work` keeps both sides equal for as long as it runs, or you type `coduck gh sync run work` when it suits: what a
-colleague changes on GitHub arrives in the issue, and what you change reaches GitHub.
+its text, its labels, its assignees and its milestone, with the state that its issue status maps to, and with the
+issue on GitHub in `twin`. An issue that nobody looked at yet is in Backlog on GitHub and arrives as `inbox`. From
+then on `coduck gh sync watch work` keeps both sides equal for as long as it runs, or you type `coduck gh sync run
+work` when it suits: what a colleague changes on GitHub arrives in the issue, and what you change reaches GitHub.
 
 **Publish the issues of a product.** The repository must exist, and the login of gh must be allowed to write
 issues in it: the sync creates no repository. The sync config is again the smallest one, with that product and that
@@ -158,6 +158,9 @@ file and nothing on GitHub. It is refused, with exit 1 and nothing registered, w
   that is absent as a whole, as on a disk that is not mounted, is never taken for files that are gone;
 - no other sync config of the same local issue store, not retired, maps a value of the same sync attribute to
   another value. Two sync configs of one store share its pairs, and would otherwise write against each other;
+- for CoDuck, where the sync config syncs assignees: in no other sync config of the same state repository that
+  syncs them, not retired, your own name stands for another login, by its `username` or by the login gh runs as
+  where it names none;
 - gh can read the repository it names and the one in which it creates twins, each has issues, and the login of gh
   may push there or triage its issues;
 - every issue status that a row of `sync.value_mappings.state` names is one of the repository. The sync finds the
@@ -317,8 +320,8 @@ config had read GitHub; [the installation guide](../deploy/install.md) says what
 `coduck gh sync run [-j] [-y] NAME` makes one sync run of the sync config NAME: it reads both sides, works out what
 each side changed, writes that to the other side, and prints a report. `coduck gh sync plan [-j] NAME` prints what a
 sync run would do and writes nothing. `coduck gh sync log [-j] [-s TIME] NAME` prints what the sync runs of NAME
-did. This version syncs the title, the text, the state and the labels of an issue, and for issues in CoDuck its
-comments, which "Comments" below explains.
+did. This version syncs the title, the text, the state, the labels, the assignees and the milestone of an issue,
+and for issues in CoDuck its comments, which "Comments" below explains.
 
 **What a sync run does**, in this order:
 
@@ -397,7 +400,8 @@ and `shown_too_many`; `not_issue_files`, the files under the pattern that are no
 
 - A twin is created in the repository that the sync config creates in, and a twin that exists is written where it
   is, by its number, also in a repository that the sync config does not name.
-- A twin is created open, with its title, its text and its labels. Where the repository has issue statuses, the
+- A twin is created open, with its title, its text, its labels, and the assignees and the milestone that GitHub
+  can take there (see "Assignees and milestone"). Where the repository has issue statuses, the
   state of the local issue is then written as an issue status, by a request of its own: so the twin of an issue
   that is `complete` is created and then closed.
 - Just before it writes to a twin, the sync run reads that twin again by its number. Where it changed since the
@@ -427,26 +431,28 @@ and `shown_too_many`; `not_issue_files`, the files under the pattern that are no
 
 **The report.** A sync run prints what it did: what it created on each side and where, what it wrote to GitHub
 (`pushed`) and locally (`pulled`), the messages it posted and the comments it brought in, the conflicts it found,
-the pairs it found in a `twin` field and had not seen, the twins it followed to another repository, the files it
-found under a new path, the pairs it dropped from the pairs cache, the pairs that are in no sync set any more, the
-issues it skipped, the steps that failed or stayed open, the files that are no issue files, the open items it left,
-the folder of open items, and how many creates are left. The report is made from the sync log, so it holds what the
-log holds: a text as the number of its lines and its digest. A step that an earlier sync run began and this one
-finished is in the report of this one, as a twin that was created, a write that GitHub had taken or a message that
-was posted. One that this sync run found had never happened is no failure: its plan takes up anew what is left of
-it.
+the assignees and the milestones that stay local because GitHub cannot take them, the pairs it found in a `twin`
+field and had not seen, the twins it followed to another repository, the files it found under a new path, the pairs
+it dropped from the pairs cache, the pairs that are in no sync set any more, the issues it skipped, the steps that
+failed or stayed open, the files that are no issue files, the open items it left, the folder of open items, and how
+many creates are left. The report is made from the sync log, so it holds what the log holds: a text as the number
+of its lines and its digest. A step that an earlier sync run began and this one finished is in the report of this
+one, as a twin that was created, a write that GitHub had taken or a message that was posted. One that this sync run
+found had never happened is no failure: its plan takes up anew what is left of it.
 
 With `-j`, `run` prints one JSON document. Where it printed its plan and wrote nothing, that is the document of
 `plan -j`. Else it is the report: `format`, `config`, `run`, the number of the sync run, `status`, the exit status,
 `pushed` and `pulled`, each a list with `local`, `github`, `attribute`, `from` and `to`; `created`, with `local` and
 `github`, each a list with `local`, `github` and `where`; `posted` and `received`, each a list with `local`,
 `github`, `comment` and `message`; `conflicts`, with `local`, `github` and `attribute`, the conflicts that arose in
-this sync run; `left` and `edits`, with `local` and `github`; `moved`, with `local`, `from` and `to`; `renamed`,
-with `from`, `to` and `github`; `dropped`, with `local`, `github` and `why`, which is `unpaired` or `gone`;
-`skipped`, with `local` and `why`; `not_issue_files`; `open_items`, every open item that waits, each with `kind`,
-`local`, `github`, `attribute` and `since`; `failures`, with `local`, `github`, `attribute`, `step` and `answer`;
-`creates_left`; and `folder`, the folder of the open items of the sync config. At a terminal the plan and the
-question then go to standard error, so that standard output holds the one document.
+this sync run; `stays_local`, with `local`, `github`, `attribute` and `value`, what this sync run found that GitHub
+cannot take, a list of names for `assignees` and the title for `milestone`; `left` and `edits`, with `local` and
+`github`; `moved`, with `local`, `from` and `to`; `renamed`, with `from`, `to` and `github`; `dropped`, with
+`local`, `github` and `why`, which is `unpaired` or `gone`; `skipped`, with `local` and `why`; `not_issue_files`;
+`open_items`, every open item that waits, each with `kind`, `local`, `github`, `attribute` and `since`; `failures`,
+with `local`, `github`, `attribute`, `step` and `answer`; `creates_left`; and `folder`, the folder of the open
+items of the sync config. At a terminal the plan and the question then go to standard error, so that standard
+output holds the one document.
 
 **The exit status.** `run` ends with 0 where nothing is left: nothing more to write, and no open item. It ends with
 3 where something is left: an open item, also while there is nothing to write; a plan that holds a write and was
@@ -476,12 +482,13 @@ commits the first entry, `begun`, which says what it is about to do. For a creat
 made the twin, with its number, and for a post once GitHub made the comment, with its address. The last entry says
 `done`, or `failed` with what GitHub answered. A step that changes neither side is one entry, which says `done`: a
 pair found (`found`) or dropped (`drop`), a file under a new path (`renamed`), a conflict (`conflict`), a twin that
-is gone (`gone`), an issue skipped (`skip`), a text that was merged by lines and written (`merged`), a choice of
-yours that the sync run took up (`take`), a failure it tried again because you asked (`retry`), and a pair that
-left every sync set of the sync config (`left`) or came into one (`back`): one that had left, and one that the sync
-config did not make, as a pair made by hand, the first time it merges it. A step whose last entry says neither
-`done` nor `failed` is open. Each entry holds the sync run that wrote it, so the entries of a step that one sync run
-began and the next finished name both.
+is gone (`gone`), an issue skipped (`skip`), a text that was merged by lines and written (`merged`), an assignee or
+a milestone that GitHub cannot take and that stays local (`stays-local`), a choice of yours that the sync run took
+up (`take`), a failure it tried again because you asked (`retry`), and a pair that left every sync set of the sync
+config (`left`) or came into one (`back`): one that had left, and one that the sync config did not make, as a pair
+made by hand, the first time it merges it. A step whose last entry says neither `done` nor `failed` is open. Each
+entry holds the sync run that wrote it, so the entries of a step that one sync run began and the next finished name
+both.
 
 With `-j`, `log` prints `format`, `config`, and `entries`, a list with for each entry `at`, `run`, `digest`, the
 digest of the sync config, `step`, `step_id`, which the entries of one step share, `local`, `github`, `attribute`,
@@ -637,6 +644,93 @@ The next sync run writes both choices to both sides, and ends with 0 once nothin
 ## A project sync
 
 ## Assignees and milestone
+
+`assignees` and `milestone` are sync attributes as `labels` and `state` are: a sync config syncs them unless its
+`fields` leave them out or its `excluded_fields` name them.
+
+**Assignees.** Locally an assignee is a line of text, in the field `assignees` of the header of an issue, and on
+GitHub it is a login. The sync carries it as the text it is, in both directions: the local assignee `ada` is the
+login `ada`. Two things change that.
+
+- In CoDuck, your own name, the name the page writes under (`coduck.webuser`, else git's `user.name`), stands for a
+  login: the one that `username` names under `github` in the sync config, or the login gh runs as where the sync
+  config names none. So an issue that is assigned to you in CoDuck is assigned to that login on GitHub, and one
+  that is assigned to that login on GitHub is assigned to you in CoDuck. A folder of files has no such name:
+  `username` does nothing there, and an assignee of a file is copied as the text it is.
+- A row under `sync.value_mappings.assignees` maps another local name to a login:
+
+  ```toml
+  [[sync.value_mappings.assignees]]
+  local = "Grace Hopper"
+  github = "grace"
+  ```
+
+  A row that names your own name takes it over: it then stands for the login of that row.
+
+The assignees of a pair are merged one at a time: one that either side added is added on the other, and one that
+either side took away is taken away there. They go to GitHub as additions and removals, never as a whole list.
+
+Two sync configs of one state repository share its issues. So `coduck gh sync new` refuses a sync config that
+syncs assignees where another one of the same state repository does and your name stands for another login there.
+
+**Milestone.** Locally a milestone is one line of text, in the field `milestone`, and on GitHub it is a milestone
+of the repository, which the sync knows by its title. The same title means the same on both sides, unless a row
+under `sync.value_mappings.milestone` maps a local milestone to another title. A milestone that one side changed
+is changed on the other, and one that one side took away is taken away there. No command of CoDuck sets the
+milestone of an issue: it is written by hand, in the file, or by the sync.
+
+**What stays local.** GitHub refuses a whole request that names a login it cannot assign or a milestone the
+repository does not have: the issue is not created, and nothing of the update is written. So the sync sends
+neither.
+
+- Before it sends a login, the sync asks GitHub whether that login can be assigned to the issues of the repository
+  of the twin, once in a sync run for each login.
+- It reads the milestones of that repository, once in a sync run, and sends a milestone by the number GitHub gave
+  it. It creates no milestone.
+
+A local assignee that GitHub cannot assign, and a local milestone that the repository lacks, is not sent. It
+stays in the local issue, the twin is created and written without it, and everything else of the issue is synced
+as usual. The sync run that first finds it says so in its report, in a line `stays local`, and with `-j` in
+`stays_local`:
+
+```
+  stays local        1-fold-accents  acme/work#1  milestone: 2.0
+```
+
+It also says so in the sync log, in an entry `stays-local` with the local issue, its twin, the sync attribute and
+the values, which `coduck gh sync log` prints. A later sync run says it again only once the value changed:
+
+```
+2026-12-18T09:30:05+00:00  run 1  step 4  stays-local  done  1-fold-accents  acme/work#1  milestone: 2.0 stays local
+```
+
+It is no open item, and a sync run ends with 0 all the same. Once GitHub can take the value, because the login was
+given access or the milestone was created there, the next sync run writes it. A twin in another repository than
+the one the sync config names is asked about in its own repository.
+
+Only what the sync would send stays local. A login or a milestone that the twin holds already is read as any
+other, so what GitHub does with it arrives: a milestone that is renamed on GitHub gets its new title in the local
+issue, one that is deleted there is taken out of the local issue, and an assignee that GitHub took off the twin is
+taken off the local issue. And where a colleague gives the twin another milestone while yours stays local, both
+sides changed: that is a conflict, which writes nothing, also once the repository has your milestone.
+
+A pair of which the sync does not know what its two issues last shared is no exception: one you made by writing
+`twin` yourself, and every pair on another machine or after the folder of the sync was lost. A milestone that the
+repository lacks stays local there too, whatever the twin holds, and is no conflict. Once the repository has it,
+the two issues of such a pair hold milestones that differ, which is a conflict, as everything else is in which
+they differ.
+
+Should GitHub leave a login out of an addition all the same, the answer holds other assignees than the sync sent:
+that step has failed, as any step whose answer differs from what was sent.
+
+**In a filter.** The filters can name `assignees` and `milestone`. The filter of both sides is written with local
+values, so there your own name stands for its login, and a local milestone for the title a row maps it to. The
+local filter names the values as the local issues hold them, and the GitHub filter logins and titles.
+
+**An assignment can move an issue status.** GitHub's documentation says that GitHub itself moves an issue with no
+issue status, or in Backlog, to Todo when a person is assigned to it. The sync does nothing of its own for that:
+where GitHub makes such a move, also after an assignee that the sync wrote, it arrives as a change made on GitHub,
+and with the built-in table of states an issue in `inbox` then becomes `todo` in the next sync run.
 
 ## Watching for changes
 

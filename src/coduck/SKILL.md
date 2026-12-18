@@ -622,6 +622,11 @@ program, where that is installed, and the rest of CoDuck works without it.
   `coduck gh sync list`, which counts the open items of each sync config, to tell whether one waits.
 - An issue names its twin on GitHub in the field `twin` of its header, and the sync pairs issues by that field
   alone, so leave it as it is unless the user asks.
+- The sync carries the `assignees` and the `milestone` of an issue. The user's own name in CoDuck stands for their
+  login on GitHub; any other assignee is the login of the same text. An assignee that GitHub cannot assign, and a
+  milestone that the repository lacks, stays local: the sync creates no milestone, and the sync run that first
+  finds such a value names it once, in a line `stays local` of its report, with `-j` in `stays_local`, and in an
+  entry `stays-local` that `coduck gh sync log NAME` prints.
 
 ## A discussion of one thread, with herdr
 

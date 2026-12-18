@@ -34,7 +34,7 @@ MAPPED = ("state", "labels", "assignees", "milestone")
 # What holds names that GitHub knows without regard to the case of their letters: the names of labels, and logins,
 # which the assignees of an issue and the author that a filter names are.
 CASELESS = ("labels", "assignees", "author")
-BUILT: frozenset[str] = frozenset({"title", "text", "state", "labels", "comments"})
+BUILT: frozenset[str] = frozenset({"title", "text", "state", "labels", "assignees", "milestone", "comments"})
 POLL_INTERVAL = 300
 LEAST_POLL_INTERVAL = 60
 TEXT_MERGES = ("auto", "confirm")
