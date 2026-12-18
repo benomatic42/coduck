@@ -394,7 +394,7 @@ UNSET = {"product": "Drop the origin of a product, and print it as none.", "issu
 
 
 def thing_unset_arguments(kind: str, sub: argparse.ArgumentParser) -> None:
-    fields = commanded(kind, issues.EMPTIED[kind])
+    fields = commanded(kind, issues.EMPTIED_BY_USERS[kind])
     sub.description = UNSET[kind]
     sub.add_argument("name", metavar=NOUNS[kind], help=f"the {kind}")
     sub.add_argument("field", choices=fields, metavar="FIELD", help=issues.joined(fields, "or"))

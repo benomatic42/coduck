@@ -231,18 +231,19 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   `milestone`, one value; and `assignees`, a list of texts. They made no new format: a version that does not name
   them keeps them as written, and the state repository stays in format 1. The tables of `issues.py` hold them,
   `SET`, `LISTS`, `KNOWN` and `ONE_VALUE`, with `OPTIONAL` for the values a file may leave out and `EMPTIED` for
-  those a change may take away with None, the origin of a product and the twin of an issue. A file whose twin has
-  another form, whose twin or milestone holds two values or a value in brackets, or whose milestone holds blanks
+  those a change may take away with None, the origin of a product and the twin and the milestone of an issue. A file
+  whose twin has another form, whose twin or milestone holds two values or a value in brackets, or whose milestone holds blanks
   alone is unusable, a problem of the group `field` as a state of no kind is one of the group `state`
   (`issues.file_problems`), so that no reader takes an issue for paired by a twin it cannot read. The twin and the
   milestone are read as every field of one value is (rule 93, `issues.held`): a list on lines of one item gives that
   item as the value, and an empty value, in quotes too, is none, as a field left out is. An assignee is checked as a
   label is, when it is added and not when it is read. `issue set` takes the twin and `issue unset` empties it, and
   no command takes the milestone (`cli.NO_COMMAND`), though the routes of the server do, since they take whatever
-  `issues.SETS` holds. What can be taken away is said in one place, `issues.EMPTIED`, which the change
-  (`set_value_change`), the choices of `unset` and the routes (`server.value_of`) all read, so that null takes the
-  twin away in a route as it takes the origin, and takes no other value away. The view of an issue
-  (`issues.issue_view`) holds
+  `issues.SETS` holds. What can be taken away is said in two tables beside each other: `issues.EMPTIED`, which the
+  change (`set_value_change`) reads, and of those `issues.EMPTIED_BY_USERS`, which the choices of `unset` and the
+  routes (`server.value_of`) read, so that null takes the twin away in a route as it takes the origin, and takes no
+  other value away. The milestone is in the first alone: the GitHub sync takes it away through the maker, and no
+  command and no route does. The view of an issue (`issues.issue_view`) holds
   `twin`, `milestone` and `assignees` only where the issue holds them, so that the view of an issue without them,
   and what `issue show -j` prints of it, is what it was before 1.8.0: an upgrade keeps what every read printed (rule
   578, `tests/oracle/test_upgrade.py`), and a key that every view gained would be a change of every such read. The
@@ -832,7 +833,7 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   `assignees` and its `milestone` (rules 585 to 589, under "Products, projects, issues and `main`"). The core reads,
   checks, shows and writes the three with no module of the GitHub sync, and none of them names GitHub: a twin holds
   an address. The modules of the GitHub sync read them through the catalog (`Thing.value`, `Thing.items`) and write
-  them through the makers of `issues.py` alone, `set_value_change`, where None empties the twin,
+  them through the makers of `issues.py` alone, `set_value_change`, where None empties the twin or the milestone,
   `add_items_change` and `remove_items_change`, each over what it read. An issue whose twin cannot be read is
   unusable, so the GitHub sync never meets a twin in another form than `owner/repo#N`.
 - The form of a header is a specification of its own, the Issue File Header Specification, version 1 (rules 590 to
@@ -1035,6 +1036,40 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   twice, and the list is read again from its first page with no tag, `READS` times at most, after which the look
   is `Passing`. An issue that is deleted or transferred away between two pages moves the list in the same way and
   comes twice nowhere, which nothing catches.
+- A sync run reads and writes local issues through a local issue store alone (`syncstores.py`, rules 705 to 712). The
+  store of CoDuck works while the state repository it was given is the current one, and changes `main` only through
+  the makers of `issues.py`, those of `issue new`, `set`, `text`, `add` and `remove`, as `gh-sync`
+  (`syncstores.WRITER`) on the agent's side. Each change is made inside the write of `state.write_many`, under the
+  write lock, over the value the issue holds then, and is skipped (`Skipped`) where that is another value than the
+  sync read, both in their one form; a text that is another by then goes to its maker over the text the sync read, so
+  that CoDuck merges the two by lines and the write is skipped only where they clash. A text that opens with a heading
+  of level one of its own goes below the title, as a file takes it: the store passes `headed` to the makers of
+  `issue text` and `issue new`, which lets such a text stand below a title the file holds or is given, and which their
+  entries keep where it is set, so that a replay makes the same commit; the commands and the routes never pass it and
+  refuse such a text as before (rule 92). Any other refusal of a maker stays the refusal it is, as that of a text with
+  such a heading for an issue whose file has no title line (`issues.Unfit`). A write of the value an issue holds
+  already, in its one form, changes nothing in either store, however its file writes that value. A new issue takes its
+  assignees, its milestone and its twin as `fields` of `create_issue_change`, written in the same commit, and its
+  entry keeps them, so that a replay makes the same commit; an entry without `fields` is made as before. The store of
+  files reads every header with `tasks.parse_header` alone, and its `state`, `milestone` and `twin` as the catalog
+  reads a field of one value (`issues.held`, rule 93): a list of one item on its own line gives that item, and an
+  empty value, in quotes too, is none, so that both stores read one header alike, the twin of both through
+  `syncstores.twin_in`. It then checks by hand what the schema of the header of an issue file says
+  (`stored/issuefile/1/header.schema.json`) of the fields so read, a list with no items counting as a field that is
+  not there and a list where one value goes (`issues.several`) staying an error, and the state against the words the
+  sync knows; a file that does not fit is given with what is wrong and no sync attributes, and is never written. It
+  writes a field with `tasks.with_field`, a title and a text with the writers of `issues.py`, and a file whole, by a
+  new file beside it, made with the permissions of the old one so that it is at no moment open to more than that file,
+  and a rename, only while the bytes it read and the time the file was modified then still hold, which it looks at
+  before it writes the new file and once more after; and it skips a write made over another value than the file holds,
+  which is what stops a write once a later read took up the bytes a user saved. It makes a new file only at a path
+  that is free. Both stores give a text in one form (rule 710): everything below the line of the title, or below the
+  header where there is no heading of level one, without the blank lines at its two ends and with its line ends made
+  equal, the blanks at the end of a line kept; and a title with each run of blanks made one and none at its ends, the
+  space and the tab alone being blanks: each value a store gives, compares or merges is in the form that
+  `syncvalues.form` makes (rule 651), which the stores call and repeat nowhere, as they take their keys from
+  `syncconfig.store_key`. `git.merge_texts` merges such texts by lines in a folder of the system's temporary folder
+  and reads no repository.
 
 ## `coduck upgrade`
 
