@@ -1324,6 +1324,27 @@ def test_the_report_of_a_sync_run_names_the_folder_of_open_items_whether_an_open
     )
 
 
+def test_status_holds_a_write_that_an_earlier_sync_run_began_and_this_one_found_made(sync, isolated, tmp_path):
+    """Rule 756: STATUS is made from the entries of the sync log that the sync run wrote, and the entry that ends a
+    step holds the sync run that wrote it. A sync run that is killed once GitHub took its write of a title leaves
+    the folder of open items as it was; the next one finds the write made, and its STATUS holds it, as its report
+    does, though it sent no request that writes."""
+    store = started(sync, isolated, {FIRST: issue("Fold accents")})
+    report(sync, tmp_path, 0)
+    twin = f"{REPO}#1"
+    edited(store, FIRST, issue("Fold all accents", twin=twin))
+    sync.github.cut("update", "after")
+
+    killed = sync.run(tmp_path, "gh", "sync", "run", "-y", "work", timeout=120)
+    left = status_of()
+    before = len(sync.github.requests())
+    found = report(sync, tmp_path, 0)
+
+    assert (killed.status, left) == (-9, f"+ {FIRST} {twin} -\n> {FIRST} {twin} state\n")
+    assert ([(one["local"], one["attribute"], one["to"]) for one in found["pushed"]], writes(sync, before)) == ([(FIRST, "title", "Fold all accents")], [])
+    assert status_of() == f"> {FIRST} {twin} title\n"
+
+
 # Rule 762: a file that is no issue file.
 
 
