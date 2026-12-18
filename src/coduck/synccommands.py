@@ -193,7 +193,7 @@ def run_arguments(sub: argparse.ArgumentParser) -> None:
         "With -y it prints no plan, asks nothing, and goes round, reading both sides again after it wrote, until a round writes nothing, three rounds at most. "
         "It writes one request at a time, with a second after each write to GitHub, and creates 400 issues on GitHub in an hour at most; the creates beyond that are left for a later sync run. "
         "A conflict or a failure does not stop it: every other sync attribute and pair is merged. It then prints its report: what it wrote to each side, what it created, the pairs it found, dropped or followed to another repository, "
-        "what it skipped, what failed, and the open items it left, with the folder that holds them. "
+        "what it skipped, what failed, the open items it left, and the folder of open items, which it wrote. "
         "Exit 0 where nothing is left, and 3 where something is: an open item, a plan that holds a write and was not carried out, a step that failed or stayed open, an issue that was skipped, or creates left for a later sync run. "
         "It is refused, exit 1, while another sync run goes on this machine, where gh cannot reach GitHub or the repository, where the product that the sync config names is gone, for files where the folder that the pattern starts from is gone, "
         "for a sync config for CoDuck while another state repository is the current one, and for a sync config that is retired. It needs gh, GitHub's command line program, on the PATH."
@@ -244,31 +244,33 @@ def attributes(valued: bool) -> list[str]:
 def status_arguments(sub: argparse.ArgumentParser) -> None:
     sub.description = (
         "Print what waits for you in the sync config NAME: each open item that its last sync run left, a line each, with its mark, the local issue, its twin, the sync attribute, or a hyphen, and since when it waits; "
-        "then the folder of open items, which that sync run wrote, and how each kind among them is settled. "
+        "then the folder of open items, which that sync run wrote, or that there is none where no sync run wrote one, and how each kind among them is settled. "
         "The marks: C, a conflict, a sync attribute that both sides changed to different values or that differs in a pair with no sync base; W, a text that merged by lines and waits, with text_merge = \"confirm\"; "
         "F, a failure that stays, a write that GitHub or the local issue store refused, or a twin that gh may not read; G, a twin that is gone; "
         "H, a paired file that is no issue file any more, or an issue with a twin that CoDuck cannot read; and T, a twin that two or more local issues name. "
         "The folder holds the file STATUS, a line for each open item and for each thing that sync run wrote or created, and for each pair whose text is open a folder with local.md, github.md, base.md and merged.md. "
         f"Exit 3 while an open item remains, and 0 otherwise. {READS_ONLY}"
     )
-    sub.add_argument("-j", dest="json", action="store_true", help="print JSON: format, config, folder, the path of the folder of open items, and open_items, each with kind (conflict, waits, failure, gone, not-issue-file or named-twice), local, github, attribute and since, the time it arose")
+    sub.add_argument("-j", dest="json", action="store_true", help="print JSON: format, config, folder, the path of the folder of open items, or null where no sync run wrote one, and open_items, each with kind (conflict, waits, failure, gone, not-issue-file or named-twice), local, github, attribute and since, the time it arose")
     sub.add_argument("name", metavar="NAME", help="the sync config, by its name")
 
 
 def status_command(args: argparse.Namespace) -> int:
     """Rules 755 and 757: prints the open items that the last sync run of the sync config NAME left, and ends with
-    3 while one remains."""
+    3 while one remains. It names the folder of open items only where one is there: a sync run writes it once it
+    carried a plan out, so a sync config that never ran has none."""
     db = syncdb.Db()
     if all(row["name"] != args.name for row in db.configs()):
         raise common.Refused(syncdb.unknown(args.name))
     items = db.open_items(args.name)
-    folder = str(syncdb.open_folder(args.name))
+    written = syncdb.open_folder(args.name)
+    folder = str(written) if written.is_dir() else None
     if args.json:
         printed(syncplan.status_json(args.name, folder, items))
         return 3 if items else 0
     print(f"sync config {args.name}: {'no open items' if not items else '1 open item' if len(items) == 1 else f'{len(items)} open items'}")
     columns([(syncplan.MARKS[item["kind"]], item["local"] or "-", item["github"] or "-", item["attribute"] or "-", f"since {item['since']}") for item in items])
-    print(f"folder: {folder}")
+    print(f"folder: {folder}" if folder is not None else f"folder: none: no sync run of {args.name} has written one")
     for kind, mark in syncplan.MARKS.items():
         if any(item["kind"] == kind for item in items):
             print(f"{mark}: {SETTLES[kind]}")
@@ -283,14 +285,18 @@ def diff_arguments(sub: argparse.ArgumentParser) -> None:
         "The local issue is read as it is now, and its twin as the GitHub sync last read it. It is refused for an issue that the GitHub sync holds no pair of. "
         f"{READS_ONLY}"
     )
-    sub.add_argument("-j", dest="json", action="store_true", help="print JSON: format, local, github, and attributes, each with attribute, local, github and base, null or its local and its github, the values in full, a set as a sorted list and an issue status by its id; a text also with merged, the merge by lines, and clashes")
+    sub.add_argument("-j", dest="json", action="store_true", help="print JSON: format, local, github, and attributes, each with attribute, local, github and base, null or its local and its github, the values in full, a set as a sorted list and an issue status by its name; a text also with merged, the merge by lines, and clashes")
     sub.add_argument("issue", metavar="ISSUE", help=ISSUE)
     sub.add_argument("attribute", nargs="?", metavar="ATTRIBUTE", choices=attributes(True), help=f"the sync attribute to print, one of {', '.join(attributes(True))}")
 
 
-def full(value: object) -> object:
-    """A value as diff -j gives it, in full: a set as a sorted list."""
-    return sorted(value) if isinstance(value, frozenset) else value
+def full(value: object, names: Mapping[str, str] | None = None) -> object:
+    """A value as diff -j gives it, in full: a set as a sorted list, and with the names of the issue statuses the
+    state of an issue on GitHub by the name of its issue status, since the id that GitHub knows it by says nothing
+    to a reader. A state with no issue status, and an id that the names do not hold, stay as they are."""
+    if isinstance(value, frozenset):
+        return sorted(value)
+    return names.get(value, value) if names is not None and isinstance(value, str) else value
 
 
 def words(attribute: str, value: object, names: Mapping[str, str]) -> str:
@@ -309,17 +315,18 @@ def diff_command(args: argparse.Namespace) -> int:
     """Rule 758: prints the two values and the sync base of the pair that ISSUE names, for each sync attribute that
     differs or for the one named."""
     local, twin, found = syncrun.differences(args.issue, args.attribute)
+    names = syncrun.status_names()
     if args.json:
         document = []
         for one in found:
-            base = None if one.base is None else {"local": full(one.base.local), "github": full(one.base.github)}
-            document.append({"attribute": one.attribute, "local": full(one.local), "github": full(one.github), "base": base} | ({} if one.merged is None else {"merged": one.merged, "clashes": one.clashes}))
+            statuses = names if one.attribute == "state" else None
+            base = None if one.base is None else {"local": full(one.base.local), "github": full(one.base.github, statuses)}
+            document.append({"attribute": one.attribute, "local": full(one.local), "github": full(one.github, statuses), "base": base} | ({} if one.merged is None else {"merged": one.merged, "clashes": one.clashes}))
         printed({"format": FORMAT, "local": local, "github": twin, "attributes": document})
         return 0
     if not found:
         print(f"{local} and {twin}: no sync attribute differs")
         return 0
-    names = syncrun.status_names()
     print(f"{local} and {twin}")
     for one in found:
         halves = None if one.base is None else (words(one.attribute, one.base.local, names), words(one.attribute, one.base.github, names))
@@ -337,9 +344,11 @@ def diff_command(args: argparse.Namespace) -> int:
 def take_arguments(sub: argparse.ArgumentParser) -> None:
     sub.description = (
         "Settle an open item of one sync attribute of the pair of ISSUE: a conflict, or a text that merged by lines and waits. SIDE says which value the next sync run writes to both sides: "
-        "local or github for the value of that side; for a text also merged, the merge by lines of a text that waits, or the path of a file that holds the text you made of the two, "
-        "as the merged.md of the pair in the folder of open items once you mended it. The text of the file is read now, as UTF-8, and kept with the choice, so the file may be removed after. "
-        "A later choice for the same sync attribute takes the place of the first. It is refused where the last sync run left no conflict and no merged text that waits for ATTRIBUTE of the pair, "
+        "local or github for the value of that side; for a text also merged, the merge by lines of a text that waits, as the next sync run makes it of the two texts as they are then, "
+        "or the path of a file that holds the text you made of the two, as a copy of the merged.md of the pair in the folder of open items that you mended; a sync run writes that folder anew, so mend a copy. "
+        "The text of the file is read now, as UTF-8, and kept with the choice as it is, so the file may be removed after. "
+        "A later choice for the same sync attribute takes the place of the first, and a choice that has nothing left to settle by the end of a sync run is dropped. "
+        "It is refused where the last sync run left no conflict and no merged text that waits for ATTRIBUTE of the pair, "
         f"for the merge of two texts that clash, and for merged or a file where ATTRIBUTE is no text. {RECORDS_ONLY}"
     )
     sub.add_argument("issue", metavar="ISSUE", help=ISSUE)
@@ -364,6 +373,7 @@ def retry_arguments(sub: argparse.ArgumentParser) -> None:
     sub.description = (
         "Make the next sync run try again what failed for good for the pair of ISSUE, or with ATTRIBUTE for that sync attribute alone: a write that GitHub or the local issue store refused, a twin that GitHub refused to create, and a twin that gh could not read. "
         "A failure that stays is otherwise tried again only once one of the two sides changes. Take the cause of the failure away first, as a right the login of gh lacks. "
+        "A choice of coduck gh sync take for the same sync attribute stays, so a choice whose write was refused is sent again. "
         f"It is refused where nothing failed for good for the pair, or for ATTRIBUTE. {RECORDS_ONLY}"
     )
     sub.add_argument("issue", metavar="ISSUE", help=ISSUE)

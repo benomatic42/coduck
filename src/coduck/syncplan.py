@@ -757,9 +757,11 @@ def plan_lines(document: Mapping, names: Mapping[str, str]) -> list[str]:
 
 
 def report_lines(report: Mapping, names: Mapping[str, str]) -> list[str]:
-    """Rule 751: the report of a sync run as the lines coduck gh sync run prints: what it wrote to each side, what
-    it created, the changes of the pairs cache, what it skipped, what failed, and the open items it left with the
-    folder that holds them."""
+    """Rules 751 and 756: the report of a sync run as the lines coduck gh sync run prints: what it wrote to each
+    side, what it created, the changes of the pairs cache, what it skipped, what failed, the open items it left
+    under their count, and the folder of open items, which the sync run wrote, in a line of its own as status
+    prints it: also where no open item is left, since the folder alone holds the mark and the texts of a text that
+    merged by lines and was written."""
 
     def pair(entry: Mapping) -> str:
         return "  ".join(str(one) for one in (entry.get("local"), entry.get("github")) if one is not None)
@@ -781,8 +783,9 @@ def report_lines(report: Mapping, names: Mapping[str, str]) -> list[str]:
     if len(lines) == 1:
         lines.append("  nothing to write")
     if report["open_items"]:
-        lines.append(f"{counted(len(report['open_items']), 'open item')}, in {report['folder']}:")
+        lines.append(f"{counted(len(report['open_items']), 'open item')}:")
         lines += [f"  {status_line(MARKS.get(item['kind'], '?'), item['local'], item['github'], item['attribute'])}" for item in report["open_items"]]
+    lines.append(f"folder: {report['folder']}")
     if report["creates_left"]:
         lines.append(f"{counted(report['creates_left'], 'create')} on GitHub {'is' if report['creates_left'] == 1 else 'are'} left for a later sync run.")
     lines.append("Something is left: this sync run ends with 3." if report["status"] else "Nothing is left.")
@@ -834,8 +837,8 @@ def text_sides(local: object, github: object, base: Base | None, merger: Merger)
     return {"local": ours, "github": theirs, "base": was, "merged": syncvalues.text_form(lines)}, clashes > 0
 
 
-def status_json(name: str, folder: str, items: Sequence[Mapping]) -> dict:
-    """Rule 757: the document of coduck gh sync status -j: the sync config, its folder of open items, and the open
-    items that its last sync run left, each with its kind, its local issue, its twin, its sync attribute and since
-    when it waits."""
+def status_json(name: str, folder: str | None, items: Sequence[Mapping]) -> dict:
+    """Rule 757: the document of coduck gh sync status -j: the sync config, its folder of open items, None where no
+    sync run wrote one, and the open items that its last sync run left, each with its kind, its local issue, its
+    twin, its sync attribute and since when it waits."""
     return {"format": DOCUMENT, "config": name, "folder": folder, "open_items": [{key: item[key] for key in ITEM} for item in items]}

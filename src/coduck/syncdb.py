@@ -478,11 +478,13 @@ class Db:
         text and at."""
         return [dict(row) for row in self.connection.execute("SELECT local, attribute, kind, side, text, at FROM waiting WHERE store_key = ? ORDER BY rowid", (store_key,))]
 
-    def drop_waiting(self, store_key: str, local: str, attribute: str | None) -> None:
+    def drop_waiting(self, store_key: str, local: str, attribute: str | None, kind: str | None = None) -> None:
         """Takes out the choices for one sync attribute of a local issue, or with none those for its pair as a
-        whole, once a sync run carried them out."""
+        whole, once a sync run carried them out: those of one kind, take or retry, or of both where none is named.
+        A take and a retry of one sync attribute are two choices, and a sync run that carried one out leaves the
+        other."""
         with self.transaction() as connection:
-            connection.execute("DELETE FROM waiting WHERE store_key = ? AND local = ? AND attribute IS ?", (store_key, local, attribute))
+            connection.execute("DELETE FROM waiting WHERE store_key = ? AND local = ? AND attribute IS ? AND (? IS NULL OR kind = ?)", (store_key, local, attribute, kind, kind))
 
     def fail(self, store_key: str, local: str, attribute: str | None, answer: str, local_form: object, github_form: object) -> None:
         """Keeps a failure that stays, with the answer of GitHub and the form each side had when it failed, in place

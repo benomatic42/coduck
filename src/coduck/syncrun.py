@@ -1267,8 +1267,9 @@ class Run:
         for item in items:
             if item["kind"] in ("conflict", "waits", "gone") and (item["kind"], item["local"], item["github"], item["attribute"]) not in had:
                 self.begin(Step(item["kind"], item["local"], item["github"], item["attribute"], None, None, None, None), "done")
-        choices_dropped(self, plan)
-        self.db.keep_open_items(self.name, items)
+        with self.db.transaction():
+            self.db.keep_open_items(self.name, items)
+            choices_dropped(self, plan)
         entries = [entry for entry in self.db.log(self.name, self.began) if entry["run"] == run]
         folder = left_open(self, plan, items, entries)
         left = replace(plan, open_items=tuple(self.db.open_items(self.name)))
@@ -1300,8 +1301,10 @@ def run(name: str, asked: Asked, json_out: bool, out: TextIO) -> int:
 # The open items: the issue that diff, take and retry are given, what diff shows of its pair, and the choices that
 # take and retry record for the next sync run.
 
-# The kinds of open item that take settles.
+# The kinds of open item that take settles, and those for which a choice of take waits: the two it settles, and the
+# failure of its write, which a try again sends once more.
 SETTLED = ("conflict", "waits")
+HOLDS = (*SETTLED, "failure")
 NO_ITEM = "coduck gh sync status NAME lists what waits"
 
 
@@ -1324,14 +1327,28 @@ def syncing(db: syncdb.Db, store_key: str) -> list[str]:
     return [row["name"] for row in db.configs() if row["store_key"] == store_key and row["retired"] is None]
 
 
+def here() -> str:
+    """The folder the command runs in, as the user reached it: the one the shell names in PWD, where that is this
+    folder, and else the folder as the system names it, with every symbolic link on the way to it followed. A sync
+    config names its files under the path its pattern was written with, so a path from a folder that was reached
+    through a symbolic link must stay under that link to name one of them."""
+    named = os.environ.get("PWD", "")
+    try:
+        if os.path.isabs(named) and os.path.samefile(named, os.curdir):
+            return named
+    except OSError:
+        pass
+    return os.getcwd()
+
+
 def located(issue: str) -> tuple[str, str]:
     """The local issue store and the local issue that ISSUE names, with no request. A path, absolute or from the
-    folder the command runs in, names the file of a sync config for files, not retired, whose pattern selects it or
-    whose archive holds it; one that the sync configs of two local issue stores select names no one issue and is
-    refused with both. Anything else names an issue of the current state repository as coduck issue does, in full,
-    by its id or by its words, read after the recovery of its log of actions."""
+    folder the command runs in as the user reached it (`here`), names the file of a sync config for files, not
+    retired, whose pattern selects it or whose archive holds it; one that the sync configs of two local issue stores
+    select names no one issue and is refused with both. Anything else names an issue of the current state repository
+    as coduck issue does, in full, by its id or by its words, read after the recovery of its log of actions."""
     db = syncdb.Db()
-    path = Path(os.path.abspath(issue))
+    path = Path(os.path.normpath(os.path.join(here(), issue)))
     stores: dict[str, str] = {}
     for row in db.configs():
         if row["store"] == "files" and row["retired"] is None and row["store_key"] not in stores:
@@ -1430,7 +1447,7 @@ def take(issue: str, attribute: str, side: str) -> None:
     if side == "merged":
         name = next((name for name, item in items if item["kind"] == "waits"), None)
         if name is None:
-            raise common.Refused(f"the text of {local} and that of {twin} clash, so there is no merge to take: take local or github, or mend merged.md in {syncdb.open_folder(items[0][0]) / syncdb.pair_folder(local)} and give that file")
+            raise common.Refused(f"the text of {local} and that of {twin} clash, so there is no merge to take: take local or github, or mend a copy of {syncdb.open_folder(items[0][0]) / syncdb.pair_folder(local) / 'merged.md'} and give that file")
         db.wait(store_key, local, attribute, "take", side, None)
         return
     try:
@@ -1477,12 +1494,13 @@ def retried(db: Db, store_key: str) -> list[tuple[str, str | None]]:
 
 def tried_again(run: Run, look: Look) -> None:
     """Rule 760: names in the sync log each try again that the look read, and takes it out of the choices that wait;
-    the failure it names stays no more, and the plan merges its sync attribute again."""
+    the failure it names stays no more, and the plan merges its sync attribute again. A choice of take for the same
+    sync attribute stays: the write that failed may be the write of that very choice."""
     twins = {local.key: local.twin for local in look.world.locals}
     for local, attribute in look.retried:
         with run.db.transaction():
             run.begin(Step("retry", local, twins.get(local), attribute, None, None, None, None), "done")
-            run.db.drop_waiting(run.store.key, local, attribute)
+            run.db.drop_waiting(run.store.key, local, attribute, "retry")
 
 
 def merge_noted(run: Run, pair: Paired, step: Step) -> None:
@@ -1500,24 +1518,29 @@ def choice_written(run: Run, pair: Paired, step: Step) -> None:
     choice = run.taken.pop((pair.local.key, str(step.attribute)), None)
     if choice is not None:
         run.begin(Step("take", pair.local.key, step.github, step.attribute, None, {"side": choice.side}, None, None), "done")
-        run.db.drop_waiting(run.store.key, pair.local.key, step.attribute)
+        run.db.drop_waiting(run.store.key, pair.local.key, step.attribute, "take")
 
 
 def choices_dropped(run: Run, plan: Plan) -> None:
-    """Rule 759: drops each choice of the last look whose open item is gone, since the two sides of its sync
-    attribute hold the same by now: the merge reads a choice only where it would leave an open item, so this one
-    would wait for good and settle a later conflict that the user never saw. The sync log names it, with the side
-    in the value before and none after."""
-    world, key = plan.world, run.store.key
-    waiting = {(choice["local"], choice["attribute"]) for choice in run.db.waiting(key) if choice["kind"] == "take"}
-    for (local, attribute), choice in world.taken.items():
-        if (local, attribute) not in waiting or local not in plan.sets.paired or local in run.skipped:
-            continue
-        one = syncplan.merges(world, local).get(attribute)
-        if one is not None and one.outcome in ("equal", "both", "moved"):
+    """Rule 759: at the end of a sync run, once its open items are kept, drops each choice of take that has nothing
+    left to settle. A choice waits while a sync config of its local issue store has an open item for its local
+    issue and its sync attribute that it settles, a conflict or a merged text that waits, or the failure of its
+    write, which a try again sends once more; and while the plan of this sync run holds a write of that sync
+    attribute which is not done, as for an issue that was skipped and a write that got no answer. Any other choice
+    lost its open item: the two sides came to hold the same, the pair left the sync sets, its twin is gone, or its
+    file is no issue file any more. It would wait for good and settle a later conflict that the user never saw, so
+    it is taken out, and the sync log names it with the side in the value before and none after. The open items of
+    another sync config of the store are those its last sync run left."""
+    key = run.store.key
+    held = {(item["local"], item["attribute"]) for name in syncing(run.db, key) for item in run.db.open_items(name) if item["kind"] in HOLDS}
+    held |= {(step.local, step.attribute) for step in plan.steps if step.step in ("write-github", "write-local")}
+    twins = {local.key: local.twin for local in plan.world.locals}
+    for choice in run.db.waiting(key):
+        local, attribute = choice["local"], choice["attribute"]
+        if choice["kind"] == "take" and (local, attribute) not in held:
             with run.db.transaction():
-                run.begin(Step("take", local, plan.sets.paired[local], attribute, {"side": choice.side}, None, None, None), "done")
-                run.db.drop_waiting(key, local, attribute)
+                run.begin(Step("take", local, twins.get(local), attribute, {"side": choice["side"]}, None, None, None), "done")
+                run.db.drop_waiting(key, local, attribute, "take")
 
 
 def left_open(run: Run, plan: Plan, items: Sequence[Mapping], entries: Sequence[Mapping]) -> str:
