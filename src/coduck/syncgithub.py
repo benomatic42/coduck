@@ -389,6 +389,11 @@ class GitHub:
         """Rules 688 to 690: one issue by its number, with the tag of its last read where the caller has one. A
         transferred issue shows as an answer of 301, or as an issue of another repository than the one asked for,
         which is what gh gives after it followed GitHub; either way it is read at its new place."""
+        return self.read(address, etag, True)
+
+    def read(self, address: str, etag: str | None, follow: bool) -> Read:
+        """One issue by its number, read at the place that an answer of 301 names where follow says so, and there
+        no further: an issue that moved on from that place is named with where it went, unread."""
         answer = self.sent("GET", issue_path(address), None, {"If-None-Match": etag} if etag else None, (301, 304, 403, 404, 410))
         if answer.status == 304:
             return Read("same", None, etag, None)
@@ -405,8 +410,8 @@ class GitHub:
             if place is None:
                 raise Refusal(301, "the issue moved, and the answer of GitHub does not say where to")
             moved = f"{place[1]}#{place[2]}"
-            there = self.issue(moved, None)
-            return Read("moved", there.issue, there.etag, there.moved_to or moved)
+            there = self.read(moved, None, False) if follow else None
+            return Read("moved", None, None, moved) if there is None else Read("moved", there.issue, there.etag, there.moved_to or moved)
         with reading(answer.status):
             found = self.remote(held(answer))
         tag = answer.headers.get("etag")

@@ -508,7 +508,8 @@ def project_of(hub: dict, node: object) -> dict | None:
 def graphql(hub: dict, op: str, name: str, query: str, given: Mapping[str, object]) -> tuple[int, object, dict]:
     """The answer of GraphQL to one of the operations, in the form of GitHub's schema."""
     scopes = [scope.strip() for scope in (hub["scopes"] or "").split(",")]
-    if op in ("project", "items", "items-of", "add-item", "archive-item", "unarchive-item") and "project" not in scopes:
+    needed = {"project"} | ({"read:project"} if op in ("project", "items", "items-of") else set())
+    if op in ("project", "items", "items-of", "add-item", "archive-item", "unarchive-item") and not needed & set(scopes):
         return graphql_error("INSUFFICIENT_SCOPES", f"Your token has not been granted the required scopes to execute this query. The 'projectV2' field requires one of the following scopes: ['read:project'], but your token has only been granted the: {scopes} scopes.", None)
     if op == "statuses":
         repo = hub["repos"].get(f"{given.get('owner')}/{given.get('name')}")
@@ -772,7 +773,8 @@ def asked(args: list[str]) -> dict | None:
 def words_of(status: int, body: object) -> str:
     """The line gh writes on standard error for an answer it ends with 1 for."""
     if isinstance(body, dict) and body.get("errors") and "message" not in body:
-        return f"gh: {body['errors'][0].get('message', '')}"
+        first = body["errors"][0]
+        return f"gh: {first.get('message', '') if isinstance(first, dict) else first}"
     message = body.get("message") if isinstance(body, dict) else body if isinstance(body, str) else None
     return f"gh: {message} (HTTP {status})" if message else f"gh: HTTP {status}"
 

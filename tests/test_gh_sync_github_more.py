@@ -702,6 +702,20 @@ def test_a_twin_that_moved_to_where_the_login_cannot_read_is_moved_with_no_issue
         github.issue(twin, None)
 
 
+def test_a_twin_that_moved_twice_is_followed_one_place_and_named_with_the_last_one(hub, github):
+    """An answer of 301 is followed once. Where the issue moved on from there, it is named with the place that the
+    second answer gives and not read, so that a read by number sends two requests at most."""
+    hub.repo(OTHER)
+    hub.repo("pond/swans")
+    twin = hub.issue(REPO, "Keep the split")
+    last = hub.transfer(hub.transfer(twin, OTHER, raw=True), "pond/swans", raw=True)
+
+    assert github.issue(twin, None) == syncgithub.Read("moved", None, None, last)
+    assert [(one.address, one.status) for one in sent(hub, "issue")] == [(twin, 301), (f"{OTHER}#1", 301)]
+    read = github.issue(last, None)
+    assert (read.kind, read.issue is not None and read.issue.address) == ("ok", last)
+
+
 # The side of GitHub: a GitHub Project.
 
 
@@ -781,6 +795,18 @@ def test_a_github_project_the_login_may_not_change_or_has_no_scope_for_is_refuse
             call()
         assert refusal.value.status == 403
     assert [(one["id"], one["archived"]) for one in hub.items_of(PROJECT)] == [(item, False)]
+
+
+def test_the_scope_to_read_github_projects_reads_one_and_changes_none(hub, github):
+    project = hub.project(PROJECT, "Ducks")
+    twin = hub.issue(REPO, "Keep the split")
+    hub.account(gh.LOGIN, "repo, read:project")
+
+    assert github.project(PROJECT) == (project, "Ducks", True)
+    assert (github.items(project), github.items_of(hub.state_of(twin)["node_id"])) == ((), {})
+    with pytest.raises(syncgithub.Refusal, match="has not been granted the required scopes"):
+        github.add_item(project, hub.state_of(twin)["node_id"])
+    assert hub.items_of(PROJECT) == []
 
 
 def test_a_deleted_issue_leaves_its_github_project_and_a_transferred_one_stays_in_it(hub, github):
