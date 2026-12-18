@@ -3109,10 +3109,12 @@ ISSUE names the local issue of the pair, here and for `take` and `retry`: a path
 command runs in, names the file of a sync config for files, not retired, whose pattern matches it or whose archive
 holds it; anything else names an issue of the current state repository as `coduck issue` does, in full, by its id
 or by its words. The folder the command runs in is the one your shell names: where you reached it through a
-symbolic link, a path from it stays under that link, as the pattern of the sync config names its files. A file that
-the sync configs of two local issue stores select is refused, with both. The command
-is refused for an issue of which the sync holds no pair, for a twin that the sync has not read, and for a local
-issue that cannot be read. It needs no gh, reads no screen name, and works while a sync run goes.
+symbolic link, a path from it is read under that link first, and where no sync config for files selects it there,
+under the folder the link leads to, since the pattern of a sync config names its files with the path it was written
+with; the path that a pattern selects is the one the command prints. A path that no sync config selects under
+either is refused with both. A file that the sync configs of two local issue stores select is refused, with both.
+The command is refused for an issue of which the sync holds no pair, for a twin that the sync has not read, and for
+a local issue that cannot be read. It needs no gh, reads no screen name, and works while a sync run goes.
 
 #### `coduck gh sync take`
 

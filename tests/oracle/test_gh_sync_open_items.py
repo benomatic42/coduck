@@ -621,9 +621,9 @@ def test_a_file_is_named_by_its_path_from_the_folder_the_command_runs_in(isolate
 
 def test_a_path_is_read_from_the_folder_as_the_user_reached_it(isolated, tmp_path, monkeypatch):
     """The folder a command runs in is the one the shell names, in PWD: where it was reached through a symbolic
-    link, a path from it stays under that link, as the pattern of the sync config names its files, and is not read
-    under the folder the link leads to, which the pattern does not match. A PWD that names another folder than the
-    one the command runs in is not read."""
+    link, a path from it is read under that link, as the pattern of the sync config names its files, where the
+    folder the link leads to is one that the pattern does not match. A PWD that names another folder than the one
+    the command runs in is not read."""
     real, linked = tmp_path / "real", tmp_path / "linked"
     real.mkdir()
     linked.symlink_to(real, target_is_directory=True)
@@ -641,6 +641,34 @@ def test_a_path_is_read_from_the_folder_as_the_user_reached_it(isolated, tmp_pat
         syncrun.found("12-fix-x.md")
 
     assert reached == [(key, str(file), f"{REPO}#12")] * 3
+
+
+def test_a_path_that_no_pattern_selects_under_a_symbolic_link_is_read_under_the_folder_it_leads_to(isolated, tmp_path, monkeypatch):
+    """A path from a folder that was reached through a symbolic link names one file under two names of that folder.
+    Where no sync config for files selects it under the folder as the shell names it, it is read under the folder
+    the link leads to, as a pattern written with that folder names its files, and found gives the path that the
+    pattern selects, which is the key of the local issue. A file that no sync config selects under either is refused
+    with both paths, and the folder as the shell names it comes first where each names a file of a sync config."""
+    real, linked = tmp_path / "real", tmp_path / "linked"
+    real.mkdir()
+    linked.symlink_to(real, target_is_directory=True)
+    file = real / "12-fix-x.md"
+    file.write_text("- state: todo\n- twin: acme/work#12\n\n# Fix x\n")
+    gs.kept("notes", gs.files_config(real))
+    key, under = f"files:{real}/*.md|", f"files:{linked}/*.md|"
+    syncdb.Db().keep_pair(key, Cached(str(file), f"{REPO}#12", {}, None))
+    monkeypatch.chdir(linked)
+    monkeypatch.setenv("PWD", str(linked))
+
+    reached = [syncrun.found(given) for given in ("12-fix-x.md", "./12-fix-x.md", str(file))]
+    with pytest.raises(common.Refused, match=re.escape(f"README names no local issue of a sync config: no sync config for files selects the file {linked / 'README'} or {real / 'README'}, and ")):
+        syncrun.found("README")
+    gs.kept("more", gs.files_config(linked))
+    syncdb.Db().keep_pair(under, Cached(str(linked / "12-fix-x.md"), f"{REPO}#13", {}, None))
+    first = syncrun.found("12-fix-x.md")
+
+    assert reached == [(key, str(file), f"{REPO}#12")] * 3
+    assert first == (under, str(linked / "12-fix-x.md"), f"{REPO}#13")
 
 
 # Rule 759: take.

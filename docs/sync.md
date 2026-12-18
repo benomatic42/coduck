@@ -517,10 +517,11 @@ or for one sync attribute of it. A choice of `take` for that sync attribute stay
 refused is written by that try.
 
 ISSUE names the local issue of the pair: an issue in CoDuck as `coduck issue` names one, in full, by its id or by
-its words, in the current state repository; a file by its path, absolute or from the folder you are in, as your
-shell names that folder: reached through a symbolic link, it stays under the link. `status`
-and `diff` only read, and `take` and `retry` only record: none of the four needs gh, and all work while a sync run
-goes.
+its words, in the current state repository; a file by its path, absolute or from the folder you are in. Where you
+reached that folder through a symbolic link, a path from it is read under the link first, as your shell names the
+folder, and then under the folder the link leads to: the pattern of a sync config may name its files with either.
+`status` and `diff` only read, and `take` and `retry` only record: none of the four needs gh, and all work while a
+sync run goes.
 
 **Settle a conflict, and approve a merged text.** A colleague renamed an issue on GitHub while you renamed it
 locally, and both of you edited the text of another, in a sync config with `text_merge = "confirm"`. The sync run

@@ -1329,9 +1329,7 @@ def syncing(db: syncdb.Db, store_key: str) -> list[str]:
 
 def here() -> str:
     """The folder the command runs in, as the user reached it: the one the shell names in PWD, where that is this
-    folder, and else the folder as the system names it, with every symbolic link on the way to it followed. A sync
-    config names its files under the path its pattern was written with, so a path from a folder that was reached
-    through a symbolic link must stay under that link to name one of them."""
+    folder, and else the folder as the system names it, with every symbolic link on the way to it followed."""
     named = os.environ.get("PWD", "")
     try:
         if os.path.isabs(named) and os.path.samefile(named, os.curdir):
@@ -1341,24 +1339,34 @@ def here() -> str:
     return os.getcwd()
 
 
+def spelled(issue: str) -> list[Path]:
+    """The paths that ISSUE names as a file. A sync config names its files under the path its pattern was written
+    with, and a folder that was reached through a symbolic link has two names, so a path from it is read under
+    both: first under the folder as the user reached it (`here`), then under the folder as the system names it. An
+    absolute path is one path, as given."""
+    return [Path(one) for one in issues.unique(os.path.normpath(os.path.join(folder, issue)) for folder in (here(), os.getcwd()))]
+
+
 def located(issue: str) -> tuple[str, str]:
     """The local issue store and the local issue that ISSUE names, with no request. A path, absolute or from the
-    folder the command runs in as the user reached it (`here`), names the file of a sync config for files, not
-    retired, whose pattern selects it or whose archive holds it; one that the sync configs of two local issue stores
-    select names no one issue and is refused with both. Anything else names an issue of the current state repository
-    as coduck issue does, in full, by its id or by its words, read after the recovery of its log of actions."""
+    folder the command runs in, names the file of a sync config for files, not retired, whose pattern selects it or
+    whose archive holds it, under the first of its spellings (`spelled`) that one of them selects, which is the key
+    of the local issue; one that the sync configs of two local issue stores select names no one issue and is refused
+    with both. Anything else names an issue of the current state repository as coduck issue does, in full, by its id
+    or by its words, read after the recovery of its log of actions."""
     db = syncdb.Db()
-    path = Path(os.path.normpath(os.path.join(here(), issue)))
-    stores: dict[str, str] = {}
-    for row in db.configs():
-        if row["store"] == "files" and row["retired"] is None and row["store_key"] not in stores:
-            config = db.config(row["name"])[1]
-            if syncconfig.selects(config, path) or syncconfig.in_archive(config, path):
-                stores[row["store_key"]] = row["name"]
-    if len(stores) > 1:
-        raise common.Refused(f"{path} is a file of more than one local issue store, {issues.joined([f'that of the sync config {name}' for name in stores.values()])}, so it names no one local issue")
-    if stores:
-        return next(iter(stores)), str(path)
+    paths = spelled(issue)
+    for path in paths:
+        stores: dict[str, str] = {}
+        for row in db.configs():
+            if row["store"] == "files" and row["retired"] is None and row["store_key"] not in stores:
+                config = db.config(row["name"])[1]
+                if syncconfig.selects(config, path) or syncconfig.in_archive(config, path):
+                    stores[row["store_key"]] = row["name"]
+        if len(stores) > 1:
+            raise common.Refused(f"{path} is a file of more than one local issue store, {issues.joined([f'that of the sync config {name}' for name in stores.values()])}, so it names no one local issue")
+        if stores:
+            return next(iter(stores)), str(path)
     try:
         repository = common.current()
         actions.started()
@@ -1366,7 +1374,7 @@ def located(issue: str) -> tuple[str, str]:
     except issues.Ambiguous:
         raise
     except common.Refused as refused:
-        raise common.Refused(f"{issue} names no local issue of a sync config: no sync config for files selects the file {path}, and {refused}") from None
+        raise common.Refused(f"{issue} names no local issue of a sync config: no sync config for files selects the file {issues.joined([str(path) for path in paths], 'or')}, and {refused}") from None
     return f"coduck:{repository}", name
 
 
