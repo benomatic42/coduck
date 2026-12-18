@@ -3022,8 +3022,8 @@ left and with 3 where something is.
 It first finishes what an earlier sync run of NAME began and did not complete: a twin that was created is given
 its `twin` field and its pair, a create in doubt is looked up among the issues the login created since, once its
 step is 15 seconds old, a write that was begun is ended, so that its pair is merged again, and a post in doubt is
-looked up among the comments the login wrote on the twin since. Then it reads both sides and works out its plan,
-as `plan` prints it.
+looked up among the comments the login wrote on the twin since, after the same wait. Then it reads both sides and
+works out its plan, as `plan` prints it.
 
 - Without `-y`, at a terminal, it prints the plan and asks `Write this? [y/N]`. After `y` or `yes` it carries the
   plan out, in one round, and writes no more than the plan showed: an issue that changed on either side after the
@@ -3038,12 +3038,12 @@ Carrying a plan out, it sends one request at a time, with a second after each wr
 in the repository the sync config creates in, open, and then writes its issue status by a request of its own; it
 writes a twin that exists where it is, by its number. Before a write to a twin it reads the twin again by its
 number, with the tag of its last read, and merges the pair again where the twin changed. It compares every answer
-of GitHub with what it sent: a step whose answer holds another value has failed. A request that fails in a way that
-goes away is sent again, three times at most; a write that GitHub refuses has failed for good and is not sent again
-until either side changes. It reads the `twin` field again before each pair and each create, and skips an issue
-whose field changed. It creates 400 issues on GitHub in an hour at most, over every sync config, and leaves the
-rest for a later sync run. A conflict or a failure does not stop it. Last it carries the comments, as [Comments in
-a sync run](#comments-in-a-sync-run) says.
+of GitHub with what it sent: a step whose answer holds another value has failed, but for a post, which is done all
+the same. A request that fails in a way that goes away is sent again, three times at most; a write that GitHub
+refuses has failed for good and is not sent again until either side changes. It reads the `twin` field again
+before each pair and each create, and skips an issue whose field changed. It creates 400 issues on GitHub in an
+hour at most, over every sync config, and leaves the rest for a later sync run. A conflict or a failure does not
+stop it. Last it carries the comments, as [Comments in a sync run](#comments-in-a-sync-run) says.
 
 It then prints its report, made from the sync log: `sync run N of NAME`, a line for each issue created, each sync
 attribute written to GitHub (`pushed`) and locally (`pulled`), each message posted and each comment brought in,
@@ -3055,12 +3055,12 @@ left.` or `Something is left: this sync run ends with 3.`
 With `-j` it prints one document. Where it printed its plan and wrote nothing, that is the document of `plan -j`.
 Else it is the report: `format`, `config`, `run`, `status`, `pushed` and `pulled`, each with `local`, `github`,
 `attribute`, `from` and `to`; `created`, with `local` and `github`, each a list with `local`, `github` and `where`;
-`posted` and `received`, each with `local`, `github`, `comment` and `message`; `conflicts`, with `local`, `github` and `attribute`; `left` and
-`edits`, with `local` and `github`; `moved`, with `local`, `from` and `to`; `renamed`, with `from`, `to` and
-`github`; `dropped`, with `local`, `github` and `why`; `skipped`, with `local` and `why`; `not_issue_files`;
-`open_items`, each with `kind`, `local`, `github`, `attribute` and `since`; `failures`, with `local`, `github`,
-`attribute`, `step` and `answer`; `creates_left`; and `folder`. At a terminal the plan and the question go to
-standard error then.
+`posted` and `received`, each with `local`, `github`, `comment` and `message`; `conflicts`, with `local`, `github`
+and `attribute`; `left` and `edits`, with `local` and `github`; `moved`, with `local`, `from` and `to`; `renamed`,
+with `from`, `to` and `github`; `dropped`, with `local`, `github` and `why`; `skipped`, with `local` and `why`;
+`not_issue_files`; `open_items`, each with `kind`, `local`, `github`, `attribute` and `since`; `failures`, with
+`local`, `github`, `attribute`, `step` and `answer`; `creates_left`; and `folder`. At a terminal the plan and the
+question go to standard error then.
 
 It ends with 3 where an open item remains, also while there is nothing to write; where its plan holds a write and
 was not carried out; where a step failed or stayed open; where an issue was skipped; and where creates are left. It
@@ -3118,16 +3118,21 @@ For each pair that a sync run merges, after every other step, in this order:
 - `receive`: each comment of the twin whose address no message of the thread holds is written as a message, under
   the GitHub login of its author, at the time of the comment, on the agent's side, with the address of the comment.
   `coduck watch` prints a line for it under that login.
-- `edit-message`: each message whose comment was edited on GitHub, and holds another text than the message has,
-  gets that text by an `edit` event. A comment that was deleted on GitHub keeps its message, and a message is not
-  edited locally.
+- `edit-message`: each message whose comment was made or edited since the comments of the twin were last read, at
+  the update time the twin had then or later, and holds another text than the message has, gets that text by an
+  `edit` event: after an edit on GitHub, and where GitHub keeps a text otherwise than it was sent. Where the
+  comments of the twin were never read, every such message does. A comment that was deleted on GitHub keeps its
+  message, and a message is not edited locally.
 
 The address that a message holds decides everything: a message that holds one counts as posted, also where its
-comment is on another issue than the twin, as after the `twin` field was changed, and no comment whose address a
-message holds is brought in. The database of the sync decides no pairing, so nothing is posted or brought in twice
-after it was lost. The comments of a twin are read at the first look, and after that where a look found that the
-twin changed since they were last read. Where they cannot be read, the sync run takes no step on the thread of that
-issue and leaves an open item of the kind `failure` for its `comments`, and the next sync run reads them again.
+comment is on another issue than the twin, as after the `twin` field was changed, and no comment that a message
+holds the address of is brought in. A message and a comment are paired by the number of the comment, the digits
+after `#issuecomment-` at the end of that address: GitHub keeps the number when it transfers the issue and changes
+the rest of the address, so the comments of a twin that the sync followed to another repository are not brought in
+again. The database of the sync decides no pairing, so nothing is posted or brought in twice after it was lost. The
+comments of a twin are read at the first look, and after that where a look found that the twin changed since they
+were last read. Where they cannot be read, the sync run takes no step on the thread of that issue and leaves an
+open item of the kind `failure` for its `comments`, and the next sync run reads them again.
 
 A step of the comments is in the sync log as every step is, and holds no text of a message: a `post` holds the id
 of the message in `from` and, once GitHub answered, the address of the comment in `to`; a `receive` the address in
@@ -3140,14 +3145,28 @@ of the message in `from` and, once GitHub answered, the address of the comment i
 ```
 
 GitHub has no way to make a post safe to repeat. The first entry of a post is committed before the request, and a
-post that got no answer is not sent again by that sync run: its step stays open, and nothing more of that thread is
-posted while it is. The next sync run of the sync config finishes it before its plan: where the step holds the
-address that GitHub gave, it writes that address into the message; else it reads the comments that its login wrote
-on the twin since the step began, and takes the first that has the text of the message and is the comment of no
-message, or, where there is none, leaves the message to be posted. A post that GitHub refuses has failed for good.
-It is an open item of the kind `failure` for the `comments` of the issue, with which the sync run ends with 3; the
-messages behind it in the thread wait, so that the comments keep the order of the thread, while comments still
-arrive; and it is posted again once that failure is tried again.
+post that got no answer is not sent again by that sync run: its step stays open. While a post of a thread is open,
+the plan of every sync config holds no step of that thread, and a sync run does not read the comments of its twin:
+nothing more of the thread is posted, and nothing is brought in, in a later round and in a later sync run alike,
+since the post may have made a comment that no message holds the address of yet. The next sync run of the sync
+config that began the post finishes it before its plan: where the step holds the address that GitHub gave, it
+writes that address into the message; else it waits until the first entry of the step is 15 seconds old, reads the
+comments that its login wrote on the twin since the step began, and takes the first that has the text of the
+message and is the comment of no message, or, where there is none, leaves the message to be posted; where it cannot
+read them, the post stays open. A `receive` that was left open is done where a message holds the address of its
+comment, and the report names it; an `edit-message` that was left open is done where the message has the text of
+its comment, once the comments of the twin are read; and each is `failed` otherwise, and made again by the plan.
+
+The answer of a post is compared with the text of the message. Where GitHub answers with another text, the step is
+`done` all the same, since the comment is there and a step that failed would have the message posted again: its
+last entry says, as its `answer`, that GitHub keeps another text of the comment than was sent, and the message
+takes the text of its comment by an `edit-message` once the comments of the twin are read.
+
+A post that GitHub refuses has failed for good. It is an open item of the kind `failure` for the `comments` of the
+issue, with which the sync run ends with 3; the messages behind it in the thread wait, so that the comments keep
+the order of the thread, while comments still arrive; and it is posted again once that failure is tried again. The
+failure stays while its message is the first of the thread that holds no address, also through a sync run in which
+the pair of the issue is in no sync set.
 
 ## Runnable blocks and their outputs
 

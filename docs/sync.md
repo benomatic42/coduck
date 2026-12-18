@@ -338,10 +338,10 @@ With `-j`, `plan` prints one JSON document: `format`, 1; `config`; `sets`, with 
 `missing_remote` and `missing_local`, each a list of issues, a local issue as `local` and an issue on GitHub as
 `github`; `steps`, a list with for each step its `step` (`found`, `renamed`, `drop`, `follow`, `create-github`,
 `create-local`, `write-github`, `write-local`, `post`, `receive` or `edit-message`), `local`, `github`,
-`attribute`, `from`, `to`, and for a create `where`; `links`, with `local` and `github`, each an address or null, and `shown_too_many`; `not_issue_files`, the
-files under the pattern that are no issue files, each with `path`, `problem` and `github`; and `creates_left`. A
-text in `from` and `to` is the number of its lines and its digest, `{"lines": 2, "digest": "..."}`, never the text,
-and a set of labels is a sorted list.
+`attribute`, `from`, `to`, and for a create `where`; `links`, with `local` and `github`, each an address or null,
+and `shown_too_many`; `not_issue_files`, the files under the pattern that are no issue files, each with `path`,
+`problem` and `github`; and `creates_left`. A text in `from` and `to` is the number of its lines and its digest,
+`{"lines": 2, "digest": "..."}`, never the text, and a set of labels is a sorted list.
 
 **What is written, and how.**
 
@@ -354,7 +354,7 @@ and a set of labels is a sorted list.
   look, the pair is merged again before anything is written; where it moved to another repository, the `twin` field
   follows it; where it was deleted, the pair is left alone and is an open item.
 - Every answer of GitHub is compared with what was sent. Where GitHub holds another value after, the step has
-  failed.
+  failed, but for a post, which [Comments](#comments) says more of.
 - A request that fails in a way that goes away, as a network error or an answer of 500, is sent again, three times
   at most; a write that still got no answer is left open, and the next round or the next sync run takes it up. A
   write that GitHub refuses has failed for good: it is not sent again until either side changes.
@@ -365,23 +365,24 @@ and a set of labels is a sorted list.
 - A conflict or a failure does not stop a sync run: every other sync attribute and every other pair is carried.
 
 **The report.** A sync run prints what it did: what it created on each side and where, what it wrote to GitHub
-(`pushed`) and locally (`pulled`), the messages it posted and the comments it brought in, the conflicts it found, the pairs it found in a `twin` field and had not seen,
-the twins it followed to another repository, the files it found under a new path, the pairs it dropped from the
-pairs cache, the pairs that are in no sync set any more, the issues it skipped, the steps that failed or stayed
-open, the files that are no issue files, the open items it left, and how many creates are left. The report is made
-from the sync log, so it holds what the log holds: a text as the number of its lines and its digest.
+(`pushed`) and locally (`pulled`), the messages it posted and the comments it brought in, the conflicts it found,
+the pairs it found in a `twin` field and had not seen, the twins it followed to another repository, the files it
+found under a new path, the pairs it dropped from the pairs cache, the pairs that are in no sync set any more, the
+issues it skipped, the steps that failed or stayed open, the files that are no issue files, the open items it left,
+and how many creates are left. The report is made from the sync log, so it holds what the log holds: a text as the
+number of its lines and its digest.
 
 With `-j`, `run` prints one JSON document. Where it printed its plan and wrote nothing, that is the document of
 `plan -j`. Else it is the report: `format`, `config`, `run`, the number of the sync run, `status`, the exit status,
 `pushed` and `pulled`, each a list with `local`, `github`, `attribute`, `from` and `to`; `created`, with `local` and
 `github`, each a list with `local`, `github` and `where`; `posted` and `received`, each a list with `local`,
-`github`, `comment` and `message`; `conflicts`, with `local`, `github` and `attribute`, the conflicts that arose in this sync run; `left` and
-`edits`, with `local` and `github`; `moved`, with `local`, `from` and `to`; `renamed`, with `from`, `to` and
-`github`; `dropped`, with `local`, `github` and `why`, which is `unpaired` or `gone`; `skipped`, with `local` and
-`why`; `not_issue_files`; `open_items`, every open item that waits, each with `kind`, `local`, `github`,
-`attribute` and `since`; `failures`, with `local`, `github`, `attribute`, `step` and `answer`; `creates_left`; and
-`folder`, the folder of the open items of the sync config. At a terminal the plan and the question then go to
-standard error, so that standard output holds the one document.
+`github`, `comment` and `message`; `conflicts`, with `local`, `github` and `attribute`, the conflicts that arose in
+this sync run; `left` and `edits`, with `local` and `github`; `moved`, with `local`, `from` and `to`; `renamed`,
+with `from`, `to` and `github`; `dropped`, with `local`, `github` and `why`, which is `unpaired` or `gone`;
+`skipped`, with `local` and `why`; `not_issue_files`; `open_items`, every open item that waits, each with `kind`,
+`local`, `github`, `attribute` and `since`; `failures`, with `local`, `github`, `attribute`, `step` and `answer`;
+`creates_left`; and `folder`, the folder of the open items of the sync config. At a terminal the plan and the
+question then go to standard error, so that standard output holds the one document.
 
 **The exit status.** `run` ends with 0 where nothing is left: nothing more to write, and no open item. It ends with
 3 where something is left: an open item, also while there is nothing to write; a plan that holds a write and was
@@ -406,11 +407,11 @@ $ coduck gh sync log client
 
 A step is one entry or several that share its number. Before a write to GitHub or to a local issue, the sync run
 commits the first entry, `begun`, which says what it is about to do. For a create, `answered` follows once GitHub
-made the twin, with its number, and for a post once GitHub made the comment, with its address. The last entry says `done`, or `failed` with what GitHub answered. A step that
-changes neither side is one entry, which says `done`: a pair found (`found`) or dropped (`drop`), a file under a
-new path (`renamed`), a conflict (`conflict`), a twin that is gone (`gone`), an issue skipped (`skip`), and a pair
-that left every sync set (`left`) or came back into one (`back`). A step whose last entry says neither `done` nor
-`failed` is open.
+made the twin, with its number, and for a post once GitHub made the comment, with its address. The last entry says
+`done`, or `failed` with what GitHub answered. A step that changes neither side is one entry, which says `done`: a
+pair found (`found`) or dropped (`drop`), a file under a new path (`renamed`), a conflict (`conflict`), a twin that
+is gone (`gone`), an issue skipped (`skip`), and a pair that left every sync set (`left`) or came back into one
+(`back`). A step whose last entry says neither `done` nor `failed` is open.
 
 With `-j`, `log` prints `format`, `config`, and `entries`, a list with for each entry `at`, `run`, `digest`, the
 digest of the sync config, `step`, `step_id`, which the entries of one step share, `local`, `github`, `attribute`,
@@ -421,8 +422,8 @@ config that is retired. The log is on this machine alone, and nothing backs it u
 **A sync run that was cut off.** A write to GitHub cannot be undone, so a sync run does not commit at its end
 alone: it commits step by step, and the log says how far it came. The next sync run of the same sync config
 finishes the open steps before it plans, also where it then writes nothing more because nobody could agree to its
-plan. A sync run of another sync config leaves them alone, and creates no counterpart for an issue that such a step
-names.
+plan. A sync run of another sync config leaves them alone: it creates no counterpart for an issue that such a step
+names, and takes no step on the mirrored thread of one.
 
 - **A create.** GitHub has no way to make a create safe to repeat. So the first entry of a create is committed
   before the request, and creates go one at a time. Where the step holds the number of the twin, the next sync run
@@ -468,19 +469,25 @@ agent cannot. An issue has one mirrored thread.
   message holds the address of its comment, and the page no longer says "not synced".
 - It brings in every comment of the twin whose address no message holds, as a message under the GitHub login of
   its author, at the time of the comment. The thread shows its messages by time.
-- It follows an edit: where a comment was edited on GitHub, its message takes the new text, and the page shows the
-  earlier ones. A comment that was deleted on GitHub keeps its message. A message is not edited locally.
+- It follows an edit: where a comment that was made or edited since the comments of the twin were last read holds
+  another text than its message, the message takes that text, and the page shows the earlier ones. That is an edit
+  on GitHub, and also a text that GitHub keeps otherwise than the sync sent it. A comment that was deleted on
+  GitHub keeps its message. A message is not edited locally.
 
 The address that a message holds is what pairs it with its comment, as the `twin` field pairs two issues. It is
-kept with the message, in the state repository, and travels with it to every machine. The database of the sync
-decides no pairing: nothing is posted twice and nothing arrives twice, also after that database was lost. A message
-that holds an address counts as posted for good. After the issue got another twin it is not posted there again,
-and the comments of the new twin arrive after it. Where the `twin` field is emptied, the thread keeps its messages
-and the sync leaves it alone.
+kept with the message, in the state repository, and travels with it to every machine. The sync reads the number of
+the comment from it, the digits at its end: GitHub keeps that number when it transfers the issue to another
+repository, and changes the rest of the address, so the comments of a twin that moved do not arrive a second time.
+The database of the sync decides no pairing: nothing is posted twice and nothing arrives twice, also after that
+database was lost. A message that holds an address counts as posted for good. After the issue got another twin it
+is not posted there again, and the comments of the new twin arrive after it. Where the `twin` field is emptied, the
+thread keeps its messages and the sync leaves it alone.
 
 The sync reads the comments of a twin where a look found that the twin changed since its comments were last read,
-which a new comment, an edit and a deletion of a comment all cause, and for every twin at the first look. A twin
-whose comments cannot be read is an open item of that sync run, which then posts nothing of its thread.
+as a new comment does, and for every twin at the first look. So an edit of a comment is followed once the update
+time of its issue moves. Whether an edit or a deletion of a comment moves that time on GitHub is not checked yet:
+where it does not, the edit reaches its message once something else changes the twin. A twin whose comments cannot
+be read is an open item of that sync run, which then takes no step on its thread.
 
 **The plan, the report and the log.** `plan` names each step: `post` with the id of the message, `receive` with
 the address of the comment, and `edit-message` with both. The report of a sync run holds `posted` and `received`,
@@ -499,11 +506,21 @@ address that GitHub gave, and `done`; a `receive` as `begun` and `done`, which n
 
 **A post that was cut off, and one that fails.** GitHub has no way to make a post safe to repeat. So the first
 entry of a post is committed before the request, posts go one at a time, and a post that got no answer is not sent
-again by the same sync run: its step stays open. The next sync run of the sync config, before it plans, reads the
-comments that its own login wrote on the twin since the step began. Where one of them has the text of the message
-and is the comment of no other message, that is its comment, and its address is written into the message; where
-none has, the message is posted as usual. So no message is posted twice. A comment that was brought in and whose
-step was cut off is brought in again, which writes nothing where its message is there.
+again by the same sync run: its step stays open. While a post of a thread is open, no sync run takes a step on that
+thread, in a later round or a later sync run, whichever sync config began the post: nothing more of it is posted,
+and no comment of its twin is brought in, since the post may have made a comment that no message holds the address
+of yet. The next sync run of the sync config that began the post, before it plans, waits until the first entry of
+the step is 15 seconds old, as for a create in doubt, and reads the comments that its own login wrote on the twin
+since the step began. Where one of them has the text of the message and is the comment of no other message, that is
+its comment, and its address is written into the message; where none has, the message is posted as usual; and where
+the comments cannot be read, the post stays open. So no message is posted twice. A comment that was brought in and
+whose step was cut off is brought in again, which writes nothing where its message is there, and an edit whose step
+was cut off is followed again where its message does not have the text of its comment.
+
+The answer of a post is compared with the text that was sent, as every answer is. Where GitHub keeps another text,
+the post is done all the same, since its comment is there and a step that failed would have the message posted
+again: the last entry of the step says that GitHub keeps another text, and the message takes that text as an edit
+once the comments of the twin are read.
 
 A post that GitHub refuses has failed for good: it is an open item of the kind `failure`, and the sync run ends
 with 3. The messages behind it in the thread wait, so that the comments keep the order of the thread, while
