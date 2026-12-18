@@ -1459,6 +1459,35 @@ def test_a_refused_step_of_the_project_is_tried_again_once_a_side_changed(sync, 
     held_pair = pair_of("1-fold-accents")
     assert held_pair is not None and held_pair.base[SLOT] == Base(True, True)
     assert (mended["status"], mended["failures"], mended["open_items"], held(sync), syncdb.Db().failures("coduck:default")) == (0, [], [], {twin: False}, [])
+
+
+def test_two_project_syncs_keep_their_failures_of_one_issue_apart(sync, isolated, tmp_path):
+    """Rules 747 and 765: two project syncs of one state repository each keep the failure of a step of their own
+    project for one issue, under their own two projects. Where GitHub refuses both to put the twin of an issue that
+    stands on both boards into their GitHub Project, each failure stays: neither sync run sends its request again
+    while neither side changed, whichever of the two ran last. And a failure that one of them mends, as where the
+    issue leaves its board, leaves that of the other in place."""
+    more = {"projects/2-other.md": sf.project("Other", product=ONE, issues=["1-fold-accents"])}
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents")}, ("1-fold-accents",), more=more)
+    sync.github.project(OTHER_SPEC, "Another project")
+    sync.registered("other", project_config(spec=OTHER_SPEC, project="2-other"))
+    with sync.github.changing() as kept:
+        for spec in (SPEC, OTHER_SPEC):
+            kept["projects"][spec]["can_update"] = False
+
+    refused = [report(sync, tmp_path, status=(3,)), report(sync, tmp_path, name="other", status=(3,))]
+    asked = len(sync.github.requests())
+    again = [report(sync, tmp_path, status=(3,)), report(sync, tmp_path, name="other", status=(3,))]
+    kept_twice = [(one["local"], one["attribute"]) for one in syncdb.Db().failures("coduck:default")]
+    edited(store, {BOARD_FILE: board()})
+    mended = report(sync, tmp_path)
+    other = report(sync, tmp_path, name="other", status=(3,))
+
+    assert [[(one["local"], one["attribute"], one["step"]) for one in found["failures"]] for found in refused] == [[("1-fold-accents", "projects", "put-in")]] * 2
+    assert [[(one["kind"], one["attribute"]) for one in found["open_items"]] for found in (*again, mended, other)] == [[("failure", "projects")], [("failure", "projects")], [], [("failure", "projects")]]
+    assert kept_twice == [("1-fold-accents", f"projects {PROJECT} {SPEC}"), ("1-fold-accents", f"projects 2-other {OTHER_SPEC}")]
+    assert [(one["local"], one["attribute"]) for one in syncdb.Db().failures("coduck:default")] == [("1-fold-accents", f"projects 2-other {OTHER_SPEC}")]
+    assert (ops(sync, asked, *ITEM_WRITES), held(sync), held(sync, OTHER_SPEC)) == ([], {}, {})
 # Rule 777: what new checks of a project sync.
 
 

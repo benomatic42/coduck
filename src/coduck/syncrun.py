@@ -597,25 +597,28 @@ def looked(sides: Sides) -> Look:
         remotes[held_under] = in_projects(remote, members)
     look.read = {address: (in_projects(issue, members), tag) for address, (issue, tag) in look.read.items()}
     maps = {repo: sides.maps(repo) for repo in sorted({config.create_repo, *(syncplan.repository(remote.address) for remote in remotes.values())})}
+    own = failure_name(config, "projects")
     for failure in db.failures(store.key):
-        key, attribute = failure["local"], failure["attribute"]
+        key, kept_under = failure["local"], failure["attribute"]
+        attribute = "projects" if kept_under == own else kept_under
+        if attribute is not None and attribute not in syncconfig.ATTRIBUTES:
+            # A name that is no sync attribute is that of the two projects of another project sync of the store,
+            # whose failure of a step of its project is left to that one.
+            continue
         local = by_key.get(key)
         stays = False
         if local is not None and local.values is not None and attribute is None:
             stays = local.twin is None and same_shape(attribute, failure["local_form"], shapes(sending(config, local.values, maps[config.create_repo])))
         elif attribute == "projects":
-            # A failure of a step of the project of another project sync of the store is left to that one.
-            if not isinstance(failure["local_form"], dict) or failure["local_form"].get("projects") != syncplan.projects_key(config):
-                continue
             if local is not None and local.values is not None and local.twin is not None:
-                stays = failure["local_form"] == member_form(config, syncplan.inside(config, local)) and failure["github_form"] == member_form(config, syncplan.member(config, remotes.get(local.twin)))
+                stays = failure["local_form"] == syncplan.inside(config, local) and failure["github_form"] == syncplan.member(config, remotes.get(local.twin))
         elif local is not None and local.values is not None and local.twin in remotes and attribute in local.values:
             remote = remotes[local.twin]
             stays = same_shape(attribute, failure["local_form"], syncvalues.described(attribute, local.values[attribute])) and same_shape(attribute, failure["github_form"], syncvalues.described(attribute, remote.values[attribute]))
         if stays:
             failed[(key, attribute)] = failure["answer"]
         else:
-            look.mended.append((key, attribute))
+            look.mended.append((key, kept_under))
     taken = {(choice["local"], choice["attribute"]): Taken(choice["side"], choice["text"]) for choice in db.waiting(store.key) if choice["kind"] == "take"}
     held = frozenset(one for step in db.open_steps(None) if step[0]["config"] != sides.name or step[0]["step"] in CREATES for one in (step[0]["local"], step[-1]["github"]) if one is not None)
     look.world = replace(look.world, maps=maps, taken=taken, failed=cast(Mapping[tuple[str, str], str], failed), held=held, creates_allowed=creates_allowed(db, look.world.now))
@@ -671,11 +674,14 @@ def read_items(sides: Sides, look: Look, remotes: dict[str, Remote]) -> dict[str
     return members
 
 
-def member_form(config: Config, inside: bool) -> dict[str, object]:
-    """The form of one side of a pair that a failure of a step of the project is kept with: whether the issue is in
-    the project, and the two projects of the project sync that failed, since every project sync of a local issue
-    store keeps such a failure under the one sync attribute `projects`, and reads its own alone."""
-    return {"projects": syncplan.projects_key(config), "in": inside}
+def failure_name(config: Config, attribute: str | None) -> str | None:
+    """The name under which the database keeps the failure of a step of a sync attribute of a local issue: the sync
+    attribute, and for `projects` the two projects that the project sync pairs (`syncplan.projects_key`), as the
+    pairs cache keeps that sync base. The database holds one failure of a name for a local issue, and whether an
+    issue is in a project is a value of those two projects: under the one name `projects`, the failure of a second
+    project sync of the local issue store would take the place of the first, and a failure that one of them mended
+    would take the other's away."""
+    return syncplan.projects_key(config) if attribute == "projects" else attribute
 
 
 def in_projects(remote: Remote, members: Mapping[str, frozenset[str]]) -> Remote:
@@ -799,10 +805,11 @@ class Run:
 
     def fail(self, step_id: int, step: Step, answer: str, local_form: object, github_form: object) -> None:
         """Rule 747: a step that failed for good: its last entry says so with the answer, and the failure stays,
-        with the form each side had, until one of them changes."""
+        with the form each side had, until one of them changes. That of a step of the project is kept under the two
+        projects of the sync config (`failure_name`)."""
         with self.db.transaction():
             self.db.note(step_id, "failed", answer)
-            self.db.fail(self.store.key, str(step.local), step.attribute, answer, local_form, github_form)
+            self.db.fail(self.store.key, str(step.local), failure_name(self.config, step.attribute), answer, local_form, github_form)
         self.arisen.append(syncplan.item("failure", step.local, step.github, step.attribute))
 
     # The twin field, checked before each pair and each create.
@@ -1137,7 +1144,7 @@ class Run:
             self.write(pair, step)
         if put[1] is not None:
             step = Step("put-in", local.key, remote.address, "projects", False, True, self.config.github_project, None)
-            self.fail(self.begin(step), step, put[1], member_form(self.config, True), member_form(self.config, False))
+            self.fail(self.begin(step), step, put[1], True, False)
 
     def create_local(self, world: World, remote: Remote, where: str) -> None:
         """Rules 740 and 748: creates the local issue of an issue on GitHub, with its twin field at once, in the
@@ -1425,7 +1432,7 @@ class Run:
         key, inside = local.key, bool(step.after)
         remote = world.remotes[str(local.twin)]
         to_github = step.where == self.config.github_project
-        forms = (member_form(self.config, inside == to_github), member_form(self.config, inside != to_github))
+        forms = (inside == to_github, inside != to_github)
         if step.step == "move":
             step = replace(step, where=self.moved_to(step, remote))
         step_id = self.unanswered.pop((key, step.step, "projects"), None) or self.begin(step)
