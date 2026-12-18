@@ -582,6 +582,9 @@ program, where that is installed, and the rest of CoDuck works without it.
   terminal and is refused without one.
 - `coduck gh sync list` prints the sync configs of the machine, and `coduck gh sync show NAME` one as it was
   registered. A sync config never changes: to change one, write a new file and register it with `-r OLD`.
+- Before you change an issue that may be synced, or its `twin`, `coduck gh sync list ISSUE` says which sync configs
+  have it in one of their sets, and in which: ISSUE is an issue as `coduck issue` names one, the path of an issue
+  file, or an issue on GitHub as `OWNER/NAME#N`. It sends no request.
 - `coduck gh sync plan NAME` prints what a sync run would do, and writes nothing. `coduck gh sync run NAME` makes
   one sync run. Run by you, whose input is no terminal, it asks nothing: it prints its plan, writes nothing, and
   ends with 3 where the plan holds a write. Show the user that plan. Only `coduck gh sync run -y NAME` writes

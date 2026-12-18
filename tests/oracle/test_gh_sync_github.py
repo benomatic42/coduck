@@ -821,7 +821,6 @@ def test_the_next_look_of_a_sync_run_reads_from_one_minute_before_the_newest_cha
     assert look.query["page"] == "1"
 
 
-@pytest.mark.xfail(strict=True, reason="waits for the sync run, which keeps the time and the tag of its last look and sends page 1 again with both for as long as the answer is not modified")
 def test_a_sync_run_sends_page_1_again_with_the_same_time_and_tag_while_nothing_changes_on_github(hub, synced):
     """Rule 692: once the look of a sync run was answered as not modified, the next one asks the same: one
     request, for page 1, since the same time and with the same tag. Three sync runs come first, after which

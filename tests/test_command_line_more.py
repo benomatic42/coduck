@@ -249,8 +249,7 @@ NO_NAMES = {
     ("herdr", "marks", "watch"): ("-p", "x"),
     ("herdr", "marks", "once"): ("-p", "x"),
     ("herdr", "marks", "line"): ("session", "x", "0"),
-    # No sync config is registered, so show, log and retire refuse in words of their own, and none of the four runs gh.
-    ("gh", "sync", "list"): (),
+    # No sync config is registered, so show, log and retire refuse in words of their own, and none of the three runs gh.
     ("gh", "sync", "show"): ("work",),
     ("gh", "sync", "log"): ("work",),
     ("gh", "sync", "retire"): ("work",),

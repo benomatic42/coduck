@@ -588,10 +588,11 @@ WRITES = frozenset({"create-github", "create-local", "follow", "write-github", "
 ENDED = ("done", "failed")
 
 
-def recovery(entries: Sequence[dict], twin_now: str | None, item_now: bool | None, now: float, doubt: float = 15.0) -> str:
+def recovery(entries: Sequence[dict], twin_now: str | None, item_now: bool | None, now: float, doubt: float) -> str:
     """Rules 739 to 743: what the next sync run of a sync config does with a step that an earlier one left open, by
     the table of the design: the entries of the step in the order they were written, the twin field of its local
-    issue as it reads now, and the time now with the seconds a new issue may be missing from a list of GitHub.
+    issue as it reads now, and the time now with the seconds a new issue may be missing from a list of GitHub, which
+    the caller gives at each call, since this module reads no constant of the sync run.
 
     A twin to create, `create-github`: `commit` where the twin field names the twin that the step's second entry
     holds, since the field was written and the pair was not committed; `adopt` where the field is empty and the
@@ -664,15 +665,18 @@ def report_json(name: str, run: int, status: int, entries: Sequence[dict], plan:
     """Rules 734 and 751: the report of a sync run, the document of coduck gh sync run -j where the sync run wrote,
     made from the entries of the sync log that the sync run wrote: what became of each step is read from its last
     entry, a value is as the log keeps it, a text as the number of its lines and its digest, and a step that failed
-    or stayed open is a failure. The plan gives what the log does not hold: the files that are no issue files, the
-    open items the sync run left, and how many creates it leaves for a later one."""
+    or stayed open is a failure. A step that an earlier sync run began holds here only the entries that this one
+    finished it with: it is reported where they say done, as a twin that was created, and is a failure where they
+    leave it open; where they say that it never happened, it is none, since the plan takes up anew what is left of
+    it. The plan gives what the log does not hold: the files that are no issue files, the open items the sync run
+    left, and how many creates it leaves for a later one."""
     done: dict[str, list[dict]] = {}
     failed: list[dict] = []
     for step in steps_logged(entries):
         last = step[-1]
         if last["result"] == "done":
             done.setdefault(last["step"], []).append(last)
-        else:
+        elif step[0]["result"] == "begun" or last["result"] != "failed":
             failed.append({"local": last["local"], "github": last["github"], "attribute": last["attribute"], "step": last["step"], "answer": last["answer"]})
 
     def listed(word: str, **fields: str) -> list[dict]:
