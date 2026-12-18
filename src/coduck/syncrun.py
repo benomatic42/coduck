@@ -1492,6 +1492,9 @@ class Run:
             self.db.note(step_id, "failed", str(skipped))
             self.skip(key, f"it changed while the sync run went: {skipped}")
             return False
+        except gh.NoLogin:
+            # Rule 827: a gh without a login refuses the sync run, and is no refusal of the local issue store.
+            raise
         except common.Refused as refused:
             self.fail(step_id, step, str(refused), *forms)
             return False

@@ -11,7 +11,8 @@ table of states and the same string count as a part of every attribute value map
 checked against each other (626), which the docs say. A sync run that cannot finish an open step of an earlier one,
 since its lookup on GitHub failed, names that step in its report and ends with 1 (824). A sync config is not
 retired while it has an open step (825). The changelog and the skill call the GitHub sync by its name (580).
-A twin that was transferred into the repository of a sync config is known again by its node id (826).
+A twin that was transferred into the repository of a sync config is known again by its node id (826). A gh that
+has no login for GitHub is a refusal of its own kind, which names the login and which nothing waits out (827).
 
 Every command runs in the child Python of tests/ghsyncfixtures.py, with no pause after a write, against the stand-in
 for GitHub of tests/ghapi.py; no test reaches GitHub."""
@@ -19,7 +20,9 @@ for GitHub of tests/ghapi.py; no test reaches GitHub."""
 from __future__ import annotations
 
 import json
+import os
 import re
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -28,7 +31,8 @@ import pytest
 import ghfixtures as gh
 import ghsyncfixtures as gs
 import statefixtures as sf
-from coduck import cli, syncconfig, syncdb, syncrun
+from coduck import cli, common, syncconfig, syncdb, syncgithub, syncrun
+from coduck import gh as coduck_gh
 from coduck.syncplan import Step
 from conftest import Result
 
@@ -39,6 +43,9 @@ STORE = "coduck:default"
 KILLED = -9
 # What the stand-in takes the queries of GraphQL for, which read alone.
 QUERIES = ("statuses", "project", "items", "items-of")
+# What gh prints, and ends with, where it has no login for GitHub, and what CoDuck then refuses a command with.
+GH_WITHOUT_LOGIN = "import sys\nsys.stderr.write('To get started with GitHub CLI, please run:  gh auth login\\n')\nsys.exit(4)\n"
+NO_LOGIN = "gh is not logged in to GitHub, so it asked GitHub nothing: log in with gh auth login, and run this command again"
 # The pages of the documentation, the changelog and the skill.
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "docs"
@@ -459,3 +466,93 @@ def test_a_twin_that_was_transferred_into_the_repository_gets_no_second_local_is
     assert [one.op for one in sync.github.requests()[before:] if one.address == far] == []
     assert ({pair.local: pair.twin for pair in syncdb.Db().pairs(STORE)}, syncdb.Db().remote(far), sync.github.state_of(moved)["status"]) == ({"1-fold-accents": moved}, None, "Backlog")
     assert (later["created"], later["moved"], later["pushed"], later["pulled"]) == ({"local": [], "github": []}, [], [], [])
+
+
+# Rule 827: a gh that has no login for GitHub.
+
+
+def logged_out(sync: gs.Sync, folder: Path) -> dict[str, str]:
+    """The PATH of a command whose gh has no login for GitHub: a gh of the test's own, which prints what gh prints
+    then and ends with 4, in a folder before the one that holds git alone."""
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "gh").write_text(f"#!{sys.executable} -sS\n{GH_WITHOUT_LOGIN}")
+    (folder / "gh").chmod(0o755)
+    return {"PATH": f"{folder}{os.pathsep}{sync.stand_in.git_folder}"}
+
+
+def test_a_gh_that_has_no_login_is_told_from_one_that_did_not_reach_github(sync, tmp_path, monkeypatch):
+    """gh ends with 4 where a command needs a login and it has none, and sends nothing. gh.api tells that from a gh
+    that printed no answer because it did not reach GitHub: it fails as NoLogin, a refusal that names gh auth login
+    and that is no kind of Unreached, so the side of GitHub does not take it for a failure that goes away and no
+    request is sent again for it. A gh that printed an answer is read as ever, whatever it ends with."""
+    sync.github.repo(REPO)
+    answered = tmp_path / "answered"
+    answered.mkdir()
+    (answered / "gh").write_text(f"#!{sys.executable} -sS\nimport sys\nsys.stdout.write('HTTP/2.0 200 OK\\r\\n\\r\\n{{\"login\": \"drake\"}}')\nsys.exit(4)\n")
+    (answered / "gh").chmod(0o755)
+    sync.github.refuse("user", 0, "error connecting to api.github.com")
+    for name, value in sync.stand_in.env().items():
+        monkeypatch.setenv(name, value)
+    with pytest.raises(coduck_gh.Unreached):
+        coduck_gh.api("GET", "user")
+    monkeypatch.setenv("PATH", logged_out(sync, tmp_path / "out")["PATH"])
+
+    with pytest.raises(coduck_gh.NoLogin) as refused:
+        coduck_gh.api("GET", "user")
+    with pytest.raises(coduck_gh.NoLogin):
+        syncgithub.GitHub().login()
+    monkeypatch.setenv("PATH", str(answered))
+
+    assert (str(refused.value), isinstance(refused.value, common.Refused), issubclass(coduck_gh.NoLogin, coduck_gh.Unreached)) == (NO_LOGIN, True, False)
+    assert (issubclass(coduck_gh.NoLogin, syncrun.Unreachable), issubclass(syncrun.Unreachable, coduck_gh.NoLogin)) == (False, False)
+    assert coduck_gh.api("GET", "user").body == {"login": "drake"}
+
+
+def test_plan_run_and_new_are_refused_for_a_gh_that_has_no_login_in_words_that_name_it(sync, isolated, tmp_path):
+    """Where gh has no login for GitHub, plan, run and new are refused in words that name gh auth login, each after
+    one start of gh: nothing is tried again, nothing is written to either side or registered, and the refusal is
+    not the one for a GitHub that gh did not reach, which goes away."""
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents")})
+    file = sync.written("notes", gs.coduck_config())
+    out = logged_out(sync, tmp_path / "out")
+    before = (len(sync.github.requests()), syncdb.Db().log(None))
+
+    refused = [sync.run(tmp_path, "gh", "sync", *words, env=out) for words in (("plan", NAME), ("run", "-y", NAME), ("new", "notes", file))]
+    sync.github.refuse("user", 0, "error connecting to api.github.com", times=3)
+    unreached = sync.run(tmp_path, "gh", "sync", "plan", NAME)
+
+    assert [sf.outcome(one) for one in refused] == [(1, "", f"coduck: {NO_LOGIN}\n")] * 3
+    assert (unreached.status, "gh cannot reach GitHub: " in unreached.err, "gh auth login" in unreached.err) == (1, True, False)
+    assert (before[0], syncdb.Db().log(None), [row["name"] for row in syncdb.Db().configs()]) == (len(sync.github.requests()) - 3, before[1], [NAME])
+    assert text_of(store, "1-fold-accents") == issue("Fold accents")
+
+
+def test_a_login_that_is_lost_while_a_sync_run_writes_refuses_the_sync_run_and_fails_no_step(sync, isolated, tmp_path, monkeypatch, capsys):
+    """A gh that loses its login while a sync run goes refuses that sync run where it is, in the words that name the
+    login: the write it was about to make is no failure that stays, as a refusal of GitHub or of the local issue
+    store is, and its step stays open. The next sync run, with a login, ends that step and makes the write."""
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents")})
+    twin = f"{REPO}#1"
+    report(sync, tmp_path, status=(0,))
+    edited(store, "1-fold-accents", issue("Fold all accents", twin=twin))
+    for name, value in sync.stand_in.env().items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(syncrun, "WRITE_PAUSE", 0)
+    api = coduck_gh.api
+
+    def lost(method, path, body=None, headers=None):
+        if method == "PATCH":
+            raise coduck_gh.NoLogin(NO_LOGIN)
+        return api(method, path, body, headers)
+
+    monkeypatch.setattr(coduck_gh, "api", lost)
+
+    status = cli.main(["gh", "sync", "run", "-j", "-y", NAME])
+
+    said_then = capsys.readouterr()
+    left = ([(entry["step"], entry["attribute"], entry["result"]) for entry in syncdb.Db().open_steps(NAME)[0]], syncdb.Db().failures(STORE), sync.github.state_of(twin)["title"])
+    monkeypatch.setattr(coduck_gh, "api", api)
+    found = report(sync, tmp_path, status=(0,))
+    assert (status, said_then.out, said_then.err) == (1, "", f"coduck: {NO_LOGIN}\n")
+    assert left == ([("write-github", "title", "begun")], [], "Fold accents")
+    assert ([one["to"] for one in found["pushed"]], found["failures"], sync.github.state_of(twin)["title"]) == (["Fold all accents"], [], "Fold all accents")

@@ -76,7 +76,7 @@ def new_arguments(sub: argparse.ArgumentParser) -> None:
         "This version registers a sync config rooted in a product, and refuses one rooted in a project. "
         "A sync config never changes once it is registered: to change one, register a new one with -r OLD. "
         "One for CoDuck belongs to the state repository that is current now, and one for files reads and writes no state repository. "
-        "It needs gh, GitHub's command line program, on the PATH."
+        "It needs gh, GitHub's command line program, on the PATH, with a login for GitHub: without one it is refused in words that name gh auth login."
     )
     sub.add_argument("-r", dest="replaces", metavar="OLD", help="the sync config that NAME takes the place of: OLD is retired, and NAME goes on from the time up to which OLD read GitHub")
     sub.add_argument("-y", dest="public", action="store_true", help="register it though the repository in which it creates twins is public, where anyone can read everything that is synced")
@@ -225,7 +225,7 @@ def plan_arguments(sub: argparse.ArgumentParser) -> None:
         "the pairs it would take into the pairs cache or drop from it, each issue it would create, with the repository of a new twin and the product or the path of a new local issue, and each sync attribute it would write to either side, with its value before and after. After the steps it lists the open items a sync run would leave, as a conflict or a merged text that waits, each in the line the report of a sync run prints for it, and it ends with 0 also where it lists one. "
         "Where it would create issues, it prints a link for each side to look at them first: for issues in CoDuck the Issues list of CoDuck's page at http://localhost:8090 with the product and the labels of the sync config, "
         "which can show more than a sync run would create, as proposed issues and issues that have a twin, and it says how many; for issues on GitHub the list of the repository's issues with a search text of the filters. For files there is no link, and the paths are printed. "
-        "The steps it prints are the exact ones; the links are for looking. It is refused as coduck gh sync run is, but that it takes no lock: it also works while a sync run goes. It needs gh, GitHub's command line program, on the PATH."
+        "The steps it prints are the exact ones; the links are for looking. It is refused as coduck gh sync run is, but that it takes no lock: it also works while a sync run goes. It needs gh, GitHub's command line program, on the PATH, with a login for GitHub: without one it is refused in words that name gh auth login."
     )
     sub.add_argument(
         "-j",
@@ -259,7 +259,7 @@ def run_arguments(sub: argparse.ArgumentParser) -> None:
         "Exit 0 where nothing is left, and 3 where something is: an open item, a plan that holds a write and was not carried out, a step that failed or stayed open, an issue that was skipped, or creates left for a later sync run. "
         "It is refused, exit 1, while another sync run goes on this machine, where gh cannot reach GitHub or the repository, where the product that the sync config names is gone, for files where the folder that the pattern starts from is gone, "
         "for a sync config for CoDuck while another state repository is the current one, and for a sync config that is retired. "
-        "It ends with 1 as well, after a report that names the step, where it could not finish a step that an earlier sync run left open since its lookup on GitHub failed, as a create without an answer where gh cannot list the issues its login created, to see whether GitHub made the twin; it plans nothing over such a create. It needs gh, GitHub's command line program, on the PATH."
+        "It ends with 1 as well, after a report that names the step, where it could not finish a step that an earlier sync run left open since its lookup on GitHub failed, as a create without an answer where gh cannot list the issues its login created, to see whether GitHub made the twin; it plans nothing over such a create. It needs gh, GitHub's command line program, on the PATH, with a login for GitHub: without one it is refused in words that name gh auth login."
     )
     sub.add_argument(
         "-j",

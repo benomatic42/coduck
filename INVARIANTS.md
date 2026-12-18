@@ -1085,7 +1085,8 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   stopped with its group after `API_SECONDS`. It answers what GitHub answered, the status of the status line, the
   headers and the body, whatever gh ends with, since gh ends with 1 for an answer of 304 and for one of 400 or more
   and prints the answer all the same; only a gh that could not run, ran out of its time or printed no status line
-  got no answer (`Unreached`). `syncgithub.GitHub` builds every request and reads every answer, and sends nothing
+  got no answer (`Unreached`), but for one that ended with 4, which has no login (`NoLogin`, rule 827).
+  `syncgithub.GitHub` builds every request and reads every answer, and sends nothing
   but the requests its methods name (rule 697). None deletes an issue, a comment or an item of a GitHub Project,
   the only removals being those of a label and of assignees of an issue, and none transfers an issue (rules 686 and
   687). Labels and assignees go as additions and removals and never in an update (rule 695). A create names no
@@ -1330,7 +1331,14 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   issue the look read which no field names, the look holds that issue under the address the field names too, as
   it holds a twin that a read by its number found moved, and the plan follows it. The address it left stays in
   the database until then, since it alone ties the field to the node id: `Run.follow` takes it out in the
-  transaction that commits the pair at its new place.
+  transaction that commits the pair at its new place. A gh that has no login for GitHub ends with 4, gh's own
+  status for that, and sends nothing: `gh.api` tells it from a gh that printed no answer because it did not reach
+  GitHub and raises `gh.NoLogin` (rule 827), a `common.Refused` whose words name `gh auth login` and no kind of
+  `gh.Unreached`, of `syncgithub.Passing` or of `syncrun.Unreachable`. It is no failure that goes away, so
+  `syncgithub.GitHub.sent` leaves it as it is, `attempt` sends nothing again for it, and no code of a sync run
+  takes it for a refusal of GitHub or of a local issue store: it ends the command where it arises, as a refusal,
+  and a step that was begun stays open for the next sync run (`Run.write`). What waits out a GitHub that was not
+  reached, as a watch does, tells the two apart by that type and never waits this one out.
 
 ## `coduck upgrade`
 

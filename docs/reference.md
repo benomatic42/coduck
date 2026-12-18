@@ -2925,7 +2925,11 @@ config as it was registered in `configs/NAME.toml`, and `lock`, which one sync r
 A command of `coduck gh sync` exits 0 when it did what was asked, 1 when it was refused, with the reason on
 standard error, and 2 when it was not typed as a command; `coduck gh sync run` exits 3 when it did what was asked
 and something is left, and 1, after its report, where it could not finish a step that an earlier sync run left
-open. Each command that prints what it found takes `-j`, and
+open. A command that asks GitHub something is refused where gh has no login for GitHub, which gh says by ending with
+4 without an answer, in the words `gh is not logged in to GitHub, so it asked GitHub nothing: log in with gh auth
+login, and run this command again`; that is no failure that goes away, as a gh that did not reach GitHub is, so no
+request is sent again for it and a sync run ends where it meets it, its step left open. Each command that prints
+what it found takes `-j`, and
 then prints one JSON document in the place of its text, whose `format` is 1; a time in it is written as
 `2026-12-15T16:03:35+00:00`.
 

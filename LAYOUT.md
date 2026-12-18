@@ -170,8 +170,9 @@ page file or fixtures file an entry of its own.
   runs plain gh twice, `pr list` and `pr view`, each stopped with its group after `GH_SECONDS`, and looks every
   `LOOK_SECONDS`, both read from the module at each turn (rule 528); and `api`, one request to GitHub's API that
   `gh api` carries, stopped after `API_SECONDS`, which answers what GitHub answered whatever gh exits with
-  (`ApiAnswer`) and fails as `Unreached`, a failure that goes away, where gh got no answer. The GitHub sync sends
-  every request through it (rule 580). No module of the server imports it (rule 548).
+  (`ApiAnswer`) and fails as `Unreached`, a failure that goes away, where gh got no answer, but as `NoLogin`, a
+  refusal that names the login, where gh ended with 4 because it has none for GitHub (rule 827). The GitHub sync
+  sends every request through it (rule 580). No module of the server imports it (rule 548).
 - `src/coduck/syncconfig.py`: the sync config of the GitHub sync, `coduck gh sync`, in format 1: the parse of its
   TOML (`parsed`), the checks that need neither side, written by hand to agree with the schema
   `stored/syncconfig/1/syncconfig.schema.json` (`checked`, `Invalid`), the config as a sync run reads it (`Config`,

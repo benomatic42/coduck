@@ -481,6 +481,11 @@ where gh cannot reach GitHub or the repository; where the product that the sync 
 where the folder that the pattern starts from is gone; for a sync config for CoDuck while another state repository
 is the current one; and for a sync config that is retired. `plan` is refused for the same, but for the lock.
 
+Where gh has no login for GitHub, `run`, `plan` and `new` are refused in words that name it: `gh is not logged in
+to GitHub, so it asked GitHub nothing: log in with gh auth login, and run this command again`. That is no failure
+that goes away, as a GitHub that gh did not reach is: no request is sent again for it, and a sync run that loses
+the login while it writes ends there, with its step open for the next sync run.
+
 `run` ends with 1 as well, after its report, where it could not finish a step that an earlier sync run left open,
 since its lookup on GitHub failed: as a create without an answer, where gh cannot list the issues its login
 created, to see whether GitHub made the twin. The report names that step among the steps that failed, with what

@@ -112,7 +112,8 @@ machine that shares the state repository through its remote, and run no server o
   `coduck gh sync log [-j] [-s TIME] NAME` prints the sync log, every step of every sync run; a sync run that was
   cut off is finished from it by the next one, so that no issue is created twice. `coduck gh sync new` prints the
   plan of a first sync run after the line of the registration, or, where that plan cannot be made just then, a line
-  that says so, and ends with 0 either way.
+  that says so, and ends with 0 either way. Where gh has no login for GitHub, `new`, `plan` and `run` are refused
+  in words that name `gh auth login`.
 
 ## 1.7.2, 2026-12-17
 
