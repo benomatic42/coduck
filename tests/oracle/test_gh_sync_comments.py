@@ -285,13 +285,13 @@ def test_what_finishing_an_open_step_of_the_comments_does():
     began = entry("post", "begun", "00000001")
     answered = entry("post", "answered", "00000001", address(G, 1))
     found = {
-        "a post begun": syncplan.recovery([began], None, None, pc.NOW),
-        "a post that got no answer": syncplan.recovery([began, began | {"answer": "error connecting to api.github.com"}], None, None, pc.NOW),
-        "a post answered": syncplan.recovery([began, answered], None, None, pc.NOW),
-        "a post done": syncplan.recovery([began, answered, answered | {"result": "done"}], None, None, pc.NOW),
-        "a post refused": syncplan.recovery([began, began | {"result": "failed"}], None, None, pc.NOW),
-        "a comment to bring in": syncplan.recovery([entry("receive", "begun", address(G, 2))], None, None, pc.NOW),
-        "an edit to follow": syncplan.recovery([entry("edit-message", "begun", "00000001", address(G, 1))], None, None, pc.NOW),
+        "a post begun": syncplan.recovery([began], None, None, pc.NOW, DOUBT),
+        "a post that got no answer": syncplan.recovery([began, began | {"answer": "error connecting to api.github.com"}], None, None, pc.NOW, DOUBT),
+        "a post answered": syncplan.recovery([began, answered], None, None, pc.NOW, DOUBT),
+        "a post done": syncplan.recovery([began, answered, answered | {"result": "done"}], None, None, pc.NOW, DOUBT),
+        "a post refused": syncplan.recovery([began, began | {"result": "failed"}], None, None, pc.NOW, DOUBT),
+        "a comment to bring in": syncplan.recovery([entry("receive", "begun", address(G, 2))], None, None, pc.NOW, DOUBT),
+        "an edit to follow": syncplan.recovery([entry("edit-message", "begun", "00000001", address(G, 1))], None, None, pc.NOW, DOUBT),
     }
 
     assert found == {
