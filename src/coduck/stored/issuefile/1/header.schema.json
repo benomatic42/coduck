@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The header of an issue in a file, format 1",
+  "description": "What the header of a Markdown file must hold for the sync to take the file as an issue. The header is read into fields first; a field holds one text or a list of texts.",
+  "type": "object",
+  "required": [ "state" ],
+  "properties": {
+    "state": {
+      "description": "The state of the issue: a word of the built-in table, or a local value of a row under sync.value_mappings.state of the sync config. The sync checks the word itself.",
+      "type": "string",
+      "minLength": 1
+    },
+    "labels": {
+      "description": "The labels of the issue.",
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "uniqueItems": true
+    },
+    "assignees": {
+      "description": "The people the issue is assigned to, as texts.",
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "uniqueItems": true
+    },
+    "milestone": {
+      "description": "The milestone of the issue.",
+      "type": "string",
+      "minLength": 1
+    },
+    "twin": {
+      "description": "The issue on GitHub that this file is paired with, as OWNER/NAME#NUMBER. The sync writes it.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+#[1-9][0-9]*$"
+    }
+  },
+  "additionalProperties": {
+    "description": "Any other field. The sync keeps it as written and never reads it.",
+    "anyOf": [
+      { "type": "string" },
+      {
+        "type": "array",
+        "items": { "type": "string" }
+      }
+    ]
+  }
+}

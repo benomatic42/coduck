@@ -3133,8 +3133,12 @@ It never changes, and a file never moves.
   is longer than 60 characters, gives a name of the id alone. `A diff of 1e5 lines (or more) hangs the page` gives
   `a-diff-of-1e5-lines-or-more-hangs-the-page`, and `CoDuck's page` gives `coducks-page`.
 
-**The header.** A file opens with a line of exactly three hyphens, the fields, and a second line of three hyphens,
-and a file that opens with anything else has no header:
+**The header.** The form of a header is a specification of its own, the
+[Issue File Header Specification](headers.md): it says exactly where a header is, what each of its lines reads as
+and what is an error, and the package ships the cases that both of CoDuck's readers are tested on, with the schema
+of the fields of an issue file, under `coduck/stored/issuefile/1/`. In short, a file opens with a line of exactly
+three hyphens, the fields, and a second line of three hyphens, and a file that opens with anything else has no
+header:
 
 - a field is `key: value`, or `key:` followed by one line per item of two spaces, a hyphen, a space and the item,
   or `key: [item, item]`;

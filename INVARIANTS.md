@@ -797,6 +797,19 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   and it names no `open`. What a path that such a module is given would read, no search tells. Since none of the
   three may import `issues`, `syncvalues.STATES` repeats `issues.ISSUE_STATES`, and `tests/test_seam.py` holds the
   two equal.
+- The form of a header is a specification of its own, the Issue File Header Specification, version 1 (rules 590 to
+  593), since the files of a user's own that the GitHub sync takes follow it: the page `docs/headers.md`, which
+  `coduck docs headers` prints, and two files of data that the package ships under `stored/issuefile/1/`.
+  `header.schema.json` is the JSON Schema of the fields of an issue file, which the page shows as the file holds
+  it; it is given the fields as one object, a field with one value as a string and a list as an array of strings,
+  and a file without a header that reads has none. `cases.json` is `{"format": 1, "cases": [...], "files": [...]}`:
+  a case is `{name, text, header}`, the header what a reader gives of the text (`present`, `unclosed`, `crlf`,
+  `ok`, `fields`, `problems`), with the fields as read also where the header has an error, and a file is
+  `{name, base64, why}`, bytes that are no text with the words of `tasks.why_no_text`. The cases stand there alone:
+  `tests/statecases.py` reads `HEADERS` from the file, so a change of a reader comes with a case in `cases.json`,
+  and a change of what a header is changes the page, the cases and both readers together. No file of `src/` holds
+  two hyphens in a row, so every second hyphen of a run in that file is written as its JSON escape. CoDuck itself
+  reads neither file: the tests do, and so may another program.
 
 ## `coduck upgrade`
 

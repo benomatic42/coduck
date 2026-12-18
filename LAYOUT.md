@@ -102,6 +102,9 @@ page file or fixtures file an entry of its own.
   `event.schema.json`, for the `comments.json` of a comments ref and one event of a thread's log there in the two
   formats of comments, 2 the current one. The package
   ships them as it ships the review formats, and again only the tests validate with them.
+  `stored/issuefile/1/` holds the two files of data of the Issue File Header Specification: `header.schema.json`,
+  the schema of the fields of an issue file, and `cases.json`, the cases of a header as read, from which
+  `tests/statecases.py` reads `HEADERS`.
 - `src/coduck/tasks.py`: the header of a Markdown file, read and written, what is wrong with one, and why a file's
   bytes are no text, which the files of the state repository are read and written with.
 - `src/coduck/state.py`: the state repository: where it is, making it, its format, reading the commit on `main`

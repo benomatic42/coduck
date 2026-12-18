@@ -8,6 +8,13 @@ section of the version installed, and `coduck changes -s X.Y.Z` every section af
 `coduck gh sync` keeps a set of local issues, those of a product or of a project in CoDuck or those in a folder of
 Markdown files, equal to a set of issues on GitHub, those of a repository or of a GitHub Project, in both directions.
 
+The form of the header that opens an issue's file is a specification of its own now, the Issue File Header
+Specification, which `coduck docs headers` prints: where a header is, what each of its lines reads as, every error,
+the fields of an issue file and how CoDuck writes a header. The package ships two files of data with it, under
+`coduck/stored/issuefile/1/`: `header.schema.json`, the JSON Schema of those fields, and `cases.json`, the cases
+that both of CoDuck's readers are tested on, so that a program of your own can be checked against them. CoDuck
+reads and writes headers as it did.
+
 ## 1.7.2, 2026-12-17
 
 The page reads and writes long texts better, and threads of comments on issues and projects gained a fold and an
