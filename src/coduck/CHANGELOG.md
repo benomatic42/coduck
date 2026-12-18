@@ -37,6 +37,14 @@ fields.
   `PUT /api/issues/NAME/milestone` set a value, a `value` of null taking the twin away as it takes the origin of a
   product away, `POST /api/issues/NAME/assignees` adds and removes assignees, and `POST /api/changes` takes all
   three.
+`coduck watch` prints a line for each change of a project's file, as it does for an issue's: `kind` is `project`,
+`event` is `file`, and the line holds `action` and the project's `state`, `product` and `labels`. Naming an issue or
+a review in a project, taking one out and moving one each change the project's file, so the watch tells at once that
+an issue was put onto a board or taken off it. `coduck watch -k project` prints these lines alone; `-p` and `-l`
+hold for them, `-i PROJECT` keeps the lines of that project, and the changes made under your own name are left out.
+A watch with no `-k` prints them too: where you read its output and know only issues and reviews, pass over the
+lines whose `kind` is `project`, or type `coduck watch -k issue -k review`. A line is now known by its `commit`,
+`kind`, `name`, `event` and `asset` together, since one commit can change an issue and a project of one name.
 
 ## 1.7.2, 2026-12-17
 

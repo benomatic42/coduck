@@ -156,9 +156,9 @@ page file or fixtures file an entry of its own.
   and its star taken away, its commit (`built`), built again by the applier of the pins (`replayed`), and the
   watch's digest of the ref (`digest`).
 - `src/coduck/watch.py`: `coduck watch`: the refs it watches (`tips`), the commits of those that moved (`changes`)
-  or since a time (`since`), the line of a change (`line`) with the fields of its issue or review, the filters, and
-  the loop (`run`), whose pause between two reads of the signal, `PAUSE`, and the seconds after which it looks at
-  the refs though the signal held, `FALLBACK`, are read from the module at each turn.
+  or since a time (`since`), the line of a change (`line`) with the fields of its issue, project or review, the
+  filters, and the loop (`run`), whose pause between two reads of the signal, `PAUSE`, and the seconds after which it
+  looks at the refs though the signal held, `FALLBACK`, are read from the module at each turn.
 - `src/coduck/wrappers.py`: the two commands that run git as the user typed it and then open a review or register a
   clone, `worktree add` and `clone`: finding the new worktree or clone and the product a clone makes; and what an open
   after git or gh shares, which `gh.py` uses too. No module of the server imports it (rule 468).
