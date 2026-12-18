@@ -1330,8 +1330,7 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   issue the look read which no field names, the look holds that issue under the address the field names too, as
   it holds a twin that a read by its number found moved, and the plan follows it. The address it left stays in
   the database until then, since it alone ties the field to the node id: `Run.follow` takes it out in the
-  transaction that commits the pair at its new place. The look of a project sync knows a twin again in the same
-  way among the items of its GitHub Project.
+  transaction that commits the pair at its new place.
 
 ## `coduck upgrade`
 
