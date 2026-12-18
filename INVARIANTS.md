@@ -1051,10 +1051,13 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   issue holds already, in its one form, changes nothing in either store, however its file writes that value.
   A new issue takes its assignees, its milestone and its twin as `fields` of `create_issue_change`, written in the
   same commit, and its entry keeps them, so that a replay makes the same commit; an entry without `fields` is made as
-  before. The store of files reads every header with `tasks.parse_header` alone. It checks by hand what the schema of
-  the header of an issue file says (`stored/issuefile/1/header.schema.json`), a list with no items counting as a field
-  that is not there, and the state against the words the sync knows; a file that does not fit is given with what is
-  wrong and no sync attributes, and is never written. It writes a field with `tasks.with_field`, a title and a text
+  before. The store of files reads every header with `tasks.parse_header` alone, and its `state`, `milestone` and
+  `twin` as the catalog reads a field of one value (`issues.held`, rule 93): a list of one item on its own line gives
+  that item, and an empty value, in quotes too, is none, so that both stores read one header alike, the twin of both
+  through `syncstores.twin_in`. It then checks by hand what the schema of the header of an issue file says
+  (`stored/issuefile/1/header.schema.json`) of the fields so read, a list with no items counting as a field that is
+  not there and a list where one value goes (`issues.several`) staying an error, and the state against the words the
+  sync knows; a file that does not fit is given with what is wrong and no sync attributes, and is never written. It writes a field with `tasks.with_field`, a title and a text
   with the writers of `issues.py`, and a file whole, by a new file beside it, made with the permissions of the old one
   so that it is at no moment open to more than that file, and a rename, only while the bytes it read and the time the
   file was modified then still hold, which it looks at before it writes the new file and once more after; and it skips

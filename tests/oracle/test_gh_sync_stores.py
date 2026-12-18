@@ -192,20 +192,21 @@ NOT_ISSUE_FILES: list[tuple[str, str | bytes, str, str | None]] = [
     ("a state word the sync does not know, and a twin", issue_file("state: doing", "twin: acme/work#5"), f'line 2: "doing" is no state the sync config knows; {STATES_KNOWN}', "acme/work#5"),
     ("no state, and a twin", issue_file("labels: []", "twin: acme/work#6"), "the header has no state", "acme/work#6"),
     ("a state with nothing", issue_file("state:"), "the header has no state", None),
-    ("an empty state", issue_file('state: ""'), "line 2: state holds no value", None),
+    ("an empty state in quotes, which is no state", issue_file('state: ""'), "the header has no state", None),
     ("a state that is a list in brackets", issue_file("state: [todo]"), "line 2: state takes one value", None),
-    ("a state that is a list on lines", issue_file("state:", "  - todo"), "line 2: state takes one value", None),
+    ("a state on two item lines", issue_file("state:", "  - todo", "  - paused", "twin: acme/work#8"), "line 2: state takes one value", "acme/work#8"),
     ("labels as one text", issue_file("state: todo", "labels: bug", "twin: acme/work#7"), "line 3: labels takes a list", "acme/work#7"),
     ("a label twice", issue_file("state: todo", "labels:", "  - bug", "  - ui", "  - bug"), "line 6: labels names bug twice", None),
     ("an empty label", issue_file("state: todo", "labels: [bug, , ui]"), "line 3: labels holds an empty item", None),
     ("assignees as one text", issue_file("state: todo", "assignees: eva"), "line 3: assignees takes a list", None),
     ("an assignee twice", issue_file("state: todo", "assignees: [eva, eva]"), "line 3: assignees names eva twice", None),
-    ("an empty milestone", issue_file("state: todo", "milestone: ''"), "line 3: milestone holds no value", None),
     ("a milestone that is a list", issue_file("state: todo", "milestone: [1.8.0, 1.9.0]"), "line 3: milestone takes one value", None),
+    ("a milestone on two item lines", issue_file("state: todo", "milestone:", "  - 1.8.0", "  - 1.9.0"), "line 3: milestone takes one value", None),
     ("a twin without a number", issue_file("state: todo", "twin: acme/work"), f'line 3: "acme/work" {NO_NUMBER}', None),
     ("a twin of the number 0", issue_file("state: todo", "twin: acme/work#0"), f'line 3: "acme/work#0" {NO_NUMBER}', None),
     ("a twin as an address", issue_file("state: todo", "twin: https://github.com/acme/work/issues/3"), f'line 3: "https://github.com/acme/work/issues/3" {NO_NUMBER}', None),
     ("a twin that is a list", issue_file("state: todo", "twin: [acme/work#3, acme/work#4]"), "line 3: twin takes one value", None),
+    ("a twin of one item in brackets", issue_file("state: todo", "twin: [acme/work#3]"), "line 3: twin takes one value", None),
     ("two things wrong, the first of which is said", issue_file("state: doing", "labels: bug"), f'line 2: "doing" is no state the sync config knows; {STATES_KNOWN}', None),
 ]
 
@@ -234,14 +235,18 @@ ISSUE_FILES = [
     ("lists in brackets and on lines", ("state: paused", "labels: [bug, 'ui']", "assignees:", "  - eva"), ("paused", frozenset({"bug", "ui"}), None, None)),
     ("fields with nothing, which are fields that are not there", ("state: todo", "labels:", "assignees: []", "milestone:", "twin:"), ("todo", frozenset(), None, None)),
     ("a milestone and a twin in another repository", ("state: complete", "milestone: The first release", "twin: Acme-2/work.py_x#120"), ("complete", frozenset(), "The first release", "Acme-2/work.py_x#120")),
+    ("a state, a milestone and a twin each on one item line", ("state:", "  - todo", "milestone:", "  - 1.8.0", "twin:", "  - acme/work#3"), ("todo", frozenset(), "1.8.0", "acme/work#3")),
+    ("an empty milestone and an empty twin in quotes, which are none", ("state: todo", "milestone: ''", 'twin: ""'), ("todo", frozenset(), None, None)),
 ]
 
 
 @pytest.mark.parametrize(("header", "expected"), [case[1:] for case in ISSUE_FILES], ids=[case[0] for case in ISSUE_FILES])
 def test_an_issue_file_holds_a_state_the_sync_knows_and_may_hold_labels_assignees_a_milestone_and_a_twin(tmp_path, header, expected):
-    """Rule 708: a state that is one word of those the sync knows makes an issue file. Its labels and its assignees
-    are lists, its milestone and its twin one value each, a field with nothing counts as one that is not there, and
-    any other field is left unread."""
+    """Rules 707 and 708: a state that is one word of those the sync knows makes an issue file. Its labels and its
+    assignees are lists, its milestone and its twin one value each, a field with nothing counts as one that is not
+    there, and any other field is left unread. The state, the milestone and the twin are read as CoDuck reads a field
+    of one value, before the schema of an issue file holds them: such a field may be a list of one item on its own
+    line, and an empty value, in quotes too, is none."""
     folder = folder_of(tmp_path, {"1-first.md": issue_file(*header)})
     store = files_store(folder, KNOWN | {"doing"})
 
@@ -249,6 +254,22 @@ def test_an_issue_file_holds_a_state_the_sync_knows_and_may_hold_labels_assignee
 
     assert read.problem is None
     assert (values_of(read)["state"], values_of(read)["labels"], values_of(read)["milestone"], read.twin) == expected
+
+
+def test_a_field_of_one_value_read_as_coduck_reads_it_is_written_over_as_the_value_it_reads_as(tmp_path):
+    """Rules 707 and 709: a state written as a list of one item on its own line, and a milestone and a twin that are
+    empty in quotes, are written over as the values they read as, each field then as CoDuck writes it, and every
+    other byte stays."""
+    folder = folder_of(tmp_path, {"1-first.md": issue_file("state:", "  - todo", "milestone: ''", 'twin: ""', "estimate: 3")})
+    path = folder / "1-first.md"
+    store = files_store(folder)
+    (read,) = store.read()
+
+    answers = [store.write(read.key, "state", "todo", "paused"), store.write(read.key, "milestone", None, "1.8.0")]
+    store.write_twin(read.key, None, "acme/work#3")
+
+    assert answers == ["paused", "1.8.0"]
+    assert path.read_text() == issue_file("state: paused", "milestone: 1.8.0", "twin: acme/work#3", "estimate: 3")
 
 
 def test_every_header_of_a_file_is_read_by_the_one_reader_of_headers(tmp_path, monkeypatch):

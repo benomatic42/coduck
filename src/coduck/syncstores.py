@@ -68,10 +68,18 @@ def text_of(raw: str, header: tasks.Header) -> str:
     return cast(str, syncvalues.form("text", issues.split_lines(raw, header.body if found is None else found[0] + 1)[1]))
 
 
-def twin_of(found: tasks.Field | None) -> str | None:
-    """The twin that the field twin of the header of a file names: its one value, where that is an issue on GitHub
-    as OWNER/NAME#N; None for a field that is not there or holds anything else."""
-    return found.value if found is not None and found.value is not None and issues.TWIN.fullmatch(found.value) else None
+def value_in(header: tasks.Header, key: str) -> str | None:
+    """Rule 707: the one value of a field of a header as CoDuck reads it (issues.held): a list of one item on its own
+    line gives that item, and an empty value, in quotes too, is none; None as well for a list where one value goes."""
+    found = issues.held(header.get(key))
+    return None if found is None else found[1]
+
+
+def twin_in(header: tasks.Header) -> str | None:
+    """The twin that the header of an issue names, in CoDuck or in a file: its one value, read as value_in reads one,
+    where that is an issue on GitHub as OWNER/NAME#N; None where it names none, or cannot be read."""
+    found = value_in(header, "twin")
+    return found if found is not None and issues.TWIN.fullmatch(found) else None
 
 
 def said(line: int | None, words: str) -> str:
@@ -126,13 +134,6 @@ def store_of(config: Config, repository: str | None) -> Store:
 # ==== the store of CoDuck
 
 
-def twin_in(header: tasks.Header) -> str | None:
-    """The twin that the header of an issue of CoDuck names, read as CoDuck reads the one value of a field, which a
-    list on lines of one item gives as well; None where it names none, or cannot be read."""
-    found = issues.held(header.get("twin"))
-    return found[1] if found is not None and issues.TWIN.fullmatch(found[1]) else None
-
-
 def held_by(thing: issues.Thing, attribute: str) -> object:
     """The value of a sync attribute, or the twin, that a usable issue of CoDuck holds, in its one form."""
     if attribute == "twin":
@@ -150,7 +151,9 @@ def nothing(snapshot: state.Snapshot) -> None:
 class CoduckStore:
     """Rules 705 and 710 to 712: the issues of one state repository, which must be the current one. It reads them
     from the catalog of main as it is now, and changes main only by the makers of issues.py, as the commands issue
-    new, set, text, add and remove do, under the name `WRITER` on the agent's side."""
+    new, set, text, add and remove do, under the name `WRITER` on the agent's side. It gives the makers of a text
+    the argument `headed`, so that a text that opens with a heading of level one stands below the title, as it does
+    in a file."""
 
     def __init__(self, repository: str, config: Config) -> None:
         self.repository = repository
@@ -314,30 +317,31 @@ def there(found: tasks.Field | None) -> tasks.Field | None:
     return None if found is None or (found.items is not None and not found.items) else found
 
 
-def value_in(header: tasks.Header, key: str) -> str | None:
-    found = there(header.get(key))
-    return None if found is None else found.value
-
-
 def items_in(header: tasks.Header, key: str) -> tuple[str, ...]:
     found = there(header.get(key))
     return () if found is None or found.items is None else found.items
 
 
+def several(header: tasks.Header, key: str) -> tasks.Field | None:
+    """A field that takes one value and holds a list instead, as CoDuck tells one (issues.several): in brackets, or
+    on two item lines or more."""
+    found = header.get(key)
+    return found if found is not None and issues.several(found) else None
+
+
 def field_problems(header: tasks.Header, known: frozenset[str]) -> Iterator[tuple[int | None, str]]:
-    """Rule 708: what the header of a file lacks to be the header of an issue file, each with its line: a state
-    that is one word of those the sync knows, labels and assignees that are lists of items that are not empty, none
-    of them twice, a milestone that is one value and not empty, and a twin that is one issue on GitHub. Any other
-    field is the user's own."""
-    state_field = there(header.get("state"))
-    if state_field is None:
+    """Rules 707 and 708: what the header of a file lacks to be the header of an issue file, each with its line,
+    its state, its milestone and its twin read as CoDuck reads a field of one value (value_in) and then held to the
+    schema: a state that is one word of those the sync knows, labels and assignees that are lists of items that are
+    not empty, none of them twice, a milestone and a twin that are no list, and a twin that is one issue on GitHub.
+    Any other field is the user's own."""
+    state_found = issues.held(header.get("state"))
+    if (listed := several(header, "state")) is not None:
+        yield listed.line, "state takes one value"
+    elif state_found is None:
         yield None, "the header has no state"
-    elif state_field.value is None:
-        yield state_field.line, "state takes one value"
-    elif not state_field.value:
-        yield state_field.line, "state holds no value"
-    elif state_field.value not in known:
-        yield state_field.line, f'"{state_field.value}" is no state the sync config knows; its states are {", ".join(sorted(known))}'
+    elif state_found[1] not in known:
+        yield state_found[0], f'"{state_found[1]}" is no state the sync config knows; its states are {", ".join(sorted(known))}'
     for key in SETS:
         found = there(header.get(key))
         if found is not None and found.items is None:
@@ -351,13 +355,11 @@ def field_problems(header: tasks.Header, known: frozenset[str]) -> Iterator[tupl
                     yield line, f"{key} names {item} twice"
                 seen.add(item)
     for key in ("milestone", "twin"):
-        found = there(header.get(key))
-        if found is not None and found.value is None:
-            yield found.line, f"{key} takes one value"
-        elif found is not None and key == "milestone" and not found.value:
-            yield found.line, "milestone holds no value"
-        elif found is not None and key == "twin" and twin_of(found) is None:
-            yield found.line, issues.no_twin(found.value)
+        found = issues.held(header.get(key))
+        if (listed := several(header, key)) is not None:
+            yield listed.line, f"{key} takes one value"
+        elif key == "twin" and found is not None and not issues.TWIN.fullmatch(found[1]):
+            yield found[0], issues.no_twin(found[1])
 
 
 def looked(path: str | Path) -> tuple[bytes, os.stat_result]:
@@ -433,7 +435,7 @@ class FilesStore:
         raw = data.decode()
         header = tasks.parse_header(raw)
         problem = next(iter(tasks.header_problems(header, "an issue file")), None) or next(field_problems(header, self.known), None)
-        twin = twin_of(header.get("twin"))
+        twin = twin_in(header)
         if problem is not None:
             return File(raw, header, twin, None, said(*problem))
         title = issues.title_line(raw, header)
