@@ -595,7 +595,7 @@ def test_the_comments_schemas_refuse_what_no_comment_holds(coduck, server, isola
     no_quote = {key: value for key, value in opening.items() if key != "quote"}
     edit = {"type": "edit", "author": plain["author"], "role": plain["role"], "at": plain["at"], "message": plain["id"], "body": "On the whole issue, changed."}
     mirror = resolve | {"type": "mirror"}
-    refused_records =[record | {"format": 2}, record | {"format": 4}, record | {"kind": "product"}, record | {"also": 1}, {key: value for key, value in record.items() if key != "name"}]
+    refused_records = [record | {"format": 2}, record | {"format": 4}, record | {"kind": "product"}, record | {"also": 1}, {key: value for key, value in record.items() if key != "name"}]
     refused_events = [
         {key: value for key, value in opening.items() if key != "lines"},
         {key: value for key, value in no_quote.items() if key != "anchor"},

@@ -427,6 +427,26 @@ def test_who_a_mirrored_thread_waits_on_is_read_from_the_order_of_its_log(coduck
     assert after_its_reply == []
 
 
+def test_issue_show_u_lists_the_mirrored_thread_for_a_caller_whose_own_reply_is_its_last_message_by_time(coduck, server, isolated, note, tmp_path):
+    path = seeded(isolated)
+    tid = server.new_comment("issues", ISSUE, "Does it flood every year?", mirrored=True)
+    coduck.ok(tmp_path, "issue", "reply", "7", tid, note("Every year since the dam."))
+    since = g.version_of(path, ISSUE_REF)
+    after_its_reply = json.loads(coduck.ok(tmp_path, "issue", "show", "-u", "-j", "7").out)["threads"]
+
+    made(acted(tmp_path, receive()))
+    news = coduck.ok(tmp_path, "issue", "wait", "-s", since, "-t", "1", "7").out
+    for_the_agent = json.loads(coduck.ok(tmp_path, "issue", "show", "-u", "-j", "7").out)["threads"]
+    printed = coduck.ok(tmp_path, "issue", "show", "-u", "7").out.splitlines()
+
+    assert after_its_reply == []
+    assert news.splitlines()[:2] == [f"receive comment on issue {ISSUE}", f"  thread {tid} on the issue, mirrored"]
+    # By time the caller's own reply stands last; the comment came in after it, so the thread waits on the caller.
+    assert [thread["id"] for thread in for_the_agent] == [tid]
+    assert [(event["author"], event["body"]) for event in messages(for_the_agent[0]["events"])] == [(LOGIN, "It floods here too."), (REVIEWER, "Does it flood every year?"), (AGENT, "Every year since the dam.")]
+    assert printed[1] == f"thread {tid} on the issue, mirrored, open"
+
+
 # ==== rule 603: the mark
 
 
