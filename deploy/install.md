@@ -285,13 +285,17 @@ herdr, install the unit of the marks, as under "The marks in herdr".
 
    A release that changes how reviews or comments are stored brings the step that rewrites them, and the migration
    takes it: one commit on each review and each ref of comments in the older form, which it names in a line such as
-   `brought 12 reviews to format 9 and 2 refs of comments to format 2 in the state repository`, after it fetched
+   `brought 12 reviews to format 9 and 2 refs of comments to format 3 in the state repository`, after it fetched
    the remote, where there is one, to compare it. With nothing to rewrite it rewrites nothing and prints `every
    review of the clones is in the state repository` and `every review and every ref of comments of the state
    repository is in the format this version reads`. Where the remote holds one of those refs at another commit, it
    refuses, writes nothing and exits 1, naming the ref: install the older version again and start its server so that
    it pushes, or mend the ref by hand, then run `coduck state migrate` again. Until it ran, the new version refuses the
-   reviews and comments of the older form. Upgrading to 1.5.0 or later, it last brings in each pinned project,
+   reviews and comments of the older form. Upgrading to 1.8.0 or later, it brings every ref of comments, those on
+   issues and on projects, to format 3, in which a message has an id and one thread of an issue can be the mirrored
+   thread: a version before 1.8.0 reads none of them from then on, so every machine that shares the state
+   repository through its remote is upgraded too, and none of them runs a server of a version before beside one
+   of 1.8.0. Upgrading to 1.5.0 or later, it last brings in each pinned project,
    pinned view and star of the `pins.json` that the older version left in `~/.local/state/coduck/`, as a pin made
    now, and says so in a line such as `brought 3 pinned projects, 2 pinned views and 4 stars of PATH into the state
    repository; the file is left as it was`; a file it cannot read it names, and brings nothing of. It does so only
@@ -470,8 +474,8 @@ characters git trims from a name (it keeps a `.`). The server and every command 
 inbox`, `issue show`, `issue comments`, `project list`, `project show`, `project comments`, `product list`, `product
 show`, `server key`, `state list`, `state switch`, `state join`, `state remote show`, `state remote set`, `state remote
 remove`, `state backup`, `state migrate`, `state problems`, `held list`, `held retry`, `held drop`, `link`, `changes`,
-`skill`, `docs`, `version`, `upgrade`, `gh pr link`, `gh pr watch`, `gh sync list`, `gh sync show`, `gh sync status`,
-`gh sync diff`, `gh sync take`, `gh sync retry`, `gh sync log`, `gh sync retire`, `herdr marks watch`, `herdr marks once` and
+`skill`, `docs`, `version`, `upgrade`, `gh pr link`, `gh pr watch`, `gh sync show`, `gh sync status`, `gh sync diff`,
+`gh sync take`, `gh sync retry`, `gh sync log`, `gh sync retire`, `herdr marks watch`, `herdr marks once` and
 `herdr marks line`, which read no names (`issue show` and `project show` read them with `-u`, and `state migrate` for
 a review in format 1 alone), refuse to run when the two names are equal, ignoring case, so `agent` and `AGENT` clash; a
 command refuses the same way a name from `-n` that is the web user's. CoDuck reads no environment variables of its own.

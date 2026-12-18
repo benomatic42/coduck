@@ -1440,6 +1440,28 @@ thing's latest activity.
   and the rows and cards of a board, show "N open threads" while any is open and "N waiting for you" while any
   waits, the rows of Issues "N threads waiting" while any waits, and the tab Brief of a project counts the open
   threads on it.
+- **The mirrored thread.** An issue that has a twin, the field `twin` of its header, can have one thread that is
+  marked as mirrored: its messages are also the comments of the twin, and every other thread of the issue stays
+  local. The reviewer starts it on the page, in one of two ways, each offered only on an issue that has a twin and
+  no mirrored thread yet. "Mirror this thread", a checkbox in the foot of the field of a new comment, posts that
+  comment as the first message of the mirrored thread. Mirror, in the foot of an open thread on the whole issue,
+  marks that thread, which sends all its messages. Either way the message at the foot of the window confirms the
+  request, as "requested this thread (3 messages) to be mirrored". No command starts a mirrored thread. A thread on
+  a passage has no Mirror, and a resolved one has it once it is open again. The mirrored thread stands in a block
+  of its own above the other threads of the comments section, headed "Mirrored thread", with "Mirrored" in its
+  head; it folds from its chat icon and unfolds from its row as every open thread does, and has no Resolve, since
+  a mirrored thread does not resolve. A message in it says "not synced" until it holds the address of its comment,
+  which the GitHub sync writes once it has posted the message. A comment that arrived from the twin is a message
+  under the GitHub login of its author, at the time it was written there, and the messages of the thread stand in
+  the order of their times. That order is for reading alone: the thread waits for you when the message that came in
+  last is the agent side's, whatever its time, and the address of a message names it by its place in the order the
+  messages came in, so it leads to the same message whatever arrives later. A message that an edit changed shows
+  "Edited: 1 earlier version", or the number of them, which unfolds its earlier texts, the oldest first. "Mirror
+  this thread", once ticked, stays ticked when a mirrored thread appears before you post, as after a comment
+  arrived: the post is then refused in the server's words, and a post without the tick makes a local thread. A
+  project has no twin and no mirrored thread. While the issue has no twin, as after `twin` was emptied, the thread
+  keeps its place, its mark and its messages, and a reply sent to it is refused in the server's words, which its
+  field shows with what you wrote.
 - **A long text** of an issue, of more than 2,400 characters, is folded, so that its comments stay in reach: "Show
   the whole text, N lines" shows it, and "Fold the text" folds it again. A text that holds an open composer, of a
   passage or of a reply to a thread under a block, is shown whole and offers no fold.
@@ -1765,8 +1787,9 @@ word, more than 0.8 alike by Python's `difflib`, the line names the likest betwe
 command that writes to a review says in its output which review, by its name, and every command that prints a thing
 or a list takes `-j`, for JSON. The commands of issues,
 projects and products need no repo and take no `-r`; see [The commands of the state
-repository](#the-commands-of-the-state-repository). Neither does `watch`, which prints the changes of issues and
-reviews as they happen; see [Watching issues and reviews](#watching-issues-and-reviews).
+repository](#the-commands-of-the-state-repository). Neither does `watch`, which prints the changes of issues,
+projects and reviews as they happen; see [Watching issues, projects and
+reviews](#watching-issues-projects-and-reviews).
 
 ### How a review is named
 
@@ -2174,11 +2197,20 @@ kept](#how-comments-are-kept) for what they write.
   commit or that commit's id where it carries none, or `version: none` before the first comment. A thread's first
   line says where it is and its state, as `thread 5be07d21 on the issue, open`, `thread 0c9a4e17 on lines 7 to 8,
   open, now lines 9 to 10`, or for a thread whose lines changed `..., outdated` and `..., outdated, placed at line
-  9`; its events follow as `review show` prints a review's. `-j` prints the JSON the server answers.
+  9`; its events follow as `review show` prints a review's. The mirrored thread of an issue says so after where it
+  is, as `thread 5be07d21 on the issue, mirrored, open`; its messages come in the order of their times, and the
+  line `NAME marked it as mirrored at TIME` stands where the log holds it. A message shows the text it has now. An
+  edit of a message stands where the log holds it and names its message as the line of that message does, by the
+  name and the time it was written under: `NAME edited the message of AUTHOR at WRITTEN at TIME, which said:` with
+  the text the edit replaced, so that each text of a message is printed once, and `NAME recorded ADDRESS as the
+  comment of the message of AUTHOR at WRITTEN at TIME`. `-j` prints the JSON the server answers, with `"mirrored":
+  true` on that thread and false on every other.
 - `coduck issue show -u [-j] ISSUE` prints what `comments` prints, but of the threads only the open ones whose last
   word is another name's, a message the caller posted for the reviewer being the caller's own word, and the resolved
   ones another name answered in after the caller's last write to the comments ref, marked as `review show -u` marks
-  them; a caller who never wrote there is shown none. Its last line is the version of the comments ref, as that of
+  them; a caller who never wrote there is shown none. The last word of a thread is the one that came in last: in
+  the mirrored thread, which shows its messages by their times, a comment that arrived with an earlier time than a
+  message written here after it is still the last word. Its last line is the version of the comments ref, as that of
   `comments`. `-j` prints the JSON the server answers with those threads alone, the answered ones with `"answered":
   true`.
 - `coduck issue comment [-w] [-l N[-M]] ISSUE FILE` starts a thread and prints `thread 5be07d21 on issue NAME`: on
@@ -2187,14 +2219,21 @@ kept](#how-comments-are-kept) for what they write.
   lines 9 to 12 are not in it`, and so are lines that `main` changes before the command writes, as outdated at
   once; `-l` in another form is a usage error.
 - `coduck issue reply [-w] ISSUE THREAD FILE` adds a message to a thread and prints
-  `reply in thread 5be07d21 of issue NAME`.
+  `reply in thread 5be07d21 of issue NAME`. A reply in the mirrored thread is posted to the twin by the GitHub
+  sync, as it is; while the issue has no twin it is refused, as `issue NAME has no twin, so its mirrored thread
+  5be07d21 takes no message`. No verb, and no `-w`, marks a thread as mirrored.
 - `coduck issue resolve ISSUE THREAD` and `coduck issue reopen ISSUE THREAD` print
   `thread 5be07d21 of issue NAME: resolved`, or `: open`. Resolving a resolved thread, or reopening an open one,
-  writes its event again.
+  writes its event again. A resolve of the mirrored thread is refused, as `thread 5be07d21 of issue NAME is
+  mirrored, and a mirrored thread does not resolve`.
 - `coduck issue wait [-s VERSION] [-t SECONDS] ISSUE` returns as soon as a name other than the caller's has written
   to the comments on the issue after VERSION, a version that `comments` or `show -u` printed: a thread, a reply, a
-  resolve or a reopen. It prints each new commit's subject with its events and then `version: <id>`, and exits 0. A
-  change of the issue's file is no news. Without `-s` it counts from the caller's own last write there, or else from
+  resolve or a reopen, and on an issue also the mark of the mirrored thread, a comment that arrived from the twin
+  and an edit of a message. It prints each new commit's subject with its events and then `version: <id>`, and
+  exits 0. Each thread is headed by where it is, as `thread 5be07d21 on the issue`, and the mirrored thread as
+  `thread 5be07d21 on the issue, mirrored`; an edit of a message says what the message says now, as `NAME edited
+  the message of AUTHOR at WRITTEN at TIME, which now says:` with that text. A change of the issue's file is no
+  news. Without `-s` it counts from the caller's own last write there, or else from
   the first comment, and waits for one when there is none yet. Without `-t` it has no time limit; with `-t`, after
   SECONDS it prints `no news on issue NAME since <id>`, without `since` when it counted from the first comment, and
   exits 1. It never reads standard input. It sees a comment within a quarter of a second, and a change of the
@@ -2396,45 +2435,45 @@ review of a pull request starts with `coduck gh pr checkout` in the same way, wi
 
 ### Across things
 
-#### Watching issues and reviews
+#### Watching issues, projects and reviews
 
 `coduck watch [-k KIND] [-p PRODUCT] [-i PROJECT] [-l LABEL] [-s TIME] [-a]` prints one line for each change of an
-issue or a review, as it happens, and runs until it is stopped: it exits 130 on an interrupt, as Ctrl-C, 0 once its
-standard output is closed, and 1, with the refusal on standard error, when it cannot read the state repository. It
-looks at the refs that moved, `main`, the comments refs of issues and the review refs, within a quarter of a second
+issue, a project or a review, as it happens, and runs until it is stopped: it exits 130 on an interrupt, as Ctrl-C, 0
+once its standard output is closed, and 1, with the refusal on standard error, when it cannot read the state repository.
+It looks at the refs that moved, `main`, the comments refs of issues and the review refs, within a quarter of a second
 of a change that CoDuck made, by the signal of a change (see [Where things are kept](#where-things-are-kept)), and
-within three seconds of one made by hand; it reads the state repository alone and writes nothing. A state
-repository that is not there yet is watched for. For a session that looks after a product's issues, run it as a
-background command whose lines you are told of:
+within three seconds of one made by hand; it reads the state repository alone and writes nothing. A state repository
+that is not there yet is watched for. For a session that looks after a product's issues, run it as a background command
+whose lines you are told of:
 
 ```sh
 coduck -n backlog-session watch -p 1-coduck -k issue
 ```
 
-**The filters.** `-k` is `issue` or `review`, the name of a thing, once or twice; without it both are watched. `-p`,
-`-i` and `-l` may each be given more than once. A thing is kept when its product is one of the products named, when
-one of its projects is one of the projects named, and when it carries every label named; a filter not given keeps
-everything. An issue's projects are those whose board holds it, also through the issues it is a part of, and a
-review's are those that name it or an issue on their board that names it. Products and projects are named in full,
-by their id or by their words, and a name that fits none or several is refused before the watch starts. The filters
-are judged on the thing as it is when the line is printed, also for an older change that `-s` prints. A change made
-under the caller's name, that of `-n` or else `coduck.cliuser`, read as `review wait` reads it, is not printed; `-a`
-prints those too.
+**The filters.** `-k` is `issue`, `project` or `review`, the name of a thing, once per kind; without it all three are
+watched. `-p`, `-i` and `-l` may each be given more than once. A thing is kept when its product is one of the products
+named, when one of its projects is one of the projects named, and when it carries every label named; a filter not given
+keeps everything. An issue's projects are those whose board holds it, also through the issues it is a part of, a
+review's are those that name it or an issue on their board that names it, and a project is in itself, so that `-i` keeps
+the changes of the project it names with those of what is in it. Products and projects are named in full, by their id or
+by their words, and a name that fits none or several is refused before the watch starts. The filters are judged on the
+thing as it is when the line is printed, also for an older change that `-s` prints. A change made under the caller's
+name, that of `-n` or else `coduck.cliuser`, read as `review wait` reads it, is not printed; `-a` prints those too.
 
 **A line** is one JSON object on one line, and standard output is flushed after each:
 
 - `at`, the time of the change's commit, as `2026-12-04T09:12:00+00:00`;
-- `kind`, `issue` or `review`, and `name`, the thing's full name;
+- `kind`, `issue`, `project` or `review`, and `name`, the thing's full name;
 - `event`, below, with `action` or `thread` where the event has one;
 - `by`, the name the change was made under: the name a message posted for the reviewer was posted through, else
   the commit's author; and `role`, the side the commit recorded, `reviewer` or `agent`, or null;
 - `commit`, the id of the commit, which the lines of one commit on `main` share, so that a line is known by its
-  `commit`, its `name`, its `event` and, for an `attach`, its `asset` together, and `subject`, the first line of its
-  message;
-- for an issue `state`, `product` and `labels`; for a review `status`, needs-input, approved or ready while it is
-  open and null once it is finished, as its ref records it with the branch head its newest commit names, `product`
-  and `labels`. Each is the thing as it is when the line is printed, also on a line that `-s` prints of an older
-  change, `product` by its full name, and null where the thing cannot be read or is gone.
+  `commit`, its `kind`, its `name`, its `event` and, for an `attach`, its `asset` together, and `subject`, the first
+  line of its message;
+- for an issue or a project `state`, `product` and `labels`; for a review `status`, needs-input, approved or ready while
+  it is open and null once it is finished, as its ref records it with the branch head its newest commit names, `product`
+  and `labels`. Each is the thing as it is when the line is printed, also on a line that `-s` prints of an older change,
+  `product` by its full name, and null where the thing cannot be read or is gone.
 
 **The events.** Of an issue:
 
@@ -2444,10 +2483,19 @@ prints those too.
   `commit`. The commits are those of the line of first parents of `main`: a merge counts by what it changes against
   its first parent, with `action` null as a commit made by hand, and the commits of the line it merged give no line
   of their own, so that no change is printed twice.
-- `comment`, `reply`, `resolve` and `reopen`, a commit on the issue's comments ref, with `thread`, the thread's id.
+- `comment`, `reply`, `resolve`, `reopen`, `mirror`, `receive` and `edit`, a commit on the issue's comments ref,
+  with `thread`, the thread's id: a new thread, a message, a resolve, a reopen, the mark of the mirrored thread, a
+  comment that arrived from the issue's twin, and an edit of a message.
 - `attach`, a file that a commit on `main` adds to the issue's folder of [attached files](#attached-files), with
   `asset`, its address, as `/assets/issues/12-split-the-parser/crash.png`; it comes after the `file` lines of its
   commit, one line for each file in the order of their paths. A change of an attached file prints nothing.
+
+Of a project, `file` alone: a commit on `main` that changed the project's file, its header or its brief, with
+`action` as for an issue. Naming an issue or a review in a project, taking one out and moving one each change its
+file, so the line tells that an issue was put onto the board or taken off it. A commit that changes several projects
+gives one line for each, in the order of their names, after the `file` lines of the issues it changed and before its
+`attach` lines: a new issue made in a project is one commit, which gives the issue's line and then the project's. The
+comments of a project print nothing.
 
 Of a review, the commits on its ref that `coduck review wait` counts as news, each named by the word of its action,
 the word the review keeps whatever command wrote it: `open` for a review opened, `thread` or `comment` for a new
@@ -2461,12 +2509,12 @@ nothing. A file a commit on `main` adds to the review's folder of attached files
 {"at": "2026-12-04T09:12:00+00:00", "kind": "issue", "name": "12-split-the-parser", "event": "comment", "thread": "4f004fae", "by": "ada", "role": "reviewer", "commit": "81fc0d966916370ef5e4f89e18a1cd2c89df41e2", "subject": "comment on issue 12-split-the-parser", "state": "todo", "product": "1-coduck", "labels": ["parser"]}
 ```
 
-**Starting again.** Without `-s` the watch starts from now and prints nothing first. With `-s TIME`, a time as a
-line's `at` gives it, it first prints every change whose commit is at TIME or later, oldest first, and then goes on.
-A session that starts again passes the `at` of the last line it read and drops the lines whose `commit`, `name`,
-`event` and `asset` it has seen.
-A thing that this version cannot read, an issue's file, a comments ref or a review ref, is watched as far as its refs
-and commits say: its line carries what can be read and null for the rest, and nothing ends the watch.
+**Starting again.** Without `-s` the watch starts from now and prints nothing first. With `-s TIME`, a time as a line's
+`at` gives it, it first prints every change whose commit is at TIME or later, oldest first, and then goes on. A session
+that starts again passes the `at` of the last line it read and drops the lines whose `commit`, `kind`, `name`, `event`
+and `asset` it has seen. A thing that this version cannot read, an issue's file, a project's file, a comments ref or a
+review ref, is watched as far as its refs and commits say: its line carries what can be read and null for the rest, and
+nothing ends the watch.
 
 #### Actions held back
 
@@ -2702,8 +2750,8 @@ these commands, and the server never reaches them. `gh pr link`, `gh pr watch` a
 `herdr marks` read no state repository and no name, and never take the lock of the log of actions, so that a status
 line can run `herdr marks line` at every refresh; `gh pr checkout` and `herdr discuss` read the state repository as
 every other command does. The commands of `coduck gh sync` finish nothing of the log of actions as they start,
-since a sync config for files reads no state repository; `gh sync new` does so before it reads the state repository
-of a sync config for CoDuck.
+since a sync config for files reads no state repository; `gh sync new`, and `gh sync list` with ISSUE, do so before
+they read the state repository of a sync config for CoDuck.
 
 #### gh
 
@@ -2882,6 +2930,12 @@ when they did what was asked and something is left. Each command that prints wha
 then prints one JSON document in the place of its text, whose `format` is 1; a time in it is written as
 `2026-12-15T16:03:35+00:00`.
 
+`gh sync list` and `gh sync show` only read, and work while a sync run goes. `gh sync new` and `gh sync retire`
+write the database, each in one transaction: while another process holds a write of the database open, as a sync
+run does at each of its steps, the command waits, and where that write does not end within 30 seconds it is refused
+with nothing written, in the words `another process is writing the database of the GitHub sync, ...; nothing was
+written, so run this command again`.
+
 #### `coduck gh sync new`
 
 `coduck gh sync new [-r OLD] [-y] NAME FILE` registers the sync config in FILE under NAME, a name of the letters a
@@ -2889,7 +2943,9 @@ to z, digits and single hyphens, at most 40 characters. It writes nothing to eit
 nothing on GitHub. It prints `registered sync config NAME: LOCAL with GITHUB`, LOCAL being `product PRODUCT in
 REPOSITORY`, with the state repository, or `files PATTERN`, and GITHUB the repository; with `-r OLD` the line of
 the sync config it retired; and then what a first sync run would do, as `coduck gh sync plan NAME` prints it, with
-the same links. It needs gh on the PATH.
+the same links. Where that plan cannot be made just then, as where gh does not reach GitHub at that moment, it
+prints `the plan of a first sync run cannot be made now: WHY; coduck gh sync plan NAME prints it` in its place and
+ends with 0 all the same, since the sync config is registered. It needs gh on the PATH.
 
 It is refused, with exit 1 and nothing registered, where one of these does not hold, checked in this order, those
 that ask GitHub nothing first:
@@ -2935,17 +2991,47 @@ With `-j`: `format`, and `configs`, a list with for each sync config its `name`,
 repository or the GitHub Project), `retired`, true or false, `registered`, the time it was registered, `last_run`,
 the time its last sync run ended or null, and `open_items`, a number.
 
-ISSUE is refused in this version, with exit 1: it does not work out the sets of a sync config yet. The command is
-refused as well where the file of a sync config in `configs/` is gone or no longer has the digest it was registered
-with. It asks GitHub nothing, needs no gh, reads no screen name, and works while a sync run goes.
+A sync config whose file in `configs/` is gone, cannot be read or no longer has the digest it was registered with
+is a problem of that sync config alone. It is listed with what is wrong in the place of its local side, `its file
+is gone`, `its file cannot be read: REASON` or `its file changed since it was registered`, and with nothing for its
+repository; with `-j` its `local` and its `github` are null. Every other sync config is listed as ever, and the
+command exits 0. One whose file this version cannot read as a sync config, as after a move to an older version,
+says `its file is no sync config that this version reads`.
+
+With ISSUE, the command prints only the sync configs that have that issue in one of their sets, each with the
+names of those sets in a cell `in SET, SET` before `retired`, and with `-j` as `sets`, a list of those names. The
+sets are the five that a sync run works with: `gh` and `local`, the two sync sets, the issues on GitHub and the
+local issues that pass the filters of the sync config; `paired`, the local issues that have a twin of which one of
+the two is in a sync set, which a sync run merges; `missing_remote`, the issues of `local` without a twin, which
+get one; and `missing_local`, the issues of `gh` that no local issue of the local issue store names as its twin,
+which get a local issue. They are named in that order.
+
+- ISSUE written as `OWNER/NAME#N` is an issue on GitHub, which can be in `gh` and in `missing_local`. Anything else
+  is a local issue, which can be in `local`, `paired` and `missing_remote`, and which each sync config reads in the
+  words of its own local issue store: for files a path, and for CoDuck the name, the id or the words of an issue,
+  as `coduck issue` takes one. An ISSUE that is none of them is refused, with exit 1, and so is an id or words
+  that several issues have.
+- The command sends no request. It reads the local side as it is, the pairs as the database holds them, and
+  GitHub as a sync run last read it, through the attribute value mappings and the filters of each sync config. An
+  issue on GitHub that no sync run has read is in no set.
+- A sync config that is retired has no sets, since no sync run is made for it, and neither has one whose file
+  cannot be read.
+- A sync config for CoDuck is asked only where it belongs to the current state repository, whose issues the
+  command reads. Where one is, the command also reads the screen names, and is refused while the two are equal: the
+  reviewer's name stands for the login that the sync config names as `username`. Where none is, it reads no state
+  repository and no name, as on a machine that syncs files alone, and looks a name of an issue up nowhere.
+
+The command asks GitHub nothing, needs no gh, and works while a sync run goes.
 
 #### `coduck gh sync show`
 
 `coduck gh sync show [-j] NAME` prints one sync config as it was registered: the line `sync config NAME`, then
 `digest: DIGEST`, `registered: TIME`, for CoDuck `state repository: REPOSITORY`, `replaces: OLD` where it took the
 place of another, `retired` where it is, and `last run: never` or `last run: TIME, exit STATUS`; then an empty
-line and the file it was registered from, byte for byte. A name that is not registered is refused, and so is a sync
-config whose file in `configs/` no longer has the digest it was registered with.
+line and the file it was registered from, byte for byte: the bytes whose SHA-256 is the digest above them, read
+once. A name that is not registered is refused, and so is a sync config whose file in `configs/` is gone, cannot be
+read or no longer has that digest, in words that name the file and, unless the sync config is retired, `coduck gh
+sync new -r` as the way to register its file again, under a new name in its place.
 
 With `-j`: `format`, `name`, `digest`, `registered`, `retired`, true or false, `replaces`, the sync config it took
 the place of or null, `config`, the sync config as data, as its schema describes it, and `last_run`, null or its
@@ -2963,7 +3049,7 @@ twin that this list cannot hold read by its number, and prints:
 - every step a sync run would take, a line each, in the order it would take them: `take the pair` for a pair that
   a `twin` field makes and the sync has not seen, `take the new path` for a file that was renamed, `drop the pair`
   for a pair whose local issue is gone or names its twin no more, `create on GitHub LOCAL in REPOSITORY`, `create
-  locally GITHUB in PRODUCT`, or for files in the path of the sync config, `follow the twin` for a twin that moved
+  locally GITHUB in PRODUCT`, or for files in the path of the new file, `follow the twin` for a twin that moved
   to another repository, and `write to GitHub` and `write locally` with the local issue, the twin, and the sync
   attribute with its value before and after, a text as the number of its lines;
 - `A sync run would create N issues on GitHub and M issues locally.`, or `A sync run would write nothing to either
@@ -2995,8 +3081,11 @@ left and with 3 where something is.
 
 It first finishes what an earlier sync run of NAME began and did not complete: a twin that was created is given
 its `twin` field and its pair, a create in doubt is looked up among the issues the login created since, once its
-step is 15 seconds old, and a write that was begun is ended, so that its pair is merged again. Then it reads both
-sides and works out its plan, as `plan` prints it.
+step is 15 seconds old, and a write that was begun is ended, so that its pair is merged again. Finishing writes a
+`twin` field and commits a pair, and nothing else: what a twin differs in, as its state, is a write of the plan.
+The twin of a create is taken as GitHub holds it now, one that moved at its new place; where it cannot be read, or
+its local issue cannot, the step stays open, and a twin that was deleted ends it. Each entry that finishes a step
+holds this sync run. Then it reads both sides and works out its plan, as `plan` prints it.
 
 - Without `-y`, at a terminal, it prints the plan and asks `Write this? [y/N]`. After `y` or `yes` it carries the
   plan out, in one round, and writes no more than the plan showed: an issue that changed on either side after the
@@ -3010,19 +3099,31 @@ sides and works out its plan, as `plan` prints it.
 Carrying a plan out, it sends one request at a time, with a second after each write to GitHub. It creates a twin
 in the repository the sync config creates in, open, and then writes its issue status by a request of its own; it
 writes a twin that exists where it is, by its number. Before a write to a twin it reads the twin again by its
-number, with the tag of its last read, and merges the pair again where the twin changed. It compares every answer
-of GitHub with what it sent: a step whose answer holds another value has failed. A request that fails in a way that
-goes away is sent again, three times at most; a write that GitHub refuses has failed for good and is not sent again
-until either side changes. It reads the `twin` field again before each pair and each create, and skips an issue
-whose field changed. It creates 400 issues on GitHub in an hour at most, over every sync config, and leaves the
-rest for a later sync run. A conflict or a failure does not stop it.
+number, with the tag of its last read, and merges the pair again where the twin changed; after a yes at a terminal
+it reads the twin of every pair that the plan holds a step of, also of one it writes locally alone, and skips the
+pair where the twin changed. A twin that GitHub answers at another place at the write moved since that read: the
+step fails, no failure is kept to wait for, and the next sync run follows the twin. An issue status reaches such a
+twin, since GitHub takes it wherever the issue is: its step is done where the twin holds the issue status at its
+new place, and the twin is followed all the same, with `-y` by the next round. It compares every answer of
+GitHub with what it sent, and what the local issue reads back with what it wrote: a step that holds another value
+after has failed. A text that both sides changed is merged by lines and written to each side that holds another
+text, and the sync log marks it, `merged`, once it is written. A request that fails in a way that goes away is
+sent three times at most, and a write that got no answer stays open: a later round takes it up where it writes the
+same value still, and the next sync run ends it otherwise. A write that GitHub refuses has failed for good and is
+not sent again until either side changes; a local issue that cannot be created has failed in that sync run alone
+and is planned again by the next. It reads the `twin` field again before each pair and each create, and skips an
+issue whose field changed. It creates 400 issues on GitHub in an hour at most, over every sync config, and leaves
+the rest for a later sync run; a create that got no answer and cannot be looked up ends the creates and the rounds
+of the sync run. A conflict or a failure does not stop it.
 
 It then prints its report, made from the sync log: `sync run N of NAME`, a line for each issue created, each sync
 attribute written to GitHub (`pushed`) and locally (`pulled`), each conflict that arose, each pair found, followed
 to another repository, renamed, dropped or left, each issue skipped and each step that failed or stayed open, the
 files that are no issue files, the open items under their count, each as its line of `STATUS`, then `folder:
 PATH`, the folder of open items that the sync run wrote, also where no open item is left, the creates left, and
-`Nothing is left.` or `Something is left: this sync run ends with 3.`
+`Nothing is left.` or `Something is left: this sync run ends with 3.` A step that an earlier sync run began and
+this one finished is in this report, where it is done; one that this sync run found had never happened is no
+failure of it.
 
 With `-j` it prints one document. Where it printed its plan and wrote nothing, that is the document of `plan -j`.
 Else it is the report: `format`, `config`, `run`, `status`, `pushed` and `pulled`, each with `local`, `github`,
@@ -3038,8 +3139,9 @@ It ends with 3 where an open item remains, also while there is nothing to write;
 was not carried out; where a step failed or stayed open; where an issue was skipped; and where creates are left. It
 is refused, with exit 1: for a sync config for CoDuck while another state repository is the current one, before
 anything else; while another sync run goes on this machine; where the product that the sync config names is gone,
-or for files the folder that the pattern starts from; where gh cannot reach GitHub or the repository; and for a
-sync config that is retired or not registered. It needs gh on the PATH.
+or for files the folder that the pattern starts from; where gh cannot reach GitHub or the repository; where an
+earlier sync run left a create without an answer and gh cannot list the issues its login created, to see whether
+GitHub made the twin; and for a sync config that is retired or not registered. It needs gh on the PATH.
 
 #### `coduck gh sync status`
 
@@ -3167,12 +3269,15 @@ The sync log holds every step of every sync run of a sync config, and no entry o
 step is one entry or several that share its number: `begun`, written before a write to GitHub or to a local issue;
 `answered`, for a create, with the number of the new twin; and `done` or `failed`. A step that changes neither side
 is one entry, which says `done`. A step whose last entry says neither `done` nor `failed` is open, and the next
-sync run of the sync config finishes it first. The steps are `create-github`, `create-local`, `write-github`,
-`write-local` and `follow`, which write, and `found`, `renamed`, `drop`, `conflict`, `waits`, `merged`, `gone`,
-`skip`, `left`, `back`, `take` and `retry`, which do not. An entry `take` names a choice of `coduck gh sync take`
-that the sync run took out of those that wait: it holds the side as `{"side": SIDE}`, SIDE being `local`, `github`,
-`merged` or `file`, in `to` where the choice was written, and in `from` where it was dropped because it had nothing
-left to settle. An entry `retry` names a failure that `coduck gh sync retry` had the sync run try again.
+sync run of the sync config finishes it first, with entries that hold that sync run. The steps are
+`create-github`, `create-local`, `write-github`, `write-local` and `follow`, which write, and `found`, `renamed`,
+`drop`, `conflict`, `waits`, `merged`, `gone`, `skip`, `left`, `back`, `take` and `retry`, which do not. `left`
+says that a pair is in no sync set of the sync config any more, and `back` that it came into one: after it had left,
+or, for a pair that the sync config did not make, the first time the sync config merges it. An entry `take` names a
+choice of `coduck gh sync take` that the sync run took out of those that wait: it holds the side as
+`{"side": SIDE}`, SIDE being `local`, `github`, `merged` or `file`, in `to` where the choice was written, and in
+`from` where it was dropped because it had nothing left to settle. An entry `retry` names a failure that
+`coduck gh sync retry` had the sync run try again.
 
 With `-j`: `format`, `config`, and `entries`, a list with for each entry `at`, `run`, `digest`, the digest of the
 sync config, `step`, `step_id`, `local`, `github`, `attribute`, `from`, `to`, `login`, the login a write to GitHub
@@ -3188,7 +3293,7 @@ nothing, needs no gh, reads no screen name, and works while a sync run goes.
 for it any more. Its pairs stay in the database, each `twin` field stays in its issue, and its sync log stays;
 nothing is closed or deleted on either side, and the name stays taken. It is refused for a name that is not
 registered and for a sync config that is retired already. It asks GitHub nothing, needs no gh and reads no screen
-name.
+name. It writes the database, so it waits for the write of another process, as said above.
 
 ## Runnable blocks and their outputs
 
@@ -3474,8 +3579,12 @@ It never changes, and a file never moves.
   is longer than 60 characters, gives a name of the id alone. `A diff of 1e5 lines (or more) hangs the page` gives
   `a-diff-of-1e5-lines-or-more-hangs-the-page`, and `CoDuck's page` gives `coducks-page`.
 
-**The header.** A file opens with a line of exactly three hyphens, the fields, and a second line of three hyphens,
-and a file that opens with anything else has no header:
+**The header.** The form of a header is a specification of its own, the
+[Issue File Header Specification](headers.md): it says exactly where a header is, what each of its lines reads as
+and what is an error, and the package ships the cases that both of CoDuck's readers are tested on, with the schema
+of the fields of an issue file, under `coduck/stored/issuefile/1/`. In short, a file opens with a line of exactly
+three hyphens, the fields, and a second line of three hyphens, and a file that opens with anything else has no
+header:
 
 - a field is `key: value`, or `key:` followed by one line per item of two spaces, a hyphen, a space and the item,
   or `key: [item, item]`;
@@ -3596,7 +3705,9 @@ the issues and projects that name it.
   `a list that opens with [ and never closes`, a header that is never closed, and Windows line endings;
 - a file of an issue or a project without a header;
 - no product or no state: `the header has no product`, `the header has no state`;
-- a list where one value goes: `state takes one value`, and so for the `twin` and the `milestone` of an issue;
+- a list where one value goes, two values or a value in brackets: `state takes one value`, and so for the `twin`
+  and the `milestone` of an issue. A list on lines of one item is no such list: it gives that item as the value. An
+  empty value, a pair of quotes with nothing between among them, is none, as a field left out is;
 - an unknown state: `"active" is no state; a project's state is open or closed`;
 - a twin in another form: `"owner/repo#0" is no twin in the form owner/repo#N, with N of 1 or more`, so that
   nothing takes an issue for paired by a twin it cannot read; and a milestone of blanks alone:
@@ -3633,21 +3744,59 @@ project `refs/coduck/comments/projects/NAME`, NAME being the name of the thing's
 is on `main`: a comment changes no file, moves no `version`, and is no change of the thing in its history; it is the
 thing's latest activity.
 
-- The tree of each commit of the ref holds `comments.json`, `{"format": 2, "kind": "issue", "name": NAME}`, with
+- The tree of each commit of the ref holds `comments.json`, `{"format": 3, "kind": "issue", "name": NAME}`, with
   `project` for a project, and one log per thread, `threads/ID.jsonl`, ID being eight hex digits, one event per line:
-  `open`, `message` with its `body`, `resolve` and `reopen`. Every event has `author`, `role`, `reviewer` or `agent`,
-  and `at`, and one that a command posted for the reviewer has `through`. The opening of a thread on lines also
-  holds its `anchor`, `{"path", "side": "new", "startLine", "endLine", "blob"}`, `blob` being the id git gives the
-  text of the file it was written on as a blob, or, for a thread written before format 2, `commit`, the commit of
-  `main` it was written at; the lines it was written on, `lines`; and, when it was opened on words the reader
-  selected, `quote`. The package ships the JSON Schemas of both files under `coduck/stored/comments/2/`, and those
-  of format 1 under `coduck/stored/comments/1/`; `coduck state migrate` brings a ref of format 1 to format 2 (see [The
-  step to format 9](#the-step-to-format-9)).
+  `open`, `message` with its `body`, `resolve`, `reopen`, `mirror` and `edit`. Every event has `author`, `role`,
+  `reviewer` or `agent`, and `at`, and one that a command posted for the reviewer has `through`. The opening of a
+  thread on lines also holds its `anchor`, `{"path", "side": "new", "startLine", "endLine", "blob"}`, `blob` being
+  the id git gives the text of the file it was written on as a blob, or, for a thread written before format 2,
+  `commit`, the commit of `main` it was written at; the lines it was written on, `lines`; and, when it was opened on
+  words the reader selected, `quote`. The package ships the JSON Schemas of both files under
+  `coduck/stored/comments/3/`, and those of formats 1 and 2 under `coduck/stored/comments/1/` and
+  `coduck/stored/comments/2/`; `coduck state migrate` brings a ref of format 1 or 2 to format 3 (see [The step to
+  format 9](#the-step-to-format-9)).
+- From format 3 a `message` holds `id`, eight hex digits that no other message of the comments has. A message
+  written before has none and is named by its place among the messages of its thread, `#1` for the first. An
+  `edit` changes an earlier message of its thread, which it names in `message` by that id: it holds `body`, the
+  message's new text, `comment`, or both. So the log of a thread still only grows, and the earlier texts of a
+  message stay in it. `comment` is the address of the comment that the twin of the issue holds of the message, one
+  run of characters without white space that CoDuck keeps as it is given and never takes apart; a message holds it
+  from the start when it arrived from the twin, and gets it by an `edit` once the message was posted there. A
+  message without one has not been posted. A `mirror` marks its thread as the mirrored thread of the issue.
+- **The mirrored thread** is the one thread of an issue that holds a `mirror` event. The mark lands only on a
+  thread of an issue that has a twin, a `twin` in the header of its file on `main` of the form `OWNER/NAME#N`,
+  while no other thread of the issue carries it, and never on a thread on lines or on a resolved one; made again on
+  the thread that carries it, it writes nothing. Six things are refused: a resolve of a mirrored thread (`thread ID
+  of issue NAME is mirrored, and a mirrored thread does not resolve`); a mark on a thread on lines (`... is on
+  lines of its text, and a thread on lines is not mirrored`); a mark on a resolved thread (`... is resolved; open
+  it again before it is mirrored`); a second marked thread (`thread ID of issue NAME is mirrored already, and an
+  issue has one mirrored thread`); a mark on a thread of an issue that has no twin (`issue NAME has no twin, so no
+  thread of it is mirrored`), which is what a project always answers; and a message in the mirrored thread of an
+  issue that has no twin (`issue NAME has no twin, so its mirrored thread ID takes no message`). Where `twin` is
+  emptied, the thread keeps its mark and its messages. The mark is the reviewer's, made on the page: a command, and
+  a command that writes for the reviewer, is refused with `a thread is marked as mirrored by the reviewer alone, in
+  the page: no command starts a mirrored thread`.
+- **What the GitHub sync writes there.** Two actions have no command and no route, and are made by the code that
+  brings in what the twin holds. A comment that arrives is one commit `receive comment on issue NAME`: a `message`
+  with the comment's text and its address, under the name and at the time the comment was written under, on the
+  agent's side, in the mirrored thread; where the issue has none it opens that thread, whose `open` and `mirror`
+  bear that name and time too. It lands only while no message of the thread holds that address, and otherwise
+  writes nothing, so a comment that two machines bring in ends as one message. An edit is one commit `edit message
+  ID in thread ID of issue NAME`; it needs its thread and its message alone. An address is one message's: an edit
+  gives its message no address that another message of the thread holds, so with a new text beside such an address
+  it changes the text alone, and it writes nothing where it changes nothing. The view gives the messages of the
+  mirrored thread in the order of their times; that order is the reader's alone, and who a thread waits on and the
+  number of a message in its address are read from the log. Where two instances write the mirrored thread of one
+  issue at once, the one whose writes are replayed keeps to the thread marked on the other: a comment that had
+  opened a thread on it lands in that mirrored thread, the thread it had opened is not built, and what the instance
+  wrote next in that thread is held back as every write to a thread whose opening did not land, to be dropped; a
+  comment among it, brought in again, lands in the mirrored thread, since no message holds its address.
 - Every write is one commit on the ref, the first with no parent, set on the condition of the ref's old value and
   made again when another writer moved it first, so a thread's log only grows and no comment is lost. Its message
   names the action, as `comment on issue 448-keep-the-anchor`, `reply to thread 5be07d21 of issue
-  448-keep-the-anchor`, `resolve thread ...` or `reopen thread ...`, with the trailers `Role`, `Through` for a
-  message posted for the reviewer, and `Coduck`. Its author is the name of whoever wrote, with an empty email, the
+  448-keep-the-anchor`, `resolve thread ...`, `reopen thread ...` or `mirror thread ...`, with the trailers `Role`,
+  `Through` for a message posted for the reviewer, and `Coduck`. Its author is the name of whoever wrote, with an
+  empty email, the
   names being read as for a change on `main`.
 - A comment needs the thing's file on `main`, whether CoDuck can read that file or not. A thread is on the whole
   thing or on lines of its file, counted from 1 over the whole file, the header included, as `coduck state problems`
@@ -3658,7 +3807,8 @@ thing's latest activity.
   file comes back.
 - A comments ref that this version cannot read is refused as a whole and repaired by nothing: one whose newest commit
   holds anything but `comments.json` and logs of threads, a file there that is no plain file, a `comments.json` that
-  is not exactly the record of its thing in format 2, or a line of a log that is no event of format 2. Every read of
+  is not exactly the record of its thing in format 3, a ref of format 2 that `coduck state migrate` has not brought
+  on among them, or a line of a log that is no event of format 3. Every read of
   its comments, every write to it and every command on it then refuse, with `the comments ref REF holds what this
   version cannot read:` and the reason, and the counts of comments leave it out.
 
@@ -4105,12 +4255,12 @@ command but `review list`, `issue list`, `issue inbox`, `issue show`, `issue com
 `project comments`, `product list`, `product show`, `server key`, `state list`, `state switch`, `state join`, `state
 remote show`, `state remote set`, `state remote remove`, `state backup`, `state migrate`, `state problems`, `held list`,
 `held retry`, `held drop`, `link`, `changes`, `skill`, `docs`, `version`, `upgrade`, `gh pr link`, `gh pr watch`,
-`gh sync list`, `gh sync show`, `gh sync status`, `gh sync diff`, `gh sync take`, `gh sync retry`, `gh sync log`,
-`gh sync retire`, `herdr marks watch`, `herdr marks once` and `herdr marks line`, which read no names (`issue show`
-and `project
+`gh sync show`, `gh sync status`, `gh sync diff`, `gh sync take`, `gh sync retry`, `gh sync log`, `gh sync retire`,
+`herdr marks watch`, `herdr marks once` and `herdr marks line`, which read no names (`issue show` and `project
 show` read them with `-u`, and `state migrate` for a review in format 1 alone), refuse to run when they are equal, since
 one thread could then show the same name on both sides. For the same reason a command refuses a name from `-n` that is
-the reviewer's (see [Names](#names)).
+the reviewer's (see [Names](#names)). `gh sync new` and `gh sync list` read the names only for a sync config for
+CoDuck, `list` only with ISSUE, so a machine that syncs files alone runs them whatever the names are.
 
 The remote of the state repository is no setting of CoDuck's: it is git's own key `remote.origin.url` in the state
 repository's own configuration, read from that file alone; see [The remote of the state
@@ -4345,11 +4495,11 @@ how to undo it before the server of 1.0.0 starts.
 
 ## The step to format 9
 
-After moving in, `coduck state migrate` brings every review of format 8 and every ref of comments of format 1 in the
-state repository to format 9 and format 2, the formats this version reads. Stop every server of the state repository
-first, so that none writes while it runs. Its steps, in this order:
+After moving in, `coduck state migrate` brings every review of format 8 and every ref of comments of format 1 or 2
+in the state repository to format 9 and format 3, the formats this version reads. Stop every server of the state
+repository first, so that none writes while it runs. Its steps, in this order:
 
-1. It reads which reviews are in format 8 and which refs of comments are in format 1. With none, it prints `every
+1. It reads which reviews are in format 8 and which refs of comments are in format 1 or 2. With none, it prints `every
    review and every ref of comments of the state repository is in the format this version reads`, writes none of
    them and goes on with the pins, step 6.
 2. Where the state repository has a remote, it fetches the remote's branches, its reviews, its comments and its pins
@@ -4370,7 +4520,8 @@ first, so that none writes while it runs. Its steps, in this order:
    machine and has it; with neither, it becomes what follows the first folder after `refs/remotes/`, as a local
    branch. `head` and `mergeBase` are the span a finished review recorded, or for an open one the commits that the
    `Head` and `Merge-Base` trailers name of its newest commit whose two differ, read in the state repository and
-   checked in no clone, or null where no commit names two. A ref of comments gets `comments.json` in format 2. Each
+   checked in no clone, or null where no commit names two. A ref of comments gets `comments.json` in format 3, and
+   every log of a thread stays as it is: a message written before has no id, and is named by its place. Each
    commit is made of the state repository, its author and committer `coduck`, its dates its parent's and its action
    id made of its parent's id, so two copies of one state make the same commits; only where a review's base came
    from its clone's remote can two copies that both migrate before either pushed make two commits of it, and the
@@ -4380,7 +4531,7 @@ first, so that none writes while it runs. Its steps, in this order:
 5. It checks that every ref holds the commit made for it and that every review reads, and prints a line for each
    review whose remote's branch it read as a local branch, as `review 12-fix-the-parser: its base
    refs/remotes/upstream/main is read as the local branch main, since no remote of this machine names it; coduck
-   review set base mends it`, then what it did, as `brought 2 reviews to format 9 and 1 ref of comments to format 2
+   review set base mends it`, then what it did, as `brought 2 reviews to format 9 and 1 ref of comments to format 3
    in the state repository`.
 6. Last, unless it refused anything, it brings in the pins of a version before 1.5.0, which kept them in the file
    `pins.json` beside the state repository, while nothing but the migration wrote the pins: while the pins ref,
@@ -4732,9 +4883,10 @@ names no web user, 409.
   "name"}`, for an issue with its `state`. The title, and a project's product, are needed; the others may be left
   out. An issue takes the states and the product as `coduck issue new` does.
 - `PUT /api/KIND/NAME/FIELD` with `{"value"}` sets the `title` or the `text`, the `origin` of a product, null taking
-  it away, the `state` or the `product` of a project or an issue, and the `twin` or the `milestone` of an issue, a
-  milestone being one line that holds more than space, and answers `{"version", "value"}`. Only the origin is taken
-  away with null: the twin is emptied with `coduck issue unset`. A change
+  it away, the `state` or the `product` of a project or an issue, and the `twin` or the `milestone` of an issue, null
+  taking the twin away as `coduck issue unset` does and a milestone being one line that holds more than space, and
+  answers `{"version", "value"}`, the `value` null for one taken away. Null takes away the origin and the twin alone:
+  for every other value it answers 400. A change
   may also carry `"over"`, the value it was made over, as the view of the thing gave it; the server compares it with
   what the thing holds in the same write, and when the thing holds another value by then it writes nothing and
   answers 409, as "issue NAME has another state since it was read", with `value`, the value it holds. A `text` over
@@ -4790,23 +4942,34 @@ The routes of comments read and write the comments refs (see [How comments are k
 names in full, as the routes of things take them. Every write is one commit on the thing's comments ref, as
 `coduck.webuser`, or else `user.name`, on the reviewer's side, and none moves `main`:
 
-- `GET /api/issues/NAME/comments` and `GET /api/projects/NAME/comments` answer `{"version", "main", "path",
-  "textLine", "digest", "threads"}`: the newest commit of the ref, null before the first comment; the commit of
-  `main` read; the path of the thing's file; the line of that file, counted from 1, where the text below the title
-  starts, null when there is none; the digest that the watch answers as `comments`, at the time of the read, null
-  while there is no comments ref at all, so that a page can tell an answer older than what the watch told; and each
-  thread, in the order of the ids, as `{"id", "anchor", "position", "place",
-  "outdated", "state", "waiting", "events"}`, with `quote` on a thread opened with one. On a thread on the whole
-  thing `anchor`, `position` and `place` are null; `state` is `open` or `resolved`, and `waiting` is true on an open
-  thread whose last word is the agent side's. Each event has `type`, `author`, `role` and `at`, and `through`,
-  `body`, `anchor`, `lines` and `quote` where they apply. A thing whose file is not on `main` answers 404, as
+- `GET /api/issues/NAME/comments` and `GET /api/projects/NAME/comments` answer `{"version", "main", "path", "blob",
+  "textLine", "twinned", "digest", "threads"}`: the newest commit of the ref, null before the first comment; the
+  commit of `main` read; the path of the thing's file; the id git gives the text of that file there as a blob; the
+  line of that file, counted from 1, where the text below the title starts, null when there is none; whether the
+  thing has a twin at that `main`, which only an issue has; the digest that the watch answers as `comments`, at the
+  time of the read, null while there is no comments ref at all, so that a page can tell an answer older than what
+  the watch told; and each thread, in the order of the ids, as `{"id", "anchor", "position", "place", "outdated",
+  "state", "mirrored", "waiting", "events"}`, with `quote` on a thread opened with one. On a thread on the whole
+  thing `anchor`, `position` and `place` are null; `state` is `open` or `resolved`; `mirrored` is true on the
+  mirrored thread of an issue; and `waiting` is true on an open thread whose last word, the one that came in last,
+  is the agent side's. Each event has `type`, `author`, `role` and `at`, and `through`, `body`, `anchor`, `lines`,
+  `quote` and `message` where they apply. A message also has `id`, its own or `#N` by its place for one written
+  before format 3; `number`, its place among the messages of the thread's log, from 1, which its address on the
+  page names; `body`, the text it has now; `comment`, the address of its comment, null while it holds none; and
+  `versions`, its earlier texts, the oldest first. An edit also has `of`, `{"author", "at"}` of the message it
+  names, and, where it replaced a text, `was`, that text. The messages of the mirrored thread stand in the order of
+  their times, every other event at its place in the log. A thing whose file is not on `main` answers 404, as
   "there is no issue NAME".
 - `POST` to the same path writes one action and answers `{"version"}`, the new version of the ref, and for a new
   thread also `thread`, its id: `{"kind": "thread", "body"}` on the whole thing, with
   `"anchor": {"startLine", "endLine", "blob"}` on lines of its file, `blob` being the `blob` the view gave, the id
   git gives the text of the file it was read in, and with an anchor perhaps `"quote"`, the words
-  selected, one line of 1 to 300 characters; `{"kind": "reply", "thread", "body"}`; `{"kind": "resolve", "thread"}`;
-  and `{"kind": "reopen", "thread"}`. The anchor's `commit` is the full id of a commit of `main`, the `main` of the
+  selected, one line of 1 to 300 characters, or without an anchor `"mirrored": true`, which starts the mirrored
+  thread; `{"kind": "reply", "thread", "body"}`; `{"kind": "resolve", "thread"}`; `{"kind": "reopen", "thread"}`;
+  and `{"kind": "mirror", "thread"}`, which marks a thread as the mirrored one. What a mirrored thread refuses, as
+  [How comments are kept](#how-comments-are-kept) lists it, answers 409, a new thread on lines with `mirrored` 400,
+  and so do the actions `receive` and `edit`, which no request writes. The anchor's `commit` is the full id of a
+  commit of `main`, the `main` of the
   view the page shows, and its lines are read there. When `main` changed one of them since, the thread is refused
   with 400 as "a thread on lines 7 to 8 of issues/NAME.md at C would be outdated at once; its commit must be on main
   of the state repository, and its lines unchanged from there to main"; lines that only moved are taken, and the

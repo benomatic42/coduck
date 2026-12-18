@@ -2,8 +2,9 @@
 // inbox show them: the section of the threads that no block of the text holds, with the composer of a new comment;
 // under each block of the text the threads on its lines, the composer of a comment on its words and the marks of what
 // they quote; replies, Resolve and Open again; the fold of a thread, resolved or open, and of a long text; the thread
-// or comment an address names; what is typed and not sent, kept for the tab; and the marks of open threads and of those
-// waiting for the reviewer on rows and cards.
+// or comment an address names; what is typed and not sent, kept for the tab; the mirrored thread of an issue in a
+// block of its own above the others, with the two ways to start it, the messages not synced yet and the earlier
+// versions of a message; and the marks of open threads and of those waiting for the reviewer on rows and cards.
 // Takes CoDuck from core.js, esc, plural, lineWords, messagesOf and the icons from state.js, the shell of a message,
 // its time, the line of a resolve or a reopen, the lines an outdated thread was written on, the numbers of a thread's
 // messages, the head of a thread that folds from threads.js, the requests and FOLDER from things.js and the pieces and
@@ -25,7 +26,7 @@ const WORDS = {
   issue: { head: "Comments", placeholder: "Comment on the issue", text: "the text" },
   project: { head: "Conversation", placeholder: "Comment on the brief", text: "the brief" },
 };
-// What a post says it committed, by the kind of action.
+// What a post says it committed, by the kind of action; a mark of the mirrored thread says its own words, in told.
 const DONE = { thread: "a new comment", reply: "a reply", resolve: "thread resolved", reopen: "thread opened again" };
 // What the page added to a text it shows, taken out again before it is drawn anew and skipped when its words are read.
 const ADDED = ".comments-under, [data-cd=passage-comment], [data-cd=passage]";
@@ -75,9 +76,10 @@ function commentsFor(kind, name) {
 // opened, typed in, posted from or cancelled a reply box of, until the reader folds them or resolves them with no
 // reply box open. folded holds the threads the reader folded, open or resolved, with the number of comments each held
 // then, until the reader unfolds them or opens their address; a new comment in an open one leaves it folded, its row
-// marked new. A thread is in one of the two at most: the reader's last fold or unfold.
+// marked new. A thread is in one of the two at most: the reader's last fold or unfold. versions holds the messages
+// whose earlier versions the reader unfolded, each as its thread and its id.
 function made(kind, name, id) {
-  const c = { kind, name, id, got: null, problem: null, failure: null, textAt: undefined, source: null, composers: new Map([["new", { text: "", error: null }]]), whole: false, mark: null, scrolled: false, unfolded: new Set(), folded: new Map() };
+  const c = { kind, name, id, got: null, problem: null, failure: null, textAt: undefined, source: null, composers: new Map([["new", { text: "", error: null }]]), whole: false, mark: null, scrolled: false, unfolded: new Set(), folded: new Map(), versions: new Set() };
   restore(c);
   // Each read is numbered as it begins, and take drops the answer of one that began before the read it kept last, so
   // that the read a post makes at once is never undone by an older one that answers after it.
@@ -148,7 +150,7 @@ function made(kind, name, id) {
 const storeKey = (c, key) => `${STORED}${c.id}|${key}`;
 function store(c, key, s) {
   try {
-    if (s && s.text) sessionStorage.setItem(storeKey(c, key), JSON.stringify({ text: s.text, thread: s.thread, lines: s.lines, quote: s.quote, blob: s.blob, textLine: s.textLine }));
+    if (s && s.text) sessionStorage.setItem(storeKey(c, key), JSON.stringify({ text: s.text, thread: s.thread, lines: s.lines, quote: s.quote, blob: s.blob, textLine: s.textLine, mirrored: s.mirrored }));
     else sessionStorage.removeItem(storeKey(c, key));
   } catch {
     // A storage that is full or switched off keeps the words for this load alone.
@@ -350,6 +352,26 @@ function wireComments(redraw, arrive) {
     "thread-reopen",
     click((c, el) => act(c, { kind: "reopen", thread: el.dataset.thread }).catch(failed)),
   );
+  // Rule 611: the mark of the mirrored thread on a thread that exists, which sends all its messages to the twin.
+  on(
+    "mirror-thread",
+    click((c, el) => act(c, { kind: "mirror", thread: el.dataset.thread }).catch(failed)),
+  );
+  // The checkbox of a new comment that starts the mirrored thread, kept with what the composer holds.
+  on("mirror-new", (el, e) => {
+    const c = e.type === "change" && thingOf(el);
+    const s = c && c.composers.get(el.dataset.key);
+    if (!s) return;
+    s.mirrored = el.checked;
+    store(c, el.dataset.key, s);
+  });
+  on(
+    "versions-toggle",
+    click((c, el) => {
+      if (!c.versions.delete(el.dataset.message)) c.versions.add(el.dataset.message);
+      redraw(c);
+    }),
+  );
   on("passage-comment", click(openPassage));
   on(
     "text-fold",
@@ -395,12 +417,24 @@ async function shown(c, action, done) {
   const a = await c.readNow();
   const failure = c.take(a);
   if (done) done();
-  c.owe(`the comments ref of ${esc(c.kind)} <code>${esc(c.name)}</code>: ${DONE[action.kind]}`, a.n);
+  c.owe(told(c, action), a.n);
   redrawHost(c);
   // What the page holds is said also where the thing is not shown, as after the inbox moved on.
   const due = c.paid();
   for (const words of due) toast(words);
   if (!due.length && failure) failedRead(null, failure, true);
+}
+
+// Whether the page offers to start the mirrored thread, rule 611: on an issue that has a twin, as the view of its
+// comments says, while none of its threads is mirrored. Whether a mark lands is the server's to say.
+const mirrors = (c) => c.kind === "issue" && !!c.got && c.got.twinned === true && !c.got.threads.some((t) => t.mirrored);
+
+// What the toast of a write says. A mark of the mirrored thread, on a thread or with a new comment, is confirmed as
+// a request, with the messages of the thread as the comments read after the write hold them.
+function told(c, action) {
+  if (action.kind !== "mirror" && !action.mirrored) return `the comments ref of ${esc(c.kind)} <code>${esc(c.name)}</code>: ${DONE[action.kind]}`;
+  const t = c.got && c.got.threads.find((x) => (action.thread ? x.id === action.thread : x.mirrored));
+  return `<span data-cd="mirror-confirm">requested this thread (${esc(plural(t ? messagesOf(t).length : 1, "message"))}) to be mirrored</span>`;
 }
 
 // A post of white space alone sends nothing. While a post is on its way its composer says so and posts nothing more.
@@ -419,7 +453,8 @@ function post(c, el) {
   }
   if (s.thread) c.unfolded.add(s.thread);
   let action = { kind: "reply", thread: s.thread, body };
-  if (key === "new") action = { kind: "thread", body };
+  // A tick is sent as it stands, also once the page offers the mirror no more: the server says why it does not land.
+  if (key === "new") action = s.mirrored ? { kind: "thread", body, mirrored: true } : { kind: "thread", body };
   else if (key.startsWith("passage ")) {
     const at = (line) => line + s.textLine - 1;
     action = { kind: "thread", body, anchor: { startLine: at(s.lines[0]), endLine: at(s.lines[1]), blob: s.blob } };
@@ -434,6 +469,7 @@ function post(c, el) {
         if (c.composers.get(key) !== s || s.text !== body) return;
         if (key === "new") {
           s.text = "";
+          s.mirrored = false;
           store(c, key, s);
         } else close(c, key);
         // The field drawn now, of this thing alone, is emptied too, so that the redraw keeps nothing of it.
@@ -782,8 +818,18 @@ function sectionHtml(c, loose, astray, aim) {
   // A reply to a thread the comments no longer hold stays with what is typed in it, to be copied or cancelled.
   const orphans = [...c.composers].filter(([key, s]) => key.startsWith("reply ") && c.got && !ids.has(s.thread)).map(([key, s]) => keptHtml(c, key, s)).join("");
   const elsewhere = astray.map(([key, s]) => passageHtml(c, key, s)).join("");
-  const threads = loose.map((t) => threadHtml(c, t, aim)).join("");
-  return section(`${missing}${failure}${threads ? `<div class="comments-list">${threads}</div>` : ""}${orphans}${elsewhere}<div class="comments-new">${composerHtml(c, "new", c.composers.get("new"))}</div>`);
+  // Rule 611: the mirrored thread stands in a block of its own above the other threads.
+  const mirrored = loose.filter((t) => t.mirrored).map((t) => mirroredHtml(c, t, aim)).join("");
+  const threads = loose.filter((t) => !t.mirrored).map((t) => threadHtml(c, t, aim)).join("");
+  return section(`${missing}${failure}${mirrored}${threads ? `<div class="comments-list">${threads}</div>` : ""}${orphans}${elsewhere}<div class="comments-new">${composerHtml(c, "new", c.composers.get("new"))}</div>`);
+}
+
+// The block of the mirrored thread: its caption, how many of its messages are not synced yet, and the thread, which
+// folds as every open thread does.
+function mirroredHtml(c, t, aim) {
+  const waiting = messagesOf(t).filter((m) => !m.comment).length;
+  const left = waiting ? `<span class="comments-mirrored-left" data-cd="mirrored-left">${esc(plural(waiting, "message"))} not synced</span>` : "";
+  return `<div class="comments-mirrored" data-cd="mirrored-thread" data-thread="${esc(t.id)}"><p class="comments-mirrored-cap">${IC.loop}<b>Mirrored thread</b><span class="muted">Its messages are also the comments of this issue's twin.</span><span class="grow"></span>${left}</p>${threadHtml(c, t, aim)}</div>`;
 }
 
 // A composer kept without its thread or its block, under the words of what it was for.
@@ -808,8 +854,10 @@ function composerHtml(c, key, s) {
   const error = s.error ? `<p class="notice fail comments-err" data-cd="cmp-error">${esc(s.error)}</p>${again}` : "";
   const cancel = key === "new" ? "" : `<button type="button" class="btn sm" data-cd="cmp-cancel" data-do="cmp-cancel" ${mine}>Cancel</button>`;
   const sending = s.sending ? ' data-state="sending" aria-busy="true"' : "";
+  // A box the reader ticked stays, ticked, where the page offers the mirror no more, so that it can be unticked.
+  const mirror = key === "new" && (mirrors(c) || s.mirrored) ? `<label class="comments-mirror-new" title="Post this comment as the first message of the mirrored thread: its messages are also the comments of this issue's twin"><input type="checkbox" data-cd="mirror-new" data-do="mirror-new" ${mine}${s.mirrored ? " checked" : ""}${s.sending ? " disabled" : ""}>Mirror this thread</label>` : "";
   // The parser drops the first line break after the opening tag of a textarea, so one is given to it.
-  return `<div class="composer comments-cmp" data-cd="composer" data-thread="${reply ? esc(s.thread) : ""}" ${mine}${sending}>${error}<textarea class="cmp-text" data-cd="cmp-text" data-do="cmp-text" ${mine} data-keep="${esc(keepOf(c, key))}" data-attach="${esc(thing)}" rows="3" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}">\n${esc(s.text)}</textarea><div class="cmp-foot">${attachButton(thing, `data-do="attach" ${mine}`)}<span class="cmp-hint">Markdown. Kept in the comments ref of the ${esc(c.kind)}, not in its file.</span><span class="grow"></span>${cancel}<button type="button" class="btn sm primary" data-cd="cmp-submit" data-do="cmp-submit" ${mine}${s.sending || uploadingIn(s.text) ? " disabled" : ""}>${s.sending ? "Sending" : reply ? "Reply" : "Comment"}</button></div></div>`;
+  return `<div class="composer comments-cmp" data-cd="composer" data-thread="${reply ? esc(s.thread) : ""}" ${mine}${sending}>${error}<textarea class="cmp-text" data-cd="cmp-text" data-do="cmp-text" ${mine} data-keep="${esc(keepOf(c, key))}" data-attach="${esc(thing)}" rows="3" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}">\n${esc(s.text)}</textarea><div class="cmp-foot">${attachButton(thing, `data-do="attach" ${mine}`)}<span class="cmp-hint">Markdown. Kept in the comments ref of the ${esc(c.kind)}, not in its file.</span><span class="grow"></span>${mirror}${cancel}<button type="button" class="btn sm primary" data-cd="cmp-submit" data-do="cmp-submit" ${mine}${s.sending || uploadingIn(s.text) ? " disabled" : ""}>${s.sending ? "Sending" : reply ? "Reply" : "Comment"}</button></div></div>`;
 }
 
 function threadHtml(c, t, aim) {
@@ -821,6 +869,7 @@ function threadHtml(c, t, aim) {
   const labels = [];
   if (t.outdated) labels.push(`<span class="lbl lbl-outdated" data-cd="thread-outdated" title="Its lines have changed since it was written">${t.place ? "outdated: its lines changed" : "outdated: its lines are gone"}</span>`);
   if (resolved) labels.push(`<span class="lbl lbl-resolved" data-cd="thread-resolved">${IC.check}Resolved</span>`);
+  if (t.mirrored) labels.push('<span class="lbl comments-mirror-lbl" data-cd="thread-mirrored" title="Its messages are also the comments of the twin">Mirrored</span>');
   if (t.waiting) labels.push('<span class="lbl comments-waiting" data-cd="thread-waiting" title="Its last word is the agent\'s, so it waits on you">waiting for you</span>');
   const key = `reply ${t.id}`;
   const rc = c.composers.get(key);
@@ -837,8 +886,8 @@ function threadHtml(c, t, aim) {
   let head = `<div class="th-head static">${icon}${where}${labels.join("")}${count}</div>`;
   if (folds) head = foldHead(t, open, `data-cd="thread-fold" data-do="thread-fold" ${fold}`, `${where}${labels.join("")}${open ? count : ""}`, "comment");
   // A comment of the agent's side that came in since the reader folded the thread marks its row, as a review marks a
-  // thread with the agent's news.
-  const news = shut && messagesOf(t).slice(c.folded.get(t.id)).some((m) => m.role === "agent");
+  // thread with the agent's news: one past the comments the thread held then, by its number in the thread's log.
+  const news = shut && messagesOf(t).some((m) => m.number > c.folded.get(t.id) && m.role === "agent");
   const dot = '<span class="tdot" data-cd="thread-new" title="New since you folded it"></span>';
   if (shut) head = foldHead(t, false, `data-cd="thread-fold-open" data-do="thread-fold-open" ${fold}`, `${news ? dot : ""}${where}${labels.join("")}`, "comment");
   const marked = aim && aim.thread === t && !aim.message && !aim.missing ? " addressed" : "";
@@ -852,17 +901,33 @@ function threadHtml(c, t, aim) {
       return e.type === "resolve" || e.type === "reopen" ? stateEventHtml(e) : "";
     })
     .join("");
-  const toggle = resolved ? `<button type="button" class="btn sm" data-cd="thread-reopen" data-do="thread-reopen" ${owner(c)} data-thread="${id}">Open again</button>` : `<button type="button" class="btn sm" data-cd="thread-resolve" data-do="thread-resolve" ${owner(c)} data-thread="${id}">Resolve</button>`;
+  // Rule 611: a mirrored thread does not resolve, so it has no Resolve; an open thread on the whole issue takes the
+  // mark while the page offers it.
+  let toggle = resolved ? `<button type="button" class="btn sm" data-cd="thread-reopen" data-do="thread-reopen" ${owner(c)} data-thread="${id}">Open again</button>` : `<button type="button" class="btn sm" data-cd="thread-resolve" data-do="thread-resolve" ${owner(c)} data-thread="${id}">Resolve</button>`;
+  if (t.mirrored) toggle = "";
+  const mark = !resolved && !t.anchor && mirrors(c) ? `<button type="button" class="btn sm" data-cd="mirror-thread" data-do="mirror-thread" ${owner(c)} data-thread="${id}" title="Make this the mirrored thread: all its messages are posted as comments of this issue's twin">Mirror</button>` : "";
   const reply = rc ? composerHtml(c, key, rc) : resolved ? '<span class="grow"></span>' : `<button type="button" class="reply-fake" data-cd="thread-reply" data-do="thread-reply" ${owner(c)} data-thread="${id}">Write a reply</button>`;
-  return `<div class="${cls}" ${attrs}>${head}${t.outdated ? outdatedHtml(t) : ""}<div class="th-msgs">${events}</div><div class="th-foot${rc ? " has-cmp" : resolved ? " end" : ""}">${reply}${toggle}</div></div>`;
+  return `<div class="${cls}" ${attrs}>${head}${t.outdated ? outdatedHtml(t) : ""}<div class="th-msgs">${events}</div><div class="th-foot${rc ? " has-cmp" : resolved ? " end" : ""}">${reply}${mark}${toggle}</div></div>`;
 }
 
-// A message in the shell of a review's, its time a link to its address, whose click copies it.
+// A message in the shell of a review's, its time a link to its address, whose click copies it. Rule 611: a message
+// of the mirrored thread that holds no address of its comment says that it is not synced, and a message that an
+// edit changed shows its earlier versions, the oldest first, once the reader unfolds them.
 function messageHtml(c, t, e, number, aim) {
   const address = `${href(c.kind, c.name)}/thread/${encodeURIComponent(t.id)}/${number}`;
   const marked = aim && aim.thread === t && aim.message === number ? " addressed" : "";
-  const body = R.renderBody(e.body || "", [], { doc: c.got.path, things: true, assets: true });
-  return messageShell(e, { cls: marked, attrs: ` data-number="${number}"`, when: messageLink(e.at, address, `data-do="message-link" ${owner(c)}`), body });
+  const render = (text) => R.renderBody(text || "", [], { doc: c.got.path, things: true, assets: true });
+  const pending = t.mirrored && !e.comment ? '<span class="lbl comments-notsynced" data-cd="not-synced" title="Not posted as a comment of the twin yet">not synced</span>' : "";
+  return messageShell(e, { cls: marked, attrs: ` data-number="${number}"`, when: messageLink(e.at, address, `data-do="message-link" ${owner(c)}`), after: pending, body: `${render(e.body)}${versionsHtml(c, t, e, render)}` });
+}
+
+function versionsHtml(c, t, e, render) {
+  const earlier = e.versions || [];
+  if (!earlier.length) return "";
+  const key = `${t.id} ${e.id}`;
+  const open = c.versions.has(key);
+  const texts = open ? earlier.map((text, i) => `<div class="comments-version" data-cd="message-version"><span class="comments-version-n">Version ${i + 1}</span>${render(text)}</div>`).join("") : "";
+  return `<div class="comments-versions" data-cd="message-versions"><button type="button" class="comments-versions-btn" data-cd="versions-toggle" data-do="versions-toggle" ${owner(c)} data-message="${esc(key)}" aria-expanded="${open}">${open ? I.down : I.right}Edited: ${esc(plural(earlier.length, "earlier version"))}</button>${texts}</div>`;
 }
 
 // ==== for the views
