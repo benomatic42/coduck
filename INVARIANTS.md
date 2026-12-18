@@ -1383,8 +1383,9 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   (`Run.finish_memberships`): the side it writes is read, the step is taken where that side is not yet as its first
   entry says, and the pair is committed with both sides as the step left them, so that whatever changed since reads as a
   change and is carried by the plan. The twin field is the truth there as everywhere: a step whose local issue is gone,
-  or names another twin than the step by now, is not taken and has failed, so that the pairs cache gets no pair that no
-  field names. Each entry that finishes such a step holds the sync run that wrote it, as for every open step (`run=`
+  or names another twin than the step by now, is not taken, so that the pairs cache gets no pair that no field names:
+  it is ended with a last entry that says `failed`, which is no failure of that sync run, so the sync run can end with
+  0. Each entry that finishes such a step holds the sync run that wrote it, as for every open step (`run=`
   of `Db.note`), also the one that says a request got no answer, after which the step stays open and a round of that
   sync run takes it up under the same step where it writes the same (`Run.unanswered`). So the report of that sync run
   holds a step it finished among what was written, one it left open as a failure, and one it ended as failed not at

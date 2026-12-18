@@ -49,7 +49,7 @@ COMPOSED = "caf\N{LATIN SMALL LETTER E WITH ACUTE}"
 DECOMPOSED = "cafe\N{COMBINING ACUTE ACCENT}"
 CAPITALS = "CAF\N{LATIN CAPITAL LETTER E WITH ACUTE}"
 # The tables of the database in format 1.
-TABLES = ["config_statuses", "configs", "failures", "github_issues", "items", "log", "open_items", "pairs", "reads", "repositories", "runs", "statuses", "waiting"]
+TABLES = ["config_statuses", "configs", "failures", "github_issues", "log", "open_items", "pairs", "reads", "repositories", "runs", "statuses", "waiting"]
 # What holds the lock of a sync run with a transaction open, then commits it, then lets the lock go, each when a line
 # comes on its standard input.
 HOLDER = """
