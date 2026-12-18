@@ -37,7 +37,7 @@ PROGRAMS = ("gh", "herdr")
 GROUPS = (
     ("gh",),
     ("gh", "pr"),
-    # The GitHub sync: the group gh sync.
+    ("gh", "sync"),
     ("herdr",),
     ("herdr", "marks"),
 )
@@ -49,21 +49,25 @@ EQUAL_NAMES = git_config({CLIUSER: "Eva", WEBUSER: "eva"})
 SESSION = "author-session"
 REPOSITORY, HEAD = "owner/lantern", "owner:split-height"
 DESCRIPTIONS = {
-    ("gh",): "Commands that run gh, GitHub's command line program, with the credentials you gave it: the pull requests of repositories on github.com. gh must be on the PATH.",
+    ("gh",): "Commands that run gh, GitHub's command line program, with the credentials you gave it: the pull requests of repositories on github.com, and the GitHub sync, which keeps local issues equal to issues on GitHub. gh must be on the PATH.",
+    ("gh", "sync"): "The GitHub sync keeps a set of local issues equal to a set of issues on GitHub, in both directions, by sync configs. A sync config is a TOML file, registered under a name, that says which local issues, those of a product in CoDuck or those in a folder of Markdown files, are synced with which issues of a repository on GitHub, and how; it never changes once it is registered. Every request to GitHub is one that gh carries with the credentials you gave it.",
     ("herdr",): "Commands that work with herdr, the terminal workspace for coding agents: the marks of each session's open reviews in herdr's sidebar and under its chat, and the discussion of one thread of a review in a new tab. herdr must be on the PATH or named by HERDR_BIN_PATH.",
 }
 ONE_LINES = {
-    (): {"gh": "work with pull requests on GitHub through gh", "herdr": "show reviews in herdr and discuss a thread in a new tab"},
+    (): {"gh": "work with pull requests and issues on GitHub through gh", "herdr": "show reviews in herdr and discuss a thread in a new tab"},
+    ("gh",): {"pr": "check out, link and watch pull requests", "sync": "keep local issues equal to issues on GitHub"},
     ("gh", "pr"): {"checkout": "check out a pull request with gh and open its review", "link": "print the address that opens a pull request filled in", "watch": "say how a branch's pull request stands, or wait for news on it"},
-    # The one lines of the commands of coduck gh sync, all in the entry of their one group, in the order of its help.
+    # The one lines of the commands of coduck gh sync, in the order of its help.
     ("gh", "sync"): {
         # The GitHub sync: setup.
-        # The GitHub sync: new, list and show.
+        "new": "register a sync config",
+        "list": "list the sync configs",
+        "show": "show a sync config as it was registered",
         # The GitHub sync: plan and run.
         # The GitHub sync: watch.
         # The GitHub sync: status, diff, take and retry.
         # The GitHub sync: log.
-        # The GitHub sync: retire.
+        "retire": "end a sync config",
     },
     ("herdr",): {"discuss": "discuss one thread in a new tab of herdr"},
     ("herdr", "marks"): {"watch": "keep the marks of the reviews in herdr current", "once": "set the marks once", "line": "print the reviews of a session for its status line"},

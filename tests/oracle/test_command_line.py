@@ -27,6 +27,7 @@ import pytest
 import commandcases as cc
 import entrycases as ec
 import ghfixtures as gh
+import ghsyncfixtures as gy
 import gitfixtures as g
 import gitstarts as gs
 import joinfixtures as jf
@@ -676,7 +677,8 @@ def test_every_command_that_prints_a_thing_takes_j_and_prints_json(repo, coduck,
     server.new_thread(name, path="notes.txt", side="new", lines=(1, 1), commit=g.head(repo.worktree), body="Why alpha?")
     for folder, thing in (("issues", ISSUE), ("projects", PROJECT)):
         server.new_comment(folder, thing, "Which remote?")
-    named = {("issue", "show"): (ISSUE,), ("issue", "comments"): (ISSUE,), ("project", "show"): (PROJECT,), ("project", "comments"): (PROJECT,), ("product", "show"): (PRODUCT,)}
+    gy.kept("notes", gy.files_config(tmp_path / "issue-files"))
+    named = {("issue", "show"): (ISSUE,), ("issue", "comments"): (ISSUE,), ("project", "show"): (PROJECT,), ("project", "comments"): (PROJECT,), ("product", "show"): (PRODUCT,), ("gh", "sync", "show"): ("notes",)}
 
     ran = {words: coduck(repo.worktree, *words, "-j", *named.get(words, ())) for words in cc.READS}
     plain = {words: coduck(repo.worktree, *words, *named.get(words, ())) for words in (("state", "list"), ("state", "remote", "show"))}

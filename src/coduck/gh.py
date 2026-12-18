@@ -1,9 +1,11 @@
 """The integration with gh, GitHub's command line program, rules 525 to 529 and 547 to 550: coduck gh pr checkout
 runs gh pr checkout as the user typed it and opens the review of the pull request it checked out, rules 450 to 455;
 coduck gh pr link prints the address of GitHub's form for a new pull request, filled in, and runs no gh; coduck gh pr
-watch reads how the pull request of a branch stands through gh pr list and gh pr view and waits for news on it. It is
-the one module that runs gh, always as the user's own gh with the user's environment, and only the command reaches
-it, rule 468: nothing of the server imports it. Of what gh prints, only the JSON of gh pr view and gh pr list is read."""
+watch reads how the pull request of a branch stands through gh pr list and gh pr view and waits for news on it; and
+api carries one request to GitHub's API through gh api, the one way the GitHub sync reaches GitHub, rules 580 and
+685. It is the one module that runs gh, always as the user's own gh with the user's environment, and only the command
+reaches it, rule 468: nothing of the server imports it. Of what gh prints, only the JSON of gh pr view and gh pr list
+is read, and of gh api the answer it prints with its option -i: the status line, the headers and the body."""
 
 from __future__ import annotations
 
@@ -41,6 +43,10 @@ LOOK_SECONDS = 120
 FAILURES = 5
 INTERRUPTED = 130
 LISTED = 200
+# Seconds gh api may run before it is stopped with its group, read from the module each time it runs.
+API_SECONDS = 60
+# The status line of an answer as gh api prints it with its option -i, wherever it stands in what gh printed.
+STATUS_LINE = re.compile(rb"^HTTP/[0-9.]+ ([0-9]{3})(?:[ \t][^\r\n]*)?\r?$", re.MULTILINE)
 # The fields a look asks of gh pr list and gh pr view, each with the kinds of value it may hold.
 NOTHING = type(None)
 LIST_FIELDS = {"number": int, "state": str, "headRepositoryOwner": (dict, NOTHING)}
@@ -73,6 +79,46 @@ class ApiAnswer:
 class Unreached(Exception):
     """A request to GitHub's API that got no answer: gh could not run, printed no status line or ran out of time. It
     is a failure that goes away."""
+
+
+def api(method: str, path: str, body: object | None = None, headers: Mapping[str, str] | None = None) -> ApiAnswer:
+    """Rule 685: one request to GitHub's API, carried by the user's own gh with the user's environment: gh api with
+    its option -i, the method, each header, and the body as JSON on standard input, stopped with its group after
+    API_SECONDS. It answers what GitHub answered whatever gh ends with, since gh ends with 1 for an answer of 304
+    and for one of 400 or more and prints the answer all the same. A gh that cannot run, runs out of its time or
+    prints no status line got no answer, which fails as Unreached, in gh's own words where it has any."""
+    named = [part for name, value in (headers or {}).items() for part in ("-H", f"{name}: {value}")]
+    given = None if body is None else json.dumps(body).encode()
+    try:
+        proc = git.bounded(["gh", "api", "-i", "-X", method, *named, *([] if given is None else ["--input", "-"]), path], "api", None, given, dict(os.environ), API_SECONDS, None)
+    except git.Stopped:
+        raise Unreached(f"gh api could not run: it did not end within {API_SECONDS:g} seconds, so it was stopped") from None
+    except OSError as error:
+        raise Unreached(f"gh api could not run: {error}") from None
+    answer = answered(proc.stdout)
+    if answer is None:
+        raise Unreached(f"gh api got no answer: {proc.stderr.decode(errors='replace').strip() or proc.stdout.decode(errors='replace').strip()[:500] or f'it exited with {proc.returncode} and printed nothing'}")
+    return answer
+
+
+def answered(printed: bytes) -> ApiAnswer | None:
+    """The answer in what gh api printed with its option -i: the status of the first status line, the headers after
+    it up to an empty line, their names in lower case and one given twice joined with a comma, and of what follows
+    the JSON, the text itself where it is no JSON, and None where nothing follows. None where no line is a status
+    line."""
+    found = STATUS_LINE.search(printed)
+    if found is None:
+        return None
+    lines = printed[found.end() :].removeprefix(b"\n").split(b"\n")
+    headers: dict[str, str] = {}
+    while lines and lines[0].strip():
+        name, _, value = lines.pop(0).decode(errors="replace").partition(":")
+        headers[name.strip().lower()] = ", ".join(part for part in (headers.get(name.strip().lower()), value.strip()) if part)
+    text = b"\n".join(lines[1:]).decode(errors="replace").strip()
+    try:
+        return ApiAnswer(int(found[1]), headers, json.loads(text) if text else None)
+    except ValueError:
+        return ApiAnswer(int(found[1]), headers, text)
 
 
 def gh_on_path(words: tuple[str, ...]) -> None:

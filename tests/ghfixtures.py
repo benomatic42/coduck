@@ -8,17 +8,30 @@ them while a watch waits; and ends with 64 for anything else. Beside it: a folde
 nothing else, so that the PATH of a command under test leads to no other gh, nor to anything but git; and the child
 Python in which a test of the wait runs the command.
 
+For gh api the stand-in runs tests/ghapi.py by its path, the stand-in for GitHub, rule 697, which answers the
+requests the GitHub sync sends and no other from what it keeps in github.json beside the stand-in. GitHub is the
+side of the test of it: it makes repositories, issues, comments and GitHub Projects there, changes them as a
+colleague does, reads what the stand-in holds and the requests that came, and has a request refused or the command
+killed at one. After every test, each request that came is one the GitHub sync may send, rules 686, 687 and 697.
+syncing gives the child Python in which a test runs a command of the GitHub sync with no pause after a write.
+
 The one test file besides gitfixtures.py where long options may appear, and only in the arguments of gh and git.
 """
 
 from __future__ import annotations
 
+import copy
 import json
 import os
+import re
 import shutil
 import sys
+from collections.abc import Generator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+
+import ghapi
 
 # What the stand-in ends with for anything it does not answer, as a program ends on a wrong use.
 UNKNOWN = 64
@@ -42,6 +55,17 @@ FLAG_ERROR = 1
 CHECKOUT_HELP = "Check out a pull request in git\n\nUSAGE\n  gh pr checkout [<number> | <url> | <branch>] [flags]\n"
 # The child Python of a test of the wait, rule 529: the command as cli.main runs it, with one second between two looks.
 WATCHING = "import sys\nfrom coduck import cli, gh\ngh.LOOK_SECONDS = 1\nsys.exit(cli.main(sys.argv[1:]))\n"
+# The child Python of a test of the GitHub sync: the command as cli.main runs it, with no pause after a write to
+# GitHub and no wait before a create in doubt is looked up.
+SYNCING = "import sys\nfrom coduck import cli, syncrun\nsyncrun.WRITE_PAUSE = 0\nsyncrun.DOUBT_SECONDS = 0\nsys.exit(cli.main(sys.argv[1:]))\n"
+# The login the stand-in for GitHub runs as, and the scopes it says gh has.
+LOGIN = ghapi.LOGIN
+SCOPES = ghapi.SCOPES
+# The file of the stand-in for GitHub, which the stand-in for gh runs by its path.
+API = Path(__file__).with_name("ghapi.py")
+# The requests that take something away which the GitHub sync may send, rule 686: a label of an issue, and
+# assignees of one.
+REMOVALS = re.compile(r"repos/[^/]+/[^/]+/issues/[0-9]+/(labels/[^/]+|assignees)")
 
 # The stand-in runs Python without its site, so that it starts fast and imports nothing of the tests' packages.
 STANDIN = """#!{python} -sS
@@ -63,7 +87,13 @@ def unread():
 args = sys.argv[1:]
 named = {{name: value for name, value in os.environ.items() if name.startswith(("GH_", "GITHUB_"))}}
 with open({log!r}, "a") as log:
-    log.write(json.dumps({{"args": args, "cwd": os.getcwd(), "env": named, "stdin": unread()}}) + "\\n")
+    log.write(json.dumps({{"args": args, "cwd": os.getcwd(), "env": named, "stdin": None if args[:1] == ["api"] else unread()}}) + "\\n")
+if args[:1] == ["api"]:
+    import runpy
+
+    sys.argv = [{api!r}, {folder!r}, *args[1:]]
+    runpy.run_path({api!r}, run_name="__main__")
+    sys.exit({unknown})
 with open({scenario!r}) as kept:
     scenario = json.load(kept)
 
@@ -337,6 +367,7 @@ def stand_in(folder: Path, checkout: Checkout | None = None, view: View | None =
             checkout_help=CHECKOUT_HELP,
             listed=str(made.listed),
             folder=str(made.folder),
+            api=str(API),
         )
     )
     made.program.chmod(0o755)
@@ -365,3 +396,223 @@ def asked_fields(args: list[str]) -> list[str] | None:
     if len(given) == 1 and given[0].startswith(f"{JSON}="):
         return given[0].partition("=")[2].split(",")
     return None
+
+
+def syncing(*args: object) -> list[str]:
+    """The command line of the child Python in which a test of the GitHub sync runs coduck with the arguments given:
+    no pause after a write to GitHub, and no wait before a create in doubt is looked up."""
+    return [sys.executable, "-c", SYNCING, *map(str, args)]
+
+
+@dataclass(frozen=True)
+class Request:
+    """One request the stand-in for GitHub answered: its method, its path without the query, the query, the headers
+    with their names in lower case, the JSON of its body, what the stand-in took it for (`op`, unknown for a request
+    the GitHub sync does not send), the address of the issue it names, the status answered, and when the stand-in
+    answered it, by the clock of the machine."""
+
+    method: str
+    path: str
+    query: dict[str, str]
+    headers: dict[str, str]
+    body: object
+    op: str
+    address: str | None
+    status: int
+    at: float
+
+
+# Every GitHub a test made and that was not checked yet, for the check after the test.
+MADE: list[GitHub] = []
+
+
+class GitHub:
+    """The side of the test of the stand-in for GitHub in the folder of a stand-in for gh: what GitHub holds there,
+    made and changed through the functions of tests/ghapi.py under its lock, so that a test may change it while a
+    command runs."""
+
+    def __init__(self, folder: Path) -> None:
+        self.folder = folder
+        # A test that sends a request the GitHub sync may not send, to see it refused, says so here.
+        self.on_purpose = False
+        folder.mkdir(parents=True, exist_ok=True)
+        with self.changing():
+            pass
+        MADE.append(self)
+
+    @contextmanager
+    def changing(self) -> Generator[dict]:
+        """What the stand-in holds, read under its lock and written back as the block left it."""
+        with ghapi.held(str(self.folder)):
+            hub = ghapi.load(str(self.folder))
+            yield hub
+            ghapi.save(str(self.folder), hub)
+
+    def account(self, login: str = LOGIN, scopes: str | None = SCOPES) -> None:
+        """The login gh runs as and the scopes its answers name, none for a login whose answers name no scopes."""
+        with self.changing() as hub:
+            hub["login"], hub["scopes"] = login, scopes
+
+    def clock(self, when: str) -> None:
+        """Sets the stand-in's clock, which moves on from there and never runs behind the machine's."""
+        with self.changing() as hub:
+            hub["clock"] = int(ghapi.seconds(when))
+
+    def repo(self, name: str, statuses: bool | Sequence[str] = True, private: bool = True, permission: str = "admin", labels_created: bool = True, assignable: Sequence[str] = (LOGIN,), milestones: Sequence[str] = ()) -> None:
+        """A repository: with the eight issue statuses, none, or those named; with the right of the login on it,
+        read, triage, write, maintain or admin; whether a label it lacks is created on first use; the logins that
+        can be assigned; and its milestones by their titles, numbered from 1."""
+        with self.changing() as hub:
+            ghapi.make_repo(hub, name, statuses, private, permission, labels_created, assignable, milestones)
+
+    def issue(self, repo: str, title: str, body: str = "", status: str | None = None, state: str = "open", labels: Sequence[str] = (), assignees: Sequence[str] = (), milestone: str | None = None, author: str = LOGIN) -> str:
+        """An issue as someone made it on GitHub; answers its address. In a repository with issue statuses it is in
+        Backlog, in the issue status named, or in none for an empty name; state is open, closed, or closed with
+        its reason after a colon, as closed:not_planned."""
+        with self.changing() as hub:
+            return ghapi.make_issue(hub, repo, title, body, status, state, labels, assignees, milestone, author)
+
+    def pull_request(self, repo: str, title: str = "A pull request") -> str:
+        """A pull request, which the lists of the repository's issues hold as one; answers its address."""
+        with self.changing() as hub:
+            return ghapi.make_issue(hub, repo, title, pull_request=True)
+
+    def edit(self, address: str, **changes: object) -> None:
+        """Changes an issue as a colleague does, which moves its update time and its tag: `status` by the name of an
+        issue status, or None for none; `state` as issue takes it; `title`, `body`, `labels`, `assignees` and
+        `milestone`, its title, as given; and `created_at` and `updated_at` as GitHub writes a time, for an issue
+        made or last changed long ago, whose update time then stays as given."""
+        with self.changing() as hub:
+            ghapi.edit_issue(hub, address, changes)
+
+    def comment(self, address: str, body: str, by: str = LOGIN) -> int:
+        """A comment on the issue by the login; answers its id."""
+        with self.changing() as hub:
+            return ghapi.add_comment(hub, address, body, by)["id"]
+
+    def edit_comment(self, number: int, body: str) -> None:
+        with self.changing() as hub:
+            ghapi.edit_comment(hub, number, body)
+
+    def delete_comment(self, number: int) -> None:
+        with self.changing() as hub:
+            ghapi.delete_comment(hub, number)
+
+    def transfer(self, address: str, repo: str, raw: bool = False) -> str:
+        """Moves the issue to another repository; answers its new address. A read of the old address by its number
+        then answers the issue at its new place, as gh gives it after following GitHub, or with raw the 301 itself."""
+        with self.changing() as hub:
+            return ghapi.transfer(hub, address, repo, raw)
+
+    def delete(self, address: str) -> None:
+        """Deletes the issue: a read by its number answers 410, and no list and no GitHub Project holds it."""
+        with self.changing() as hub:
+            ghapi.delete_issue(hub, address)
+
+    def hide(self, repo: str) -> None:
+        """Takes the repository out of reach of the login: every request under it is answered 404."""
+        with self.changing() as hub:
+            hub["repos"][repo]["hidden"] = True
+
+    def add_status(self, repo: str, name: str, category: str) -> str:
+        """One more issue status of the repository; answers its node id."""
+        with self.changing() as hub:
+            return ghapi.add_status(hub, repo, name, category)
+
+    def rename_status(self, repo: str, name: str, to: str) -> None:
+        with self.changing() as hub:
+            ghapi.status_named(hub["repos"][repo], name)["name"] = to
+
+    def project(self, spec: str, title: str, can_update: bool = True) -> str:
+        """A GitHub Project, named as a sync config names one; answers its node id."""
+        with self.changing() as hub:
+            return ghapi.make_project(hub, spec, title, can_update)
+
+    def item(self, spec: str, address: str, archived: bool = False) -> str:
+        """An item of the GitHub Project for the issue or the pull request at the address; answers its id."""
+        with self.changing() as hub:
+            return ghapi.make_item(hub, spec, address, archived)
+
+    def draft(self, spec: str) -> str:
+        """A draft among the items of the GitHub Project; answers its id."""
+        with self.changing() as hub:
+            return ghapi.make_item(hub, spec, None, False)
+
+    def state_of(self, address: str) -> dict:
+        """The issue as the stand-in holds it, with its issue status by its name under `status`, its labels and
+        assignees sorted, and its comments."""
+        with self.changing() as hub:
+            issue = copy.deepcopy(hub["issues"][address])
+            named = {one["id"]: one["name"] for one in hub["repos"][issue["repo"]]["statuses"]}
+        return issue | {"status": named.get(issue["status"]), "labels": sorted(issue["labels"]), "assignees": sorted(issue["assignees"])}
+
+    def items_of(self, spec: str) -> list[dict]:
+        """The items of the GitHub Project as the stand-in holds them, archived ones too."""
+        with self.changing() as hub:
+            return copy.deepcopy(hub["projects"][spec]["items"])
+
+    def holds(self) -> dict:
+        """Everything a write can change: the repositories, the issues and the GitHub Projects, without the clock
+        and the count of the requests left, which every request moves."""
+        with self.changing() as hub:
+            return copy.deepcopy({key: hub[key] for key in ("repos", "issues", "projects")})
+
+    def requests(self) -> list[Request]:
+        """Every request the stand-in answered, in the order they came."""
+        with ghapi.held(str(self.folder)):
+            return [Request(**found) for found in ghapi.noted(str(self.folder))]
+
+    def remaining(self) -> int:
+        """How many requests GitHub says are left in the hour."""
+        with self.changing() as hub:
+            return hub["remaining"]
+
+    def refuse(self, match: str | Mapping[str, object], status: int, body: object, times: int = 1) -> None:
+        """Has the next requests that fit answered with the status and the body, a text standing for a message, and
+        nothing changed: a request fits by what the stand-in takes it for, as `update`, or by every field of a
+        Request that the mapping names, a `body` there by each of its fields that the mapping names. A status of 0
+        is a gh that could not reach GitHub: it prints no answer."""
+        rule = {"match": matching(match), "status": status, "body": {"message": body} if isinstance(body, str) and status else body, "times": times}
+        with self.changing() as hub:
+            hub["refusals"].append(rule)
+
+    def cut(self, match: str | Mapping[str, object], when: str) -> None:
+        """Has the stand-in kill the command that sent the next request that fits, with SIGKILL: before, so that the
+        request never reached GitHub, or after GitHub took it and before the command read the answer."""
+        assert when in ("before", "after")
+        with self.changing() as hub:
+            hub["cuts"].append({"match": matching(match), "when": when, "times": 1})
+
+    def lag(self, count: int) -> None:
+        """From now on, a new issue is missing from the next count lists of its repository."""
+        with self.changing() as hub:
+            hub["lag"] = count
+
+    def unsent(self) -> list[str]:
+        """Rules 686, 687 and 697: each request that came and that the GitHub sync may not send, with why."""
+        return [f"{one.method} {one.path}: {why}" for one in self.requests() if (why := forbidden(one)) is not None]
+
+
+def matching(match: str | Mapping[str, object]) -> dict:
+    return {"op": match} if isinstance(match, str) else dict(match)
+
+
+def forbidden(request: Request) -> str | None:
+    """Why the GitHub sync may not send a request, None where it may: it is none of the requests it sends, rule 697;
+    it deletes something other than a label or assignees of an issue, rule 686; or it asks GraphQL to delete an item,
+    an issue or a comment, or to transfer an issue, rules 686 and 687."""
+    if request.op == "unknown":
+        return "it is none of the requests the GitHub sync sends"
+    if request.method == "DELETE" and REMOVALS.fullmatch(request.path) is None:
+        return "it deletes something other than a label or assignees of an issue"
+    asked = request.body.get("query", "") if request.path == "graphql" and isinstance(request.body, dict) else ""
+    named = [word for word in ghapi.FORBIDDEN if word in str(asked)]
+    return f"it asks GraphQL for {named[0]}" if named else None
+
+
+def checked() -> None:
+    """After a test: every request that came to a stand-in for GitHub the test made is one the GitHub sync may send,
+    but where the test said it sends another on purpose."""
+    made, MADE[:] = list(MADE), []
+    found = [line for github in made if not github.on_purpose and github.folder.is_dir() for line in github.unsent()]
+    assert found == [], "the stand-in for GitHub got requests the GitHub sync may not send"

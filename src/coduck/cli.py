@@ -35,7 +35,7 @@ from coduck import (
     runs,
     server,
     state,
-    synccommands,  # noqa: F401
+    synccommands,
     upgrade,
     watch,
     wrappers,
@@ -2354,12 +2354,16 @@ GROUPS = {
         "An action is held back when the remote of the state repository has not taken it in and it could not land on what came in. It stays in the log of actions of this machine until it is tried again and lands, or is dropped.",
     ),
     ("gh",): (
-        "work with pull requests on GitHub through gh",
-        "Commands that run gh, GitHub's command line program, with the credentials you gave it: the pull requests of repositories on github.com. gh must be on the PATH.",
+        "work with pull requests and issues on GitHub through gh",
+        "Commands that run gh, GitHub's command line program, with the credentials you gave it: the pull requests of repositories on github.com, and the GitHub sync, which keeps local issues equal to issues on GitHub. gh must be on the PATH.",
     ),
     ("gh", "pr"): (
         "check out, link and watch pull requests",
         "A pull request of a repository on github.com, checked out and read through gh, or opened by the address of GitHub's form, which needs no gh.",
+    ),
+    ("gh", "sync"): (
+        "keep local issues equal to issues on GitHub",
+        "The GitHub sync keeps a set of local issues equal to a set of issues on GitHub, in both directions, by sync configs. A sync config is a TOML file, registered under a name, that says which local issues, those of a product in CoDuck or those in a folder of Markdown files, are synced with which issues of a repository on GitHub, and how; it never changes once it is registered. Every request to GitHub is one that gh carries with the credentials you gave it.",
     ),
     ("herdr",): (
         "show reviews in herdr and discuss a thread in a new tab",
@@ -2481,14 +2485,18 @@ COMMANDS = (
     ),
     Command(("gh", "pr", "link"), "print the address that opens a pull request filled in", gh_link_arguments, gh_link_command, names=False, recovers=False, usage=gh_link_usage),
     Command(("gh", "pr", "watch"), "say how a branch's pull request stands, or wait for news on it", gh_watch_arguments, gh_watch_command, names=False, loop=True, recovers=False, first=gh.gh_on_path, usage=gh_watch_usage),
-    # The rows of the commands of coduck gh sync, in the order of its help.
+    # The rows of the commands of coduck gh sync, in the order of its help. None runs the recovery of the log of
+    # actions as it starts: a sync config for files reads and writes no state repository, rule 720, and what reads the
+    # state repository of a sync config for CoDuck runs that recovery itself.
     # The GitHub sync: setup.
-    # The GitHub sync: new, list and show.
+    Command(("gh", "sync", "new"), "register a sync config", synccommands.new_arguments, synccommands.new_command, recovers=False, first=gh.gh_on_path),
+    Command(("gh", "sync", "list"), "list the sync configs", synccommands.list_arguments, synccommands.list_command, names=False, recovers=False),
+    Command(("gh", "sync", "show"), "show a sync config as it was registered", synccommands.show_arguments, synccommands.show_command, names=False, recovers=False),
     # The GitHub sync: plan and run.
     # The GitHub sync: watch.
     # The GitHub sync: status, diff, take and retry.
     # The GitHub sync: log.
-    # The GitHub sync: retire.
+    Command(("gh", "sync", "retire"), "end a sync config", synccommands.retire_arguments, synccommands.retire_command, names=False, recovers=False),
     Command(("herdr", "marks", "watch"), "keep the marks of the reviews in herdr current", partial(herdr_marks_arguments, True), herdr_watch_command, names=False, loop=True, recovers=False, first=herdr.herdr_on_path),
     Command(("herdr", "marks", "once"), "set the marks once", partial(herdr_marks_arguments, False), herdr_once_command, names=False, recovers=False, first=herdr.herdr_on_path),
     Command(("herdr", "marks", "line"), "print the reviews of a session for its status line", herdr_line_arguments, herdr_line_command, names=False, recovers=False),

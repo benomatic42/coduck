@@ -774,10 +774,11 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   for the user and reads CoDuck as the page and the command do, so nothing the server, the stored state or any other
   command does depends on whether that program is installed. An integration may have more modules beside that one,
   as the GitHub sync has beside `gh.py`: they take no dependency either, start no program of their own, and reach
-  the integration's program through the module named after it alone (rule 580, under "The GitHub sync"). No module
-  the server imports reaches either, or a module of the GitHub sync (rules 548 and 581, `tests/test_seam.py`). A
-  command that runs its program refuses without it, exit 1, after its own usage errors, exit 2, and before anything
-  else (rule 549); `gh pr link` and `herdr marks line` run none and need none.
+  the integration's program through the module named after it alone (rule 580, under "The GitHub sync"), for gh
+  through `gh.api`, one request to GitHub's API that `gh api` carries, read from what gh printed whatever gh ends
+  with. No module the server imports reaches either, or a module of the GitHub sync (rules 548 and 581,
+  `tests/test_seam.py`). A command that runs its program refuses without it, exit 1, after its own usage errors,
+  exit 2, and before anything else (rule 549); `gh pr link` and `herdr marks line` run none and need none.
   `gh pr link`, `gh pr watch` and the three commands
   of `herdr marks` read no state repository and no screen name and run with `recovers=False`, so that a status line
   that runs `herdr marks line` at each refresh never takes the lock of the log (rule 550). What the integration with
@@ -906,6 +907,82 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   below the line of the title, or below the header where there is no heading of level one, without the blank lines
   at its two ends and with its line ends made equal, the blanks at the end of a line kept. `git.merge_texts` merges
   such texts by lines in a folder of the system's temporary folder and reads no repository.
+- What the GitHub sync keeps on a machine lives in `gh-sync/` of the state folder (`syncdb.home`), the machine's as
+  the folders of runs are and of no state repository, whichever is current and whether there is one (rule 675): one
+  SQLite database, `sync.db`, for every sync config and every local issue store, which `syncdb.Db` alone opens, and
+  beside it the sync configs as registered, `configs/NAME.toml`, the lock of a sync run, `lock`, and the folder of
+  open items, `open/NAME/`. `syncdb.py` runs no program, reads no state repository and loads no module that reads one,
+  so that a user who syncs files needs neither a state repository nor git for it. No backup, upgrade or migration
+  takes or touches that folder (rule 676): `coduck state backup`, the backup that `coduck upgrade` takes, which is the
+  same function, and `deploy/backup.sh` copy named files of the folder of a state repository alone, and nothing backs
+  the database up. Losing it is accepted and costs the sync log, the sync bases, the choices not written yet with the
+  time up to which each sync config read GitHub, and the pair of a file whose twin field cannot be read;
+  `deploy/install.md` says so. The database has a format, its `user_version`, `syncdb.FORMAT`, 1 today: opening it
+  brings an older one to this format step by step in one transaction (`syncdb.STEPS`), with no command of the user's,
+  and refuses a newer one, which it leaves as it is. A change to what the database holds is a new step and a new
+  format, never a change of a step that was released, and a new format of a sync config brings the registered ones
+  along as such a step does, since nothing else migrates what the GitHub sync keeps. Whoever makes or raises the
+  database holds an `fcntl` lock on its folder meanwhile, since SQLite fails the change to a write ahead log at once
+  where two processes make it; a database that stands takes no lock. It keeps a write ahead log, so that a writer
+  never keeps a reader out. The sync log, its table `log`, only grows (rule 677): triggers refuse every UPDATE and
+  DELETE on it, for any connection; a step is the entries that share its `step_id`, the largest so far plus one;
+  `begin` writes the first entry and `note` each next one, which repeats what the last one held but for what it is
+  given; and what became of a step is read from its last entry, a step being open while that says neither `done` nor
+  `failed`. Since no entry ever leaves the log, it holds no text: `begin` and `note` keep a value of the sync
+  attribute `text` as the number of its lines and its digest, as `syncvalues.described` gives them. Writes of several
+  tables that must hold together, as the entry that says a step is done and the pair it leaves, are made inside one
+  `Db.transaction()`, of which every writing method called inside is a part. One sync run goes at a time on a machine
+  (rule 678), through `syncdb.lock`, an `fcntl` lock on `lock`, which holds nothing and which the thread that holds it
+  takes again; a command that only reads takes no lock and reads what was committed, also while a sync run has a
+  transaction open. The issue statuses of each repository are kept as they were last listed, with id, number, name and
+  category (rule 679), and a sync config stays bound, in `config_statuses`, to the id that the name of a status had
+  when it was first read: at registration for the repository it names, and through `bind` for another one when a sync
+  run first meets it, which never replaces a binding that exists. A registered sync config never changes (rule 627):
+  `register` refuses a name that exists, retired or not, and writes the file before the row, inside the row's
+  transaction, so that a stop leaves no row without its file, and `config` refuses a sync config whose file is gone or
+  no longer has the digest it was registered with.
+- Every request of the GitHub sync is one call of `gh.api` (rule 685): `gh api` with its option `-i`, the method,
+  each header and the body as JSON on standard input, run as the user's own gh with the user's environment and
+  stopped with its group after `API_SECONDS`. It answers what GitHub answered, the status of the status line, the
+  headers and the body, whatever gh ends with, since gh ends with 1 for an answer of 304 and for one of 400 or more
+  and prints the answer all the same; only a gh that could not run, ran out of its time or printed no status line
+  got no answer (`Unreached`). `syncgithub.GitHub` builds every request and reads every answer, and sends nothing
+  but the requests its methods name (rule 697). None deletes an issue, a comment or an item of a GitHub Project,
+  the only removals being those of a label and of assignees of an issue, and none transfers an issue (rules 686 and
+  687). Labels and assignees go as additions and removals and never in an update (rule 695). A create names no
+  issue status and no state, an issue status is written by its node id in a request of its own, and one of the
+  category duplicate is refused before it is sent (rule 696). That list of requests is kept twice, built in
+  `syncgithub.py` and answered in `tests/ghapi.py`, which answers anything else 400 and notes it as unknown; after
+  every test, each request that came to a stand-in for GitHub must be one the sync may send (`ghfixtures.checked`).
+  Change the two together, and give a new request its place in both.
+- A request that fails is `Passing` where the failure goes away by itself, a gh that got no answer, a status of
+  500 or more, 429, and a 403 or an error of GraphQL that names a rate limit, and a `Refusal` with the status and
+  GitHub's words for any other. An answer that a method reads is neither: the 304 of a tag (`changed`, `issue`),
+  the 301, 403, 404 and 410 of a read by number, which `issue` answers as `moved`, `unreadable` and `gone` (rules
+  688 to 690), and the 404 of a login that cannot be assigned. A transfer shows as a 301 or, since gh follows
+  GitHub, as an issue of another repository than the one asked for. The state of an issue on GitHub is the node id
+  of its issue status, which GitHub's GraphQL API names, while the answer for an issue names it by a number or a
+  name: `GitHub` keeps the issue statuses of each repository, which `known` seeds, reads them the first time an
+  issue names one and once more for each one the list lacks, and gives what it read anew with `listed` (rule 679);
+  an issue without an issue status has a word of `syncvalues.PLAIN`. `paced` wraps the call so that the request
+  after a write starts no sooner than the pause, a query of GraphQL being no write (rule 694); `syncgithub.py`
+  stands before `syncrun.py` in the order, so the pause comes as a function and no constant is imported.
+- A sync config is registered by `syncrun.register` alone (rules 715 to 721), which `coduck gh sync new` runs. Its
+  checks are `syncrun.registration`, which writes nothing anywhere, so that whatever registers a sync config runs
+  the same checks first: it makes every check that asks GitHub nothing before its first request and sends requests
+  that read alone (the login, the repository, its issue statuses). `register` changes the database only once every
+  check held and a public repository was agreed to, in one transaction, so that a refused
+  registration leaves nothing registered and a registration writes nothing to either side. It creates no product
+  and no repository. It registers a sync config for CoDuck under the state repository that is current then, read
+  after the recovery of its log of actions, which no row of `coduck gh sync` runs as it starts (`recovers=False`),
+  and a sync config for files without reading or writing a state repository, its screen names among them (rule
+  720), so that a machine with no state repository, or with a `current` that names none, syncs files. The name of
+  a sync config is the name of its file in `configs/`, so `register` holds it to the form of the name of a state
+  repository before anything else. A command that plans or makes a sync run takes its sync config from
+  `syncrun.active`, which refuses a name that is not registered and a sync config that is retired (rule 724);
+  retiring keeps the pairs and the sync log. `gh sync list`, `gh sync show` and `gh sync retire` run no gh, read no
+  screen name and take no lock, so that they work while a sync run goes (rule 725), and every command of
+  `coduck gh sync` but `run`, `status` and `watch` ends with 0, 1 or 2 (rule 726).
 
 ## `coduck upgrade`
 
