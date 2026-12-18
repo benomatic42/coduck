@@ -502,6 +502,36 @@ def test_the_sync_log_prints_what_stays_local_in_words_of_its_own(sync, isolated
     assert [(one["attribute"], one["from"], one["to"]) for one in as_json if one["step"] == STAYS] == [("assignees", ["bob", "carol"], None), ("milestone", "2.0", None), ("assignees", ["bob"], None)]
 
 
+def test_the_report_of_a_sync_run_names_what_stays_local(sync, isolated, tmp_path):
+    """Rule 638, with 781 and 782: a sync run reports a value that stays local, once. Its report holds, in
+    `stays_local`, each entry stays-local that this sync run wrote, with the local issue, its twin, the sync
+    attribute and the values, the assignees and a milestone alike, and the text of the report a line `stays local`
+    for each. A sync run that wrote no such entry names none, so the next one is silent until a value changed. What
+    stays local is no open item and no failure, and the sync run ends with 0."""
+    sync.github.repo(REPO)
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents", assignees=["bob", "carol"], milestone="2.0"), "2-sort-by-date": issue("Sort by date", assignees=["bob"])})
+    first, second = f"{REPO}#1", f"{REPO}#2"
+
+    found = report(sync, tmp_path)
+    quiet = report(sync, tmp_path)
+    edited(store, "2-sort-by-date", issue("Sort by date", assignees=["dave", "erin"], milestone="2.1", twin=second))
+    said = sync.run(tmp_path, "gh", "sync", "run", "-y", NAME)
+
+    assert found["stays_local"] == [
+        {"local": "1-fold-accents", "github": first, "attribute": "assignees", "value": ["bob", "carol"]},
+        {"local": "1-fold-accents", "github": first, "attribute": "milestone", "value": "2.0"},
+        {"local": "2-sort-by-date", "github": second, "attribute": "assignees", "value": ["bob"]},
+    ]
+    assert (found["status"], found["open_items"], found["failures"], found["conflicts"]) == (0, [], [], [])
+    assert (quiet["stays_local"], quiet["status"]) == ([], 0)
+    assert sf.outcome(said) == (
+        0,
+        f"sync run 3 of {NAME}\n  stays local        2-sort-by-date  {second}  assignees: dave, erin\n  stays local        2-sort-by-date  {second}  milestone: 2.1\nNothing is left.\n",
+        "",
+    )
+    assert [one for one in staying() if one[0] == "2-sort-by-date"] == [("2-sort-by-date", second, "assignees", ["bob"]), ("2-sort-by-date", second, "assignees", ["dave", "erin"]), ("2-sort-by-date", second, "milestone", "2.1")]
+
+
 def test_a_twin_in_another_repository_is_asked_about_in_its_own_repository(sync, isolated, tmp_path):
     """Rules 781 and 782: what GitHub can take is asked of the repository a twin is in. A login that can be
     assigned and a milestone that exists in the repository of the sync config, and not in the repository of a

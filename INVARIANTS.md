@@ -1295,8 +1295,8 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   through `Db.transaction`, for which `syncdb.Db` has no method of its own.
 - The GitHub sync sends GitHub no assignee and no milestone that it cannot take (rules 780 to 782): GitHub refuses a
   whole create that names a login it cannot assign, and a whole update that names a milestone the repository lacks.
-  What GitHub can take is asked and never assumed (`syncrun.Checks`): whether a login can be assigned to the issues of
-  a repository, and the milestones of a repository with the number of each, each asked once for a sync run, which
+  What GitHub can take is asked and never assumed (`syncrun.Checks`): whether a login can be assigned to the issues
+  of a repository, and the milestones of a repository with the number of each, each asked once for a sync run, which
   starts with nothing asked (`Sides.anew`), so that the next sync run asks anew, also where one command makes
   several. Only what the sync would send stays local, and what GitHub holds is read as ever. For an assignee the
   answer goes into the attribute value mappings of that repository (`Checks.fitted`, which `Sides.maps` calls): a
@@ -1312,23 +1312,25 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   a sync base that holds what the two sides hold now, so that the plan holds no write, while the pairs cache keeps
   the sync base as it was, also for a file under a new path (`Run.edit`). So a milestone that both sides held and
   GitHub renamed or deleted arrives as any change made there, and one that stays local while GitHub changes the
-  milestone of the twin is a conflict, never a write over that change. A pair with no sync base of its milestone,
-  as one found through its twin field, keeps a milestone that the repository lacks back as well, where its twin
-  holds another or none: it is no conflict while GitHub cannot take the local one, and the conflict of rule 653
-  once the repository has it. The World of a plan holds no pair for one that the plan finds, so the sync run
-  merges such a pair again as the pairs cache holds it since (`Run.merged_again`), and the open items of that
-  merge take the place of those of the plan. What stays local `Run.stay_local` writes as
-  the entry `stays-local` of the sync log: once, and again only after the value changed, which for a milestone it
-  reads from the last entry of the sync log about the milestone of the local issue. It is no open item
-  and no failure, and changes no exit status. The values asked about are the assignees and the milestones of the local
-  issues that a sync run may write, those that have a twin or are in the local sync set (`syncrun.may_send`), for
-  every repository a look meets, so that a twin elsewhere is asked about in its own repository; a command that makes
-  the mappings before its first look, as one that finishes a create, reads the local issues for it. A milestone
-  goes to GitHub by its number (`Checks.number`), which refuses a title the repository lacks and never sends it, and
-  the sync creates no milestone: no request of `syncgithub.py` does. Assignees go as additions and removals (rule
-  695), and an answer that leaves a login out is a step that failed (rule 745). In a sync config for CoDuck the
-  reviewer's name stands for a login (`syncrun.stands_for`), `username` or else the login gh runs as, in the mapping
-  and so in the filter of both sides; for files no name does.
+  milestone of the twin is a conflict, never a write over that change. A pair with no sync base of its milestone, as
+  one found through its twin field, keeps a milestone that the repository lacks back as well, where its twin holds
+  another or none: it is no conflict while GitHub cannot take the local one, and the conflict of rule 653 once the
+  repository has it. The World of a plan holds no pair for one that the plan finds, so the sync run merges such a
+  pair again as the pairs cache holds it since (`Run.merged_again`), and the open items of that merge take the place
+  of those of the plan. What stays local `Run.stay_local` writes as the entry `stays-local` of the sync log: once,
+  and again only after the value changed, which for a milestone it reads from the last entry of the sync log about
+  the milestone of the local issue. The report of a sync run names each such entry that the sync run wrote, in
+  `stays_local` and in a line `stays local` (`syncplan.report_json`, rule 638), whatever its sync attribute, since a
+  report is made from the sync log. It is no open item and no failure, and changes no exit status. The values asked
+  about are the assignees and the milestones of the local issues that a sync run may write, those that have a twin
+  or are in the local sync set (`syncrun.may_send`), for every repository a look meets, so that a twin elsewhere is
+  asked about in its own repository; a command that makes the mappings before its first look, as one that finishes a
+  create, reads the local issues for it. A milestone goes to GitHub by its number (`Checks.number`), which refuses a
+  title the repository lacks and never sends it, and the sync creates no milestone: no request of `syncgithub.py`
+  does. Assignees go as additions and removals (rule 695), and an answer that leaves a login out is a step that
+  failed (rule 745). In a sync config for CoDuck the reviewer's name stands for a login (`syncrun.stands_for`),
+  `username` or else the login gh runs as, in the mapping and so in the filter of both sides; for files no name
+  does.
 
 ## `coduck upgrade`
 

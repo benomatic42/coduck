@@ -675,8 +675,10 @@ def report_json(name: str, run: int, status: int, entries: Sequence[dict], plan:
     or stayed open is a failure. A step that an earlier sync run began holds here only the entries that this one
     finished it with: it is reported where they say done, as a twin that was created, and is a failure where they
     leave it open; where they say that it never happened, it is none, since the plan takes up anew what is left of
-    it. The plan gives what the log does not hold: the files that are no issue files, the open items the sync run
-    left, and how many creates it leaves for a later one."""
+    it. Rule 638: a value that stays local, which the sync log names in an entry `stays-local`, is in the report of
+    the sync run that wrote the entry, whatever its sync attribute. The plan gives what the log does not hold: the
+    files that are no issue files, the open items the sync run left, and how many creates it leaves for a later
+    one."""
     done: dict[str, list[dict]] = {}
     failed: list[dict] = []
     for step in steps_logged(entries):
@@ -702,6 +704,7 @@ def report_json(name: str, run: int, status: int, entries: Sequence[dict], plan:
         "posted": [],
         "received": [],
         "conflicts": listed("conflict", **pair, attribute="attribute"),
+        "stays_local": listed("stays-local", **pair, attribute="attribute", value="before"),
         "left": listed("left", **pair),
         "edits": listed("found", **pair),
         "moved": listed("follow", local="local", **{"from": "before", "to": "after"}),
@@ -807,8 +810,8 @@ MARKS = {"conflict": "C", "waits": "W", "failure": "F", "gone": "G", "not-issue-
 
 def report_lines(report: Mapping, names: Mapping[str, str]) -> list[str]:
     """Rule 751: the report of a sync run as the lines coduck gh sync run prints: what it wrote to each side, what
-    it created, the changes of the pairs cache, what it skipped, what failed, and the open items it left with the
-    folder that holds them."""
+    it created, the conflicts that arose, what stays local, the changes of the pairs cache, what it skipped, what
+    failed, and the open items it left with the folder that holds them."""
 
     def pair(entry: Mapping) -> str:
         return "  ".join(str(one) for one in (entry.get("local"), entry.get("github")) if one is not None)
@@ -819,6 +822,7 @@ def report_lines(report: Mapping, names: Mapping[str, str]) -> list[str]:
     lines += [f"  pushed             {pair(one)}  {change_words(one, names)}" for one in report["pushed"]]
     lines += [f"  pulled             {pair(one)}  {change_words(one, names)}" for one in report["pulled"]]
     lines += [f"  conflict           {pair(one)}  {one['attribute']}" for one in report["conflicts"]]
+    lines += [f"  stays local        {pair(one)}  {one['attribute']}: {value_words(one['attribute'], one['value'], names)}" for one in report["stays_local"]]
     lines += [f"  pair found         {pair(one)}" for one in report["edits"]]
     lines += [f"  twin moved         {one['local']}  from {one['from']} to {one['to']}" for one in report["moved"]]
     lines += [f"  renamed            from {one['from']} to {one['to']}  {one['github']}" for one in report["renamed"]]

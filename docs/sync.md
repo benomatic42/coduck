@@ -426,26 +426,27 @@ and a set of labels is a sorted list.
 - A conflict or a failure does not stop a sync run: every other sync attribute and every other pair is carried.
 
 **The report.** A sync run prints what it did: what it created on each side and where, what it wrote to GitHub
-(`pushed`) and locally (`pulled`), the conflicts it found, the pairs it found in a `twin` field and had not seen,
-the twins it followed to another repository, the files it found under a new path, the pairs it dropped from the
-pairs cache, the pairs that are in no sync set any more, the issues it skipped, the steps that failed or stayed
-open, the files that are no issue files, the open items it left, and how many creates are left. The report is made
-from the sync log, so it holds what the log holds: a text as the number of its lines and its digest. A step that an
-earlier sync run began and this one finished is in the report of this one, as a twin that was created or a write
-that GitHub had taken. One that this sync run found had never happened is no failure: its plan takes up anew what
-is left of it.
+(`pushed`) and locally (`pulled`), the conflicts it found, the assignees and the milestones that stay local because
+GitHub cannot take them, the pairs it found in a `twin` field and had not seen, the twins it followed to another
+repository, the files it found under a new path, the pairs it dropped from the pairs cache, the pairs that are in no
+sync set any more, the issues it skipped, the steps that failed or stayed open, the files that are no issue files,
+the open items it left, and how many creates are left. The report is made from the sync log, so it holds what the
+log holds: a text as the number of its lines and its digest. A step that an earlier sync run began and this one
+finished is in the report of this one, as a twin that was created or a write that GitHub had taken. One that this
+sync run found had never happened is no failure: its plan takes up anew what is left of it.
 
 With `-j`, `run` prints one JSON document. Where it printed its plan and wrote nothing, that is the document of
 `plan -j`. Else it is the report: `format`, `config`, `run`, the number of the sync run, `status`, the exit status,
 `pushed` and `pulled`, each a list with `local`, `github`, `attribute`, `from` and `to`; `created`, with `local` and
-`github`, each a list with `local`, `github` and `where`; `posted` and `received`, which this version leaves
-empty; `conflicts`, with `local`, `github` and `attribute`, the conflicts that arose in this sync run; `left` and
-`edits`, with `local` and `github`; `moved`, with `local`, `from` and `to`; `renamed`, with `from`, `to` and
-`github`; `dropped`, with `local`, `github` and `why`, which is `unpaired` or `gone`; `skipped`, with `local` and
-`why`; `not_issue_files`; `open_items`, every open item that waits, each with `kind`, `local`, `github`,
-`attribute` and `since`; `failures`, with `local`, `github`, `attribute`, `step` and `answer`; `creates_left`; and
-`folder`, the folder of the open items of the sync config. At a terminal the plan and the question then go to
-standard error, so that standard output holds the one document.
+`github`, each a list with `local`, `github` and `where`; `posted` and `received`, which this version leaves empty;
+`conflicts`, with `local`, `github` and `attribute`, the conflicts that arose in this sync run; `stays_local`, with
+`local`, `github`, `attribute` and `value`, what this sync run found that GitHub cannot take, a list of names for
+`assignees` and the title for `milestone`; `left` and `edits`, with `local` and `github`; `moved`, with `local`,
+`from` and `to`; `renamed`, with `from`, `to` and `github`; `dropped`, with `local`, `github` and `why`, which is
+`unpaired` or `gone`; `skipped`, with `local` and `why`; `not_issue_files`; `open_items`, every open item that
+waits, each with `kind`, `local`, `github`, `attribute` and `since`; `failures`, with `local`, `github`,
+`attribute`, `step` and `answer`; `creates_left`; and `folder`, the folder of the open items of the sync config. At
+a terminal the plan and the question then go to standard error, so that standard output holds the one document.
 
 **The exit status.** `run` ends with 0 where nothing is left: nothing more to write, and no open item. It ends with
 3 where something is left: an open item, also while there is nothing to write; a plan that holds a write and was
@@ -567,9 +568,15 @@ neither.
 
 A local assignee that GitHub cannot assign, and a local milestone that the repository lacks, is not sent. It
 stays in the local issue, the twin is created and written without it, and everything else of the issue is synced
-as usual. The sync run that first finds it says so in the sync log, in an entry `stays-local` with the local
-issue, its twin, the sync attribute and the values, which `coduck gh sync log` prints, and a later sync run says
-it again only once the value changed:
+as usual. The sync run that first finds it says so in its report, in a line `stays local`, and with `-j` in
+`stays_local`:
+
+```
+  stays local        1-fold-accents  acme/work#1  milestone: 2.0
+```
+
+It also says so in the sync log, in an entry `stays-local` with the local issue, its twin, the sync attribute and
+the values, which `coduck gh sync log` prints. A later sync run says it again only once the value changed:
 
 ```
 2026-12-18T09:30:05+00:00  run 1  step 4  stays-local  done  1-fold-accents  acme/work#1  milestone: 2.0 stays local

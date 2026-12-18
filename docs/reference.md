@@ -3123,21 +3123,23 @@ got no answer and cannot be looked up ends the creates and the rounds of the syn
 not stop it.
 
 It then prints its report, made from the sync log: `sync run N of NAME`, a line for each issue created, each sync
-attribute written to GitHub (`pushed`) and locally (`pulled`), each conflict that arose, each pair found, followed
-to another repository, renamed, dropped or left, each issue skipped and each step that failed or stayed open, the
-files that are no issue files, the open items with the folder that holds them, the creates left, and `Nothing is
-left.` or `Something is left: this sync run ends with 3.` A step that an earlier sync run began and this one
-finished is in this report, where it is done; one that this sync run found had never happened is no failure of it.
+attribute written to GitHub (`pushed`) and locally (`pulled`), each conflict that arose, each value that stays local
+because GitHub cannot take it (`stays local`, see "Assignees and milestone"), each pair found, followed to another
+repository, renamed, dropped or left, each issue skipped and each step that failed or stayed open, the files that
+are no issue files, the open items with the folder that holds them, the creates left, and `Nothing is left.` or
+`Something is left: this sync run ends with 3.` A step that an earlier sync run began and this one finished is in
+this report, where it is done; one that this sync run found had never happened is no failure of it.
 
 With `-j` it prints one document. Where it printed its plan and wrote nothing, that is the document of `plan -j`.
 Else it is the report: `format`, `config`, `run`, `status`, `pushed` and `pulled`, each with `local`, `github`,
 `attribute`, `from` and `to`; `created`, with `local` and `github`, each a list with `local`, `github` and `where`;
-`posted` and `received`, empty in this version; `conflicts`, with `local`, `github` and `attribute`; `left` and
-`edits`, with `local` and `github`; `moved`, with `local`, `from` and `to`; `renamed`, with `from`, `to` and
-`github`; `dropped`, with `local`, `github` and `why`; `skipped`, with `local` and `why`; `not_issue_files`;
-`open_items`, each with `kind`, `local`, `github`, `attribute` and `since`; `failures`, with `local`, `github`,
-`attribute`, `step` and `answer`; `creates_left`; and `folder`. At a terminal the plan and the question go to
-standard error then.
+`posted` and `received`, empty in this version; `conflicts`, with `local`, `github` and `attribute`; `stays_local`,
+with `local`, `github`, `attribute` and `value`, the values that stay local, a list for `assignees` and the title
+for `milestone`; `left` and `edits`, with `local` and `github`; `moved`, with `local`, `from` and `to`; `renamed`,
+with `from`, `to` and `github`; `dropped`, with `local`, `github` and `why`; `skipped`, with `local` and `why`;
+`not_issue_files`; `open_items`, each with `kind`, `local`, `github`, `attribute` and `since`; `failures`, with
+`local`, `github`, `attribute`, `step` and `answer`; `creates_left`; and `folder`. At a terminal the plan and the
+question go to standard error then.
 
 It ends with 3 where an open item remains, also while there is nothing to write; where its plan holds a write and
 was not carried out; where a step failed or stayed open; where an issue was skipped; and where creates are left. It
@@ -3203,14 +3205,15 @@ one.
   issues it may write, those that have a twin or are in the local sync set, and only about a value that the rows
   give a counterpart. `plan` and `new` ask the same. What GitHub answered is kept for that one sync run, or for
   the one plan: the next sync run asks anew.
-- **What stays local.** A local assignee whose login GitHub cannot assign in the repository of the twin, and a
-  local milestone whose title that repository lacks, is never sent, in a create, an addition or an update, and
-  stays in the local issue; the other assignees of the issue are synced as usual. The sync log names it in one
-  entry `stays-local`, with `local`, `github`, `attribute` and, in `from`, the values that stay local, a list for
-  `assignees` and the title for `milestone`; `to` is null. The entry is written by the sync run that first finds
-  the value, and again only after the value changed; for a milestone that is where the last entry of the sync log
-  about the milestone of the local issue does not name it. It is no open item and changes no exit status, and no
-  report names it. Once GitHub can take the value, the next sync run sends it.
+- **What stays local.** A local assignee whose login GitHub cannot assign in the repository of the twin, and a local
+  milestone whose title that repository lacks, is never sent, in a create, an addition or an update, and stays in
+  the local issue; the other assignees of the issue are synced as usual. The sync log names it in one entry
+  `stays-local`, with `local`, `github`, `attribute` and, in `from`, the values that stay local, a list for
+  `assignees` and the title for `milestone`; `to` is null. The entry is written by the sync run that first finds the
+  value, and again only after the value changed; for a milestone that is where the last entry of the sync log about
+  the milestone of the local issue does not name it. The report of that sync run names it too, since it is made from
+  the sync log: a line `stays local LOCAL TWIN ATTRIBUTE: VALUES`, and with `-j` an entry of `stays_local`. It is no
+  open item and changes no exit status. Once GitHub can take the value, the next sync run sends it.
 - **Only what the sync would send stays local.** An assignee that cannot be assigned has no counterpart on GitHub
   as a local name, and the login an issue on GitHub holds still means that name: a pair whose two sides hold it is
   equal, and a login that GitHub took off the twin is taken off the local issue. A milestone that the repository

@@ -116,7 +116,8 @@ machine that shares the state repository through its remote, and run no server o
   under `sync.value_mappings.assignees` map other names; for files `username` does nothing. A milestone is known by
   its title, which a row under `sync.value_mappings.milestone` can map. GitHub refuses a whole request that names a
   login it cannot assign or a milestone the repository lacks, so the sync asks first and sends neither: such a
-  value stays in the local issue, the sync log names it once, as `stays-local`, and the next sync run sends it once
+  value stays in the local issue, and the sync run that first finds it names it once, in a line `stays local` of
+  its report, with `-j` in `stays_local`, and in the sync log, as `stays-local`. The next sync run sends it once
   GitHub can take it. The sync creates no milestone.
 
 ## 1.7.2, 2026-12-17
