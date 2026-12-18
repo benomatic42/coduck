@@ -2,9 +2,10 @@
 from the twin fields of the local issues and the pairs cache, the sets that follow from the two sync sets of a sync
 config, the steps of a sync run and their order, the cap on creates, what finishing an open step of the sync log
 does, the membership of the project of a project sync, the sets of comments of a mirrored thread, and the JSON of a
-plan, of the report of a sync run and of the open items. It is pure, rule 582: of CoDuck's modules it imports
-common, without its names that run git, model, tasks, syncconfig and syncvalues alone, and the sync run that reads
-both sides builds its inputs and acts on its answers."""
+plan, of the report of a sync run and of the open items. It is pure, rule 582: it reads no file, no clock and no
+database, and of CoDuck's modules it imports common, without its names that run git or read outside, model, tasks,
+syncconfig and syncvalues alone. The sync run that reads both sides builds its inputs, the time among them, and
+acts on its answers."""
 
 from __future__ import annotations
 
@@ -134,3 +135,11 @@ class Plan:
     open_items: tuple[dict, ...]
     creates_left: int
     not_issue_files: tuple[dict, ...]
+
+
+# The parts of this module that are yet to come, each where it will stand.
+# The GitHub sync: the reading of the pairs, the sets and the plan of a product sync.
+# The GitHub sync: the membership of the project of a project sync.
+# The GitHub sync: the sets of comments of a mirrored thread.
+# The GitHub sync: what finishing an open step does, and the JSON of a plan and of a report.
+# The GitHub sync: the JSON of the open items.

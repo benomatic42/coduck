@@ -750,15 +750,15 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
 ## Integrations: gh and herdr
 
 - CoDuck needs no program but git. An integration is a command group named after its program, `gh` and `herdr`
-  (rule 547), whose code is one module named after it, `src/coduck/gh.py` and `src/coduck/herdr.py`, the one module
-  that runs that program, with the standard library and CoDuck's own modules and no dependency: it runs its program
+  (rule 547), whose program one module named after it runs, `src/coduck/gh.py` and `src/coduck/herdr.py`, and no
+  other module, with the standard library and CoDuck's own modules and no dependency: it runs its program
   for the user and reads CoDuck as the page and the command do, so nothing the server, the stored state or any other
   command does depends on whether that program is installed. An integration may have more modules beside that one,
-  as the GitHub sync has beside `gh.py`: they run no program, and reach the integration's program through the module
-  named after it alone (rule 580, under "The GitHub sync"). No module the server imports reaches either, or a module
-  of the GitHub sync (rules 548 and 581, `tests/test_seam.py`). A command that runs its program refuses without it,
-  exit 1, after its own usage errors, exit 2, and before anything else (rule 549); `gh pr link` and
-  `herdr marks line` run none and need none.
+  as the GitHub sync has beside `gh.py`: they take no dependency either, start no program of their own, and reach
+  the integration's program through the module named after it alone (rule 580, under "The GitHub sync"). No module
+  the server imports reaches either, or a module of the GitHub sync (rules 548 and 581, `tests/test_seam.py`). A
+  command that runs its program refuses without it, exit 1, after its own usage errors, exit 2, and before anything
+  else (rule 549); `gh pr link` and `herdr marks line` run none and need none.
   `gh pr link`, `gh pr watch` and the three commands
   of `herdr marks` read no state repository and no screen name and run with `recovers=False`, so that a status line
   that runs `herdr marks line` at each refresh never takes the lock of the log (rule 550). What the integration with
@@ -780,14 +780,23 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   beside `gh.py`: `syncconfig.py`, `syncvalues.py`, `syncplan.py`, `syncdb.py`, `syncstores.py`, `syncgithub.py`,
   `syncrun.py` and `synccommands.py`. The documentation, the docstrings and the tests call it the GitHub sync, never
   the sync alone, which is that of a state repository with its remote. `gh.py` stays the one module that runs gh
-  (rule 580): the modules of the GitHub sync start no process, look no program up and open no connection, and of the
-  functions of `gh.py` that run gh they name `gh.api` alone, so that every request to GitHub is one that `gh api`
-  carries with the login the user gave gh, and the GitHub sync holds no credential. No module of the server imports
-  a module of the GitHub sync, itself or through another, and the server has no route for it (rule 581,
-  `tests/test_seam.py`). `syncconfig.py`, `syncvalues.py` and `syncplan.py` are pure, as `model.py` is (rule 582):
-  of CoDuck's modules each imports `common`, without its names that run git, `model`, `tasks` and those of the three
-  that stand before it alone, so that their tests read tables with no repository, no database and no GitHub. So
-  `syncvalues.STATES` repeats `issues.ISSUE_STATES`, and `tests/test_seam.py` holds the two equal.
+  (rule 580): the modules of the GitHub sync start no process of their own, look no program up and open no
+  connection. Git they run through `git.py`, as every module does, and gh through `gh.api` alone, the one function
+  they name of those of `gh.py` that start a program or look one up, so that every request to GitHub is one that
+  `gh api` carries with the login the user gave gh. The GitHub sync holds no credential: none of its modules names a
+  variable that gh reads a token from, or the header `Authorization`. And they import nothing but the standard
+  library and CoDuck's own modules. No module of the server imports a module of the GitHub sync, itself or through
+  another, and the server has no route for it (rule 581, `tests/test_seam.py`). `syncconfig.py`, `syncvalues.py` and
+  `syncplan.py` are pure, as `model.py` is (rule 582): functions of the values they are given, which run no git and
+  read no file, no clock, no setting and no database, so that their tests read tables with no repository, no
+  database and no GitHub. What one of them needs of the outside, as the home folder, the time or the merger of a
+  text, its caller passes in. Their test holds what a search of their source can tell: of CoDuck's modules each
+  imports `common`, `model`, `tasks` and those of the three that stand before it alone; of `common` it names nothing
+  that runs git or that reads the clock, the environment or a file, as `settings`, `now` and `state_dir` do; and of
+  the standard library it imports no module that reads or writes outside the process, as `os`, `time` and `sqlite3`,
+  and it names no `open`. What a path that such a module is given would read, no search tells. Since none of the
+  three may import `issues`, `syncvalues.STATES` repeats `issues.ISSUE_STATES`, and `tests/test_seam.py` holds the
+  two equal.
 
 ## `coduck upgrade`
 

@@ -174,8 +174,9 @@ page file or fixtures file an entry of its own.
   with `Row`, `Choice` and `Filter`), its digest, the check that two configs of one local issue store map no value
   differently (`clash`), the key of a local issue store (`store_key`), and the paths of a config for files
   (`glob_root`, `selects`, `in_archive`, `new_path`). `ATTRIBUTES` are the sync attributes, `MAPPED` those a config
-  can map the values of, and `BUILT` those this version syncs. It is pure (rule 582): of CoDuck's modules it
-  imports `common`, without its names that run git, `model` and `tasks` alone.
+  can map the values of, and `BUILT` those this version syncs. It is pure (rule 582): it runs no git and reads no
+  file, no clock, no setting and no database, and of CoDuck's modules it imports `common`, without its names that
+  run git or read outside, `model` and `tasks` alone.
 - `src/coduck/syncvalues.py`: the values of the sync attributes of the GitHub sync: the built-in table of states
   (`STATES`, which repeats `issues.ISSUE_STATES`, `STATUSES`, `BUILT_IN`, and `PLAIN` for a repository without issue
   statuses), the attribute value mapping of one sync attribute (`ValueMap`, made by `value_map`), the form in which
@@ -208,7 +209,8 @@ page file or fixtures file an entry of its own.
   each use.
 - `src/coduck/synccommands.py`: the commands of `coduck gh sync`: for each, the function that adds its arguments
   and the one that runs it, with its texts and what it prints as JSON. `cli.py` holds only their rows. None of the
-  eight modules of the GitHub sync runs a program (rule 580), and no module of the server imports one (rule 581).
+  eight modules of the GitHub sync starts a program of its own: git they run through `git.py`, as every module does,
+  and gh through `gh.api` alone (rule 580). No module of the server imports one of them (rule 581).
 - `src/coduck/herdr.py`: the integration with herdr (rule 547), the one module that runs herdr, the program
   `HERDR_BIN_PATH` names, else `herdr` on the PATH (rule 530): the marks of the open reviews in herdr's sidebar, one
   round (`herdr marks once`, rules 532 to 534) and the loop that renews them (`herdr marks watch`, rule 535, its

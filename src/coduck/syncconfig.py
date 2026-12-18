@@ -5,8 +5,9 @@ attributes it syncs, its attribute value mappings and its filters. Here are the 
 need neither side, written by hand to agree with the schema `stored/syncconfig/1/syncconfig.schema.json`, the config
 as a sync run reads it (`Config`), its digest, the check that two configs of one store map no value differently, the
 key of a local issue store, and the paths of a config for files. `BUILT` is the set of sync attributes this version
-syncs, and a config that names another is refused. The module is pure, rule 582: of CoDuck's modules it imports
-common, without its names that run git, model and tasks alone."""
+syncs, and a config that names another is refused. The module is pure, rule 582: it runs no git and reads no file,
+no clock and no setting, so the home folder that a path is expanded against is passed in, and of CoDuck's modules it
+imports common, without its names that run git or read outside, model and tasks alone."""
 
 from __future__ import annotations
 
