@@ -6,7 +6,9 @@ it by its id (820). The line of the log for a step that writes nothing ends with
 and steps are numbered for the machine, over all its sync configs, and the docs say so (822).
 The step merged, which marks a text that was merged by lines (741), is in the lists of steps of the docs.
 A plan lists the open items that a sync run would leave (823).
-A sync run compares an answer of GitHub with what it sent without regard to the case of a label (812).
+A sync run compares an answer of GitHub with what it sent without regard to the case of a label (812). The built-in
+table of states and the same string count as a part of every attribute value mapping where two sync configs are
+checked against each other (626), which the docs say.
 
 Every command runs in the child Python of tests/ghsyncfixtures.py, with no pause after a write, against the stand-in
 for GitHub of tests/ghapi.py; no test reaches GitHub."""
@@ -23,7 +25,7 @@ import pytest
 import ghfixtures as gh
 import ghsyncfixtures as gs
 import statefixtures as sf
-from coduck import syncdb
+from coduck import syncconfig, syncdb
 from conftest import Result
 
 PRODUCT, REPO = gs.PRODUCT, gs.REPO
@@ -295,3 +297,24 @@ def test_a_write_of_a_label_that_was_cut_off_is_found_made_in_the_spelling_of_gi
     assert found["pushed"] == [{"local": "1-fold-accents", "github": twin, "attribute": "labels", "from": [], "to": ["Kind-Docs"]}]
     assert (found["failures"], found["pulled"], writes(sync.github, before)) == ([], [], [])
     assert text_of(store, "1-fold-accents") == issue("Fold accents", labels=["Kind-Docs"], twin=twin)
+
+
+# Rule 626, as the docs hold it: what counts as the attribute value mapping of a sync config in the clash check.
+
+
+def test_the_built_in_table_and_the_same_string_count_in_the_clash_check_and_the_docs_say_so():
+    """Two sync configs of one local issue store map no value differently. What a sync config leaves to the built-in
+    table of states, and to the rule that a label keeps its name, is a part of its attribute value mapping there: a
+    sync config with no rows clashes with one whose row maps paused to In review, since the built-in table maps it
+    to Todo, and with one whose row maps the label bug to defect, since without a row bug is bug. The page on the
+    GitHub sync and the reference say so."""
+    rows = {"state": '[[sync.value_mappings.state]]\nlocal = "paused"\ngithub = "In review"\n', "labels": '[[sync.value_mappings.labels]]\nlocal = "bug"\ngithub = "defect"\n'}
+    plain = syncconfig.checked(syncconfig.parsed(gs.coduck_config()), Path.home())
+    mapped = {attribute: syncconfig.checked(syncconfig.parsed(gs.coduck_config(more=more)), Path.home()) for attribute, more in rows.items()}
+
+    clashes = {attribute: syncconfig.clash(config, plain) or "" for attribute, config in mapped.items()}
+
+    assert syncconfig.clash(plain, plain) is None
+    assert {attribute: [word in words for word in named] for (attribute, words), named in zip(clashes.items(), (("state:", "paused", "In review", "Todo"), ("labels:", "bug", "defect")), strict=True)} == {"state": [True] * 4, "labels": [True] * 3}
+    said_so = "the built-in table of states, and the same string for a label, an assignee and a milestone, count as a part of"
+    assert [name for name in ("sync.md", "reference.md") if said_so not in said(DOCS / name)] == []

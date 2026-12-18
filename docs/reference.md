@@ -2961,7 +2961,9 @@ that ask GitHub nothing first:
   of the current state repository, each by its full name; for files, the folder that the pattern starts from
   exists, the path of `glob` up to its first wildcard;
 - no other sync config of the same local issue store, not retired and not OLD, maps a value of the same sync
-  attribute to another value;
+  attribute to another value. In that check the built-in table of states, and the same string for a label, an
+  assignee and a milestone, count as a part of the attribute value mapping of every sync config: what one leaves to
+  them clashes with a row of the other that maps the value otherwise;
 - gh reads the login it runs as, the repository the sync config names and the one in which it creates twins; each
   has issues, and that login may push there or triage its issues;
 - every issue status that a row of `sync.value_mappings.state` names is one of the repository the sync config
