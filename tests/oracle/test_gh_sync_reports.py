@@ -536,7 +536,7 @@ def test_any_open_step_that_a_sync_run_could_not_finish_is_named_and_ends_it_wit
 
     found = json.loads(capsys.readouterr().out)
     assert (status, found["status"], [one["local"] for one in found["pushed"]], found["open_items"]) == (1, 1, ["2-sort-by-date"], [])
-    assert found["failures"] == [{"local": "1-fold-accents", "github": first, "attribute": "comments", "step": "post", "answer": "gh cannot list the comments of its twin: GitHub answered 500: Server Error"}]
+    assert found["failures"] == [{"local": "1-fold-accents", "github": first, "attribute": "comments", "step": "post", "answer": "gh cannot list the comments of its twin: GitHub answered 500: Server Error", "message": None}]
     assert [(entry["run"], entry["result"]) for entry in syncdb.Db().log(NAME) if entry["step_id"] == posted] == [(1, "begun"), (found["run"], "begun")]
 
 
