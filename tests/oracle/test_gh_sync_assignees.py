@@ -11,7 +11,8 @@ value GitHub cannot take stays local, the sync log names it once, and again only
 after GitHub can take it sends it. The sync creates no milestone. Only a value the sync would send stays local: a
 login or a milestone that GitHub holds already is read as any other, so what GitHub does with it arrives, and a
 milestone that stays local leaves the sync base of its pair as it was, so a change that GitHub made meanwhile is a
-conflict.
+conflict. A pair with no sync base keeps such a milestone back as well, and it is a conflict there only once the
+repository has it.
 
 GitHub is the stand-in of tests/ghapi.py behind the stand-in for gh of tests/ghfixtures.py, and no test reaches
 GitHub."""
@@ -746,6 +747,53 @@ def test_a_milestone_taken_for_the_local_side_is_kept_back_until_the_repository_
     assert left == ([], [], [], [], [("1-fold-accents", twin, "milestone", "2.0")], ([], "1.9.0"))
     assert later["pushed"] == [{"local": "1-fold-accents", "github": twin, "attribute": "milestone", "from": "1.9.0", "to": "2.0"}]
     assert (on_github(sync, twin), held(store, "1-fold-accents"), refused(sync)) == (([], "2.0"), ([], "2.0"), [])
+
+
+def test_a_pair_with_no_sync_base_keeps_a_milestone_the_repository_lacks_back_too(sync, isolated, tmp_path):
+    """Rules 653 and 782: a pair has no sync base where its twin field was written by hand, on a second machine and
+    after the database of the GitHub sync was lost. A local milestone that the repository of its twin lacks stays
+    local there as in any other pair, whether the twin holds no milestone or another: it is no conflict, nothing is
+    written to either side, the sync log names it once, and the sync run ends with 0, the one that finds the pair
+    and the next. Once the repository has the milestone, the two sides of such a pair hold two values that differ,
+    which is a conflict, and still nothing is written."""
+    sync.github.repo(REPO, milestones=(MILESTONE,))
+    bare = sync.github.issue(REPO, "Search is slow", status="Todo")
+    other = sync.github.issue(REPO, "Export to PDF", status="Todo", milestone=MILESTONE)
+    store = started(sync, isolated, {"1-search-is-slow": issue("Search is slow", milestone="2.0", twin=bare), "2-export-to-pdf": issue("Export to PDF", milestone="2.0", twin=other)})
+    mark = len(sync.github.requests())
+
+    found = report(sync, tmp_path)
+    quiet = report(sync, tmp_path)
+    named = staying()
+    with sync.github.changing() as hub:
+        hub["repos"][REPO]["milestones"].append({"number": 2, "title": "2.0"})
+    later = report(sync, tmp_path, status=3)
+
+    assert (found["edits"], found["conflicts"], found["open_items"]) == ([{"local": "1-search-is-slow", "github": bare}, {"local": "2-export-to-pdf", "github": other}], [], [])
+    assert (quiet["edits"], quiet["conflicts"], quiet["open_items"]) == ([], [], [])
+    assert named == [("1-search-is-slow", bare, "milestone", "2.0"), ("2-export-to-pdf", other, "milestone", "2.0")]
+    assert later["conflicts"] == [{"local": "1-search-is-slow", "github": bare, "attribute": "milestone"}, {"local": "2-export-to-pdf", "github": other, "attribute": "milestone"}]
+    assert [(one["kind"], one["local"], one["attribute"]) for one in later["open_items"]] == [("conflict", "1-search-is-slow", "milestone"), ("conflict", "2-export-to-pdf", "milestone")]
+    assert (held(store, "1-search-is-slow"), held(store, "2-export-to-pdf"), on_github(sync, bare), on_github(sync, other)) == (([], "2.0"), ([], "2.0"), ([], None), ([], MILESTONE))
+    assert (sent(sync, *CARRY, since=mark), staying(), refused(sync)) == ([], named, [])
+
+
+def test_a_milestone_kept_back_in_a_pair_with_no_sync_base_leaves_its_other_conflicts(sync, isolated, tmp_path):
+    """Rules 653 and 782: a milestone that is kept back takes nothing from the rest of a pair with no sync base. A
+    title in which its two sides differ is a conflict as ever, the one open item of the pair, in the sync run that
+    finds the pair and in the next, and the milestone stays local beside it and is named once."""
+    sync.github.repo(REPO)
+    twin = sync.github.issue(REPO, "Search is slow in long notes", status="Todo")
+    store = started(sync, isolated, {"1-search-is-slow": issue("Search is slow", milestone="2.0", twin=twin)})
+
+    found = report(sync, tmp_path, status=3)
+    again = report(sync, tmp_path, status=3)
+
+    assert found["conflicts"] == [{"local": "1-search-is-slow", "github": twin, "attribute": "title"}]
+    assert [[(one["kind"], one["local"], one["attribute"]) for one in ran["open_items"]] for ran in (found, again)] == [[("conflict", "1-search-is-slow", "title")]] * 2
+    assert (again["conflicts"], staying()) == ([], [("1-search-is-slow", twin, "milestone", "2.0")])
+    assert (held(store, "1-search-is-slow"), on_github(sync, twin), sync.github.state_of(twin)["title"]) == (([], "2.0"), ([], None), "Search is slow in long notes")
+    assert (sent(sync, *CARRY), refused(sync)) == ([], [])
 
 
 def test_a_file_renamed_while_its_milestone_stays_local_still_sends_it_later(sync, isolated, tmp_path):
