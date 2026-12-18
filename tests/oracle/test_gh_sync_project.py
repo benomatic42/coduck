@@ -636,9 +636,10 @@ def project_config(more: str = "", spec: str = SPEC, project: str = PROJECT) -> 
     return f'format = 1\n\n[project.coduck]\nproject = "{project}"\n\n[project.github]\nproject = "{spec}"\ncreate_in = "{WORK}"\n' + (f"\n{more}" if more else "")
 
 
-def files_config(folder: Path, archive: Path) -> str:
-    """The smallest project sync for files: the Markdown files of the folder, with the folder archive given."""
-    return f'format = 1\n\n[project.files]\nglob = "{folder}/*.md"\ncreate_in = "{folder}/{{number}}-{{slug}}.md"\narchive = "{archive}"\n\n[project.github]\nproject = "{SPEC}"\ncreate_in = "{WORK}"\n'
+def files_config(folder: Path, archive: Path, glob: str | None = None) -> str:
+    """The smallest project sync for files: the Markdown files of the folder, or those of the pattern given, with
+    the folder archive given; a new file goes into the folder."""
+    return f'format = 1\n\n[project.files]\nglob = "{glob or folder / "*.md"}"\ncreate_in = "{folder}/{{number}}-{{slug}}.md"\narchive = "{archive}"\n\n[project.github]\nproject = "{SPEC}"\ncreate_in = "{WORK}"\n'
 
 
 def hub(sync: gs.Sync) -> None:
@@ -905,22 +906,25 @@ def test_two_project_syncs_of_one_state_repository_do_not_read_each_others_proje
     assert held_pair is not None and (held_pair.base[SLOT], f"projects 2-other {OTHER_SPEC}" in held_pair.base) == (Base(True, True), False)
 
 
-@pytest.mark.parametrize("under", [True, False], ids=["the archive under the pattern's folder", "the archive beside it"])
+@pytest.mark.parametrize("under", [True, False], ids=["the archive under the pattern", "the archive beside the pattern's folder"])
 def test_a_file_moves_into_the_archive_when_its_twin_is_taken_out_and_back_to_the_path_it_had(sync, isolated, tmp_path, under):
     """Rules 766 and 767, for a project sync of files: a file that the user moves into the archive has its twin
     taken out of the GitHub Project, and one moved back out has it put back. A twin that is taken out there moves its
     file into the archive, under its own name, and one that is put back moves the file back to the path it had. A
-    file in the archive is in no sync set: it gets no twin."""
-    folder = tmp_path / "work" / "issues"
+    file in the archive is in no sync set, whatever the pattern says: it gets no twin, also where the archive lies
+    under the pattern, so that the pattern matches its files as it matches those of the folder beside it."""
+    root = tmp_path / "work" / "issues"
+    folder = root / "open" if under else root
     folder.mkdir(parents=True)
-    archive = folder / "archive" if under else tmp_path / "work" / "archive"
+    archive = root / "archive" if under else tmp_path / "work" / "archive"
+    glob = f"{root}/*/*.md" if under else f"{folder}/*.md"
     first, second = sf.thing([("state", "todo")], "Fold accents", "When a note is searched."), sf.thing([("state", "todo")], "Sort by date", None)
     (folder / "fold.md").write_text(first)
     (folder / "sort.md").write_text(second)
     archive.mkdir()
     (archive / "old.md").write_text(sf.thing([("state", "todo")], "An old one", None))
     hub(sync)
-    sync.registered(NAME, files_config(folder, archive))
+    sync.registered(NAME, files_config(folder, archive, glob))
     made = report(sync, tmp_path)
     fold, sort = f"{WORK}#1", f"{WORK}#2"
     with_twin = sf.thing([("state", "todo"), ("twin", fold)], "Fold accents", "When a note is searched.")
@@ -930,7 +934,7 @@ def test_a_file_moves_into_the_archive_when_its_twin_is_taken_out_and_back_to_th
     asked = len(sync.github.requests())
     taken = report(sync, tmp_path)
     out = (sorted(path.name for path in folder.glob("*.md")), sorted(path.name for path in archive.glob("*.md")), held(sync), ops(sync, asked, *ITEM_WRITES))
-    kept = {one.local: one.archived_from for one in syncdb.Db().pairs(f"files:{folder}/*.md|{archive}")}
+    kept = {one.local: one.archived_from for one in syncdb.Db().pairs(f"files:{glob}|{archive}")}
     os.rename(archive / "fold.md", folder / "fold-accents.md")
     archived(sync, sort, False)
     asked = len(sync.github.requests())
@@ -949,8 +953,75 @@ def test_a_file_moves_into_the_archive_when_its_twin_is_taken_out_and_back_to_th
     )
     assert (sorted(path.name for path in folder.glob("*.md")), sorted(path.name for path in archive.glob("*.md")), held(sync), ops(sync, asked, *ITEM_WRITES)) == (["fold-accents.md", "sort.md"], ["old.md"], {fold: False, sort: False}, ["unarchive-item"])
     assert ((folder / "fold-accents.md").read_text(), (archive / "old.md").read_text()) == (with_twin, sf.thing([("state", "todo")], "An old one", None))
-    assert {one.local: one.archived_from for one in syncdb.Db().pairs(f"files:{folder}/*.md|{archive}")} == {str(folder / "fold-accents.md"): None, str(folder / "sort.md"): None}
+    assert {one.local: one.archived_from for one in syncdb.Db().pairs(f"files:{glob}|{archive}")} == {str(folder / "fold-accents.md"): None, str(folder / "sort.md"): None}
     assert (taken["status"], back["status"], sf.main(sf.state_path(isolated))) == (0, 0, None)
+
+
+def test_a_file_that_is_gone_from_the_archive_gets_a_new_file_once_its_twin_is_put_back(sync, isolated, tmp_path):
+    """Design 5.3, with files: a file that is gone from the archive, and was not moved back under the pattern, is a
+    local issue that is gone. Its pair is dropped, and while its twin is out of the GitHub Project nothing is made
+    for it; once the twin is put back there it gets a new file, at the path the sync config creates files at and
+    not at the path the file had, and its item is the one it had."""
+    folder = tmp_path / "work" / "issues"
+    folder.mkdir(parents=True)
+    archive = folder / "archive"
+    (folder / "sort.md").write_text(sf.thing([("state", "todo")], "Sort by date", None))
+    hub(sync)
+    sync.registered(NAME, files_config(folder, archive))
+    report(sync, tmp_path)
+    twin = f"{WORK}#1"
+    made = item_of(sync, twin)
+    archived(sync, twin, True)
+    report(sync, tmp_path)
+
+    (archive / "sort.md").unlink()
+    asked = len(sync.github.requests())
+    gone = report(sync, tmp_path)
+    while_out = sorted(str(found.relative_to(folder)) for found in folder.rglob("*.md"))
+    archived(sync, twin, False)
+    back = report(sync, tmp_path)
+
+    new = folder / "1-sort-by-date.md"
+    assert (gone["dropped"], gone["created"], while_out) == ([{"local": str(archive / "sort.md"), "github": twin, "why": "gone"}], {"local": [], "github": []}, [])
+    assert back["created"] == {"local": [{"local": str(new), "github": twin, "where": str(new)}], "github": []}
+    assert sorted(str(found.relative_to(folder)) for found in folder.rglob("*.md")) == ["1-sort-by-date.md"]
+    assert [(local.key, local.twin, (local.values or {}).get("title")) for local in syncstores.FilesStore(syncdb.Db().config(NAME)[1], frozenset(syncvalues.STATES)).read()] == [(str(new), twin, "Sort by date")]
+    assert (ops(sync, asked, *ITEM_WRITES), item_of(sync, twin)) == ([], made)
+    kept = syncdb.Db().pairs(f"files:{folder}/*.md|{archive}")
+    assert [(one.local, one.twin, one.archived_from, one.base[FILES_SLOT]) for one in kept] == [(str(new), twin, None, Base(True, True))]
+    assert (gone["status"], back["status"], membership(report(sync, tmp_path))) == (0, 0, ([], []))
+
+
+def test_a_file_whose_name_a_file_of_the_archive_has_is_not_moved_there(sync, isolated, tmp_path):
+    """Rules 766 and 706: a file is moved into the archive under its own name, and the sync writes over no file. So
+    of two files of one name, which a pattern with a wildcard for a folder can match, the second whose twin is
+    taken out is not moved: its step has failed, the failure stays an open item and is not tried again, and both
+    files are as they were. Once that file has another name, the next sync run moves it."""
+    root, archive = tmp_path / "work", tmp_path / "archive"
+    for name, title in (("a", "Fold accents"), ("b", "Sort by date")):
+        (root / name).mkdir(parents=True)
+        (root / name / "todo.md").write_text(sf.thing([("state", "todo")], title, None))
+    hub(sync)
+    sync.registered(NAME, files_config(root / "a", archive, f"{root}/*/*.md"))
+    report(sync, tmp_path)
+    first, second = f"{WORK}#1", f"{WORK}#2"
+    kept = (root / "b" / "todo.md").read_text()
+    archived(sync, first, True)
+    archived(sync, second, True)
+
+    taken = report(sync, tmp_path, status=(3,))
+    again = report(sync, tmp_path, status=(3,))
+    left = {str(found.relative_to(tmp_path)): found.read_text() for found in tmp_path.rglob("*.md")}
+    os.rename(root / "b" / "todo.md", root / "b" / "sort.md")
+    mended = report(sync, tmp_path)
+
+    assert membership(taken) == ([], [{"local": str(archive / "todo.md"), "github": first, "attribute": "projects", "from": True, "to": False}])
+    assert [(one["local"], one["github"], one["attribute"], one["step"]) for one in taken["failures"]] == [(str(root / "b" / "todo.md"), second, "projects", "move")]
+    assert f"{archive / 'todo.md'} is there already, and the GitHub sync writes over no file" in taken["failures"][0]["answer"]
+    assert (again["failures"], [(one["kind"], one["local"], one["attribute"]) for one in again["open_items"]], membership(again)) == ([], [("failure", str(root / "b" / "todo.md"), "projects")], ([], []))
+    assert (sorted(left), left["work/b/todo.md"], (archive / "sort.md").read_text()) == (["archive/todo.md", "work/b/todo.md"], kept, kept)
+    assert membership(mended) == ([], [{"local": str(archive / "sort.md"), "github": second, "attribute": "projects", "from": True, "to": False}])
+    assert (mended["status"], mended["open_items"], sorted(found.name for found in archive.iterdir()), held(sync)) == (0, [], ["sort.md", "todo.md"], {first: True, second: True})
 
 
 def test_a_product_sync_reads_and_writes_no_project(sync, isolated, tmp_path):
@@ -1019,11 +1090,14 @@ def test_a_pair_made_by_hand_with_one_issue_in_the_project_is_put_in_on_both_sid
 
 def test_pull_requests_and_drafts_of_the_github_project_are_left_out_with_no_report(sync, isolated, tmp_path):
     """Rule 771: a pull request and a draft among the items of the GitHub Project get no local issue, and neither
-    the plan nor the report of a sync run names them."""
+    the plan nor the report of a sync run names them. The same holds for a redacted item, which is what GitHub
+    gives of an item whose content the login may not read, with no content: the items that the login sees are the
+    set."""
     hub(sync)
     pull = sync.github.pull_request(WORK)
     sync.github.item(SPEC, pull)
     sync.github.draft(SPEC)
+    sync.github.redacted(SPEC)
     store = started(sync, isolated, {}, ())
 
     planned = sync.run(tmp_path, "gh", "sync", "plan", "-j", NAME)
@@ -1034,6 +1108,7 @@ def test_pull_requests_and_drafts_of_the_github_project_are_left_out_with_no_rep
     assert {key: value for key, value in found.items() if key not in ("format", "config", "run", "status", "folder", "creates_left")} == {key: {"local": [], "github": []} if key == "created" else [] for key in found if key not in ("format", "config", "run", "status", "folder", "creates_left")}
     assert (sf.file_at(store, BOARD_FILE), ops(sync, 0, "issue")) == (board(), [])
     assert pull not in planned.out + json.dumps(found)
+    assert (found["status"], [one["kind"] for one in sync.github.items_of(SPEC)]) == (0, ["PULL_REQUEST", "DRAFT_ISSUE", "REDACTED"])
 
 
 def test_every_look_reads_the_whole_list_of_items_and_by_number_only_an_issue_whose_update_time_moved(sync, isolated, tmp_path):
@@ -1089,6 +1164,34 @@ def test_a_product_sync_whose_github_filter_names_projects_reads_the_items_of_ea
     assert in_none not in json.dumps(found)
     assert ops(sync, asked, "items")[:2] == ["items", "items"] and ops(sync, asked, *ITEM_WRITES) == []
     assert (sf.file_at(store, BOARD_FILE), held(sync), held(sync, OTHER_SPEC)) == (board(), {in_first: False, elsewhere: False}, {in_other: False})
+
+
+def test_a_product_sync_reads_the_items_of_the_github_projects_of_its_filter_at_every_look(sync, isolated, tmp_path):
+    """Rule 775: every look of a product sync whose GitHub filter names GitHub Projects reads the whole list of the
+    items of each, and takes the GitHub Projects of an issue from those lists alone, never from what the database
+    kept. So an issue that a colleague puts into one of them, which moves no update time and so is in no list of
+    the issues that changed, is in the sync set at the next look, and one whose item is archived is out of it."""
+    hub(sync)
+    sync.github.project(OTHER_SPEC, "Another project")
+    in_first, in_none = sync.github.issue(WORK, "In the first"), sync.github.issue(WORK, "In none")
+    sync.github.item(SPEC, in_first)
+    seeded(isolated, {}, ())
+    sync.registered("work", gs.coduck_config(more=f'[product.github.filters]\nprojects = {{ any = ["{SPEC}", "{OTHER_SPEC}"] }}\n'))
+    report(sync, tmp_path, name="work")
+    updated = sync.github.state_of(in_none)["updated_at"]
+
+    sync.github.item(OTHER_SPEC, in_none)
+    asked = len(sync.github.requests())
+    put_in = report(sync, tmp_path, name="work")
+    second = ops(sync, asked, "items")
+    archived(sync, in_first, True)
+    asked = len(sync.github.requests())
+    planned = sync.run(tmp_path, "gh", "sync", "plan", "-j", "work")
+
+    assert [one["github"] for one in put_in["created"]["local"]] == [in_none]
+    assert (second[:2], sync.github.state_of(in_none)["updated_at"]) == (["items", "items"], updated)
+    assert (planned.status, json.loads(planned.out)["sets"]["gh"], ops(sync, asked, "items")) == (0, [{"github": in_none}], ["items", "items"])
+    assert ops(sync, 0, *ITEM_WRITES) == []
 
 
 @pytest.mark.parametrize("when", ["before", "after"])
@@ -1254,6 +1357,38 @@ def test_a_write_to_the_github_project_that_github_refuses_is_a_failure_that_sta
     assert held(sync) == {}
 
 
+@pytest.mark.parametrize("side", ["the board", "the GitHub Project"])
+def test_a_refused_step_of_the_project_is_tried_again_once_a_side_changed(sync, isolated, tmp_path, side):
+    """Rule 747, for a step of the project: a failure that stays is kept with whether each of the two issues was in
+    the project, and is gone once either is another. Where the issue is taken off the board, the failure is no open
+    item any more and nothing is sent, and once the issue is put back the twin is put into the GitHub Project, by
+    one request. Where a colleague puts the twin in, both are in, and the sync base says so with no write."""
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents")}, ("1-fold-accents",))
+    twin = f"{WORK}#1"
+    with sync.github.changing() as kept:
+        kept["projects"][SPEC]["can_update"] = False
+    report(sync, tmp_path, status=(3,))
+    with sync.github.changing() as kept:
+        kept["projects"][SPEC]["can_update"] = True
+    asked = len(sync.github.requests())
+
+    stays = report(sync, tmp_path, status=(3,))
+    if side == "the board":
+        edited(store, {BOARD_FILE: board()})
+        off = report(sync, tmp_path)
+        between = (off["open_items"], off["failures"], ops(sync, asked, *ITEM_WRITES), syncdb.Db().failures("coduck:default"))
+        edited(store, {BOARD_FILE: board("1-fold-accents")})
+    else:
+        sync.github.item(SPEC, twin)
+        between = ([], [], [], [])
+    mended = report(sync, tmp_path)
+
+    assert ([(one["kind"], one["attribute"]) for one in stays["open_items"]], between) == ([("failure", "projects")], ([], [], [], []))
+    assert membership(mended) == ([{"local": "1-fold-accents", "github": twin, "attribute": "projects", "from": False, "to": True}] if side == "the board" else [], [])
+    assert ops(sync, asked, *ITEM_WRITES) == (["add-item"] if side == "the board" else [])
+    held_pair = pair_of("1-fold-accents")
+    assert held_pair is not None and held_pair.base[SLOT] == Base(True, True)
+    assert (mended["status"], mended["failures"], mended["open_items"], held(sync), syncdb.Db().failures("coduck:default")) == (0, [], [], {twin: False}, [])
 # Rule 777: what new checks of a project sync.
 
 
@@ -1311,6 +1446,23 @@ def test_new_refuses_a_project_sync_where_gh_lacks_the_scope_project(sync, isola
 
     assert answer == (1, "", f"coduck: {gh.LOGIN}, the login of gh, lacks the scope project, which a project sync needs to read and write the GitHub Project {SPEC}; gh auth refresh -s project gives it\n")
     assert ops(sync, 0, "project", "items", *ITEM_WRITES) == []
+
+
+def test_new_registers_a_project_sync_where_the_answers_of_github_name_no_scopes(sync, isolated, tmp_path):
+    """Rule 777: the scope project is asked of a login whose answers name its scopes. One whose answers name none,
+    as a token of the kind that has rights and no scopes, is not refused for it: what it may do shows in what GitHub
+    answers when the GitHub Project is read, and a project sync whose GitHub Project it reads and may change is
+    registered."""
+    hub(sync)
+    sync.github.account(scopes=None)
+    seeded(isolated, {"1-fold-accents": issue("Fold accents")}, ("1-fold-accents",))
+
+    ran = sync.run(tmp_path, "gh", "sync", "new", NAME, sync.written(NAME, project_config()))
+
+    assert (ran.status, ran.err) == (0, "")
+    assert ran.out.splitlines()[0] == f"registered sync config {NAME}: project {PROJECT} in default with {SPEC}"
+    assert f"create on GitHub  1-fold-accents  in {WORK}" in ran.out
+    assert ([row["name"] for row in syncdb.Db().configs()], ops(sync, 0, "project", "items")) == ([NAME], ["project", "project", "items"])
 
 
 def test_new_refuses_a_project_sync_whose_github_project_the_login_may_not_change(sync, isolated, tmp_path):
