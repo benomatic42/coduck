@@ -480,7 +480,8 @@ class GitHub:
     def edit(self, address: str, **changes: object) -> None:
         """Changes an issue as a colleague does, which moves its update time and its tag: `status` by the name of an
         issue status, or None for none; `state` as issue takes it; `title`, `body`, `labels`, `assignees` and
-        `milestone`, its title, as given."""
+        `milestone`, its title, as given; and `created_at` and `updated_at` as GitHub writes a time, for an issue
+        made or last changed long ago, whose update time then stays as given."""
         with self.changing() as hub:
             ghapi.edit_issue(hub, address, changes)
 

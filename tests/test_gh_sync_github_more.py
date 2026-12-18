@@ -286,6 +286,17 @@ def test_the_clock_moves_a_second_with_every_request_and_never_runs_behind_the_m
     assert github.create(REPO, "Much later", "", [], [], None).updated == "2031-05-04T03:02:02Z"
 
 
+def test_an_issue_can_be_one_that_was_last_changed_long_ago(hub, github):
+    """The stand-in's clock is the machine's or later, so a test gives an old issue its times itself."""
+    old, new = hub.issue(REPO, "Told long ago"), hub.issue(REPO, "Keep the split")
+    hub.edit(old, created_at="2025-03-02T01:00:00Z", updated_at="2025-03-02T01:00:00Z")
+
+    assert [one.address for one in github.changed(REPO, "2026-01-01T00:00:00Z", None).issues] == [new]
+    assert [(one.address, one.updated) for one in github.changed(REPO, None, None).issues][:1] == [(old, "2025-03-02T01:00:00Z")]
+    hub.edit(old, title="Told again")
+    assert [one.address for one in github.changed(REPO, "2026-01-01T00:00:00Z", None).issues] == [new, old]
+
+
 # The stand-in: what the GitHub sync never sends, and the check after a test.
 
 

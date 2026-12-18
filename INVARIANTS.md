@@ -755,7 +755,9 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   for the user and reads CoDuck as the page and the command do, so nothing the server, the stored state or any other
   command does depends on whether that program is installed. An integration may have more modules beside that one,
   as the GitHub sync has beside `gh.py`: they run no program, and reach the integration's program through the module
-  named after it alone (rule 580, under "The GitHub sync"). No module the server imports reaches either, or a module
+  named after it alone (rule 580, under "The GitHub sync"), for gh through `gh.api`, one request to GitHub's API
+  that `gh api` carries, read from what gh printed whatever gh ends with. No module the server imports reaches
+  either, or a module
   of the GitHub sync (rules 548 and 581, `tests/test_seam.py`). A command that runs its program refuses without it,
   exit 1, after its own usage errors, exit 2, and before anything else (rule 549); `gh pr link` and
   `herdr marks line` run none and need none.
@@ -788,6 +790,32 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   of CoDuck's modules each imports `common`, without its names that run git, `model`, `tasks` and those of the three
   that stand before it alone, so that their tests read tables with no repository, no database and no GitHub. So
   `syncvalues.STATES` repeats `issues.ISSUE_STATES`, and `tests/test_seam.py` holds the two equal.
+- Every request of the GitHub sync is one call of `gh.api` (rule 685): `gh api` with its option `-i`, the method,
+  each header and the body as JSON on standard input, run as the user's own gh with the user's environment and
+  stopped with its group after `API_SECONDS`. It answers what GitHub answered, the status of the status line, the
+  headers and the body, whatever gh ends with, since gh ends with 1 for an answer of 304 and for one of 400 or more
+  and prints the answer all the same; only a gh that could not run, ran out of its time or printed no status line
+  got no answer (`Unreached`). `syncgithub.GitHub` builds every request and reads every answer, and sends nothing
+  but the requests its methods name (rule 697). None deletes an issue, a comment or an item of a GitHub Project,
+  the only removals being those of a label and of assignees of an issue, and none transfers an issue (rules 686 and
+  687). Labels and assignees go as additions and removals and never in an update (rule 695). A create names no
+  issue status and no state, an issue status is written by its node id in a request of its own, and one of the
+  category duplicate is refused before it is sent (rule 696). That list of requests is kept twice, built in
+  `syncgithub.py` and answered in `tests/ghapi.py`, which answers anything else 400 and notes it as unknown; after
+  every test, each request that came to a stand-in for GitHub must be one the sync may send (`ghfixtures.checked`).
+  Change the two together, and give a new request its place in both.
+- A request that fails is `Passing` where the failure goes away by itself, a gh that got no answer, a status of
+  500 or more, 429, and a 403 or an error of GraphQL that names a rate limit, and a `Refusal` with the status and
+  GitHub's words for any other. An answer that a method reads is neither: the 304 of a tag (`changed`, `issue`),
+  the 301, 403, 404 and 410 of a read by number, which `issue` answers as `moved`, `unreadable` and `gone` (rules
+  688 to 690), and the 404 of a login that cannot be assigned. A transfer shows as a 301 or, since gh follows
+  GitHub, as an issue of another repository than the one asked for. The state of an issue on GitHub is the node id
+  of its issue status, which GitHub's GraphQL API names, while the answer for an issue names it by a number or a
+  name: `GitHub` keeps the issue statuses of each repository, which `known` seeds, reads them the first time an
+  issue names one and once more for each one the list lacks, and gives what it read anew with `listed` (rule 679);
+  an issue without an issue status has a word of `syncvalues.PLAIN`. `paced` wraps the call so that the request
+  after a write starts no sooner than the pause, a query of GraphQL being no write (rule 694); `syncgithub.py`
+  stands before `syncrun.py` in the order, so the pause comes as a function and no constant is imported.
 
 ## `coduck upgrade`
 

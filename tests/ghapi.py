@@ -236,7 +236,8 @@ def make_issue(hub: dict, repo: str, title: str, body: str = "", status: str | N
 
 def edit_issue(hub: dict, address: str, changes: Mapping[str, object]) -> None:
     """Changes an issue as a colleague does on GitHub, which moves its update time: its issue status by its name,
-    or to none, its state as make_issue takes it, and any other field as it is kept."""
+    or to none, its state as make_issue takes it, and any other field as it is kept, an update time among them,
+    which then stays as given."""
     issue = hub["issues"][address]
     held = hub["repos"][issue["repo"]]
     for key, value in changes.items():
@@ -248,7 +249,9 @@ def edit_issue(hub: dict, address: str, changes: Mapping[str, object]) -> None:
         else:
             issue[key] = list(value) if isinstance(value, list | tuple | set | frozenset) else value
     held["labels"] += [label for label in issue["labels"] if label not in held["labels"]]
-    issue["updated_at"] = tick(hub)
+    now = tick(hub)
+    if "updated_at" not in changes:
+        issue["updated_at"] = now
 
 
 def add_comment(hub: dict, address: str, body: str, by: str) -> dict:
