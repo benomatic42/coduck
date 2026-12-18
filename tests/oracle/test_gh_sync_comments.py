@@ -652,7 +652,7 @@ def test_the_thread_of_a_pair_that_its_twin_alone_brings_into_a_sync_set_is_carr
     assert [(one["step"], one["from"]) for one in plan["steps"]] == [("post", waiting.id), ("receive", arriving)]
     assert found["posted"] == [{"local": FOLD, "github": twin, "comment": posted, "message": waiting.id}]
     assert found["received"] == [{"local": FOLD, "github": twin, "comment": arriving, "message": held["mallard"].id}]
-    assert (mirrored().id, sorted([posted, arriving]), said(sync.github, twin)) == (tid, sorted(addresses(sync.github, twin)), [("mallard", "Seen on the board as well."), (gh.LOGIN, ASKED)])
+    assert (mirrored().id, [arriving, posted], said(sync.github, twin)) == (tid, addresses(sync.github, twin), [("mallard", "Seen on the board as well."), (gh.LOGIN, ASKED)])
 
 
 # Rule 793.
