@@ -2965,7 +2965,8 @@ order, each left out where the answers so far settled it:
   GitHub` after `Project`, for files; `Which repository on GitHub?` after a product; `Which GitHub Project?` after a
   project. A repository is typed as `OWNER/NAME` and a GitHub Project as `orgs/NAME/projects/NUMBER` or
   `users/NAME/projects/NUMBER`. For a repository `setup` shows whether it is private or public, how many issues it
-  holds, what the login of gh may do there, its issue statuses, and the labels that its issues carry with the number
+  holds, as `3 issues, counting closed ones`, since a sync brings the closed issues of a repository along, what the
+  login of gh may do there, its issue statuses, and the labels that its issues carry with the number
   of issues that carry each. It reads the issues of the repository for that, as a sync run reads them, so a
   repository with many issues takes a while; a label that no issue carries is not shown. A repository is not taken
   where gh cannot read it, where its issues are turned off, and where that login may neither push to it nor triage
@@ -2995,16 +2996,23 @@ order, each left out where the answers so far settled it:
   file moved when its twin is taken out of the GitHub Project?`, by default `FOLDER/archive`.
 - `Which issues?`, with `of PRODUCT` for a product in CoDuck: `all of them`, the default, or `a part of them`. A
   part is set by `Which filter do you set?`, with the filter of both sides, the local filter, the GitHub filter and
-  `no more filters`, the default. A filter is set one sync attribute at a time: `What must an issue hold to pass
+  `no more filters`, the default. Above that question, the first time it is asked, a line each says what the three
+  are: the filter of both sides passes an issue by its values on either side and is written with the local
+  values, the local filter narrows the side of this machine alone, and the GitHub filter narrows the side of
+  GitHub alone and is written with the values of GitHub. A filter is set one sync attribute at a time: `What must
+  an issue hold to pass
   it?` names the sync attributes that the filter can name and this version syncs, and for the GitHub filter
   `author`; for `labels`, `assignees` and `projects` it asks whether an issue must hold all of the values or any one
   of them, any one being the default, and then for the values, separated by commas. The state of the GitHub filter
   holds issue statuses, not local states, so there it asks `Which issue statuses?` and names those of the
   repository, or, for a repository without issue statuses, says what `Done`, `Not planned` and `Todo` stand for
-  there; a name that is none of them, as a local state, is asked for again. For all issues in CoDuck it prints how
-  many issues in `inbox` or `proposed` the default filter keeps local, and after the filters how many issues of each
-  side are in the sync set: of the local issues, and for a product sync of the issues of the repository. The issues
-  of a GitHub Project are not counted there.
+  there; a name that is none of them, as a local state, is asked for again. For issues in CoDuck it prints how
+  many issues in `inbox` or `proposed` the default filter keeps local, for all issues and for a part alike, unless
+  the local filter names a state, which sets the default filter aside. For a part these are the issues in `inbox`
+  or `proposed` that the filters pass, so that with the issues in the sync set they add up to the issues the
+  filters pass. After the filters it prints how many issues of each side are in the sync set: of the local
+  issues, and for a product sync of the issues of the repository. The issues of a GitHub Project are not counted
+  there.
 - `What is synced?`: `everything this version syncs`, the default, or `a choice`, which asks for the sync
   attributes that are synced, nothing for all of them and `none` for none, and for those that are left out.
 - Which values mean the same, where `state` is synced. Where every issue status has a counterpart in the built-in
@@ -3026,7 +3034,8 @@ order, each left out where the answers so far settled it:
   option, `none: files in this state are no issue files, and the sync leaves them out`, writes none. After each row
   `setup` says in a line that starts with `So` what the row changed: what is written as what, what arrives as what,
   and what has no counterpart any more.
-- `More settings? [no]`. After a yes: `since`; `text_merge`; `poll_interval`; for CoDuck `username`; for a product
+- `More settings? [no]`. After a yes: `since`; `text_merge`; `poll_interval`; for CoDuck `username`, above whose
+  question a line says the name that the login stands for, `Your name in CoDuck is NAME.`; for a product
   sync for CoDuck the product that a new local issue gets; for a product sync the repository in which a new twin is
   made; and rows of an attribute value mapping, each by its sync attribute, its local value and its value on
   GitHub, until an empty answer. The return key leaves a setting out of the sync config, and a typed value writes
@@ -3034,7 +3043,9 @@ order, each left out where the answers so far settled it:
   commas; a value that holds a comma, and a list of one value, is typed as TOML writes it, as `["a, b"]`.
 - `Name of the sync config?`, by default the words of the local side, the product, the project or the folder,
   where no sync config has that name; and `In which file is it kept?`, by default `NAME.toml` in the folder
-  `setup` runs in. A name that is taken, and a path at which something is there, is not taken.
+  `setup` runs in. Where a sync config has the name that would be the default, the question shows none, and a line
+  above it says why: `A sync config NAME is registered already.`, or that it was registered and is retired. A name
+  that is taken, and a path at which something is there, is not taken.
 
 `setup` then prints the sync config, each line after two blanks, between two empty lines, and runs the checks of
 [`coduck gh sync new`](#coduck-gh-sync-new) on it: a sync config that `new` would refuse is refused here in the same

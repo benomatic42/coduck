@@ -1085,7 +1085,8 @@ again.
    `~/work/issues/*.md`, and it shows how many files match, which of them are no issue files and why, and the states
    and the labels in use. A repository or a GitHub Project is typed, as `acme/work` or `orgs/acme/projects/7`, and
    it shows the login that gh runs as and what is there: for a repository whether it is private or public, how many
-   issues it holds, what that login may do in it, its issue statuses and the labels that its issues carry; for a
+   issues it holds, the closed ones among them, since they are synced too, what that login may do in it, its issue
+   statuses and the labels that its issues carry; for a
    GitHub Project its issues by repository, and the pull requests, the drafts and the items that login may not see,
    which a sync leaves out. Where gh lacks the scope `project`, it says so in one sentence, which names
    `gh auth refresh -s project`, and asks again.
@@ -1094,10 +1095,13 @@ again.
 4. Where a new issue is made, where that is still open: for a project sync the repository of a new twin, by default
    the one that holds most issues of the GitHub Project; for files the path of a new file, and for a project sync
    the folder `archive`.
-5. Which issues: all of them by default, or a part, by any of the three filters, one sync attribute at a time. For
-   CoDuck it says how many issues in `inbox` or `proposed` the default filter keeps local, and after the filters how
-   many issues of each side are in the sync set: the local ones, and those of the repository. The state of the
-   GitHub filter holds issue statuses, which it names, and it takes no other name there.
+5. Which issues: all of them by default, or a part, by any of the three filters, one sync attribute at a time.
+   Before it asks which filter you set, it says in a line each what the three are. For CoDuck it says how many
+   issues in `inbox` or `proposed` the default filter keeps local, also for a part, where these are the issues
+   that your filters pass; a local filter that names a state sets the default filter aside, and then it says
+   nothing of it. After the filters it says how many issues of each side are in the sync set: the local ones, and
+   those of the repository. The state of the GitHub filter holds issue statuses, which it names, and it takes no
+   other name there.
 6. What is synced: everything this version syncs by default, or a choice of the sync attributes that are synced
    and of those that are left out.
 7. Which values mean the same. It asks nothing where the built-in table of states fits. For an issue status that the
@@ -1107,12 +1111,14 @@ again.
    that is none of the seven states, it offers the issue statuses of the repository, with no default: without a row
    the files in that state are no issue files, and the sync leaves them out. After each row it says what the row
    changed.
-8. More settings, only after a yes: `since`, `text_merge`, `poll_interval`, for CoDuck `username`, for a product
+8. More settings, only after a yes: `since`, `text_merge`, `poll_interval`, for CoDuck `username`, with your name
+   in CoDuck shown above the question, for a product
    sync another product for a new local issue and another repository for a new twin, and rows of an attribute
    value mapping. The return key leaves a setting out of the sync config. A value that holds a comma is typed as
    TOML writes a string or a list, as `["a, b", "c"]`.
 9. The name, by default the words of the local side, and the file the sync config is kept in, by default
-   `NAME.toml` in the folder `setup` runs in. A file that is there already is not taken. The file is yours to keep.
+   `NAME.toml` in the folder `setup` runs in. Where a sync config has that name already, a line says so and the
+   question has no default. A file that is there already is not taken. The file is yours to keep.
 
 **The last question.** `setup` then prints the sync config it built and runs the checks of `coduck gh sync new`: a
 sync config that `new` would refuse is refused here, with nothing written. It prints how many issues a first sync

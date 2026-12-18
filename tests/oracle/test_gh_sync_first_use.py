@@ -376,3 +376,94 @@ def test_setup_names_the_scope_that_gh_lacks_for_a_github_project_and_asks_again
     assert said[4].startswith("  private, no issues yet.")
     assert ([one.op for one in sync.github.requests() if one.op in ("project", "items")], "GitHub answered" in setup.out, ended) == ([], False, 1)
 
+def test_setup_says_what_a_first_user_needs_at_its_questions(sync, isolated, tmp_path):
+    """Rule 844: setup shows at its questions what a person who has never seen the sync needs to answer them. The
+    line that counts the issues of a repository says that closed ones are among them. Above the question which
+    filter to set, a line each says what the three filters are. Where a part of the issues was chosen and the
+    local filter names no state, the line that says how many issues in inbox or proposed stay local by the default
+    filter is printed as where all were chosen, for the issues that the filters pass, so that it and the number of
+    issues in the sync set add up to those. The question for the login shows the reviewer's name, and where the
+    default name of the sync config is taken, a line above the question of the name says so."""
+    files = {
+        "1-fold-accents": issue("Fold accents", labels=["search"]),
+        "2-sort-by-date": issue("Sort by date", "in progress", labels=["search"]),
+        "3-crash-on-paste": issue("Crash on paste", "inbox", labels=["search"]),
+        "4-dark-mode": issue("Dark mode", "proposed"),
+    }
+    gs.seeded(isolated, files)
+    sync.github.repo(REPO)
+    sync.github.issue(REPO, "Search is slow", labels=("search",))
+    sync.github.issue(REPO, "Export to PDF")
+    sync.github.issue(REPO, "Tabs in code", status="Done", state="closed")
+    gs.kept(NAME, gs.coduck_config(), "default")
+    setup = Setup(sync, tmp_path)
+
+    said = setup.answers(
+        ("Where do you start?", "2"),
+        ("Where are the local issues?", "1"),
+        ("Which product?", "1"),
+        ("Which repository on GitHub?", REPO),
+        (f"Which issues of {PRODUCT}?", "2"),
+        ("Which filter do you set?", "1"),
+        ("What must an issue hold to pass it?", "labels"),
+        ("All of these labels, or any one of them?", ""),
+        ("Which labels?", "search"),
+        ("What must an issue hold to pass it?", ""),
+        ("Which filter do you set?", ""),
+        ("What is synced?", ""),
+        ("More settings?", "yes"),
+        ("Leave out issues without a twin", ""),
+        ("When both sides changed a text", ""),
+        ("How many seconds", ""),
+        ("Which login on GitHub does your name in CoDuck stand for?", ""),
+        ("Which product does a new local issue get?", ""),
+        ("In which repository is a new twin made?", ""),
+        ("A row of an attribute value mapping", ""),
+        ("Name of the sync config?", ""),
+        ("Name of the sync config?", "second"),
+    )
+    ended = setup.stopped()
+
+    assert said[4].startswith(f"  private, 3 issues, counting closed ones. {LOGIN} may write issues and create labels there.\n")
+    assert said[5] == (
+        "  The filter of both sides passes an issue by its values on either side, and is written with the local values.\n"
+        "  The local filter narrows the side of this machine alone.\n"
+        "  The GitHub filter narrows the side of GitHub alone, and is written with the values of GitHub.\n"
+        "Which filter do you set?\n"
+        "  1. the filter of both sides, written with local values\n"
+        "  2. the local filter, which narrows this machine's side alone\n"
+        "  3. the GitHub filter, which narrows the side of GitHub alone\n"
+        "  4. no more filters                                 default\n"
+    )
+    assert "The filter of both sides passes" not in said[10]
+    assert said[11].startswith(f"  1 issue in inbox or proposed stays local, by the default filter.\n  2 of the 4 issues of {PRODUCT} are in the sync set.\n  1 of the 3 issues of {REPO} is in the sync set.\n")
+    assert said[16] == f"  Your name in CoDuck is {REVIEWER}.\nWhich login on GitHub does your name in CoDuck stand for? [{LOGIN}, the login of gh]\n"
+    assert said[20] == f"  A sync config {NAME} is registered already.\nName of the sync config?\n"
+    assert said[21] == f"  Type a name.\n  A sync config {NAME} is registered already.\nName of the sync config?\n"
+    assert ended == 1
+
+
+def test_setup_names_no_default_filter_where_the_local_filter_names_a_state(sync, isolated, tmp_path):
+    """Rule 844: the default filter holds only where the local filter names no state. Where it names one, an issue
+    in inbox or proposed is in the sync set by that filter, and setup says nothing of a default filter."""
+    gs.seeded(isolated)
+    sync.github.repo(REPO)
+    setup = Setup(sync, tmp_path)
+
+    said = setup.answers(
+        ("Where do you start?", "2"),
+        ("Where are the local issues?", "1"),
+        ("Which product?", "1"),
+        ("Which repository on GitHub?", REPO),
+        (f"Which issues of {PRODUCT}?", "2"),
+        ("Which filter do you set?", "2"),
+        ("What must an issue hold to pass it?", "state"),
+        ("Which states?", "inbox, todo"),
+        ("What must an issue hold to pass it?", ""),
+        ("Which filter do you set?", ""),
+        ("What is synced?", ""),
+    )
+    ended = setup.stopped()
+
+    assert said[10].startswith(f"  2 of the 4 issues of {PRODUCT} are in the sync set.\n  0 of the 0 issues of {REPO} are in the sync set.\n")
+    assert ("default filter" in "".join(said), ended) == (False, 1)

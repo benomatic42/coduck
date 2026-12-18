@@ -1554,6 +1554,15 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   asked for is not there when those checks run, so `registration` is given its name (`making`), and the check that
   the project of a project sync is there takes that one as there (`syncrun.state_repository`); no look can read
   the board of a project that is not there, so setup says that its board starts empty in the place of the plan.
+  What setup shows at a question is what a person who has never seen the sync needs to answer it (rule 844): the
+  line of a repository counts its issues as `counting closed ones`, since a look reads them all; a line each of
+  `synccommands.FILTERS_ARE` says what the three filters are, printed once, above the first question which one to
+  set; the line of the default filter is printed for a part of the issues as for all of them, wherever the local
+  filter names no state, and counts the issues in inbox or proposed that the filters of the answers pass, so that
+  it and the number in the sync set add up to those; the reviewer's name is shown above the question of the login
+  it stands for; and where a sync config has the name that would be the default, a line above the question of the
+  name says so. Each of these is a line with two blanks before it, so that the line of the question stays the
+  last one without.
   A GitHub Project is not read where the answers of GitHub name the scopes of the login of gh and `project` is
   none of them (rule 843): `Setup.project` refuses it first, in `syncrun.NO_SCOPE`, the one sentence that
   `registration` refuses such a sync config with, so that setup prints nothing of the answer of GitHub, which
