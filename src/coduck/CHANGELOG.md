@@ -3,7 +3,7 @@
 What changed in each version for someone who runs the `coduck` command, newest first. `coduck changes` prints the
 section of the version installed, and `coduck changes -s X.Y.Z` every section after version X.Y.Z.
 
-## 1.8.0, 2026-12-31
+## 1.8.0, 2026-12-18
 
 `coduck gh sync` keeps a set of local issues, those of a product or of a project in CoDuck or those in a folder of
 Markdown files, equal to a set of issues on GitHub, those of a repository or of a GitHub Project, in both directions.
