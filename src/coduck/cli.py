@@ -2492,10 +2492,11 @@ COMMANDS = (
     Command(("gh", "sync", "new"), "register a sync config", synccommands.new_arguments, synccommands.new_command, recovers=False, first=gh.gh_on_path),
     Command(("gh", "sync", "list"), "list the sync configs", synccommands.list_arguments, synccommands.list_command, names=False, recovers=False),
     Command(("gh", "sync", "show"), "show a sync config as it was registered", synccommands.show_arguments, synccommands.show_command, names=False, recovers=False),
-    # The GitHub sync: plan and run.
+    Command(("gh", "sync", "plan"), "print what a sync run would do, and write nothing", synccommands.plan_arguments, synccommands.plan_command, recovers=False, first=gh.gh_on_path),
+    Command(("gh", "sync", "run"), "make one sync run of a sync config", synccommands.run_arguments, synccommands.run_command, loop=True, recovers=False, first=gh.gh_on_path),
     # The GitHub sync: watch.
     # The GitHub sync: status, diff, take and retry.
-    # The GitHub sync: log.
+    Command(("gh", "sync", "log"), "print the sync log of a sync config", synccommands.log_arguments, synccommands.log_command, names=False, recovers=False),
     Command(("gh", "sync", "retire"), "end a sync config", synccommands.retire_arguments, synccommands.retire_command, names=False, recovers=False),
     Command(("herdr", "marks", "watch"), "keep the marks of the reviews in herdr current", partial(herdr_marks_arguments, True), herdr_watch_command, names=False, loop=True, recovers=False, first=herdr.herdr_on_path),
     Command(("herdr", "marks", "once"), "set the marks once", partial(herdr_marks_arguments, False), herdr_once_command, names=False, recovers=False, first=herdr.herdr_on_path),

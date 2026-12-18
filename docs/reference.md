@@ -3870,8 +3870,8 @@ command but `review list`, `issue list`, `issue inbox`, `issue show`, `issue com
 `project comments`, `product list`, `product show`, `server key`, `state list`, `state switch`, `state join`, `state
 remote show`, `state remote set`, `state remote remove`, `state backup`, `state migrate`, `state problems`, `held list`,
 `held retry`, `held drop`, `link`, `changes`, `skill`, `docs`, `version`, `upgrade`, `gh pr link`, `gh pr watch`,
-`gh sync list`, `gh sync show`, `gh sync retire`, `herdr marks watch`, `herdr marks once` and `herdr marks line`,
-which read no names (`issue show` and `project
+`gh sync list`, `gh sync show`, `gh sync log`, `gh sync retire`, `herdr marks watch`, `herdr marks once` and
+`herdr marks line`, which read no names (`issue show` and `project
 show` read them with `-u`, and `state migrate` for a review in format 1 alone), refuse to run when they are equal, since
 one thread could then show the same name on both sides. For the same reason a command refuses a name from `-n` that is
 the reviewer's (see [Names](#names)).

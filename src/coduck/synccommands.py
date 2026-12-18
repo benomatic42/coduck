@@ -9,7 +9,7 @@ import json
 import sys
 from pathlib import Path
 
-from coduck import common, syncdb, syncrun
+from coduck import common, syncdb, syncplan, syncrun
 from coduck.syncconfig import Config
 
 # The version of the form of every JSON document a command of the GitHub sync prints.
@@ -28,6 +28,9 @@ def columns(rows: list[tuple[str, ...]]) -> None:
     widths = [max(len(row[i]) for row in rows) for i in range(len(rows[0]) - 1)] if rows else []
     for row in rows:
         print("  ".join([*(cell.ljust(width) for cell, width in zip(row, widths, strict=False)), row[-1]]).rstrip())
+
+
+# The GitHub sync: setup.
 
 
 def new_arguments(sub: argparse.ArgumentParser) -> None:
@@ -147,6 +150,117 @@ def show_command(args: argparse.Namespace) -> int:
         "",
     ]
     sys.stdout.write("\n".join(lines) + "\n" + db.file_of(args.name).read_text(encoding="utf-8"))
+    return 0
+
+
+def plan_arguments(sub: argparse.ArgumentParser) -> None:
+    sub.description = (
+        "Print what a sync run of the sync config NAME would do, and write nothing: not to GitHub, not locally, and not to the database of the GitHub sync or its sync log. "
+        "It reads both sides, the local issues as they are and of GitHub what changed since the sync config last read it, and prints the sizes of the sets of the sync config and every step a sync run would take, in the order it would take them: "
+        "the pairs it would take into the pairs cache or drop from it, each issue it would create, with the repository of a new twin and the product or the path of a new local issue, and each sync attribute it would write to either side, with its value before and after. "
+        "Where it would create issues, it prints a link for each side to look at them first: for issues in CoDuck the Issues list of CoDuck's page at http://localhost:8090 with the product and the labels of the sync config, "
+        "which can show more than a sync run would create, as proposed issues and issues that have a twin, and it says how many; for issues on GitHub the list of the repository's issues with a search text of the filters. For files there is no link, and the paths are printed. "
+        "The steps it prints are the exact ones; the links are for looking. It is refused as coduck gh sync run is, but that it takes no lock: it also works while a sync run goes. It needs gh, GitHub's command line program, on the PATH."
+    )
+    sub.add_argument(
+        "-j",
+        dest="json",
+        action="store_true",
+        help="print JSON: format, config, sets, with gh, local, paired, missing_remote and missing_local, each a list of issues, a local issue as local and an issue on GitHub as github; steps, each with step, local, github, attribute, from, to and where; "
+        "links, with local and github, each an address or null, and shown_too_many; not_issue_files, each with path, problem and github; and creates_left",
+    )
+    sub.add_argument("name", metavar="NAME", help="the sync config, by its name")
+
+
+def plan_command(args: argparse.Namespace) -> int:
+    """Rule 733: prints the plan of a sync run of the sync config NAME, and writes nothing."""
+    plan, links = syncrun.plan_of(args.name)
+    document = syncplan.plan_json(plan, links)
+    if args.json:
+        printed(document)
+    else:
+        sys.stdout.write("".join(f"{line}\n" for line in syncplan.plan_lines(document, syncrun.status_names())))
+    return 0
+
+
+def run_arguments(sub: argparse.ArgumentParser) -> None:
+    sub.description = (
+        "Make one sync run of the sync config NAME. It first finishes what an earlier sync run of NAME began and did not complete, then reads both sides and works out its plan, as coduck gh sync plan prints it. "
+        "Without -y it prints the plan and asks Write this? [y/N], and writes after y or yes alone, what the plan showed and no more: an issue that changed on either side after the plan was made is skipped and named, and the next sync run shows it. "
+        "A plan that holds no write to either side is carried out without a question. Where standard input is no terminal, as for an agent, a script or a timer, it prints the plan, writes nothing and ends with 3 where the plan holds a write. "
+        "With -y it prints no plan, asks nothing, and goes round, reading both sides again after it wrote, until a round writes nothing, three rounds at most. "
+        "It writes one request at a time, with a second after each write to GitHub, and creates 400 issues on GitHub in an hour at most; the creates beyond that are left for a later sync run. "
+        "A conflict or a failure does not stop it: every other sync attribute and pair is merged. It then prints its report: what it wrote to each side, what it created, the pairs it found, dropped or followed to another repository, "
+        "what it skipped, what failed, and the open items it left, with the folder that holds them. "
+        "Exit 0 where nothing is left, and 3 where something is: an open item, a plan that holds a write and was not carried out, a step that failed or stayed open, an issue that was skipped, or creates left for a later sync run. "
+        "It is refused, exit 1, while another sync run goes on this machine, where gh cannot reach GitHub or the repository, where the product that the sync config names is gone, for files where the folder that the pattern starts from is gone, "
+        "for a sync config for CoDuck while another state repository is the current one, and for a sync config that is retired. It needs gh, GitHub's command line program, on the PATH."
+    )
+    sub.add_argument(
+        "-j",
+        dest="json",
+        action="store_true",
+        help="print JSON, one document: where the sync run printed its plan and wrote nothing, that of coduck gh sync plan -j; else its report, with format, config, run, status, pushed and pulled, each with local, github, attribute, from and to, "
+        "created, with local and github, each a list with local, github and where, posted, received, conflicts, left, edits, moved, renamed, dropped, skipped, not_issue_files, open_items, failures, each with local, github, attribute, step and answer, creates_left and folder. "
+        "At a terminal the plan and the question then go to standard error",
+    )
+    sub.add_argument("-y", dest="yes", action="store_true", help="write without asking, and go round until nothing is left to write")
+    sub.add_argument("name", metavar="NAME", help="the sync config, by its name")
+
+
+def run_command(args: argparse.Namespace) -> int:
+    """Rules 730 to 732: one sync run of the sync config NAME, which asks at a terminal, writes without asking with
+    -y, and prints its plan and writes nothing where nobody can answer."""
+    asked = syncrun.Asked("yes" if args.yes else "terminal" if sys.stdin.isatty() else "none")
+    return syncrun.run(args.name, asked, args.json, sys.stdout)
+
+
+# The GitHub sync: watch.
+# The GitHub sync: status, diff, take and retry.
+
+
+# The fields of an entry of the sync log as log -j gives it, each with the column of the sync log it is read from.
+LOGGED = {"at": "at", "run": "run", "digest": "digest", "step": "step", "step_id": "step_id", "local": "local", "github": "github", "attribute": "attribute", "from": "before", "to": "after", "login": "login", "result": "result", "answer": "answer"}
+
+
+def log_arguments(sub: argparse.ArgumentParser) -> None:
+    sub.description = (
+        "Print the sync log of the sync config NAME, every entry in the order it was written, or with -s those written at TIME or later. The sync log holds every step of every sync run of a sync config, and no entry of it is ever changed or removed. "
+        "A step is one entry or several that share its number: the first, begun, is written before a write to GitHub or to a local issue and says what the sync run is about to do; answered follows where GitHub made a new twin, with its number; "
+        "and the last says done or failed, with what GitHub answered where it failed. A step that changes neither side, as a pair found or dropped, a conflict or an issue skipped, is one entry, which says done. "
+        "A step whose last entry says neither done nor failed is open, and the next sync run of the sync config finishes it first. "
+        "A line holds the time, the sync run, the number of the step, the step, what its entry says of it, the local issue, the twin, and the sync attribute with its value before and after, a text as the number of its lines. "
+        f"The log is on this machine, in the database of the GitHub sync, and nothing backs it up. It is printed for a retired sync config as well. {READS_ONLY}"
+    )
+    sub.add_argument(
+        "-j",
+        dest="json",
+        action="store_true",
+        help="print JSON: format, config, and entries, each with at, run, digest, the digest of the sync config, step, step_id, which the entries of one step share, local, github, attribute, from, to, a text as its lines and its digest, "
+        "login, the login a write to GitHub was made under, result, begun, answered, done or failed, and answer",
+    )
+    sub.add_argument("-s", dest="since", metavar="TIME", help="print the entries written at this time or later, a time as 2026-12-15T16:03:35+00:00; one without an offset is read in UTC")
+    sub.add_argument("name", metavar="NAME", help="the sync config, by its name")
+
+
+def log_command(args: argparse.Namespace) -> int:
+    """Rule 744: prints the entries of the sync log of the sync config NAME, from the time -s gives on."""
+    db = syncdb.Db()
+    if all(row["name"] != args.name for row in db.configs()):
+        raise common.Refused(syncdb.unknown(args.name))
+    found = db.log(args.name, args.since)
+    entries = [{field: entry[column] for field, column in LOGGED.items()} for entry in found]
+    if args.json:
+        printed({"format": FORMAT, "config": args.name, "entries": entries})
+        return 0
+    names = syncrun.status_names()
+    for entry in entries:
+        said = [entry["at"], f"run {entry['run']}", f"step {entry['step_id']}", entry["step"], entry["result"], *(str(one) for one in (entry["local"], entry["github"]) if one is not None)]
+        if entry["attribute"] is not None:
+            said.append(syncplan.change_words(entry, names))
+        elif isinstance(entry["to"], str):
+            said.append(entry["to"])
+        print("  ".join([*said, *([] if entry["answer"] is None else [entry["answer"]])]))
     return 0
 
 
