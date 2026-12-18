@@ -589,7 +589,6 @@ def test_a_change_of_the_board_of_a_project_sync_starts_a_sync_run(sync, isolate
     assert running.goes()
 
 
-@pytest.mark.xfail(strict=True, reason="a sync config names comments among its fields once the GitHub sync syncs comments")
 def test_a_comment_that_the_sync_brings_in_starts_one_more_sync_run(sync, isolated, watch, tmp_path):
     """A comment of a colleague on GitHub is written into CoDuck under the login of its author, so the watch hears
     of it as of anyone's change: it starts exactly one more sync run, which writes nothing."""
