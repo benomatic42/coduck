@@ -112,7 +112,6 @@ def test_the_built_in_table_is_that_of_the_design_over_the_states_of_an_issue():
     assert syncvalues.PLAIN == vc.PLAIN
 
 
-@pytest.mark.xfail(raises=KeyError, reason="syncconfig holds no STATE_ROWS yet")
 def test_the_built_in_table_is_the_one_the_check_of_two_sync_configs_reads():
     """Rule 635: syncconfig holds the built-in table too, as `STATE_ROWS`, for the check that two sync configs of one
     local issue store map no value differently, and the two tables are the same."""
