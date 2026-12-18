@@ -12,7 +12,9 @@ The form of the header that opens an issue's file is a specification of its own 
 Specification, which `coduck docs headers` prints: where a header is, what each of its lines reads as, every error,
 the fields of an issue file and how CoDuck writes a header. The package ships two files of data with it, under
 `coduck/stored/issuefile/1/`: `header.schema.json`, the JSON Schema of those fields, and `cases.json`, the cases
-that both of CoDuck's readers are tested on, so that a program of your own can be checked against them. CoDuck
+that both of CoDuck's readers are tested on, so that a program of your own can be checked against them. Two more
+cases stand apart there, under `unmet`: for blanks alone between the brackets of a list and for an item line with
+no item, CoDuck's readers give something other than the words of the specification, as its last part says. CoDuck
 reads and writes headers as it did.
 
 ## 1.7.2, 2026-12-17
