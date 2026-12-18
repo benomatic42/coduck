@@ -336,12 +336,14 @@ def test_only_messages_can_be_posted_for_the_reviewer(repo, coduck, server, isol
         ("gh", "pr", "watch"): (repo.worktree, ("-R", "owner/lantern", "-H", "owner:feature")),
         # The commands of coduck gh sync, in the order of its help.
         # The GitHub sync: setup.
-        # The GitHub sync: new, list and show.
+        ("gh", "sync", "new"): (repo.worktree, ("work", "work.toml")),
+        ("gh", "sync", "list"): (repo.worktree, ()),
+        ("gh", "sync", "show"): (repo.worktree, ("work",)),
         # The GitHub sync: plan and run.
         # The GitHub sync: watch.
         # The GitHub sync: status, diff, take and retry.
         # The GitHub sync: log.
-        # The GitHub sync: retire.
+        ("gh", "sync", "retire"): (repo.worktree, ("work",)),
         ("herdr", "marks", "watch"): (repo.worktree, ("-p", "0")),
         ("herdr", "marks", "once"): (repo.worktree, ("-p", "0")),
         ("herdr", "marks", "line"): (repo.worktree, (SESSION, "120", "0")),

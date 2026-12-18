@@ -1,6 +1,6 @@
 ---
 name: coduck
-description: Work with local code reviews in CoDuck, which keeps each review of a branch in its own git repository, the state repository, under a name of its own, and shows it to the reviewer in a web page served on localhost. Use when you are asked for a review of a branch in CoDuck, or your instructions say an effort's work is reviewed there; covers the shape of the command, the name you write under, opening the review for its product, with its labels and the project or issue it belongs to, and writing its description, naming a review, the loop of reading what waits on you, answering and waiting, a thread on lines or on a file as a whole, posting a message for the reviewer when they tell you to, taking in the reviewer's edits with coduck review pull and committing them, changing the base, the product and the labels, the states of a review, when a message carries the mark needs input, what an approval means and the ready signal you give after pushing the branch, notes, how a review ends with Done, a clone CoDuck does not know yet, starting a review with a new worktree or from a pull request, carrying an approved review to a merged pull request with coduck gh pr link and coduck gh pr watch, and what you never do. Also covers what CoDuck keeps, a product, a project, an issue and a review, and which of them to make when a user asks how to organise work or asks to divide it; and issues and projects: reporting what you find to the inbox, reading the inbox and an issue, saying the state of your issue, naming a review in an issue or a project, and the comments on an issue or a project: reading what waits on you, replying, commenting and waiting; a discussion of one thread with the reviewer in a new tab of herdr, and the rules of such a discussion; the pages of the documentation that coduck docs prints; and what changed in the command since a version you knew.
+description: Work with local code reviews in CoDuck, which keeps each review of a branch in its own git repository, the state repository, under a name of its own, and shows it to the reviewer in a web page served on localhost. Use when you are asked for a review of a branch in CoDuck, or your instructions say an effort's work is reviewed there; covers the shape of the command, the name you write under, opening the review for its product, with its labels and the project or issue it belongs to, and writing its description, naming a review, the loop of reading what waits on you, answering and waiting, a thread on lines or on a file as a whole, posting a message for the reviewer when they tell you to, taking in the reviewer's edits with coduck review pull and committing them, changing the base, the product and the labels, the states of a review, when a message carries the mark needs input, what an approval means and the ready signal you give after pushing the branch, notes, how a review ends with Done, a clone CoDuck does not know yet, starting a review with a new worktree or from a pull request, carrying an approved review to a merged pull request with coduck gh pr link and coduck gh pr watch, and what you never do. Also covers what CoDuck keeps, a product, a project, an issue and a review, and which of them to make when a user asks how to organise work or asks to divide it; and issues and projects: reporting what you find to the inbox, reading the inbox and an issue, saying the state of your issue, naming a review in an issue or a project, and the comments on an issue or a project: reading what waits on you, replying, commenting and waiting; a discussion of one thread with the reviewer in a new tab of herdr, and the rules of such a discussion; registering a sync config that keeps local issues equal to issues on GitHub; the pages of the documentation that coduck docs prints; and what changed in the command since a version you knew.
 ---
 
 # Work with a CoDuck review
@@ -560,6 +560,20 @@ still keeps a review from before version 1.0.0,
 `which still keeps refs/coduck/N from before 1.0.0; run coduck state migrate`, or refuses a review as being in a
 format this version does not read, tell the user so, and run `coduck state migrate` only when asked.
 
+## Issues that are also on GitHub
+
+`coduck gh sync` keeps local issues equal to issues on GitHub, in both directions, by sync configs that the user
+registers; `coduck docs sync` prints the page that explains it. It reaches GitHub through gh, GitHub's command line
+program, where that is installed, and the rest of CoDuck works without it.
+
+- When the user asks you to set a sync up, write the sync config, a TOML file, as that page shows, and register it
+  with `coduck gh sync new NAME FILE`. The command checks the file against both sides, says why where it refuses,
+  and writes nothing to either side.
+- `coduck gh sync list` prints the sync configs of the machine, and `coduck gh sync show NAME` one as it was
+  registered. A sync config never changes: to change one, write a new file and register it with `-r OLD`.
+- An issue names its twin on GitHub in the field `twin` of its header, and the sync pairs issues by that field
+  alone, so leave it as it is unless the user asks.
+
 ## A discussion of one thread, with herdr
 
 `coduck herdr` works with herdr, the terminal workspace for coding agents, where it is installed. Without herdr,
@@ -621,6 +635,8 @@ one thread. These rules stand for as long as the discussion runs:
 - Run `coduck state join` or `coduck state switch`, which add or change the state repository this machine works on,
   unless the user asks you to.
 - Drop or try again an action held back that you did not make, unless the user asks you to.
+- Give `coduck gh sync new` its `-y`, which agrees to a public repository, where anyone can read what is synced, or
+  run `coduck gh sync retire`, which ends a sync config, unless the user asks you to.
 - Run `coduck server key`, or start, read or stop a run of a code block. The key it prints lets whoever holds it run
   code as the user, and it is the reviewer's, for the page alone. A run happens only when the reviewer presses Run
   in the page.

@@ -788,6 +788,20 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   of CoDuck's modules each imports `common`, without its names that run git, `model`, `tasks` and those of the three
   that stand before it alone, so that their tests read tables with no repository, no database and no GitHub. So
   `syncvalues.STATES` repeats `issues.ISSUE_STATES`, and `tests/test_seam.py` holds the two equal.
+- A sync config is registered by `syncrun.register` alone (rules 715 to 721), which `coduck gh sync new` runs: it
+  makes every check that asks GitHub nothing before its first request, sends requests that read alone (the login,
+  the repository, its issue statuses), and changes the database only once every check held, so that a refused
+  registration leaves nothing registered and a registration writes nothing to either side. It creates no product
+  and no repository. It registers a sync config for CoDuck under the state repository that is current then, read
+  after the recovery of its log of actions, which no row of `coduck gh sync` runs as it starts (`recovers=False`),
+  and a sync config for files without reading or writing a state repository, its screen names among them (rule
+  720), so that a machine with no state repository, or with a `current` that names none, syncs files. The name of
+  a sync config is the name of its file in `configs/`, so `register` holds it to the form of the name of a state
+  repository before anything else. A command that plans or makes a sync run takes its sync config from
+  `syncrun.active`, which refuses a name that is not registered and a sync config that is retired (rule 724);
+  retiring keeps the pairs and the sync log. `gh sync list`, `gh sync show` and `gh sync retire` run no gh, read no
+  screen name and take no lock, so that they work while a sync run goes (rule 725), and every command of
+  `coduck gh sync` but `run`, `status` and `watch` ends with 0, 1 or 2 (rule 726).
 
 ## `coduck upgrade`
 

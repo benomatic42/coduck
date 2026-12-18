@@ -8,6 +8,19 @@ section of the version installed, and `coduck changes -s X.Y.Z` every section af
 `coduck gh sync` keeps a set of local issues, those of a product or of a project in CoDuck or those in a folder of
 Markdown files, equal to a set of issues on GitHub, those of a repository or of a GitHub Project, in both directions.
 
+**`coduck gh sync`**, which `coduck docs sync` explains:
+
+- A sync config is a TOML file that says which local issues are synced with which issues on GitHub, and how.
+  `coduck gh sync new [-r OLD] [-y] NAME FILE` checks it against both sides and registers it under NAME, writing
+  nothing to either side; it needs gh. It is refused where the file is no sync config, where the name is taken, where
+  the product, the folder of the files or the repository is missing, where the login of gh may not write issues in
+  the repository, where a row names an issue status the repository lacks, where another sync config of the same
+  local issues maps a value differently, and without `-y` where the repository is public. A sync config never
+  changes: `-r OLD` registers one in the place of OLD, which is retired. `coduck gh sync list [-j]` prints every
+  sync config, `coduck gh sync show [-j] NAME` one as it was registered, and `coduck gh sync retire NAME` ends
+  one, keeping its pairs and its sync log. The three read no screen name and need no gh. What the sync keeps is in
+  `gh-sync/` of the state folder, in no state repository and no backup.
+
 ## 1.7.2, 2026-12-17
 
 The page reads and writes long texts better, and threads of comments on issues and projects gained a fold and an
