@@ -3343,7 +3343,9 @@ ISSUE, or for ATTRIBUTE alone, and prints `the next sync run tries again what fa
 attributes after a colon where the failures name any. A failure that stays, as a write that GitHub refused, is
 otherwise tried again only once one of the two sides changes. A message of a mirrored thread that GitHub refused to
 take is a failure of the sync attribute `comments`, and is posted again only after this command, with the messages
-behind it. ISSUE may be a local issue that has no pair yet, as one whose twin GitHub refused to create. It is
+behind it. A step of the project of a project sync that failed is a failure of `projects`, and the next sync run of
+that project sync takes it again; a sync run of another sync config leaves the try waiting. ISSUE may be a local
+issue that has no pair yet, as one whose twin GitHub refused to create. It is
 refused, with exit 1, where nothing failed for good for the pair, or for ATTRIBUTE. It only records and waits for
 the write of another process, as `take` does, and the failure stays an open item until that sync run. A choice of
 `take` for the same sync attribute stays, so a choice whose write was refused is sent again.

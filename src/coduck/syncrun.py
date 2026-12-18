@@ -830,8 +830,12 @@ def looked(sides: Sides) -> Look:
     held_as = as_github_holds(config, sides.statuses(named), db.bound(sides.name, named))
     kept = db.failures(store.key)
     threads = mirrored_threads(sides, replace(look.world, config=held_as, maps=maps, failed=cast(Mapping[tuple[str, str], str], failed)), [failure["local"] for failure in kept if failure["attribute"] == "comments"])
-    look.retried = retried(db, store.key)
     own = failure_name(config, "projects")
+    # A try again of projects is that of a step of one project sync: the sync config whose failure it is takes it,
+    # and another one only where no sync config of the store keeps such a failure for the issue any more.
+    of_projects = [(failure["local"], failure["attribute"] == own) for failure in kept if failed_as(failure["attribute"]) == "projects"]
+    here, elsewhere = {local for local, ours in of_projects if ours}, {local for local, ours in of_projects if not ours}
+    look.retried = [(local, attribute) for local, attribute in retried(db, store.key) if attribute != "projects" or local in here or local not in elsewhere]
     for failure in kept:
         key, kept_under = failure["local"], failure["attribute"]
         attribute = "projects" if kept_under == own else kept_under
@@ -921,6 +925,12 @@ def failure_name(config: Config, attribute: str | None) -> str | None:
     project sync of the local issue store would take the place of the first, and a failure that one of them mended
     would take the other's away."""
     return syncplan.projects_key(config) if attribute == "projects" else attribute
+
+
+def failed_as(kept_under: str | None) -> str | None:
+    """The sync attribute of a failure that the database keeps under a name (`failure_name`): `projects` for the
+    two projects of a project sync, which is no sync attribute, and else the name itself."""
+    return kept_under if kept_under is None or kept_under in syncconfig.ATTRIBUTES else "projects"
 
 
 def in_projects(remote: Remote, members: Mapping[str, frozenset[str]]) -> Remote:
@@ -2793,10 +2803,11 @@ def failed_for(issue: str, attribute: str | None) -> tuple[str, str, list[str | 
     """Rule 760: the local issue store and the local issue that ISSUE names, with the sync attributes of what
     failed for good for it, None for a failure of the pair as a whole, in the order of the sync attributes: the
     failures that stay and the open items of that kind which the last sync run left, for one sync attribute where
-    one is named."""
+    one is named. The failure of a step of the project of a project sync is one of `projects`, whichever two
+    projects the database keeps it under (`failed_as`)."""
     store_key, local = located(issue)
     db = syncdb.Db()
-    failed = {failure["attribute"] for failure in db.failures(store_key) if failure["local"] == local} | {item["attribute"] for _, item in waits_for(db, store_key, local, ("failure",))}
+    failed = {failed_as(failure["attribute"]) for failure in db.failures(store_key) if failure["local"] == local} | {item["attribute"] for _, item in waits_for(db, store_key, local, ("failure",))}
     places = {one: at for at, one in enumerate((None, *syncconfig.ATTRIBUTES))}
     return store_key, local, sorted((one for one in failed if attribute in (None, one)), key=lambda one: places.get(one, len(places)))
 

@@ -1335,7 +1335,10 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   open item (rule 782). It is never left to wait once nothing of that is left, as where
   the two sides came to hold the same or the pair left the sync sets, since it would settle a later conflict that the
   user never saw. A try again takes its failure out of those that stay, with an entry `retry`, once a sync run may
-  write. The ISSUE of `diff`, `take` and `retry` is read in one place, `syncrun.located`: a path that a sync config
+  write. The failure of a step of the project of a project sync is tried again under the sync attribute `projects`,
+  whichever two projects the database keeps it under (`syncrun.failed_as`), and by a sync run of its own sync
+  config alone: a look of another sync config reads that try only where no sync config of the store keeps such a
+  failure for the issue any more, so that it does not wait for good. The ISSUE of `diff`, `take` and `retry` is read in one place, `syncrun.located`: a path that a sync config
   for files selects, and else an issue of the current state repository. A pattern names its files under the path it
   was written with, symbolic links and all, and a folder that was reached through a symbolic link has two names, so
   a path from the folder the command runs in is read under both (`syncrun.spelled`): first under the folder as the

@@ -1595,6 +1595,40 @@ def test_a_refused_step_of_the_project_is_tried_again_once_a_side_changed(sync, 
     assert (mended["status"], mended["failures"], mended["open_items"], held(sync), syncdb.Db().failures("coduck:default")) == (0, [], [], {twin: False}, [])
 
 
+@pytest.mark.parametrize("named", [(), ("projects",)], ids=["the issue", "its projects"])
+def test_retry_makes_the_next_sync_run_take_a_refused_step_of_the_project_again(sync, isolated, tmp_path, named):
+    """Rules 747 and 760, for a step of the project: after coduck gh sync retry of the issue, or of its sync
+    attribute projects, the next sync run of the project sync takes the step that GitHub refused again, with
+    neither side changed. retry and the sync log name the failure by its sync attribute, projects, and not by the
+    two projects that the database keeps it under. The try is that of the project sync whose step failed: a sync
+    run of another sync config of the same state repository, here a product sync, leaves it waiting and names
+    nothing. And the try leaves no failure, no open item and no choice behind."""
+    started(sync, isolated, {"1-fold-accents": issue("Fold accents")}, ("1-fold-accents",))
+    twin = f"{WORK}#1"
+    with sync.github.changing() as kept:
+        kept["projects"][SPEC]["can_update"] = False
+    report(sync, tmp_path, status=(3,))
+    with sync.github.changing() as kept:
+        kept["projects"][SPEC]["can_update"] = True
+    stays = report(sync, tmp_path, status=(3,))
+    sync.registered("product", gs.coduck_config())
+    asked = len(sync.github.requests())
+
+    said = sync.run(tmp_path, "gh", "sync", "retry", "1-fold-accents", *named)
+    other = report(sync, tmp_path, name="product")
+    waiting = [(one["local"], one["attribute"], one["kind"]) for one in syncdb.Db().waiting("coduck:default")]
+    mended = report(sync, tmp_path)
+
+    assert [(one["kind"], one["attribute"]) for one in stays["open_items"]] == [("failure", "projects")]
+    assert sf.outcome(said) == (0, "the next sync run tries again what failed for 1-fold-accents: projects\n", "")
+    assert (waiting, [entry["step"] for entry in syncdb.Db().log("product") if entry["step"] == "retry"]) == ([("1-fold-accents", "projects", "retry")], [])
+    assert (other["pushed"], other["pulled"], other["failures"]) == ([], [], [])
+    assert membership(mended) == ([{"local": "1-fold-accents", "github": twin, "attribute": "projects", "from": False, "to": True}], [])
+    assert ops(sync, asked, *ITEM_WRITES) == ["add-item"]
+    assert [(entry["run"], entry["local"], entry["attribute"]) for entry in syncdb.Db().log(NAME) if entry["step"] == "retry"] == [(mended["run"], "1-fold-accents", "projects")]
+    assert (mended["status"], mended["open_items"], held(sync), syncdb.Db().failures("coduck:default"), syncdb.Db().waiting("coduck:default")) == (0, [], {twin: False}, [], [])
+
+
 def test_two_project_syncs_keep_their_failures_of_one_issue_apart(sync, isolated, tmp_path):
     """Rules 747 and 765: two project syncs of one state repository each keep the failure of a step of their own
     project for one issue, under their own two projects. Where GitHub refuses both to put the twin of an issue that
