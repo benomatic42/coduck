@@ -2,9 +2,10 @@
 from the twin fields of the local issues and the pairs cache, the sets that follow from the two sync sets of a sync
 config, the steps of a sync run and their order, the cap on creates, what finishing an open step of the sync log
 does, the membership of the project of a project sync, the sets of comments of a mirrored thread, and the JSON of a
-plan, of the report of a sync run and of the open items. It is pure, rule 582: of CoDuck's modules it imports
-common, without its names that run git, model, tasks, syncconfig and syncvalues alone, and the sync run that reads
-both sides builds its inputs and acts on its answers.
+plan, of the report of a sync run and of the open items. It is pure, rule 582: it reads no file, no clock and no
+database, and of CoDuck's modules it imports common, without its names that run git or read outside, model, tasks,
+syncconfig and syncvalues alone. The sync run that reads both sides builds its inputs, the time among them, and
+acts on its answers.
 
 A plan is a function of its World alone (`plan`): the local issues of one local issue store, the issues on GitHub
 that a look read, the pairs of that store in the pairs cache, the attribute value mappings of each repository, the
@@ -533,3 +534,261 @@ def pair_steps(world: World, local: str) -> tuple[Step, ...]:
     World holds for the pair of the local issue, whatever the sets say."""
     found = pairs_of(world, read_pairs(world.locals, world.cached), [local])
     return steps_of(found[0], merged(world, found[0])) if found else ()
+
+
+# The parts of this module that are yet to come, each where it will stand.
+# The GitHub sync: the membership of the project of a project sync.
+# The GitHub sync: the sets of comments of a mirrored thread.
+
+
+# What finishing an open step of the sync log does, and the documents of a plan and of the report of a sync run.
+
+# The format of every document the GitHub sync prints with -j.
+DOCUMENT = 1
+# The steps of a plan that write to GitHub or to the local issue store. The others change the pairs cache alone, and
+# a plan that holds none of these needs no agreement.
+WRITES = frozenset({"create-github", "create-local", "follow", "write-github", "write-local", "put-in", "take-out", "move", "post", "receive", "edit-message"})
+# What the last entry of a step says once the step is over.
+ENDED = ("done", "failed")
+
+
+def recovery(entries: Sequence[dict], twin_now: str | None, item_now: bool | None, now: float, doubt: float = 15.0) -> str:
+    """Rules 739 to 743: what the next sync run of a sync config does with a step that an earlier one left open, by
+    the table of the design: the entries of the step in the order they were written, the twin field of its local
+    issue as it reads now, and the time now with the seconds a new issue may be missing from a list of GitHub.
+
+    A twin to create, `create-github`: `commit` where the twin field names the twin that the step's second entry
+    holds, since the field was written and the pair was not committed; `adopt` where the field is empty and the
+    second entry holds the twin, whose field is then written; and where the step has no second entry the create is
+    in doubt, `await` until its first entry is `doubt` seconds old, and then `create`, which looks the issue up
+    among those the login created since and creates it only where there is none. A field that names another issue
+    than the step made was written by someone else, and the step is `done`: the plan finds that pair.
+
+    A local issue to create, `create-local`, for which `twin_now` is the local issue whose twin field names the
+    issue on GitHub now, None for none: `commit` where there is one, and else `create`.
+
+    A sync attribute to write, `write-github` and `write-local`: `remerge`, since both sides are read and merged
+    again, and the sync base moves where both hold the value. Any other step is `done` here; `item_now` is read by
+    the steps of a project."""
+    first, last = entries[0], entries[-1]
+    if last["result"] in ENDED:
+        return "done"
+    if first["step"] == "create-github":
+        made = last["github"]
+        if twin_now is not None:
+            return "commit" if twin_now == made else "done"
+        if made is not None:
+            return "adopt"
+        return "await" if now - common.seconds(first["at"]) < doubt else "create"
+    if first["step"] == "create-local":
+        return "create" if twin_now is None else "commit"
+    return "remerge" if first["step"] in ("write-github", "write-local") else "done"
+
+
+def shown(attribute: str | None, value: object) -> object:
+    """A value before or after a step as a document holds it: that of a sync attribute as syncvalues.described gives
+    it, a text as the number of its lines and its digest and a set as a sorted list; any other as it is."""
+    return value if attribute is None else syncvalues.described(attribute, value)
+
+
+def plan_json(plan: Plan, links: Mapping[str, object]) -> dict:
+    """Rule 734: the document of coduck gh sync plan -j: the sync config, its five sets, each a list of issues, a
+    local issue by its key and an issue on GitHub by its address; every step of the plan in its order, with where a
+    create creates; the links to look at the issues a sync run would create, with how many issues the local link
+    shows that it would not create; the files that are no issue files; and how many creates on GitHub the plan
+    leaves for a later sync run."""
+    found = plan.sets
+    return {
+        "format": DOCUMENT,
+        "config": plan.world.name,
+        "sets": {
+            "gh": [{"github": address} for address in sorted(found.gh, key=order)],
+            "local": [{"local": key} for key in sorted(found.local, key=order)],
+            "paired": [{"local": key, "github": found.paired[key]} for key in sorted(found.paired, key=order)],
+            "missing_remote": [{"local": key} for key in found.missing_remote],
+            "missing_local": [{"github": address} for address in found.missing_local],
+        },
+        "steps": [{"step": step.step, "local": step.local, "github": step.github, "attribute": step.attribute, "from": shown(step.attribute, step.before), "to": shown(step.attribute, step.after), "where": step.where} for step in plan.steps],
+        "links": {"local": links.get("local"), "github": links.get("github"), "shown_too_many": links.get("shown_too_many", 0)},
+        "not_issue_files": [dict(file) for file in plan.not_issue_files],
+        "creates_left": plan.creates_left,
+    }
+
+
+def steps_logged(entries: Sequence[dict]) -> list[list[dict]]:
+    """The entries of the sync log given, step by step in the order the steps began, each step as its entries in
+    the order they were written."""
+    steps: dict[int, list[dict]] = {}
+    for entry in entries:
+        steps.setdefault(entry["step_id"], []).append(entry)
+    return list(steps.values())
+
+
+def report_json(name: str, run: int, status: int, entries: Sequence[dict], plan: Plan, folder: str) -> dict:
+    """Rules 734 and 751: the report of a sync run, the document of coduck gh sync run -j where the sync run wrote,
+    made from the entries of the sync log that the sync run wrote: what became of each step is read from its last
+    entry, a value is as the log keeps it, a text as the number of its lines and its digest, and a step that failed
+    or stayed open is a failure. The plan gives what the log does not hold: the files that are no issue files, the
+    open items the sync run left, and how many creates it leaves for a later one."""
+    done: dict[str, list[dict]] = {}
+    failed: list[dict] = []
+    for step in steps_logged(entries):
+        last = step[-1]
+        if last["result"] == "done":
+            done.setdefault(last["step"], []).append(last)
+        else:
+            failed.append({"local": last["local"], "github": last["github"], "attribute": last["attribute"], "step": last["step"], "answer": last["answer"]})
+
+    def listed(word: str, **fields: str) -> list[dict]:
+        return [{field: entry[column] for field, column in fields.items()} for entry in done.get(word, ())]
+
+    pair = {"local": "local", "github": "github"}
+    written = pair | {"attribute": "attribute", "from": "before", "to": "after"}
+    return {
+        "format": DOCUMENT,
+        "config": name,
+        "run": run,
+        "status": status,
+        "pushed": listed("write-github", **written),
+        "pulled": listed("write-local", **written),
+        "created": {"local": listed("create-local", **pair, where="where"), "github": listed("create-github", **pair, where="where")},
+        "posted": [],
+        "received": [],
+        "conflicts": listed("conflict", **pair, attribute="attribute"),
+        "left": listed("left", **pair),
+        "edits": listed("found", **pair),
+        "moved": listed("follow", local="local", **{"from": "before", "to": "after"}),
+        "renamed": listed("renamed", **{"from": "before", "to": "after"}, github="github"),
+        "dropped": listed("drop", **pair, why="after"),
+        "skipped": listed("skip", local="local", why="after"),
+        "not_issue_files": [dict(file) for file in plan.not_issue_files],
+        "open_items": [dict(item) for item in plan.open_items],
+        "failures": failed,
+        "creates_left": plan.creates_left,
+        "folder": folder,
+    }
+
+
+def left_over(report: Mapping[str, object]) -> bool:
+    """Rule 730: whether a report says that something is left after its sync run: an open item, a step that failed
+    or stayed open, an issue that was skipped, or creates for a later sync run."""
+    return bool(report["open_items"] or report["failures"] or report["skipped"] or report["creates_left"])
+
+
+def value_words(attribute: str | None, value: object, names: Mapping[str, str]) -> str:
+    """A value of a document in words: a text by the number of its lines, a set by its values, a title in quotes,
+    and an issue status by its name where `names` holds its id."""
+    if isinstance(value, Mapping) and "lines" in value:
+        return f"{value['lines']} line{'' if value['lines'] == 1 else 's'}"
+    if isinstance(value, list):
+        return ", ".join(str(one) for one in value) or "none"
+    if value is None:
+        return "none"
+    return f'"{value}"' if attribute == "title" else names.get(str(value), str(value))
+
+
+def change_words(entry: Mapping[str, object], names: Mapping[str, str]) -> str:
+    attribute = entry["attribute"]
+    return f"{attribute}: {value_words(str(attribute), entry['from'], names)} to {value_words(str(attribute), entry['to'], names)}"
+
+
+def counted(count: int, one: str, many: str | None = None) -> str:
+    return f"{count} {one if count == 1 else many or one + 's'}"
+
+
+# The words of each step of a plan, before its local issue, its twin and what it changes.
+STEP_WORDS = {
+    "drop": "drop the pair",
+    "renamed": "take the new path",
+    "found": "take the pair",
+    "follow": "follow the twin",
+    "create-github": "create on GitHub",
+    "create-local": "create locally",
+    "write-github": "write to GitHub",
+    "write-local": "write locally",
+}
+
+
+def step_words(step: Mapping[str, object], names: Mapping[str, str]) -> str:
+    """One step of the document of a plan as a line of text."""
+    word, local, github = str(step["step"]), step["local"], step["github"]
+    said = [STEP_WORDS.get(word, word), *(str(one) for one in (local, github) if one is not None)]
+    if word in ("create-github", "create-local"):
+        said.append(f"in {step['where']}")
+    elif word in ("write-github", "write-local"):
+        said.append(change_words(step, names))
+    elif word == "follow":
+        said = [STEP_WORDS[word], str(local), f"from {step['from']} to {step['to']}"]
+    elif word == "renamed":
+        said = [STEP_WORDS[word], f"from {step['from']} to {step['to']}", str(github)]
+    elif word == "drop":
+        said.append(f"({step['to']})")
+    return "  ".join(said)
+
+
+def plan_lines(document: Mapping, names: Mapping[str, str]) -> list[str]:
+    """Rule 733: the document of a plan as the lines coduck gh sync plan prints: the sets by their sizes, every step,
+    where a sync run would create, the links to look at those issues first, and the files that are no issue files."""
+    sets, steps, links = document["sets"], document["steps"], document["links"]
+    twins = [step for step in steps if step["step"] == "create-github"]
+    arriving = [step for step in steps if step["step"] == "create-local"]
+    lines = [
+        f"sync config {document['config']}: {counted(len(sets['gh']), 'issue')} on GitHub and {counted(len(sets['local']), 'local issue')} in its sync sets, {counted(len(sets['paired']), 'pair')}",
+        *(f"  {step_words(step, names)}" for step in steps),
+    ]
+    if not any(step["step"] in WRITES for step in steps):
+        lines.append("A sync run would write nothing to either side.")
+    else:
+        lines.append(f"A sync run would create {counted(len(twins), 'issue')} on GitHub and {counted(len(arriving), 'issue')} locally.")
+    if links["local"] or links["github"]:
+        lines.append("To look at them first:")
+        if links["local"]:
+            lines.append(f"  on this machine  {links['local']}")
+            if links["shown_too_many"]:
+                lines.append(f"                   (also shows {counted(links['shown_too_many'], 'issue')} that a sync run would not create)")
+        if links["github"]:
+            lines.append(f"  on GitHub        {links['github']}")
+    lines += [f"not an issue file: {file['path']}: {file['problem']}" for file in document["not_issue_files"]]
+    if document["creates_left"]:
+        lines.append(f"{counted(document['creates_left'], 'create')} on GitHub {'is' if document['creates_left'] == 1 else 'are'} left for a later sync run.")
+    return lines
+
+
+# The marks of the open items, as the file STATUS of the folder of open items holds them.
+MARKS = {"conflict": "C", "waits": "W", "failure": "F", "gone": "G", "not-issue-file": "H", "named-twice": "T"}
+
+
+def report_lines(report: Mapping, names: Mapping[str, str]) -> list[str]:
+    """Rule 751: the report of a sync run as the lines coduck gh sync run prints: what it wrote to each side, what
+    it created, the changes of the pairs cache, what it skipped, what failed, and the open items it left with the
+    folder that holds them."""
+
+    def pair(entry: Mapping) -> str:
+        return "  ".join(str(one) for one in (entry.get("local"), entry.get("github")) if one is not None)
+
+    lines = [f"sync run {report['run']} of {report['config']}"]
+    lines += [f"  created on GitHub  {pair(one)}  in {one['where']}" for one in report["created"]["github"]]
+    lines += [f"  created locally    {pair(one)}  in {one['where']}" for one in report["created"]["local"]]
+    lines += [f"  pushed             {pair(one)}  {change_words(one, names)}" for one in report["pushed"]]
+    lines += [f"  pulled             {pair(one)}  {change_words(one, names)}" for one in report["pulled"]]
+    lines += [f"  conflict           {pair(one)}  {one['attribute']}" for one in report["conflicts"]]
+    lines += [f"  pair found         {pair(one)}" for one in report["edits"]]
+    lines += [f"  twin moved         {one['local']}  from {one['from']} to {one['to']}" for one in report["moved"]]
+    lines += [f"  renamed            from {one['from']} to {one['to']}  {one['github']}" for one in report["renamed"]]
+    lines += [f"  pair dropped       {pair(one)}  ({one['why']})" for one in report["dropped"]]
+    lines += [f"  left its sync sets {pair(one)}" for one in report["left"]]
+    lines += [f"  skipped            {one['local']}: {one['why']}" for one in report["skipped"]]
+    lines += [f"  failed             {one['step']}  {pair(one)}{'' if one['attribute'] is None else '  ' + str(one['attribute'])}: {one['answer'] or 'the step stayed open'}" for one in report["failures"]]
+    lines += [f"not an issue file: {file['path']}: {file['problem']}" for file in report["not_issue_files"]]
+    if len(lines) == 1:
+        lines.append("  nothing to write")
+    if report["open_items"]:
+        lines.append(f"{counted(len(report['open_items']), 'open item')}, in {report['folder']}:")
+        lines += [f"  {MARKS.get(item['kind'], '?')} {item['local']} {item['github']} {item['attribute'] or '-'}" for item in report["open_items"]]
+    if report["creates_left"]:
+        lines.append(f"{counted(report['creates_left'], 'create')} on GitHub {'is' if report['creates_left'] == 1 else 'are'} left for a later sync run.")
+    lines.append("Something is left: this sync run ends with 3." if report["status"] else "Nothing is left.")
+    return lines
+
+
+# The GitHub sync: the JSON of the open items.
