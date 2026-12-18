@@ -57,8 +57,12 @@ NO_TERMINAL = (
 )
 STOPPED = "coduck: coduck gh sync setup was stopped before its last question was answered with yes, so nothing was registered and nothing was written\n"
 NOTHING = "Nothing was registered, and nothing was written.\n"
-ROOTED_IN_A_PROJECT = "a sync config rooted in a project is refused at registration in this version"
-NO_PROJECT_SYNC = "coduck: the sync config is rooted in a project, and this version of the GitHub sync syncs products alone\n"
+# What new refuses a sync config with whose label row maps bug to flaw, beside the sync config other, which maps it
+# to defect.
+LABEL_CLASH = (
+    'coduck: the sync config other is of the same local issue store and maps a value differently: labels: the local value "bug" maps to "flaw" on GitHub, and to "defect" in the other sync config; '
+    "two sync configs of one local issue store map every value alike\n"
+)
 STATUSES = "Draft, Backlog, Todo, In progress, In review, Done, Not planned and Duplicate"
 NO_ISSUE_FILES = "none: files in this state are no issue files, and the sync leaves them out"
 REWRITE_CONFIG = f'format = 1\n\n[project.coduck]\nproject = "{REWRITE}"\n\n[project.github]\nproject = "{BOARD}"\ncreate_in = "{REPO}"\n'
@@ -210,15 +214,12 @@ def config_in(out: str) -> str:
 
 
 def last_question(setup: Setup) -> str:
-    """What setup printed up to its last question, for a sync config rooted in a project. This version refuses such
-    a sync config at the checks of new, before that question: a test that needs it registered is an expected
-    failure where setup ended with exactly that refusal, and fails where it ended in any other way."""
+    """What setup printed up to its last question, for a sync config rooted in a project; a setup that ended before
+    that question fails the test, with what it printed."""
     block = setup.asked()
     if block is not None:
         return block
     ran = setup.closed()
-    if (ran.status, ran.err) == (1, NO_PROJECT_SYNC):
-        pytest.xfail(ROOTED_IN_A_PROJECT)
     raise AssertionError(f"setup ended before its last question with {ran.status}; it printed:\n{ran.out}\nand on standard error:\n{ran.err}")
 
 
@@ -523,11 +524,11 @@ def test_setup_makes_the_project_the_user_asked_for_after_the_last_yes(sync, sta
 def test_setup_refuses_before_its_last_question_what_new_would_refuse(sync, started, every, isolated, tmp_path):
     """The checks of new run before the last question, and a sync config that they refuse is refused there, in the
     words of new, after setup printed it: the last question is not asked, no file is written, nothing is
-    registered, and the project that the user asked for is not made. This version refuses every sync config rooted
-    in a project, and that refusal is the one held here. Its label row maps a label differently than a sync config
-    of the same state repository does, which is what refuses it once a sync config rooted in a project is
-    registered; test_a_sync_config_that_new_refuses_is_refused_in_the_words_of_new holds those words for a product
-    sync."""
+    registered, and the project that the user asked for is not made. Here it is a sync config rooted in a project
+    that setup is about to make, whose label row maps a label differently than a sync config of the same state
+    repository does: the check that the project is there takes that project as there, and the clash of the label
+    row refuses it; test_a_sync_config_that_new_refuses_is_refused_in_the_words_of_new holds those words for a
+    product sync."""
     store = boards(isolated, sync)
     gs.kept("other", gs.coduck_config(more='[[sync.value_mappings.labels]]\nlocal = "bug"\ngithub = "defect"\n'), "default")
     before = everything(isolated, sync, tmp_path)
@@ -549,7 +550,7 @@ def test_setup_refuses_before_its_last_question_what_new_would_refuse(sync, star
     ran = setup.closed()
 
     assert left is None, "setup asked no question after it printed the sync config"
-    assert (ran.status, ran.err) == (1, NO_PROJECT_SYNC)
+    assert (ran.status, ran.err) == (1, LABEL_CLASH)
     assert '[[sync.value_mappings.labels]]\nlocal = "bug"\ngithub = "flaw"\n' in config_in(ran.out)
     assert everything(isolated, sync, tmp_path) == before and writes(sync.github) == []
     assert f"projects/{MADE}.md" not in sf.files_at(store)
@@ -581,10 +582,7 @@ def test_a_sync_config_that_new_refuses_is_refused_in_the_words_of_new(sync, sta
     ran = setup.closed()
 
     assert left is None and ran.status == 1
-    assert ran.err == (
-        'coduck: the sync config other is of the same local issue store and maps a value differently: labels: the local value "bug" maps to "flaw" on GitHub, and to "defect" in the other sync config; '
-        "two sync configs of one local issue store map every value alike\n"
-    )
+    assert ran.err == LABEL_CLASH
     assert sorted(registered()) == ["other"] and not (tmp_path / "work.toml").exists()
 
 

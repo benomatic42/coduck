@@ -1526,9 +1526,10 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   the text it built, so that a sync config that `new` refuses makes no project and no file, and prints the end of
   the plan of a first sync run (`syncrun.first_plan`, `syncplan.summary_lines`), which writes nothing as `plan_of`
   writes nothing; a public repository gets a question of its own before the last one. A local project that the user
-  asked for is not there when those checks run, so `registration` is given its name (`making`), for the check that
-  the project of a project sync is there, which is to take that one as there; this version refuses a sync config
-  rooted in a project before any check of its local side, and nothing reads the name yet. Only after the yes it
+  asked for is not there when those checks run, so `registration` is given its name (`making`), and the check that
+  the project of a project sync is there takes that one as there (`syncrun.state_repository`); no look can read
+  the board of a project that is not there, so setup says that its board starts empty in the place of the plan.
+  Only after the yes it
   makes that project, by the maker of `coduck project new` under the command user's name, with the name it gave it
   in the sync config, then writes the file, which it never writes over, runs `syncrun.registration` again on the
   bytes of the file, and registers them through `syncrun.kept`, the one write of a registration, which
