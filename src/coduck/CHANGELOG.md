@@ -76,7 +76,7 @@ lines whose `kind` is `project`, or type `coduck watch -k issue -k review`. A li
   link to look at the issues it would create, and writes nothing. `coduck gh sync log [-j] [-s TIME] NAME` prints
   the sync log, every step of every sync run; a sync run that was cut off is finished from it by the next one, so
   that no issue is created twice. `coduck gh sync new` prints the plan of a first sync run after the line of the
-  registration.
+  registration, or, where that plan cannot be made just then, a line that says so, and ends with 0 either way.
 
 ## 1.7.2, 2026-12-17
 

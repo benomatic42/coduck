@@ -1083,7 +1083,10 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   a sync config is the name of its file in `configs/`, so `register` holds it to the form of the name of a state
   repository, `common.REPOSITORY_NAME`, before anything else. A command that plans or makes a sync run takes its
   sync config from `syncrun.active`, which refuses a name that is not registered and a sync config that is retired
-  (rule 724), the retired one before its file is read; retiring keeps the pairs and the sync log.
+  (rule 724), the retired one before its file is read; retiring keeps the pairs and the sync log. After the line
+  of the registration `register` prints the plan of a first sync run, which reads what the registration never
+  asks for, the list of the repository's issues: a plan that cannot be made then is one line that says so, and the
+  command ends with 0 all the same, since an exit status of 1 says that nothing was registered.
 - `gh sync list` and `gh sync show` only read: they run no gh and take no lock, so that they work while a sync run
   goes (rule 725). A sync config whose file in `configs/` is gone or no longer has its digest is a problem of that
   sync config alone, as a file of the state repository that CoDuck cannot read is: `list` names it with what is
@@ -1106,9 +1109,11 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   that sync run was agreed to: a look at both sides (`looked`) keeps nothing, not what it read of GitHub, not the
   time it read up to, and it binds no issue status; only `Run.keep` does, after the agreement, or where the plan
   holds no step of `syncplan.WRITES`, which needs none. So `plan_of` writes nothing anywhere, the database of the
-  GitHub sync among it. After a yes at a terminal a sync run makes one round and writes no more than the plan held:
-  a local issue of the plan that changed since is skipped (`Run.held_to`), and so is a pair whose twin reads
-  otherwise just before a write to it. With the agreement given beforehand it goes round until a round wrote
+  GitHub sync among it. A step that makes a file holds the path of that file, which `planned` makes of the number
+  and the title of the issue on GitHub, since a plan knows the pattern alone and shows the step a sync run takes.
+  After a yes at a terminal a sync run makes one round and writes no more than the plan held: a local issue of the
+  plan that changed since is skipped (`Run.held_to`), and so is a pair whose twin reads otherwise just before a
+  step of the pair, a local write among them. With the agreement given beforehand it goes round until a round wrote
   nothing, `MAX_ROUNDS` at most. The twin field is the truth for as long as a sync run goes: the sync run keeps the
   field of each local issue as it read it when it started or wrote it since (`Run.expected`), reads the field
   again before each pair and each create (`Run.changed`), and skips for all its rounds an issue whose field reads
@@ -1121,34 +1126,59 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   local issue, the first entry of the step, `begun`, is committed. For a create on GitHub the second, `answered`,
   holds the number of the new twin once GitHub answered; then the twin field of the local issue is written; and
   only then, in one transaction, the entry that says `done` and the pair with its sync base (`Run.commit`). A local
-  issue is created with its twin field at once. A step that changes neither side is one entry, which says `done`.
-  A write that got no answer has not failed: its step stays open, for a later round of the same sync run, which
-  takes it up under the same step, or for the next sync run; `failed` is said of a write that GitHub or the local
-  issue store refused, of one whose answer holds another value than was sent (rule 745), and of a step that an
-  earlier sync run left open and that did not happen. What finishing an open step does is the table
-  `syncplan.recovery`, and the next sync run of the same sync config follows it before its plan: a create whose
-  step holds the twin is given its field and its pair, one in doubt is looked up among the issues the login created
-  since, once its first entry is `DOUBT_SECONDS` old, and created anew only where the list holds none, and a write
-  is ended, so that the plan merges its pair again. A create whose lookup cannot be made stays open, and
-  `World.held` holds the issues of the open creates of the sync config itself beside what the open steps of other
-  sync configs name, so that no issue ever gets a second counterpart. Never send a create again without that
-  lookup.
+  issue is created with its twin field at once, and one that the local issue store refuses has failed in that
+  sync run alone: the next plans it again. A step that changes neither side is one entry, which says `done`.
+  A write that got no answer has not failed: its step stays open, for a later round of the same sync run or for
+  the next sync run. A later round takes it up under the same step only where it writes the value of that step
+  over the value of that step (`Run.unanswered`), so that the entries of a step never say another value than was
+  written; a write of another value is a step of its own. `failed` is said of a write that GitHub or the local
+  issue store refused, of one whose answer or whose value read back holds another value than was sent (rule 745),
+  and of a step that an earlier sync run left open and that did not happen. What finishing an open step does is
+  the table `syncplan.recovery`, which takes the seconds of doubt from its caller at each call, and the next sync
+  run of the same sync config follows it before its plan, each entry it writes holding that sync run (`run=` of
+  `Db.note`): a create whose step holds the twin is given its field and its pair, one in doubt is looked up among
+  the issues the login created since, once its first entry is `DOUBT_SECONDS` old, and created anew only where the
+  list holds none, and a write is ended, as done where its side holds the value and as one that never happened
+  otherwise, so that the plan merges its pair again. Finishing a create writes the twin field and commits the pair
+  and nothing else (`Run.adopt`): what the twin differs in, as the state that a create cannot give, has the sync
+  base the twin was made with and is a write of the plan, which waits for the agreement as every write does. The
+  twin is taken as GitHub holds it now, one that moved at its new place; where it cannot be read, or its local
+  issue cannot, the step stays open with the twin, and only a twin that was deleted ends it. `World.held` holds
+  the issues of the open creates of the sync config itself beside what the open steps of other sync configs name,
+  so that no issue ever gets a second counterpart. A create in doubt names no twin, so a look would take the issue
+  that GitHub may have made for one without a local issue: where the lookup cannot be made, the sync run is
+  refused before it plans anything (`Unreachable`), and a sync run whose own create stays without an answer
+  creates no further twin and makes no further round (`Run.doubt`). Never send a create again without that
+  lookup, and never plan while a create of the sync config is in doubt. The report counts as a failure a step that
+  failed or stayed open, but for a step of an earlier sync run that this one ended as one that never happened,
+  which holds no `begun` among the entries of this sync run: the plan takes up anew what is left of it
+  (`syncplan.report_json`). The sync log holds which pairs are in a sync set of a sync config (`Run.leaving`): a
+  pair is in one from a step that merged it or from `back`, until `left`. A step `found` says nothing of the sync
+  sets, since a sync run finds every pair of its local issue store, so a pair of the sync sets that the log does
+  not hold as in one gets `back`, also the first time, and a pair outside them that it holds as in one gets
+  `left`.
 - The sync base of a sync attribute moves only once both sides hold the value, read back (rule 741): in the
   transaction of the entry that says the last write of that sync attribute in the sync run is done (`Run.write`),
   after the value that GitHub answered or that the local issue store read back was compared with what was sent. A
-  sync base that moves without a write, which `syncplan.merges` gives, is committed after the steps of its pair. A
-  new pair has the sync base of each sync attribute in which the twin holds what the local issue holds; where a
-  new twin holds another value, as the state of a twin that GitHub made open, its sync base is what the twin was
-  made with (`syncrun.as_made`), so that the local value reads as changed and is written by a step of its own, also
-  by the next sync run where this one stops first, and never reads as a conflict. Just before a write to a twin
-  the sync run reads the twin by its number, with the tag of its last read (`Run.read_again`, rule 746), and merges
-  the pair again where it changed. A twin that moved, was deleted or cannot be read is taken out of what the
-  database holds of GitHub (`syncrun.forget`), since a look takes the issues of a repository from there, and an
-  issue that is no longer of the repository would get a local issue. The report of a sync run is made from the
-  entries of the sync log that the sync run wrote (`syncplan.report_json`, rule 751), and so is its text: a value
-  is in both as the log keeps it, a text as the number of its lines and its digest. The rows of `runs`, the time
-  `configs.agreed` and the issues taken out of `github_issues` are written by the sync run through
-  `Db.transaction`, for which `syncdb.Db` has no method of its own.
+  text that was merged by lines is marked there, by a step `merged`, wherever the step that was written holds the
+  merge, whether it went to both sides or to one. A sync base that moves without a write is in no step: it is one
+  of the merges of the pair whose outcome writes to neither side (`syncrun.moving`, of `syncplan.merges`), and is
+  committed after the steps of its pair. Which sides a merge writes is read from its outcome alone, never from a
+  value that is None. A new pair has the sync base of each sync attribute in which the twin holds what the local
+  issue holds; where a new twin holds another value, as the state of a twin that GitHub made open, its sync base
+  is what the twin was made with (`syncrun.as_made`), so that the local value reads as changed and is written by a
+  step of its own, also by the next sync run where this one stops first, and never reads as a conflict. Just
+  before a write to a twin the sync run reads the twin by its number, with the tag of its last read
+  (`Run.read_again`, rule 746), and merges the pair again where it changed. A twin that moved, was deleted or
+  cannot be read is taken out of what the database holds of GitHub (`syncrun.forget`), since a look takes the
+  issues of a repository from there, and an issue that is no longer of the repository would get a local issue. So
+  is a twin that GitHub answers at another place when it is written, a `Refusal` of 301: nothing was written, the
+  step has failed, and no failure is kept to wait for a change, so that the next look reads the twin by its number
+  and follows it. The report of a sync run is made from the entries of the sync log that the sync run wrote
+  (`syncplan.report_json`, rule 751), and so is its text: a value is in both as the log keeps it, a text as the
+  number of its lines and its digest. The rows of `runs`, the time `configs.agreed` and the issues taken out of
+  `github_issues` are written by the sync run through `Db.transaction`, for which `syncdb.Db` has no method of its
+  own.
 
 ## `coduck upgrade`
 

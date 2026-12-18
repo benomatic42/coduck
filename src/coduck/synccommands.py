@@ -67,7 +67,7 @@ def as_kept(db: syncdb.Db, row: dict) -> tuple[bytes | None, str]:
 def new_arguments(sub: argparse.ArgumentParser) -> None:
     sub.description = (
         "Register the sync config in FILE, a TOML file of format 1, under NAME, and write nothing to either side: no issue, no file and nothing on GitHub. "
-        "After the line of the registration it prints what a first sync run would do, as coduck gh sync plan does. "
+        "After the line of the registration it prints what a first sync run would do, as coduck gh sync plan does; where that plan cannot be made just then, as where gh does not reach GitHub, it says so in a line and ends with 0 all the same, since the sync config is registered. "
         "It is refused where a check fails: the file fits the format; no sync config has the name, retired or not; the product it names, and the one a new local issue gets, are products of the current state repository, "
         "or for files the folder that the pattern starts from exists; no other sync config of the same local issue store, not retired, maps a value of the same sync attribute to another value; "
         "gh reads the repository it names and the one in which it creates twins, each has issues, and the login of gh may push there or triage its issues; "
@@ -249,7 +249,7 @@ def plan_command(args: argparse.Namespace) -> int:
 
 def run_arguments(sub: argparse.ArgumentParser) -> None:
     sub.description = (
-        "Make one sync run of the sync config NAME. It first finishes what an earlier sync run of NAME began and did not complete, then reads both sides and works out its plan, as coduck gh sync plan prints it. "
+        "Make one sync run of the sync config NAME. It first finishes what an earlier sync run of NAME began and did not complete, which writes a twin field and commits a pair and nothing else, then reads both sides and works out its plan, as coduck gh sync plan prints it. "
         "Without -y it prints the plan and asks Write this? [y/N], and writes after y or yes alone, what the plan showed and no more: an issue that changed on either side after the plan was made is skipped and named, and the next sync run shows it. "
         "A plan that holds no write to either side is carried out without a question. Where standard input is no terminal, as for an agent, a script or a timer, it prints the plan, writes nothing and ends with 3 where the plan holds a write. "
         "With -y it prints no plan, asks nothing, and goes round, reading both sides again after it wrote, until a round writes nothing, three rounds at most. "
@@ -258,7 +258,8 @@ def run_arguments(sub: argparse.ArgumentParser) -> None:
         "what it skipped, what failed, and the open items it left, with the folder that holds them. "
         "Exit 0 where nothing is left, and 3 where something is: an open item, a plan that holds a write and was not carried out, a step that failed or stayed open, an issue that was skipped, or creates left for a later sync run. "
         "It is refused, exit 1, while another sync run goes on this machine, where gh cannot reach GitHub or the repository, where the product that the sync config names is gone, for files where the folder that the pattern starts from is gone, "
-        "for a sync config for CoDuck while another state repository is the current one, and for a sync config that is retired. It needs gh, GitHub's command line program, on the PATH."
+        "for a sync config for CoDuck while another state repository is the current one, for a sync config that is retired, "
+        "and where an earlier sync run left a create without an answer and gh cannot list the issues its login created, to see whether GitHub made the twin. It needs gh, GitHub's command line program, on the PATH."
     )
     sub.add_argument(
         "-j",
@@ -292,7 +293,7 @@ def log_arguments(sub: argparse.ArgumentParser) -> None:
         "Print the sync log of the sync config NAME, every entry in the order it was written, or with -s those written at TIME or later. The sync log holds every step of every sync run of a sync config, and no entry of it is ever changed or removed. "
         "A step is one entry or several that share its number: the first, begun, is written before a write to GitHub or to a local issue and says what the sync run is about to do; answered follows where GitHub made a new twin, with its number; "
         "and the last says done or failed, with what GitHub answered where it failed. A step that changes neither side, as a pair found or dropped, a conflict or an issue skipped, is one entry, which says done. "
-        "A step whose last entry says neither done nor failed is open, and the next sync run of the sync config finishes it first. "
+        "A step whose last entry says neither done nor failed is open, and the next sync run of the sync config finishes it first, with entries that hold that sync run. "
         "A line holds the time, the sync run, the number of the step, the step, what its entry says of it, the local issue, the twin, and the sync attribute with its value before and after, a text as the number of its lines. "
         f"The log is on this machine, in the database of the GitHub sync, and nothing backs it up. It is printed for a retired sync config as well. {READS_ONLY}"
     )

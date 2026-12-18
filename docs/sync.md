@@ -185,6 +185,11 @@ To look at them first:
   on GitHub        https://github.com/acme/work/issues?q=is%3Aissue
 ```
 
+The registration itself never reads the list of the repository's issues, and that plan does. Where the plan
+cannot be made just then, as where gh does not reach GitHub at that moment, the command prints one line that says
+so, and that `coduck gh sync plan NAME` prints the plan, and ends with 0 all the same: the sync config is
+registered.
+
 The command needs gh on the PATH, and without it says so before anything else.
 
 ## Listing and reading sync configs
@@ -390,12 +395,20 @@ and a set of labels is a sorted list.
   that is `complete` is created and then closed.
 - Just before it writes to a twin, the sync run reads that twin again by its number. Where it changed since the
   look, the pair is merged again before anything is written; where it moved to another repository, the `twin` field
-  follows it; where it was deleted, the pair is left alone and is an open item.
-- Every answer of GitHub is compared with what was sent. Where GitHub holds another value after, the step has
-  failed.
-- A request that fails in a way that goes away, as a network error or an answer of 500, is sent again, three times
-  at most; a write that still got no answer is left open, and the next round or the next sync run takes it up. A
-  write that GitHub refuses has failed for good: it is not sent again until either side changes.
+  follows it; where it was deleted, the pair is left alone and is an open item. After a yes at a terminal it reads
+  the twin of every pair that the plan holds a step of, also of one that it writes locally alone, and skips the
+  pair where the twin changed. A twin that moves between that read and the write is not written: the step fails,
+  nothing is kept to wait for, and the next sync run follows the twin.
+- Every answer of GitHub is compared with what was sent, and so is what the local issue reads back after a write.
+  Where a side holds another value after, the step has failed.
+- A text that both sides changed is merged by lines and written to each side that holds another text. The sync log
+  marks such a text once it is written (`merged`), whether the merge went to both sides or to one.
+- A request that fails in a way that goes away, as a network error or an answer of 500, is sent three times at
+  most; a write that still got no answer is left open. A later round takes it up where it writes the same value
+  still, and else writes by a step of its own, and the next sync run ends the step that stayed open. A write that
+  GitHub refuses has failed for good: it is not sent again until either side changes.
+- A local issue that cannot be created, as where the path of its file is taken, has failed in that sync run alone:
+  the next sync run plans it again.
 - The `twin` field is read again just before each pair is merged and each twin is created. An issue whose field
   changed while the sync run went is skipped and named, and the next sync run takes it up.
 - No more than 400 issues are created on GitHub in an hour, over all sync configs of the machine. The creates
@@ -407,7 +420,10 @@ and a set of labels is a sorted list.
 the twins it followed to another repository, the files it found under a new path, the pairs it dropped from the
 pairs cache, the pairs that are in no sync set any more, the issues it skipped, the steps that failed or stayed
 open, the files that are no issue files, the open items it left, and how many creates are left. The report is made
-from the sync log, so it holds what the log holds: a text as the number of its lines and its digest.
+from the sync log, so it holds what the log holds: a text as the number of its lines and its digest. A step that an
+earlier sync run began and this one finished is in the report of this one, as a twin that was created or a write
+that GitHub had taken. One that this sync run found had never happened is no failure: its plan takes up anew what
+is left of it.
 
 With `-j`, `run` prints one JSON document. Where it printed its plan and wrote nothing, that is the document of
 `plan -j`. Else it is the report: `format`, `config`, `run`, the number of the sync run, `status`, the exit status,
@@ -427,7 +443,9 @@ not carried out; a step that failed or stayed open; an issue that was skipped; o
 sync run. It is refused, with 1 and nothing written: while another sync run goes on this machine; without gh, or
 where gh cannot reach GitHub or the repository; where the product that the sync config names is gone; for files,
 where the folder that the pattern starts from is gone; for a sync config for CoDuck while another state repository
-is the current one; and for a sync config that is retired. `plan` is refused for the same, but for the lock.
+is the current one; for a sync config that is retired; and where an earlier sync run left a create without an
+answer and gh cannot list the issues its login created, to see whether GitHub made the twin. `plan` is refused for
+the same, but for the lock and that create.
 
 **The sync log.** Every step of every sync run of a sync config is in the sync log, in the database of the sync,
 and no entry of it is ever changed or removed. `coduck gh sync log NAME` prints it, a line for each entry, in the
@@ -446,9 +464,11 @@ A step is one entry or several that share its number. Before a write to GitHub o
 commits the first entry, `begun`, which says what it is about to do. For a create, `answered` follows once GitHub
 made the twin, with its number. The last entry says `done`, or `failed` with what GitHub answered. A step that
 changes neither side is one entry, which says `done`: a pair found (`found`) or dropped (`drop`), a file under a
-new path (`renamed`), a conflict (`conflict`), a twin that is gone (`gone`), an issue skipped (`skip`), and a pair
-that left every sync set (`left`) or came back into one (`back`). A step whose last entry says neither `done` nor
-`failed` is open.
+new path (`renamed`), a conflict (`conflict`), a twin that is gone (`gone`), an issue skipped (`skip`), a text that
+was merged by lines and written (`merged`), and a pair that left every sync set of the sync config (`left`) or came
+into one (`back`): one that had left, and one that the sync config did not make, as a pair made by hand, the first
+time it merges it. A step whose last entry says neither `done` nor `failed` is open. Each entry holds the sync run
+that wrote it, so the entries of a step that one sync run began and the next finished name both.
 
 With `-j`, `log` prints `format`, `config`, and `entries`, a list with for each entry `at`, `run`, `digest`, the
 digest of the sync config, `step`, `step_id`, which the entries of one step share, `local`, `github`, `attribute`,
@@ -459,8 +479,10 @@ config that is retired. The log is on this machine alone, and nothing backs it u
 **A sync run that was cut off.** A write to GitHub cannot be undone, so a sync run does not commit at its end
 alone: it commits step by step, and the log says how far it came. The next sync run of the same sync config
 finishes the open steps before it plans, also where it then writes nothing more because nobody could agree to its
-plan. A sync run of another sync config leaves them alone, and creates no counterpart for an issue that such a step
-names.
+plan. Finishing a create writes the `twin` field and commits the pair, and no more: what the twin differs in from
+its local issue, as the state, which a create cannot give, is a write of the plan, shown and agreed to as every
+write. A sync run of another sync config leaves the open steps alone, and creates no counterpart for an issue that
+such a step names.
 
 - **A create.** GitHub has no way to make a create safe to repeat. So the first entry of a create is committed
   before the request, and creates go one at a time. Where the step holds the number of the twin, the next sync run
@@ -468,13 +490,20 @@ names.
   until the first entry is 15 seconds old, since a list of GitHub shows a new issue only some seconds after it was
   made, lists the issues that its login created in that repository since the step began, and takes the one with the
   title of the step as the twin. Where there is none, the create never happened, and the twin is created as usual.
-  So no create is made twice.
+  So no create is made twice. Where gh cannot list those issues, nobody knows whether GitHub made the twin, and
+  the sync run is refused before it plans anything, since its plan would hold a local issue for that twin. A
+  create that gets no answer while a sync run goes, and cannot be looked up either, ends the creates and the rounds
+  of that sync run, which ends with 3. The twin is taken as GitHub holds it now: one that moved since at its new
+  place. Where the twin cannot be read, or the local issue cannot, the step stays open and the sync run ends with
+  3; a twin that was deleted ends the step.
 - **The twin field.** For a new pair the sync run writes the `twin` field of the local issue first, and only then
   commits the pair with what both issues held. A stop between the two loses neither: the next sync run finds the
   field and the step, and commits the pair.
 - **A write.** The next sync run reads both sides and merges the pair again. What both sides held when they were
   last equal moves only once both hold the new value, read back from GitHub's answer or from the local issue: so a
-  write that GitHub took before the stop is not sent again, and one that it did not take is.
+  write that GitHub took before the stop is not sent again, and one that it did not take is. The step ends with an
+  entry of the sync run that finished it: `done` where the side holds the value, which that sync run reports as
+  written, and `failed` where the write never happened, which is no failure of that sync run.
 
 ## Open items
 
