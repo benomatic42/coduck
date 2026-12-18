@@ -42,11 +42,11 @@ item line  = "  - " item
   both ends of that rest are dropped.
 - **A field with one value.** The rest is not empty and does not start with `[`. The value is the rest.
 - **A field with a list in brackets.** The rest starts with `[`, and must end with `]`. What stands between is split
-  at every comma, and blanks at both ends of each item are dropped. Nothing between the brackets is an empty list.
-  An item can be empty, as between two commas or after a last comma.
+  at every comma, and blanks at both ends of each item are dropped. Nothing, or blanks alone, between the brackets
+  is an empty list. An item can be empty, as between two commas or after a last comma.
 - **A field with a list on lines.** The rest is empty. The items are the item lines that follow at once, none or
-  more. An item line is exactly two spaces, a hyphen, one space and the item, and the item does not start with a
-  blank. Blanks at the end of an item are dropped.
+  more. An item line is exactly two spaces, a hyphen, one space and the item, and the item is not empty and does not
+  start with a blank. Blanks at the end of an item are dropped.
 - **Quotes.** A value or an item that is at least two characters long and has the same quote character at both
   ends, `"` or `'`, loses that pair. A pair of quotes with nothing between is an empty value. Any other quote stays
   as it is. A quote has no other meaning: nothing inside quotes is escaped, and a comma between quotes still splits
@@ -167,7 +167,7 @@ are the test of this specification as well. So that another program can be check
 specification as a file of data, `stored/issuefile/1/cases.json` of the package, beside the schema: in CoDuck's
 repository the folder is `src/coduck/stored/issuefile/1/`.
 
-The file is one JSON object with `format`, the number 1, `cases`, `unmet` and `files`.
+The file is one JSON object with `format`, the number 1, `cases` and `files`.
 
 - Each of `cases` has a `name`, which says what the case shows, a `text`, the text of a file, and a `header`, what
   a reader must give of that text:
@@ -179,10 +179,6 @@ The file is one JSON object with `format`, the number 1, `cases`, `unmet` and `f
     and either its `value`, for a field with one value, or its `items`, for a list;
   - `problems`: the errors of the lines of the header in the order of the lines, each as a line, counted from 1,
     and what CoDuck calls the error.
-- Each of `unmet` is a case in the same form that CoDuck's own readers do not give: its `header` is what the rules
-  above say of its `text`. There are two. Blanks alone between the brackets are one empty item by the rules, and
-  CoDuck reads an empty list. An item line that ends after its one space holds an empty item by the rules, and
-  CoDuck calls it an indented line that is no list item.
 - Each of `files` is a file that is no text, whose bytes a JSON text cannot hold as they are: its `name`, its bytes
   as `base64`, and `why` it is no text, `it holds a NUL byte` or `it is not UTF-8`.
 

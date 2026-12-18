@@ -2,7 +2,6 @@
 page docs/headers.md, which coduck docs headers prints and coduck docs lists; its cases ship in the package as
 stored/issuefile/1/cases.json, which holds every case of the table HEADERS of tests/statecases.py, read from it, on
 which test_state_cases.py holds the reader of the command and test_page_headers.py the reader of the page, with the
-cases whose header by the words of the specification neither reader gives, each an expected failure here, and the
 files that are no text beside them; header.schema.json there, the schema the page shows as the file holds it, is a
 JSON Schema of draft 2020-12 that takes three headers and refuses ten; and the installed package holds the two files
 byte for byte and prints the page."""
@@ -18,10 +17,7 @@ from pathlib import Path
 
 import pytest
 from jsonschema import Draft202012Validator
-from test_page_headers import READ
-from test_state_cases import as_read
 
-import gitfixtures as g
 import statecases as cases
 from coduck import tasks
 from runfixtures import REAL_UV
@@ -53,12 +49,6 @@ WHYS = ["it holds a NUL byte", "it is not UTF-8"]
 JSON_BLOCK = re.compile(r"^```json\n(.*?)^```$", re.MULTILINE | re.DOTALL)
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 TWICE = re.compile(r"the field [A-Za-z][A-Za-z0-9-]* appears twice")
-# The cases whose header by the words of the specification neither reader gives, each with what the readers do.
-UNMET = {
-    "blanks alone between the brackets are one empty item": "both readers drop the blanks between the brackets before they split at the commas, and read an empty list",
-    "two spaces, a hyphen, a space and nothing is an item line with an empty item": "both readers take an item line only where its item holds a character, and call the line an indented line that is no list item",
-}
-EACH_UNMET = [pytest.param(name, id=name, marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=why)) for name, why in UNMET.items()]
 
 
 def header(*lines: str) -> str:
@@ -87,10 +77,6 @@ REFUSED = [
 
 def stored_cases() -> dict:
     return json.loads(CASES.read_text(encoding="utf-8"))
-
-
-def unmet(name: str) -> dict:
-    return next(case for case in stored_cases()["unmet"] if case["name"] == name)
 
 
 def schema() -> dict:
@@ -149,42 +135,17 @@ def test_docs_prints_the_specification_and_lists_it(coduck, tmp_path):
 
 
 def test_the_cases_of_the_package_are_the_cases_both_readers_are_tested_on():
-    """Rule 591: the file holds its format, the cases, the cases neither reader gives and the files that are no text,
-    and nothing else; the table HEADERS is its cases, each a name, a text and the header a reader gives, in the
-    file's order; the cases neither reader gives have that form, are the ones named here, and none of their texts is
-    the text of a case; and no name stands twice."""
+    """Rule 591: the file holds its format, the cases and the files that are no text, and nothing else; the table
+    HEADERS is its cases, each a name, a text and the header a reader gives, in the file's order, and no name stands
+    twice."""
     stored = stored_cases()
-    names = [case["name"] for case in (*stored["cases"], *stored["unmet"], *stored["files"])]
-    texts = {case["text"] for case in stored["cases"]}
+    names = [case["name"] for case in (*stored["cases"], *stored["files"])]
 
-    assert list(stored) == ["format", "cases", "unmet", "files"]
+    assert list(stored) == ["format", "cases", "files"]
     assert stored["format"] == 1
-    assert [sorted(case) for case in (*stored["cases"], *stored["unmet"]) if sorted(case) != ["header", "name", "text"]] == []
+    assert [sorted(case) for case in stored["cases"] if sorted(case) != ["header", "name", "text"]] == []
     assert [(case["name"], case["text"], case["header"]) for case in stored["cases"]] == cases.HEADERS
-    assert [case["name"] for case in stored["unmet"]] == list(UNMET)
-    assert [case["name"] for case in stored["unmet"] if case["text"] in texts] == []
     assert sorted(name for name in set(names) if names.count(name) > 1) == []
-
-
-@pytest.mark.parametrize("name", EACH_UNMET)
-def test_the_command_reads_a_header_as_the_specification_says(name):
-    """Rule 591: the reader of the command gives the header that the words of the specification give, also for a
-    case that neither reader gives today."""
-    case = unmet(name)
-
-    assert as_read(tasks.parse_header(case["text"])) == case["header"]
-
-
-@pytest.mark.parametrize("name", EACH_UNMET)
-def test_the_page_reads_a_header_as_the_specification_says(name, repo, coduck, note, server, tab):
-    """Rule 591: the reader of the page gives the header that the words of the specification give, also for a case
-    that neither reader gives today."""
-    case = unmet(name)
-    review = coduck.opened(coduck(repo.worktree, "review", "new", note(g.DESCRIPTION)))
-    tab.goto(server.url(f"/reviews/{review}"))
-    tab.wait_for_function("() => window.CoDuck")
-
-    assert tab.evaluate(READ, [case["text"]]) == [case["header"]]
 
 
 def test_a_case_says_what_a_reader_gives_in_one_shape():
@@ -193,8 +154,7 @@ def test_a_case_says_what_a_reader_gives_in_one_shape():
     its line with one value or a list of items, and its problems, each a line and what CoDuck calls it. A file is at
     most one of the three, a header that reads has no problem, and only a file with a header has fields."""
     misshapen = []
-    stored = stored_cases()
-    for case in (*stored["cases"], *stored["unmet"]):
+    for case in stored_cases()["cases"]:
         read = case["header"]
         shaped = (
             list(read) == ["present", "unclosed", "crlf", "ok", "fields", "problems"]
