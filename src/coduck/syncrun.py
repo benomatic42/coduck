@@ -8,7 +8,6 @@ each use."""
 from __future__ import annotations
 
 import json
-import os
 import re
 import sys
 import time
@@ -1483,31 +1482,38 @@ class Run:
         and did not complete, before anything is planned: it reads whether the twin is an item of the GitHub
         Project, whether the issue stands on the board, or whether the file is still at the path it had, takes the
         step where that is not yet as its first entry says, once, and commits the pair with what both sides then
-        hold, so that what changed since is carried by the plan that follows. A step whose side cannot be read now
-        stays open, and one whose issue is gone has failed."""
+        hold, so that what changed since is carried by the plan that follows. The twin field is the truth here too:
+        a step whose local issue is gone, or names another twin than the step by now, is not taken and has failed,
+        as a create of such an issue has, and so has one whose twin cannot be read any more. A step whose request
+        gets no answer stays open."""
         steps = [step for step in self.db.open_steps(self.name) if step[0]["step"] in syncplan.MEMBERSHIP]
         if not steps:
             return
-        boards = {local.key: local.boards for local in self.store.read()}
+        run = self.numbered()
+        locals_ = {local.key: local for local in self.store.read()}
         for step in steps:
             first = step[0]
             step_id, key, twin, inside, where = int(first["step_id"]), str(first["local"]), str(first["github"]), bool(first["after"]), str(first["where"])
             moved = where if first["step"] == "move" else None
+            local = locals_.get(key) or (None if moved is None else locals_.get(moved))
+            if local is None or local.twin != twin:
+                self.db.note(step_id, "failed", f"{CUT_OFF}, and its local issue is gone or names another twin by now", run=run)
+                continue
             node: str | None = None
             try:
                 if moved is not None:
-                    now = (not inside) if os.path.isfile(key) else inside if os.path.isfile(moved) else None
+                    now = inside if local.key != key else not inside
                 elif where == self.config.github_project:
                     held = self.db.remote(twin)
                     read = None if held is not None else attempt(lambda twin=twin: self.github.issue(twin, None))
                     node = held["node_id"] if held is not None else None if read is None or read.issue is None else read.issue.node_id
-                    item = None if node is None else attempt(lambda node=node: self.github.items_of(node)).get(project_id(self.sides, where))
-                    now = None if node is None else item is not None and not item.archived
+                    if node is None:
+                        self.db.note(step_id, "failed", f"{CUT_OFF}, and its twin cannot be read any more", run=run)
+                        continue
+                    item = attempt(lambda node=node: self.github.items_of(node)).get(project_id(self.sides, where))
+                    now = item is not None and not item.archived
                 else:
-                    now = None if key not in boards else where in boards[key]
-                if now is None:
-                    self.db.note(step_id, "failed", f"{CUT_OFF}, and its issue is not there any more")
-                    continue
+                    now = where in local.boards
                 if syncplan.recovery(step, None, now, time.time(), DOUBT_SECONDS) == "redo":
                     if node is not None:
                         attempt(lambda node=node, inside=inside: self.set_member(node, inside))
@@ -1517,9 +1523,9 @@ class Run:
                 self.unanswered[(key, str(first["step"]), "projects")] = step_id
                 continue
             except (Refusal, Skipped, common.Refused) as failure:
-                self.db.note(step_id, "failed", f"{CUT_OFF}, and it cannot be made now: {failure}")
+                self.db.note(step_id, "failed", f"{CUT_OFF}, and it cannot be made now: {failure}", run=run)
                 continue
-            self.settled(step_id, key, twin, moved, inside, Base(inside, inside), self.numbered())
+            self.settled(step_id, key, twin, moved, inside, Base(inside, inside), run)
 
     # The end.
 

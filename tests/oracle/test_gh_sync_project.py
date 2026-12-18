@@ -1297,6 +1297,32 @@ def test_a_write_to_the_github_project_that_was_cut_off_is_made_once(sync, isola
     assert (found["status"], found["failures"], membership(report(sync, tmp_path))) == (0, [], ([], []))
 
 
+def test_an_open_step_of_the_project_is_not_taken_once_its_issue_names_the_twin_no_more(sync, isolated, tmp_path):
+    """Rules 776 and 657: the twin field is the truth, also for a step of the project that an earlier sync run began
+    and did not complete. Where the user emptied the twin field of its local issue since, the next sync run does
+    not take the step: the item of the issue on GitHub stays as it is, the step has failed, which the report names,
+    and the pairs cache keeps no pair that no field names."""
+    hub(sync)
+    twin = sync.github.issue(WORK, "Fold accents", status="Todo")
+    sync.github.item(SPEC, twin)
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents", twin=twin)}, ("1-fold-accents",))
+    report(sync, tmp_path)
+    edited(store, {BOARD_FILE: board()})
+    cut_off(sync, tmp_path, "archive-item", "before")
+    left = steps()[-1]
+    edited(store, {"issues/1-fold-accents.md": issue("Fold accents")})
+    asked = len(sync.github.requests())
+
+    found = report(sync, tmp_path, status=(3,))
+
+    assert left == ("take-out", "1-fold-accents", twin, SPEC, ["begun"])
+    assert (ops(sync, asked, "items-of", *ITEM_WRITES), held(sync)) == ([], {twin: False})
+    assert next(one for one in steps() if one[0] == "take-out") == ("take-out", "1-fold-accents", twin, SPEC, ["begun", "failed"])
+    assert [(one["local"], one["github"], one["attribute"], one["step"]) for one in found["failures"]] == [("1-fold-accents", twin, "projects", "take-out")]
+    assert "its local issue is gone or names another twin by now" in found["failures"][0]["answer"]
+    assert (found["dropped"], pair_of("1-fold-accents")) == ([{"local": "1-fold-accents", "github": twin, "why": "unpaired"}], None)
+
+
 @pytest.mark.parametrize("when", ["before", "after"])
 def test_a_create_that_stopped_before_its_twin_was_put_into_the_github_project_is_finished(sync, isolated, tmp_path, when):
     """Rules 774 and 739: a new twin is created and then put into the GitHub Project, by two requests. A sync run
