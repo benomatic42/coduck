@@ -1,12 +1,16 @@
 """Rule 361: coduck state migrate brings every review of format 8 and every comments ref of format 1 of the state
 repository to formats 9 and 3, one commit migrate by coduck on each ref, written in one transaction. Each commit is a
 function of the state repository alone, so that two copies of one state that migrate make the same commits; the clone
-each record named goes into this machine's registry and into no commit; the step refuses, writing nothing, where the
-remote holds a ref it rewrites at another commit; an approval of before holds through the base it shortens; nothing of a
-history is rewritten; and run again it writes nothing.
+each record named goes into this machine's registry and into no commit; where the remote holds a ref at a commit that
+comes after the one here, as after another machine of the remote migrated first, the step takes it in as the server's
+sync does, main and every other ref alike, pushes nothing and says what it took; it refuses, rewriting nothing, a ref
+it rewrites that differs from the remote after that, and says whether this machine holds commits the remote lacks or
+both hold commits the other lacks; an approval of before holds through the base it shortens; nothing of a history is
+rewritten; and run again it writes nothing.
 
-The states are written by this version and then made into the form 1.4.1 kept them in (gitfixtures.as_format_8 and
-gitfixtures.comments_as_format_1), every text invented."""
+The states are written by this version and then made into the form an older version kept them in
+(gitfixtures.as_format_8, gitfixtures.comments_as_format_1 and gitfixtures.comments_as_format_2), every text
+invented."""
 
 import hashlib
 import json
@@ -44,8 +48,21 @@ def brought(reviews: int, comments: int) -> str:
 
 
 def refused(ref: str) -> str:
-    """Rule 361: the refusal of a ref the remote holds at another commit, which says what to do."""
-    return f"coduck: {ref} here is not what the remote holds; start the server of the version that wrote it, so that it pushes it, or mend it by hand, then run coduck state migrate again"
+    """Rule 361: the refusal of a ref that holds commits the remote lacks, which says what to do."""
+    return f"coduck: {ref} here holds commits that the remote lacks; start the server of the version that wrote them, so that it pushes them, or mend it by hand, then run coduck state migrate again"
+
+
+def parted(ref: str) -> str:
+    """Rule 361: the refusal of a ref of which this state repository and the remote each hold commits the other
+    lacks."""
+    return f"coduck: {ref} here and at the remote each hold commits that the other lacks; mend it by hand, then run coduck state migrate again"
+
+
+def took(*parts: str) -> str:
+    """Rule 361: the line of what the step took in from the remote, its parts as the line names them: main, the
+    reviews, the refs of comments."""
+    listed = parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}"
+    return f"took {listed} in from the remote of the state repository"
 
 
 def action_of(parent: str) -> str:
@@ -261,13 +278,12 @@ def test_migrate_refuses_a_state_repository_that_differs_from_its_remote(repo, c
 
     result = migrate(coduck, tmp_path)
 
-    assert result.status == 1
-    assert sorted(result.err.splitlines()) == sorted([refused(ahead), refused(behind)])
-    assert g.refs(s.store, (sf.MAIN, "refs/coduck/")) == before
+    # The one the remote holds further is taken in, and the one it lacks commits of refuses the rewriting of all.
+    assert sf.outcome(result) == (1, f"{NOTHING_LEFT}\n{took('1 review')}\n", f"{refused(ahead)}\n")
+    assert g.refs(s.store, (sf.MAIN, "refs/coduck/")) == before | {behind: moved_on}
     assert not registry(isolated).exists()
 
     g.git(s.store, "push", "-q", str(remote), f"{ahead}:{ahead}")
-    g.git(s.store, "update-ref", behind, moved_on, s.reviews[second])
     main = sf.main(s.store)
     again = migrate(coduck, tmp_path)
 
@@ -365,3 +381,157 @@ def test_every_thread_log_and_edit_is_byte_for_byte_as_it_was(repo, coduck, note
         after = g.tree_files(s.store, tip)
         assert {path: blob for path, blob in after.items() if path != record} == {path: blob for path, blob in files[ref].items() if path != record}, ref
         assert g.history(s.store, tip)[1:] == histories[ref], ref
+
+
+# ==== two machines on one remote
+
+
+OTHER_ISSUE = "2-keep-the-titles-short"
+SHARED = FILES | {f"issues/{OTHER_ISSUE}.md": sf.issue("Keep the titles short", text="A title holds at most ten words.")}
+OTHER_COMMENTS = sf.comments_ref("issues", OTHER_ISSUE)
+KEPT = (sf.MAIN, "refs/coduck/")
+FETCHED = "refs/fetched/"
+ASKED = "Is the limit a hundred words?"
+
+
+@dataclass
+class Machines:
+    """Two machines on one remote as 1.7.2 left them, each server having pushed and fetched everything before it was
+    stopped: the state repository of the first, the test's own; the state folder of the second, a copy of the first's;
+    the remote, a bare repository that holds every ref as both do; each ref of comments, in format 2, with its tip; and
+    the review of the repo's branch, which both hold in the format this version reads."""
+
+    store: Path
+    second: Path
+    remote: Path
+    comments: dict[str, str]
+    review: str
+
+    @property
+    def env(self) -> dict[str, str | None]:
+        """What a command of the second machine runs with."""
+        return {"XDG_STATE_HOME": str(self.second)}
+
+    @property
+    def copy(self) -> Path:
+        """The state repository of the second machine."""
+        return self.second / "coduck" / sf.FOLDER
+
+
+def two_machines(repo: g.Repo, coduck, note, isolated, start_server, tmp_path: Path) -> Machines:
+    """A state repository with a review and a thread with its answer on each of two issues, written by this version,
+    its comments then made into the form 1.7.2 kept them in; its remote set, which pushes every ref there; and a copy
+    of its state folder, the second machine."""
+    sf.seed(isolated, SHARED, remote=False)
+    store = sf.state_path(isolated)
+    server = start_server()
+    review = coduck.opened(coduck(repo.worktree, "review", "new", note(g.DESCRIPTION)))
+    for name in (ISSUE, OTHER_ISSUE):
+        asked = server.new_comment("issues", name, ASKED)
+        server.comment("issues", name, "reply", thread=asked, body="Yes, a hundred.").expect_ok()
+    server.stop()
+    comments = {ref: g.comments_as_format_2(store, ref) for ref in (COMMENTS, OTHER_COMMENTS)}
+    remote = g.init_bare(tmp_path / "remotes" / "state.git")
+    coduck.ok(tmp_path, "state", "remote", "set", remote)
+    second = tmp_path / "second"
+    shutil.copytree(isolated.state, second, symlinks=True)
+    return Machines(store, second, remote, comments, review)
+
+
+def waiting(store: Path, remote: Path) -> list[str]:
+    """Each ref of the state repository at store, or of its remote, that a turn of the server's sync would push or
+    take in: one whose commit here, whose copy of what the remote holds and whose commit at the remote are not one
+    commit."""
+    here, there = g.refs(store, "refs/"), g.refs(remote, KEPT)
+    names = sorted({ref for ref in here if ref.startswith(KEPT)} | set(there))
+    return [ref for ref in names if len({here.get(ref), here.get(f"{FETCHED}{ref.removeprefix('refs/')}"), there.get(ref)}) != 1]
+
+
+def asked_in(coduck, cwd: Path, name: str, env: dict | None = None) -> list[str]:
+    """The first message of each thread on the issue, as the command of a machine reads its comments."""
+    shown = coduck.ok(cwd, "issue", "comments", "-j", name, env=env)
+    return [next(event["body"] for event in thread["events"] if event["type"] == "message") for thread in json.loads(shown.out)["threads"]]
+
+
+def test_a_second_machine_takes_in_what_the_first_migrated_and_pushed(repo, coduck, note, isolated, start_server, tmp_path):
+    m = two_machines(repo, coduck, note, isolated, start_server, tmp_path)
+    first = migrate(coduck, tmp_path)
+    g.git(m.store, "push", "-q", str(m.remote), *(f"{ref}:{ref}" for ref in m.comments))
+    held = g.refs(m.remote)
+    unread = coduck(tmp_path, "issue", "comments", ISSUE, env=m.env)
+
+    second = migrate(coduck, tmp_path, m.env)
+    settled = g.refs(m.copy, "refs/")
+    again = migrate(coduck, tmp_path, m.env)
+
+    # The first machine, whose remote holds every ref as it does, takes nothing in and says nothing of it.
+    assert sf.outcome(first) == (0, f"{NOTHING_LEFT}\n{brought(0, 2)}\n", "")
+    assert (unread.status, "in format 3" in unread.err) == (1, True)
+    assert sf.outcome(second) == (0, f"{NOTHING_LEFT}\n{took('2 refs of comments')}\n{IN_FORMAT}\n", "")
+    assert g.refs(m.copy, KEPT) == g.refs(m.store, KEPT)
+    assert {ref: g.commit_info(m.copy, tip).parents for ref, tip in g.refs(m.copy, sf.COMMENTS).items()} == {ref: [old] for ref, old in m.comments.items()}
+    assert [asked_in(coduck, tmp_path, name, m.env) for name in (ISSUE, OTHER_ISSUE)] == [[ASKED]] * 2
+    assert g.refs(m.remote) == held
+    assert waiting(m.copy, m.remote) == []
+    assert "pending: 0, held back: 0" in coduck.ok(tmp_path, "held", "list", env=m.env).out
+    assert sf.outcome(again) == (0, f"{NOTHING_LEFT}\n{IN_FORMAT}\n", "")
+    assert g.refs(m.copy, "refs/") == settled
+
+
+def test_a_second_machine_takes_in_main_and_a_review_too_and_rewrites_what_the_remote_holds_in_the_older_format(repo, coduck, note, isolated, start_server, tmp_path):
+    m = two_machines(repo, coduck, note, isolated, start_server, tmp_path)
+    # The first machine migrates and writes on, and the remote gets all of it but one ref of comments.
+    assert migrate(coduck, tmp_path).status == 0
+    coduck.ok(repo.worktree, "review", "note", "add", note("Waits for the parser."))
+    coduck.ok(tmp_path, "issue", "new", "-p", sf.REVIEWED_PRODUCT, "-t", "Written after the upgrade")
+    review = g.review_ref(m.review)
+    g.git(m.store, "push", "-q", str(m.remote), f"{sf.MAIN}:{sf.MAIN}", f"{review}:{review}", f"{COMMENTS}:{COMMENTS}")
+    held = g.refs(m.remote)
+    before = g.refs(m.copy, KEPT)
+
+    second = migrate(coduck, tmp_path, m.env)
+
+    assert sf.outcome(second) == (0, f"{NOTHING_LEFT}\n{took('main', '1 review', '1 ref of comments')}\n{brought(0, 1)}\n", "")
+    assert sorted(ref for ref, tip in g.refs(m.copy, KEPT).items() if before.get(ref) != tip) == sorted([sf.MAIN, review, COMMENTS, OTHER_COMMENTS])
+    # The ref it rewrote itself holds the commit the first machine made of it.
+    assert g.refs(m.copy, KEPT) == g.refs(m.store, KEPT)
+    assert g.refs(m.remote) == held
+    assert waiting(m.copy, m.remote) == [OTHER_COMMENTS]
+    assert [asked_in(coduck, tmp_path, name, m.env) for name in (ISSUE, OTHER_ISSUE)] == [[ASKED]] * 2
+
+
+def test_a_ref_that_holds_what_the_remote_lacks_is_refused_and_one_that_parted_from_the_remote_says_so(repo, coduck, note, isolated, start_server, tmp_path):
+    m = two_machines(repo, coduck, note, isolated, start_server, tmp_path)
+    tip = m.comments[COMMENTS]
+    # A write of 1.7.2 on the second machine that its server never pushed.
+    here = g.git(m.copy, "commit-tree", f"{tip}^{{tree}}", "-p", tip, input="reply by oracle-agent\n\nRole: agent\nCoduck: 1.7.2\n").strip()
+    g.git(m.copy, "update-ref", COMMENTS, here, tip)
+    written = (*KEPT, FETCHED)
+    before = g.refs(m.copy, written)
+
+    ahead = migrate(coduck, tmp_path, m.env)
+    after_ahead = g.refs(m.copy, written)
+    # And one of another machine, which the remote got meanwhile.
+    there = g.git(m.copy, "commit-tree", f"{tip}^{{tree}}", "-p", tip, input="reply by Eva\n\nRole: reviewer\nCoduck: 1.7.2\n").strip()
+    g.git(m.copy, "push", "-q", str(m.remote), f"{there}:{COMMENTS}")
+    apart = migrate(coduck, tmp_path, m.env)
+
+    assert sf.outcome(ahead) == (1, f"{NOTHING_LEFT}\n", f"{refused(COMMENTS)}\n")
+    assert sf.outcome(apart) == (1, f"{NOTHING_LEFT}\n", f"{parted(COMMENTS)}\n")
+    assert after_ahead == before == g.refs(m.copy, written)
+
+
+def test_a_refusal_keeps_what_was_taken_in_and_rewrites_nothing(repo, coduck, note, isolated, start_server, tmp_path):
+    m = two_machines(repo, coduck, note, isolated, start_server, tmp_path)
+    tip = m.comments[COMMENTS]
+    here = g.git(m.copy, "commit-tree", f"{tip}^{{tree}}", "-p", tip, input="reply by oracle-agent\n\nRole: agent\nCoduck: 1.7.2\n").strip()
+    g.git(m.copy, "update-ref", COMMENTS, here, tip)
+    # The first machine migrated and pushed meanwhile, so one ref here parted from the remote and one is behind it.
+    assert migrate(coduck, tmp_path).status == 0
+    g.git(m.store, "push", "-q", str(m.remote), *(f"{ref}:{ref}" for ref in m.comments))
+    before = g.refs(m.copy, KEPT)
+
+    result = migrate(coduck, tmp_path, m.env)
+
+    assert sf.outcome(result) == (1, f"{NOTHING_LEFT}\n{took('1 ref of comments')}\n", f"{parted(COMMENTS)}\n")
+    assert g.refs(m.copy, KEPT) == before | {OTHER_COMMENTS: g.commit_of(m.remote, OTHER_COMMENTS)}

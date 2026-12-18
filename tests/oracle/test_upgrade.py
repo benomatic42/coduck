@@ -12,6 +12,7 @@ import ast
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -924,6 +925,48 @@ def test_a_migration_that_refuses_leaves_the_server_stopped_and_names_the_backup
     assert (calls, stopped) == ([systemd("stop")], None)
     assert mended.status == 0, mended.out + mended.err
     assert machine.release() == candidate.version
+
+
+def test_a_machine_that_upgrades_after_another_of_its_remote_takes_in_what_that_one_migrated_and_starts_its_server(machine, candidate, coduck):
+    """Rules 361 and 568: a machine of 1.7.2 whose server was stopped before another machine of its remote upgraded
+    holds its comments in format 2, and the remote holds each ref of them one commit further, in format 3. The
+    migration takes them in and says so, so the upgrade goes on: the server is started, answers as T, and the comments
+    read."""
+    assert "1.7.2" in RELEASED, uf.FETCH_TAGS
+    machine.install_tag("1.7.2")
+    machine.write_unit()
+    bare = g.init_bare(machine.root / "remotes" / "state.git")
+    said = machine.root / "said.md"
+    said.write_text("Measured at fifty minutes in a still room.\n")
+    assert machine.installed("product", "new", "-t", "Lantern").status == 0
+    assert machine.installed("state", "remote", "set", str(bare)).status == 0
+    made = re.match(r"created issue ([^\s,]+)", machine.installed("issue", "new", "-p", PRODUCT, "-t", "Wick burns short").out)
+    assert made is not None
+    assert machine.installed("issue", "comment", made[1], str(said)).status == 0
+    # Its server pushes what the commands wrote, and is stopped before the other machine upgrades.
+    machine.start_service()
+    deadline = time.monotonic() + 30
+    while "pending: 0, held back: 0" not in machine.installed("held", "list").out:
+        assert time.monotonic() < deadline, "the server of 1.7.2 did not push what the commands wrote within 30 seconds"
+        time.sleep(0.2)
+    machine.stop_service()
+    # The other machine, a copy of this one's state folder, migrates with the tree's command, and the remote gets it.
+    other = machine.root / "other-machine"
+    shutil.copytree(machine.state, other, symlinks=True)
+    elsewhere = machine.root / "elsewhere"
+    elsewhere.mkdir()
+    first = coduck(elsewhere, "state", "migrate", env={"XDG_STATE_HOME": str(other)})
+    assert (first.status, "brought 1 ref of comments to format 3 in the state repository" in first.out) == (0, True), first.out + first.err
+    g.git(other / "coduck" / "state.git", "push", "-q", str(bare), "refs/coduck/comments/*:refs/coduck/comments/*")
+
+    ran = uf.upgrade(machine, candidate)
+
+    assert ran.status == 0, ran.out + ran.err
+    printed = uf.lines(ran.out)
+    assert [line for line in ("took 1 ref of comments in from the remote of the state repository", f"started the server, which answers as {candidate.version}") if line not in printed] == [], printed
+    assert machine.release() == candidate.version
+    shown = machine.installed("issue", "comments", made[1])
+    assert (shown.status, "Measured at fifty minutes in a still room." in shown.out) == (0, True), shown.err
 
 
 @pytest.mark.parametrize("service", ["unit", "plist", "unit whose start fails"])
