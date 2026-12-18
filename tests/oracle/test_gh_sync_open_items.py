@@ -104,6 +104,14 @@ def clock(monkeypatch):
     return Clock
 
 
+@pytest.fixture(autouse=True)
+def lock_is_free():
+    """After every test the lock of a sync run is free: no command of the test holds it still."""
+    yield
+    with syncdb.lock(False):
+        pass
+
+
 def paired(isolated, more: str = "") -> syncdb.Db:
     """A state repository with the three issues, a sync config work for them, registered by hand, and what a sync
     run would have kept: the issue statuses of the repository, the pair of each issue with its sync base, and the

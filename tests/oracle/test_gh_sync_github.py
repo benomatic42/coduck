@@ -714,7 +714,6 @@ def test_a_sync_run_follows_a_twin_that_moved_into_the_twin_field_and_reports_th
     assert sent(hub, "create") == [] and hub.unsent() == []
 
 
-@pytest.mark.xfail(strict=True, reason="waits for coduck gh sync status, which prints the open items that a sync run left and ends with 3 while one remains")
 def test_a_sync_run_gives_a_local_issue_whose_twin_was_deleted_no_new_twin(hub, synced):
     """Rule 688."""
     twin = hub.issue(REPO, "Keep the split", status="Todo")
@@ -733,7 +732,6 @@ def test_a_sync_run_gives_a_local_issue_whose_twin_was_deleted_no_new_twin(hub, 
     assert synced.sync("status", NAME).status == 3
 
 
-@pytest.mark.xfail(strict=True, reason="waits for coduck gh sync status, which prints the open items that a sync run left and ends with 3 while one remains")
 def test_a_sync_run_does_not_take_a_twin_as_gone_because_a_list_lacks_it(hub, synced):
     """Rule 689."""
     synced.seed(**{LOCAL: sf.issue("Keep the split", state="todo")})
@@ -753,7 +751,6 @@ def test_a_sync_run_does_not_take_a_twin_as_gone_because_a_list_lacks_it(hub, sy
 
 
 @pytest.mark.parametrize("status", [404, 403])
-@pytest.mark.xfail(strict=True, reason="waits for coduck gh sync status, which prints the open items that a sync run left and ends with 3 while one remains")
 def test_a_sync_run_reports_a_twin_the_login_may_not_read_and_leaves_the_pair_alone(hub, synced, status: int):
     """Rule 690."""
     hub.repo(OTHER)
