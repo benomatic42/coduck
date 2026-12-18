@@ -428,6 +428,16 @@ def kept_form(attribute: str | None, value: object) -> object:
     return json.loads(syncdb.logged(attribute, value))
 
 
+def holds(step: str, attribute: str, sent: object, held: object) -> bool:
+    """Rules 742 and 812: whether a side holds the value that an open write of an earlier sync run sent, which the
+    sync log keeps. What GitHub holds of labels and assignees is compared with it as an answer of GitHub is, by
+    `syncvalues.as_sent`, so that a label which GitHub attached in its own spelling is the label that was sent;
+    every other value is compared in the form the log keeps."""
+    if step == "write-github" and attribute in syncvalues.SETS:
+        return syncvalues.as_sent(attribute, sent, held)
+    return kept_form(attribute, syncvalues.form(attribute, held)) == sent
+
+
 @dataclass
 class Sides:
     """What a command of one sync config works with: the sync config under its name, with its row as registered,
@@ -976,7 +986,7 @@ class Run:
                 held = local.values
             elif local is not None and local.twin in world.remotes:
                 held = world.remotes[str(local.twin)].values
-            if held is not None and attribute in held and kept_form(attribute, syncvalues.form(attribute, held[attribute])) == last["after"]:
+            if held is not None and attribute in held and holds(str(first["step"]), attribute, last["after"], held[attribute]):
                 self.db.note(int(first["step_id"]), "done", run=self.numbered())
             else:
                 self.db.note(int(first["step_id"]), "failed", f"{CUT_OFF} before this write was made; its pair is merged again", run=self.numbered())
@@ -1422,7 +1432,9 @@ class Run:
         where the twin holds that issue status at its new place, as any value read back, and the database is not
         given the twin again at the place it left. The sync base of the sync attribute moves once every write of it
         in this sync run is done, in the transaction of the entry that says so, and a text that was merged by lines
-        is marked there, `merged`, whether the merge was written to both sides or to one."""
+        is marked there, `merged`, whether the merge was written to both sides or to one. Rule 812: an answer of
+        GitHub is compared with what was sent through `syncvalues.as_sent`, by which a label or a login that GitHub
+        answers in another case is the one that was sent, and the twin is kept in the spelling of GitHub."""
         key, attribute = pair.local.key, str(step.attribute)
         to_github = step.step == "write-github"
         forms = (syncvalues.described(attribute, (pair.local.values or {}).get(attribute)), syncvalues.described(attribute, pair.remote.values.get(attribute)))
@@ -1451,7 +1463,7 @@ class Run:
             self.fail(step_id, step, str(refused), *forms)
             return False
         self.wrote = True
-        if syncvalues.form(attribute, back) != syncvalues.form(attribute, step.after):
+        if not (syncvalues.as_sent(attribute, step.after, back) if to_github else syncvalues.form(attribute, back) == syncvalues.form(attribute, step.after)):
             self.fail(step_id, step, f"{'GitHub' if to_github else 'the local issue'} holds another {attribute} than was sent: {json.dumps(syncvalues.described(attribute, back))}", *forms)
             return False
         pair.done[attribute] = pair.done.get(attribute, 0) + 1

@@ -3121,6 +3121,11 @@ issue whose field changed. It creates 400 issues on GitHub in an hour at most, o
 the rest for a later sync run; a create that got no answer and cannot be looked up ends the creates and the rounds
 of the sync run. A conflict or a failure does not stop it.
 
+The names of labels and the logins of assignees are compared without regard to case, as GitHub knows them, in the
+merge, in the filters, and where an answer of GitHub is compared with what was sent: a label `Kind-Docs` that GitHub
+attaches as the `kind-docs` of the repository is the label that was sent, and so is one that an earlier sync run
+sent before it was cut off. Nothing is written for a difference of case alone, and each side keeps its own spelling.
+
 It then prints its report, made from the sync log: `sync run N of NAME`, a line for each issue created, each sync
 attribute written to GitHub (`pushed`) and locally (`pulled`), each conflict that arose, each pair found, followed
 to another repository, renamed, dropped or left, each issue skipped and each step that failed or stayed open, the

@@ -998,7 +998,10 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   holds no attribute value mapping. An answer of GitHub to a write is
   compared with what was sent by `syncvalues.as_sent` (rule 812): each in its form, labels and assignees as the
   same names without regard to case, every other value as it is written. A sync run compares an answer with what
-  it sent through that function alone, so that the label GitHub attached in its own spelling fails no step.
+  it sent through that function alone, so that the label GitHub attached in its own spelling fails no step: in
+  `Run.write`, which then keeps the twin in the spelling of GitHub, and in `syncrun.holds`, by which the next sync
+  run finds the write of labels or assignees that an earlier one left open made. What a local issue store reads
+  back is compared in its form, as written.
 - The plan of a sync run is a function of its World alone (`syncplan.plan`, rules 655 to 669): the local issues of
   one local issue store, the issues on GitHub that a look read, the pairs of that store in the pairs cache, the
   attribute value mappings of each repository, the choices of the user, the failures that stay and what the open

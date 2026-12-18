@@ -420,6 +420,11 @@ which the sync knows an issue status stays inside the sync.
   issue status at its new place, and the twin is followed all the same, with `-y` by the next round.
 - Every answer of GitHub is compared with what was sent, and so is what the local issue reads back after a write.
   Where a side holds another value after, the step has failed.
+- The names of labels and the logins of assignees are compared without regard to case, as GitHub knows them: in
+  the merge, in the filters, and where an answer of GitHub is compared with what was sent. A local label
+  `Kind-Docs` and the label `kind-docs` of the repository are one label: GitHub attaches its own for the one that
+  was sent, the step is done, nothing is written for a difference of case alone, and each side keeps its own
+  spelling.
 - A text that both sides changed is merged by lines and written to each side that holds another text. The sync log
   marks such a text once it is written (`merged`), whether the merge went to both sides or to one.
 - A request that fails in a way that goes away, as a network error or an answer of 500, is sent three times at

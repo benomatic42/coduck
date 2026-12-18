@@ -6,6 +6,7 @@ it by its id (820). The line of the log for a step that writes nothing ends with
 and steps are numbered for the machine, over all its sync configs, and the docs say so (822).
 The step merged, which marks a text that was merged by lines (741), is in the lists of steps of the docs.
 A plan lists the open items that a sync run would leave (823).
+A sync run compares an answer of GitHub with what it sent without regard to the case of a label (812).
 
 Every command runs in the child Python of tests/ghsyncfixtures.py, with no pause after a write, against the stand-in
 for GitHub of tests/ghapi.py; no test reaches GitHub."""
@@ -29,6 +30,7 @@ PRODUCT, REPO = gs.PRODUCT, gs.REPO
 OTHER = "acme/notes"
 NAME = "work"
 STORE = "coduck:default"
+KILLED = -9
 # What the stand-in takes the queries of GraphQL for, which read alone.
 QUERIES = ("statuses", "project", "items", "items-of")
 # The pages of the documentation, the changelog and the skill.
@@ -240,3 +242,56 @@ def test_plan_lists_the_open_items_that_a_sync_run_would_leave(sync, isolated, t
     )
     assert (list(found), found["steps"], found["open_items"], kept) == (["format", "config", "sets", "steps", "links", "not_issue_files", "open_items", "creates_left"], [], items, [])
     assert [item | {"since": None} for item in left["open_items"]] == items and all(item["since"] for item in left["open_items"])
+
+
+# Rule 812, as a sync run holds it: an answer of GitHub is compared with what was sent through syncvalues.as_sent.
+
+
+def labelled(sync: gs.Sync, isolated, cwd: Path, label: str) -> Path:
+    """A pair that one sync run made, in a repository that has the label; answers the state repository."""
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents")})
+    with sync.github.changing() as hub:
+        hub["repos"][REPO]["labels"].append(label)
+    report(sync, cwd, status=(0,))
+    return store
+
+
+def test_a_label_that_github_attaches_in_its_own_spelling_is_the_label_that_was_sent(sync, isolated, tmp_path):
+    """GitHub knows a label without regard to case: the repository has kind-docs, the local issue gets Kind-Docs,
+    and GitHub attaches kind-docs for the add of Kind-Docs. The answer holds the value that was sent, so the step is
+    done in one sync run, with one write: nothing failed, nothing is an open item, the label GitHub attached does not
+    come back as a second local label, each side keeps its own spelling, and the next sync run writes nothing. The
+    page on the GitHub sync says so."""
+    store = labelled(sync, isolated, tmp_path, "kind-docs")
+    twin = f"{REPO}#1"
+    edited(store, "1-fold-accents", issue("Fold accents", labels=["Kind-Docs"], twin=twin))
+    before = len(sync.github.requests())
+
+    found = report(sync, tmp_path, status=(0,))
+    later = report(sync, tmp_path, status=(0,))
+
+    assert found["pushed"] == [{"local": "1-fold-accents", "github": twin, "attribute": "labels", "from": [], "to": ["Kind-Docs"]}]
+    assert (found["failures"], found["open_items"], found["pulled"], writes(sync.github, before)) == ([], [], [], [f"add-labels {twin}"])
+    assert (sync.github.state_of(twin)["labels"], text_of(store, "1-fold-accents")) == (["kind-docs"], issue("Fold accents", labels=["Kind-Docs"], twin=twin))
+    assert (later["pushed"], later["pulled"], later["failures"], syncdb.Db().failures(STORE)) == ([], [], [], [])
+    page = said(DOCS / "sync.md")
+    assert "compared without regard to case" in page and "each side keeps its own spelling" in page
+
+
+def test_a_write_of_a_label_that_was_cut_off_is_found_made_in_the_spelling_of_github(sync, isolated, tmp_path):
+    """A sync run that was killed after GitHub took the add of a label left its step open. The next sync run reads
+    the twin, which holds the label in the spelling of the repository, and compares it with the label that the step
+    sent as an answer is compared: the write was made, which that sync run reports, and it sends none."""
+    store = labelled(sync, isolated, tmp_path, "kind-docs")
+    twin = f"{REPO}#1"
+    edited(store, "1-fold-accents", issue("Fold accents", labels=["Kind-Docs"], twin=twin))
+    sync.github.cut("add-labels", "after")
+    cut = run(sync, tmp_path, "-y")
+    before = len(sync.github.requests())
+
+    found = report(sync, tmp_path, status=(0,))
+
+    assert (cut.status, sync.github.state_of(twin)["labels"]) == (KILLED, ["kind-docs"])
+    assert found["pushed"] == [{"local": "1-fold-accents", "github": twin, "attribute": "labels", "from": [], "to": ["Kind-Docs"]}]
+    assert (found["failures"], found["pulled"], writes(sync.github, before)) == ([], [], [])
+    assert text_of(store, "1-fold-accents") == issue("Fold accents", labels=["Kind-Docs"], twin=twin)
