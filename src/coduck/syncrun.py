@@ -1256,9 +1256,8 @@ class Run:
         """Rules 730, 751 and 755: ends the sync run: the open items it leaves are kept, with an entry of the sync
         log for each conflict, merged text that waits and twin that is gone which arose in it, the folder of open
         items is written anew (rule 756), and the report is made from the entries of the sync log of this sync run
-        and printed. The sync run ends with 0 where nothing is left,
-        and with 3 where an open item remains, a step failed or stayed open, an issue was skipped, or creates are
-        left for a later sync run."""
+        and printed. The sync run ends with 0 where nothing is left, and with 3 where an open item remains, a step
+        failed or stayed open, an issue was skipped, or creates are left for a later sync run."""
         run = self.numbered()
         had = {(item["kind"], item["local"], item["github"], item["attribute"]) for item in self.db.open_items(self.name)}
         items = [item for item in plan.open_items if item["local"] not in self.remerged or item["kind"] not in syncplan.OPEN.values()]
@@ -1301,8 +1300,6 @@ def run(name: str, asked: Asked, json_out: bool, out: TextIO) -> int:
 # The open items: the issue that diff, take and retry are given, what diff shows of its pair, and the choices that
 # take and retry record for the next sync run.
 
-# The sides that take takes by a word; any other is a file that holds the text.
-SIDES = ("local", "github", "merged")
 # The kinds of open item that take settles.
 SETTLED = ("conflict", "waits")
 NO_ITEM = "coduck gh sync status NAME lists what waits"
