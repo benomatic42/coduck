@@ -56,6 +56,22 @@ fields.
   the sync log, every step of every sync run; a sync run that was cut off is finished from it by the next one, so
   that no issue is created twice. `coduck gh sync new` prints the plan of a first sync run after the line of the
   registration.
+- A sync config rooted in a project, `[project]`, is a project sync: it pairs the issues on the board of one project
+  in CoDuck, or the files of a pattern with a folder `archive`, with the issues in one GitHub Project, whatever
+  their repository. `coduck gh sync new` takes one, which it refused before, where the project is there,
+  `[project.github]` names in `create_in` the repository in which a new twin is made, gh has the scope `project`,
+  which `gh auth refresh -s project` gives, and the login of gh may change the GitHub Project. A sync run then
+  gives every issue on the board a twin, put into the GitHub Project, and every issue in the GitHub Project a
+  local issue on the board; pull requests and drafts there are left out. From then on an issue stands on the board
+  exactly when its twin is an item of the GitHub Project: taking an issue off the board archives the item of its
+  twin and deletes nothing, putting it back restores that item, and what a colleague does to an item reaches the
+  board. For files, a file is moved into `archive` and back to the path it had, and nowhere else. No other project
+  of either issue changes. A plan shows these steps as `put into`, `take out of` and `move to`, a report lists
+  them under `pushed` and `pulled` with the sync attribute `projects`, and `coduck gh sync log` names the project
+  or the path. The filters of a sync config can now name `projects`: the local filter for CoDuck the projects
+  whose boards hold an issue, and the GitHub filter the GitHub Projects it is an item of, whose items a product
+  sync then reads at every look. The sync of a project has not been run against GitHub yet: it is built against
+  GitHub's published schema and tested against a stand-in for it.
 
 ## 1.7.2, 2026-12-17
 

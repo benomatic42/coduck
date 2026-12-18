@@ -670,8 +670,9 @@ def test_a_first_sync_run_gives_every_issue_of_the_board_and_of_the_github_proje
     GitHub Project by a request of its own; the first entry of the create names the repository and the GitHub
     Project. Every issue of the GitHub Project, whatever its repository, gets a local issue with the product of the
     project, on the board. An issue that has a twin or a local issue already gets no second one: the one it has is
-    put into the project. An issue in the inbox stays local, and so does one that is on the board only through an
-    issue it is a part of; a name on the board that leads nowhere stays there."""
+    put into the project, by a step that the sync log names with the project it changes. An issue in the inbox
+    stays local, and so does one that is on the board only through an issue it is a part of; a name on the board
+    that leads nowhere stays there."""
     hub(sync)
     has_twin = sync.github.issue(NOTES, "Has a twin", status="Todo")
     known = sync.github.issue(WORK, "Known", status="Todo")
@@ -713,6 +714,13 @@ def test_a_first_sync_run_gives_every_issue_of_the_board_and_of_the_github_proje
     assert [(entry["local"], entry["where"], entry["after"]["projects"]) for entry in creates] == [("1-fold-accents", WORK, SPEC), ("2-sort-by-date", WORK, SPEC)]
     assert ops(sync, 0, "create", *ITEM_WRITES) == ["create", "add-item", "create", "add-item", "add-item"]
     assert (found["status"], found["conflicts"], found["failures"], found["open_items"]) == (0, [], [], [])
+    logged = [line.partition("  run 1  ")[2].partition("  ")[2] for line in sync.run(tmp_path, "gh", "sync", "log", NAME).out.splitlines() if "  put-in  " in line]
+    assert logged == [
+        f"put-in  begun  5-has-a-twin  {has_twin}  projects: out to in  {SPEC}",
+        f"put-in  done  5-has-a-twin  {has_twin}  projects: out to in  {SPEC}",
+        f"put-in  begun  6-known  {known}  projects: out to in  {PROJECT}",
+        f"put-in  done  6-known  {known}  projects: out to in  {PROJECT}",
+    ]
     again = report(sync, tmp_path)
     assert (again["created"], again["pushed"], again["pulled"]) == ({"local": [], "github": []}, [], [])
 

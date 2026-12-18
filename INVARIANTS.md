@@ -890,8 +890,8 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   unusable, so the GitHub sync never meets a twin in another form than `owner/repo#N`.
 - A sync run reads and writes local issues through a local issue store alone (`syncstores.py`, rules 705 to 712). The
   store of CoDuck works while the state repository it was given is the current one, and changes `main` only through
-  the makers of `issues.py`, those of `issue new`, `set`, `text`, `add` and `remove`, as `gh-sync`
-  (`syncstores.WRITER`) on the agent's side. Each change is made inside the write of `state.write_many`, under the
+  the makers of `issues.py`, those of `issue new`, `set`, `text`, `add` and `remove`, and for the board of a
+  project sync those of `project add` and `project remove`, as `gh-sync` (`syncstores.WRITER`) on the agent's side. Each change is made inside the write of `state.write_many`, under the
   write lock, over the value the issue holds then, and is skipped (`Skipped`) where that is another value than the
   sync read, both in their one form; a text that is another by then goes to its maker over the text the sync read, so
   that CoDuck merges the two by lines and the write is skipped only where they clash. A new issue takes its
@@ -970,10 +970,10 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
 - A sync config is registered by `syncrun.register` alone (rules 715 to 721), which `coduck gh sync new` runs. Its
   checks are `syncrun.registration`, which writes nothing anywhere, so that whatever registers a sync config runs
   the same checks first: it makes every check that asks GitHub nothing before its first request and sends requests
-  that read alone (the login, the repository, its issue statuses). `register` changes the database only once every
+  that read alone (the login, the GitHub Projects it names, the repository, its issue statuses). `register` changes the database only once every
   check held and a public repository was agreed to, in one transaction, so that a refused
-  registration leaves nothing registered and a registration writes nothing to either side. It creates no product
-  and no repository. It registers a sync config for CoDuck under the state repository that is current then, read
+  registration leaves nothing registered and a registration writes nothing to either side. It creates no product,
+  no project, no repository and no GitHub Project. It registers a sync config for CoDuck under the state repository that is current then, read
   after the recovery of its log of actions, which no row of `coduck gh sync` runs as it starts (`recovers=False`),
   and a sync config for files without reading or writing a state repository, its screen names among them (rule
   720), so that a machine with no state repository, or with a `current` that names none, syncs files. The name of
@@ -1032,6 +1032,39 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   is in both as the log keeps it, a text as the number of its lines and its digest. The rows of `runs`, the time
   `configs.agreed` and the issues taken out of `github_issues` are written by the sync run through
   `Db.transaction`, for which `syncdb.Db` has no method of its own.
+- A project sync keeps one more sync attribute equal, `projects`, for its one project alone (rules 765 to 777):
+  whether an issue is in the project. A local issue is in where it stands on the board of the project in CoDuck,
+  the list `issues` of the project's file, `Catalog.projects_of` and never `boards_of`, which counts an issue
+  through the issues it is a part of; a file is in where the pattern matches it and it does not lie in the
+  archive (`syncplan.inside`); and a twin is in where it is an item of the GitHub Project that is not archived
+  (`syncplan.member`). The value is merged as every sync attribute is, each side against its own half of the sync
+  base (`syncplan.membership`), and the steps that follow, `put-in`, `take-out` and `move`, stand in a plan after
+  the writes of every pair. A pair whose sync base says nothing of `projects`, with one issue in and the other
+  out, is put in on the side that is out; a pair of the pairs cache whose two issues both left the project is in no
+  sync set, and its sync base then takes both as out, with no step, so that an issue put back later is put back
+  on the other side and not taken out again. A product sync merges no `projects`, and neither does a project sync
+  that leaves it out of what it syncs, which still puts the new counterpart of a create into the project. No
+  other project of either issue is read for this or changed. A twin is taken out by archiving its item and put
+  back by restoring that item, and added only where the GitHub Project holds no item of it (`Run.set_member`): no
+  request deletes an item, and the stand-in for GitHub knows none that does. The items of the twin are read before
+  such a write and after it, and a write after which GitHub holds another than was sent has failed. A file moves
+  only into the archive and from the archive to a path that the pattern selects (`FilesStore.put`), to a path
+  that is free, while it is as the store read it, and by a link and an unlink, so that a move that stopped between
+  the two is finished by the same move made again; the pairs cache keeps the path a file in the archive had
+  (`Cached.archived_from`, `syncplan.archived_from`), also for a file that the user moved there. A new twin of a
+  project sync is put into the GitHub Project by a request of its own once its twin field is written and before
+  its pair is committed (`Run.joined`), so that the next sync run finishes a create that stopped between the two,
+  and a refusal of that request commits the pair and is a failed step of its own. An open step of the project is
+  finished before the plan of the next sync run (`Run.finish_memberships`): the side it writes is read, the step
+  is taken where that side is not yet as its first entry says, and the pair is committed with both sides as the
+  step left them, so that whatever changed since reads as a change and is carried by the plan. A look reads the
+  whole list of the items of each GitHub Project that the sync config names, the one a project sync is rooted in
+  and those of its GitHub filter (`syncrun.read_items`), since GitHub gives no list of what changed, and gives
+  every issue with the GitHub Projects it is an item of now, never with those the database kept; pull requests
+  and drafts among the items are dropped there, and nothing names them. A project sync for CoDuck names no product
+  for a new local issue, so `at_home` gives it the product of its project (`syncrun.with_product`). The sync of a
+  project was built against GitHub's published schema and the stand-in alone: nothing of it has been run against
+  GitHub.
 
 ## `coduck upgrade`
 

@@ -545,14 +545,14 @@ def creates_allowed(db: Db, now: float) -> int:
 
 
 def looked(sides: Sides) -> Look:
-    """Rules 689 to 693 and 772: one look at both sides, which writes nothing anywhere: the local issues of the store,
-    the pairs of the pairs cache, and of GitHub the issues of the repository that changed since the last look, over
-    those the database holds, or the issues among the items of the GitHub Project, with each twin that this list
-    cannot hold read by its number: one in another repository, one that is no item, and one the database does not
-    hold. Each issue is given with the GitHub Projects it is an item of, of those the sync config names. The World it
-    gives holds the choices of the user, the failures
-    that stay while neither side changed, and what the open steps of other sync configs name, with the creates of
-    this one that are open still, so that no issue of such a step gets a second counterpart."""
+    """Rules 689 to 693 and 772: one look at both sides, which writes nothing anywhere: the local issues of the
+    store, the pairs of the pairs cache, and of GitHub the issues of the repository that changed since the last
+    look, over those the database holds, or the issues among the items of the GitHub Project, with each twin that
+    this list cannot hold read by its number: one in another repository, one that is no item, and one the database
+    does not hold. Each issue is given with the GitHub Projects it is an item of, of those the sync config names.
+    The World it gives holds the choices of the user, the failures that stay while neither side changed, and what
+    the open steps of other sync configs name, with the creates of this one that are open still, so that no issue
+    of such a step gets a second counterpart."""
     config, db, github, store = sides.config, sides.db, sides.github, sides.store
     sides.found.clear()
     locals_ = tuple(store.read())
@@ -630,12 +630,15 @@ def read_items(sides: Sides, look: Look, remotes: dict[str, Remote]) -> dict[str
     and answers, for each, the issues that are items of it now, by their addresses. An archived item is in no such
     list, and pull requests and drafts are left out, with no report. Of the GitHub Project that a project sync is
     rooted in it gives each issue to the look: as the database holds it where its update time is the one the sync
-    last read it with, and else read by its number."""
+    last read it with, and else read by its number. A GitHub Project that gh cannot read refuses the look."""
     config, db, github = sides.config, sides.db, sides.github
     members: dict[str, frozenset[str]] = {}
     for spec in named_projects(config):
-        project = project_id(sides, spec)
-        found = [item for item in attempt(lambda project=project: github.items(project)) if item.kind == "issue" and item.address is not None]
+        try:
+            project = project_id(sides, spec)
+            found = [item for item in attempt(lambda project=project: github.items(project)) if item.kind == "issue" and item.address is not None]
+        except Refusal as refusal:
+            raise Unreachable(f"gh cannot read the GitHub Project {spec}, which answered {refusal.status}: {refusal.answer}") from None
         members[spec] = frozenset(str(item.address) for item in found)
         for item in found if spec == config.github_project else ():
             address = str(item.address)
@@ -1367,7 +1370,8 @@ class Run:
         pair, with the sync base of projects that the step leaves; a file that was moved is then paired under its
         new path, with the path it had outside the archive."""
         now = key if moved is None else moved
-        held = next((pair for pair in self.db.pairs(self.store.key) if pair.local == key), None) or Cached(key, twin, {}, None)
+        pairs = {pair.local: pair for pair in self.db.pairs(self.store.key)}
+        held = pairs.get(key) or pairs.get(now) or Cached(key, twin, {}, None)
         came = held.archived_from if moved is None else None if inside else key
         pair = Cached(now, held.twin, {**held.base, **({} if base is None else {"projects": base})}, came)
         with self.db.transaction():
