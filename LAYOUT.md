@@ -175,8 +175,9 @@ page file or fixtures file an entry of its own.
   with `Row`, `Choice` and `Filter`), its digest, the check that two configs of one local issue store map no value
   differently (`clash`), the key of a local issue store (`store_key`), and the paths of a config for files
   (`glob_root`, `selects`, `in_archive`, `new_path`). `ATTRIBUTES` are the sync attributes, `MAPPED` those a config
-  can map the values of, and `BUILT` those this version syncs. It is pure (rule 582): of CoDuck's modules it
-  imports `common`, without its names that run git, `model` and `tasks` alone.
+  can map the values of, and `BUILT` those this version syncs. It is pure (rule 582): it runs no git and reads no
+  file, no clock, no setting and no database, and of CoDuck's modules it imports `common`, without its names that
+  run git or read outside, `model` and `tasks` alone.
 - `src/coduck/syncvalues.py`: the values of the sync attributes of the GitHub sync: the built-in table of states
   (`STATES`, which repeats `issues.ISSUE_STATES`, `STATUSES`, `BUILT_IN`, and `PLAIN` for a repository without issue
   statuses), the attribute value mapping of one sync attribute (`ValueMap`, made by `value_map`), the form in which
@@ -188,7 +189,9 @@ page file or fixtures file an entry of its own.
   steps of a sync run in their order with the cap on creates (`plan`, of a `World`, and `pair_steps` for one pair
   merged anew, with `merges`, the merge of each of its sync attributes), what finishing an open step of the sync log
   does (`recovery`), the membership of the project of a project sync, the sets of comments of a mirrored thread, and
-  the JSON of a plan, of a report and of the open items (`plan_json`, `report_json`, `status_json`). It is pure as
+  the JSON of a plan, of a report and of the open items (`plan_json`, `report_json`, `status_json`), with the lines
+  a plan and a report are printed as (`plan_lines`, `report_lines`) and whether a report says that something is
+  left (`left_over`). It is pure as
   the two before it are, which it may import.
 - `src/coduck/syncdb.py`: what the GitHub sync keeps on a machine, in `gh-sync/` of the state folder (`home`),
   outside every state repository: the database `sync.db` (`Db`, sqlite3, which raises its own schema), with the
@@ -203,15 +206,17 @@ page file or fixtures file an entry of its own.
   here and run through `gh.api`, with what it reads (`Read`, `Listing`, `Comment`, `Item`, `Repository`) and how a
   request fails, for good (`Refusal`) or in a way that goes away (`Passing`); the issue statuses of each repository
   it met (`known`, `listed`); and the call that waits after each write (`paced`).
-- `src/coduck/syncrun.py`: a sync run (`run`): the lock, finishing the open steps, the look at both sides, the plan
-  (`plan_of`), the agreement (`Asked`), the rounds, the execution of the steps with their entries in the sync log,
-  and the report; also the registration of a sync config (`register`), the loop of `coduck gh sync watch`
+- `src/coduck/syncrun.py`: a sync run (`run`, a `Run`): the lock, finishing the open steps, the look at both sides
+  (`looked`, a `Look`, through the `Sides` of a sync config), the plan (`plan_of`, with its links, `links_of`), the
+  agreement (`Asked`), the rounds, the execution of the steps with their entries in the sync log, and the report;
+  also the registration of a sync config (`register`), the loop of `coduck gh sync watch`
   (`watch`), and the recording of a choice or a try again for an open item (`found`, `take`, `retry`). `MAX_ROUNDS`,
   `CREATES_PER_HOUR`, `WRITE_PAUSE`, `DOUBT_SECONDS`, `MARGIN_SECONDS` and `ORIGIN` are read from the module at
   each use.
 - `src/coduck/synccommands.py`: the commands of `coduck gh sync`: for each, the function that adds its arguments
   and the one that runs it, with its texts and what it prints as JSON. `cli.py` holds only their rows. None of the
-  eight modules of the GitHub sync runs a program (rule 580), and no module of the server imports one (rule 581).
+  eight modules of the GitHub sync starts a program of its own: git they run through `git.py`, as every module does,
+  and gh through `gh.api` alone (rule 580). No module of the server imports one of them (rule 581).
 - `src/coduck/herdr.py`: the integration with herdr (rule 547), the one module that runs herdr, the program
   `HERDR_BIN_PATH` names, else `herdr` on the PATH (rule 530): the marks of the open reviews in herdr's sidebar, one
   round (`herdr marks once`, rules 532 to 534) and the loop that renews them (`herdr marks watch`, rule 535, its

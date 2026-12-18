@@ -14,7 +14,8 @@ by a request of their own, and a new comment moves the update time of its issue 
 The tests call syncgithub.GitHub in their own process, with the stand-in of tests/ghfixtures.py first on the
 PATH, whose gh api runs the stand-in for GitHub of tests/ghapi.py; no test sends a request to GitHub. What a rule
 says of a sync run, which reads a config and writes locally, is a test of that run, run in the child Python of
-ghfixtures.syncing and marked as expected to fail until the sync run is built."""
+ghfixtures.syncing; those that read the open items through coduck gh sync status are marked as expected to fail
+until that command is built, and tests/oracle/test_gh_sync_run.py holds what they say of the sync run itself."""
 
 from __future__ import annotations
 
@@ -643,7 +644,7 @@ def test_the_comments_of_an_issue_are_read_and_a_new_one_moves_its_update_time(h
     assert [(one.method, one.path, one.body) for one in sent(hub, "post")] == [("POST", f"repos/{REPO}/issues/1/comments", {"body": "Fixed in the next release.\n"})]
 
 
-# What the rules say of a sync run, each expected to fail until the sync run is built.
+# What the rules say of a sync run.
 
 
 class Synced:
@@ -695,7 +696,6 @@ def synced(tmp_path, isolated, stand_in) -> Synced:
     return Synced(tmp_path, isolated, stand_in)
 
 
-@pytest.mark.xfail(strict=True, reason="waits for the sync run, which writes the new place of a twin that moved into the twin field and names the move in its report")
 def test_a_sync_run_follows_a_twin_that_moved_into_the_twin_field_and_reports_the_move(hub, synced):
     """Rule 688: the local title changed, so the run reads the twin by its number before it writes to it, and finds
     it in another repository."""
@@ -714,7 +714,7 @@ def test_a_sync_run_follows_a_twin_that_moved_into_the_twin_field_and_reports_th
     assert sent(hub, "create") == [] and hub.unsent() == []
 
 
-@pytest.mark.xfail(strict=True, reason="waits for the sync run, which leaves a local issue whose twin was deleted alone, creates no new twin and keeps an open item for it")
+@pytest.mark.xfail(strict=True, reason="waits for coduck gh sync status, which prints the open items that a sync run left and ends with 3 while one remains")
 def test_a_sync_run_gives_a_local_issue_whose_twin_was_deleted_no_new_twin(hub, synced):
     """Rule 688."""
     twin = hub.issue(REPO, "Keep the split", status="Todo")
@@ -733,7 +733,7 @@ def test_a_sync_run_gives_a_local_issue_whose_twin_was_deleted_no_new_twin(hub, 
     assert synced.sync("status", NAME).status == 3
 
 
-@pytest.mark.xfail(strict=True, reason="waits for the sync run, which reads a twin by its number before it takes it as gone")
+@pytest.mark.xfail(strict=True, reason="waits for coduck gh sync status, which prints the open items that a sync run left and ends with 3 while one remains")
 def test_a_sync_run_does_not_take_a_twin_as_gone_because_a_list_lacks_it(hub, synced):
     """Rule 689."""
     synced.seed(**{LOCAL: sf.issue("Keep the split", state="todo")})
@@ -753,7 +753,7 @@ def test_a_sync_run_does_not_take_a_twin_as_gone_because_a_list_lacks_it(hub, sy
 
 
 @pytest.mark.parametrize("status", [404, 403])
-@pytest.mark.xfail(strict=True, reason="waits for the sync run, which reports a twin that the login of gh may not read and leaves its pair alone")
+@pytest.mark.xfail(strict=True, reason="waits for coduck gh sync status, which prints the open items that a sync run left and ends with 3 while one remains")
 def test_a_sync_run_reports_a_twin_the_login_may_not_read_and_leaves_the_pair_alone(hub, synced, status: int):
     """Rule 690."""
     hub.repo(OTHER)
@@ -774,7 +774,6 @@ def test_a_sync_run_reports_a_twin_the_login_may_not_read_and_leaves_the_pair_al
     assert synced.sync("status", NAME).status == 3
 
 
-@pytest.mark.xfail(strict=True, reason="waits for the sync run, which keeps the time it read GitHub up to: one minute before the newest change of the last answer that changed")
 def test_the_next_look_of_a_sync_run_reads_from_one_minute_before_the_newest_change(hub, synced):
     """Rule 693."""
     twin = hub.issue(REPO, "Keep the split", status="Todo")
@@ -791,7 +790,6 @@ def test_the_next_look_of_a_sync_run_reads_from_one_minute_before_the_newest_cha
     assert look.query["page"] == "1"
 
 
-@pytest.mark.xfail(strict=True, reason="waits for the sync run, which sends one request at a time and waits at least its pause after each write")
 def test_a_sync_run_waits_after_each_write_before_its_next_request(hub, synced):
     """Rule 694."""
     synced.seed(**{LOCAL: sf.issue("Keep the split", state="todo"), "2-keep-the-height": sf.issue("Keep the height", state="todo")})
@@ -806,7 +804,6 @@ def test_a_sync_run_waits_after_each_write_before_its_next_request(hub, synced):
     assert [(requests[at].op, round(requests[at + 1].at - requests[at].at, 3)) for at in written if requests[at + 1].at - requests[at].at < PAUSE] == []
 
 
-@pytest.mark.xfail(strict=True, reason="waits for the sync run, which creates the twin of a closed issue open and closes it by setting its issue status in a second request")
 def test_a_sync_run_creates_the_twin_of_a_closed_issue_open_and_closes_it_by_its_issue_status(hub, synced):
     """Rule 696."""
     synced.seed(**{LOCAL: sf.issue("Keep the split", state="complete")})
