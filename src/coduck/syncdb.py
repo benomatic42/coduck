@@ -16,3 +16,8 @@ FORMAT = 1
 
 class Busy(common.Refused):
     """A sync run that is refused because another one holds the lock."""
+
+
+# The parts of this module that are yet to come, each where it will stand.
+# The GitHub sync: the database, the registered sync configs and the lock.
+# The GitHub sync: the folder of open items.

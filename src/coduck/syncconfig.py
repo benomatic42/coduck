@@ -8,8 +8,9 @@ checks that need neither side (`checked`), of which the first is the schema
 value differently (`clash`), the key of a local issue store, and the paths of a config for files. `BUILT` is the set
 of sync attributes this version syncs, and a config that names another is refused. A refusal names its key
 (`Invalid`): the path of a value in the TOML, as product.github.repo, with a row of a mapping and a value of a list
-by its number from 1. The module is pure, rule 582: of CoDuck's modules it imports common, without its names that
-run git, model and tasks alone."""
+by its number from 1. The module is pure, rule 582: it runs no git and reads no file, no clock and no setting, so the
+home folder that a path is expanded against is passed in, and of CoDuck's modules it imports common, without its
+names that run git or read outside, model and tasks alone."""
 
 from __future__ import annotations
 

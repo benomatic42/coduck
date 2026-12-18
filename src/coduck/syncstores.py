@@ -15,3 +15,9 @@ WRITER = "gh-sync"
 class Skipped(Exception):
     """A write that a local issue store did not make: the file changed since it was read, or the issue in CoDuck
     holds another value than the one the write was made over."""
+
+
+# The parts of this module that are yet to come, each where it will stand.
+# The GitHub sync: the two local issue stores and the merge of a text.
+# The GitHub sync: the board of a project and the archive of files.
+# The GitHub sync: the comments of a mirrored thread.
