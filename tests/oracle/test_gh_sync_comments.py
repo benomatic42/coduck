@@ -16,19 +16,23 @@ A sync run is the command, run in the child Python of ghfixtures.syncing against
 
 from __future__ import annotations
 
+import json
+import shutil
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
+import ghfixtures as gh
+import ghsyncfixtures as gs
 import gitfixtures as g
 import statefixtures as sf
 import storedfixtures as st
 import syncpaircases as pc
-from coduck import common, syncgithub, syncplan, syncstores
+from coduck import common, syncconfig, syncdb, syncgithub, syncplan, syncstores
 from coduck.syncplan import Message, Thread
-from conftest import REVIEWER, VERSION
+from conftest import AGENT, REVIEWER, VERSION, Result
 from syncpaircases import A, B, C, G, H, items, shown, step
 
 WEB = "https://github.com"
@@ -210,6 +214,39 @@ def test_a_plan_holds_no_step_of_comments_for_a_thread_whose_pair_is_not_merged(
     assert [one for one in shown(plan.steps) if one[0] in ("post", "receive", "edit-message")] == []
 
 
+def entry(word: str, result: str, before: object, after: object = None) -> dict:
+    """An entry of the sync log of a step of the comments of A and G."""
+    return {"step": word, "result": result, "local": A, "github": G, "attribute": "comments", "before": before, "after": after, "at": "2026-12-01T09:00:00+00:00"}
+
+
+def test_what_finishing_an_open_step_of_the_comments_does():
+    """Rule 794, the row of a post in the table of a sync run that was cut off: a post whose entry holds the address
+    that GitHub gave has that address written into its message; one that holds none is in doubt, and is looked up
+    among the comments of the twin before the message is posted; a comment to bring in and an edit to follow are
+    made again; and a step that ended is done."""
+    began = entry("post", "begun", "00000001")
+    answered = entry("post", "answered", "00000001", address(G, 1))
+    found = {
+        "a post begun": syncplan.recovery([began], None, None, pc.NOW),
+        "a post that got no answer": syncplan.recovery([began, began | {"answer": "error connecting to api.github.com"}], None, None, pc.NOW),
+        "a post answered": syncplan.recovery([began, answered], None, None, pc.NOW),
+        "a post done": syncplan.recovery([began, answered, answered | {"result": "done"}], None, None, pc.NOW),
+        "a post refused": syncplan.recovery([began, began | {"result": "failed"}], None, None, pc.NOW),
+        "a comment to bring in": syncplan.recovery([entry("receive", "begun", address(G, 2))], None, None, pc.NOW),
+        "an edit to follow": syncplan.recovery([entry("edit-message", "begun", "00000001", address(G, 1))], None, None, pc.NOW),
+    }
+
+    assert found == {
+        "a post begun": "create",
+        "a post that got no answer": "create",
+        "a post answered": "adopt",
+        "a post done": "done",
+        "a post refused": "done",
+        "a comment to bring in": "redo",
+        "an edit to follow": "redo",
+    }
+
+
 # ==== the comments of the store of CoDuck
 
 ISSUE = "7-the-pond-floods-in-spring"
@@ -260,7 +297,7 @@ def test_the_store_gives_the_mirrored_thread_of_an_issue_and_no_other(server, is
     assert (before, only_local, store.thread(ALONE)) == (None, None, None)
     assert found == Thread(mirrored, tuple(Message(event["id"], event["body"], None, REVIEWER, event["at"]) for event in events))
     assert [one.body for one in found.messages] == ["Does it flood every year?", "It did the last three."]
-    assert local != mirrored
+    assert (store.threads([ISSUE, ALONE]), store.threads([ALONE]), local != mirrored) == ({ISSUE: found}, {}, True)
 
 
 def test_the_store_writes_a_comment_that_arrives_under_its_author_at_its_time(isolated):
@@ -347,3 +384,477 @@ def test_the_store_writes_no_comment_of_an_issue_without_a_mirrored_thread_or_of
 
     assert refusals == [f"issue {ISSUE} has no mirrored thread, so no message of it takes the address of a comment or an edit"] * 2 + ["the sync config belongs to the state repository work, and the current one is default"] * 4
     assert threads_of(where) == {}
+
+
+# ==== a sync run
+
+PRODUCT, REPO = gs.PRODUCT, gs.REPO
+NAME = "work"
+KILLED = -9
+FOLD = "1-fold-accents"
+FOLDED = "Fold them when a note is searched."
+STEPS = ("post", "receive", "edit-message")
+
+
+@pytest.fixture
+def sync(tmp_path: Path) -> gs.Sync:
+    return gs.started(tmp_path)
+
+
+def issue(title: str, state: str = "todo", text: str | None = None, **fields: str | Sequence[str] | None) -> str:
+    """The file of an issue of the product of the tests."""
+    return sf.issue(title, product=PRODUCT, state=state, text=text, **fields)
+
+
+def run(sync: gs.Sync, cwd: Path, *args: object) -> Result:
+    return sync.run(cwd, "gh", "sync", "run", *args, NAME, timeout=120)
+
+
+def report(sync: gs.Sync, cwd: Path, status: tuple[int, ...] = (0,)) -> dict:
+    """One sync run that writes without asking; answers its report."""
+    ran = run(sync, cwd, "-j", "-y")
+    assert ran.status in status, (ran.status, ran.out, ran.err)
+    return json.loads(ran.out)
+
+
+def paired(sync: gs.Sync, isolated, tmp_path: Path, config: str | None = None) -> tuple[Path, str]:
+    """A state repository whose issue FOLD names its twin, an issue on GitHub that holds what it holds, with the
+    smallest sync config of the two, or the one given, registered, and one sync run made, which takes the pair and
+    finds nothing to write. Answers the state repository and the twin."""
+    sync.github.repo(REPO)
+    twin = sync.github.issue(REPO, "Fold accents", body=FOLDED, status="Todo")
+    store = gs.seeded(isolated, {FOLD: issue("Fold accents", text=FOLDED, twin=twin)})
+    sync.registered(NAME, gs.coduck_config() if config is None else config)
+    first = report(sync, tmp_path)
+    assert (first["edits"], first["posted"], first["received"], first["status"]) == ([{"local": FOLD, "github": twin}], [], [], 0)
+    return store, twin
+
+
+def sent(github: gh.GitHub, *ops: str) -> list[gh.Request]:
+    return [one for one in github.requests() if one.op in ops]
+
+
+def said(github: gh.GitHub, twin: str) -> list[tuple[str, str]]:
+    """The comments of the issue on GitHub, each as the login of its author and its text."""
+    return [(one["user"], one["body"]) for one in github.state_of(twin)["comments"]]
+
+
+def addresses(github: gh.GitHub, twin: str) -> list[str]:
+    """The address of each comment of the issue on GitHub, in their order."""
+    return [address(twin, one["id"]) for one in github.state_of(twin)["comments"]]
+
+
+def mirrored(name: str = FOLD) -> Thread:
+    """The mirrored thread of the issue, which it must have, as the store of CoDuck gives it now."""
+    found = coduck_store().thread(name)
+    assert found is not None, f"issue {name} has no mirrored thread"
+    return found
+
+
+def steps() -> list[tuple]:
+    """The steps of the comments in the sync log of the sync config, each as its word, its local issue, its twin, its
+    sync attribute and what its entries say of it, in the order they began."""
+    found: dict[int, list[dict]] = {}
+    for entry in syncdb.Db().log(NAME):
+        if entry["step"] in STEPS:
+            found.setdefault(entry["step_id"], []).append(entry)
+    return [(step[-1]["step"], step[-1]["local"], step[-1]["github"], step[-1]["attribute"], [entry["result"] for entry in step]) for step in found.values()]
+
+
+# Rule 792.
+
+
+def test_a_sync_run_posts_the_messages_of_the_mirrored_thread_as_they_are_and_no_other_thread(sync, server, isolated, tmp_path):
+    """Rule 792: once the reviewer marked a thread as mirrored in the page, which sends the whole thread, the next
+    sync run posts each of its messages to the twin, in the order of the thread, with its text as it is and nothing
+    in front of it, under the login of gh, whoever wrote the message; each message then holds the address of its
+    comment. Another thread of the issue posts nothing, and a sync run after that finds nothing to post."""
+    store, twin = paired(sync, isolated, tmp_path)
+    local = server.new_comment("issues", FOLD, "Among us: is the fold worth it?")
+    tid = server.new_comment("issues", FOLD, "Does it fold the cedilla too?")
+    aside = "  It does, in `fold()`.\n\n- and the ogonek\n- with two blanks at the end  "
+    assert sf.comments_act(tmp_path, "issue", FOLD, {"kind": "reply", "thread": tid, "body": aside}, AGENT).returncode == 0
+    server.comment("issues", FOLD, "mirror", thread=tid).expect_ok()
+    waiting = mirrored()
+
+    plan = json.loads(sync.run(tmp_path, "gh", "sync", "plan", "-j", NAME).out)
+    found = report(sync, tmp_path)
+    again = report(sync, tmp_path)
+
+    first, second = waiting.messages
+    made = addresses(sync.github, twin)
+    assert [(one.body, one.comment, one.author) for one in waiting.messages] == [("Does it fold the cedilla too?", None, REVIEWER), (aside, None, AGENT)]
+    assert plan["steps"] == [{"step": "post", "local": FOLD, "github": twin, "attribute": "comments", "from": one.id, "to": None, "where": None} for one in waiting.messages]
+    assert said(sync.github, twin) == [(gh.LOGIN, "Does it fold the cedilla too?"), (gh.LOGIN, aside)]
+    assert [one.body for one in sent(sync.github, "post")] == [{"body": "Does it fold the cedilla too?"}, {"body": aside}]
+    assert found["posted"] == [{"local": FOLD, "github": twin, "comment": made[0], "message": first.id}, {"local": FOLD, "github": twin, "comment": made[1], "message": second.id}]
+    assert mirrored() == Thread(tid, (replace(first, comment=made[0]), replace(second, comment=made[1])))
+    assert [event["type"] for event in sf.comment_threads(store, "issues", FOLD)[local]] == ["open", "message"]
+    assert (found["received"], found["status"], again["posted"], again["received"], again["status"]) == ([], 0, [], [], 0)
+    assert (len(sent(sync.github, "post")), len(sf.comment_threads(store, "issues", FOLD))) == (2, 2)
+
+
+def test_a_message_written_after_the_thread_was_mirrored_is_posted_by_the_next_sync_run(sync, server, isolated, tmp_path):
+    """Rule 792: a message that is written in the mirrored thread later holds no address either, and the next sync
+    run posts it, after the comments that are there."""
+    _, twin = paired(sync, isolated, tmp_path)
+    tid = server.new_comment("issues", FOLD, "Does it fold the cedilla too?", mirrored=True)
+    report(sync, tmp_path)
+    server.comment("issues", FOLD, "reply", thread=tid, body="And the ogonek?").expect_ok()
+
+    found = report(sync, tmp_path)
+
+    held = mirrored()
+    assert said(sync.github, twin) == [(gh.LOGIN, "Does it fold the cedilla too?"), (gh.LOGIN, "And the ogonek?")]
+    assert found["posted"] == [{"local": FOLD, "github": twin, "comment": addresses(sync.github, twin)[1], "message": held.messages[1].id}]
+    assert [one.comment for one in held.messages] == addresses(sync.github, twin)
+
+
+# Rule 793.
+
+
+def test_a_comment_arrives_under_the_login_of_its_author_at_its_time_and_starts_the_mirrored_thread(sync, isolated, tmp_path):
+    """Rule 793: a comment on the twin of an issue that has no mirrored thread starts one: its message stands under
+    the GitHub login of its author, at the time of the comment, on the agent's side, and holds the address of the
+    comment. The next comment arrives in that thread, and a comment that arrived is not brought in again."""
+    store, twin = paired(sync, isolated, tmp_path)
+    sync.github.comment(twin, "Seen on the board as well.", by="mallard")
+
+    found = report(sync, tmp_path)
+    sync.github.comment(twin, "And on the wall.", by="teal")
+    second = report(sync, tmp_path)
+    third = report(sync, tmp_path)
+
+    on_github = sync.github.state_of(twin)["comments"]
+    made = addresses(sync.github, twin)
+    ((tid, events),) = sf.comment_threads(store, "issues", FOLD).items()
+    by_mallard = {"author": "mallard", "role": "agent", "at": on_github[0]["created_at"]}
+    assert events == [
+        {"type": "open", **by_mallard},
+        {"type": "mirror", **by_mallard},
+        {"type": "message", **by_mallard, "id": events[2]["id"], "body": "Seen on the board as well.", "comment": made[0]},
+        {"type": "message", "author": "teal", "role": "agent", "at": on_github[1]["created_at"], "id": events[3]["id"], "body": "And on the wall.", "comment": made[1]},
+    ]
+    assert found["received"] == [{"local": FOLD, "github": twin, "comment": made[0], "message": events[2]["id"]}]
+    assert second["received"] == [{"local": FOLD, "github": twin, "comment": made[1], "message": events[3]["id"]}]
+    assert (found["posted"], third["received"], third["posted"], sent(sync.github, "post")) == ([], [], [], [])
+    assert mirrored().id == tid
+
+
+# Rule 794.
+
+
+@pytest.mark.parametrize("when", ["before", "after"])
+def test_a_post_that_was_cut_off_is_not_made_twice(sync, server, isolated, tmp_path, when: str):
+    """Rule 794: a sync run that is killed at the request that posts a message leaves an open step, and a message
+    without an address. The next sync run reads the comments that its own login wrote on the twin since the step
+    began: where GitHub took the request it finds the comment by its text, writes its address into the message and
+    posts nothing; where the request never reached GitHub it finds none and posts the message. Either way the twin
+    gets one comment of the message. A comment of the same text that another login wrote is no comment of the
+    message, and arrives as a message of its own."""
+    _, twin = paired(sync, isolated, tmp_path)
+    server.new_comment("issues", FOLD, "Does it fold the cedilla too?", mirrored=True)
+    sync.github.comment(twin, "Does it fold the cedilla too?", by="mallard")
+    sync.github.cut("post", when)
+
+    killed = run(sync, tmp_path, "-y")
+    left = (steps(), len(said(sync.github, twin)), [one.comment for one in mirrored().messages])
+    found = report(sync, tmp_path)
+    again = report(sync, tmp_path)
+
+    theirs, ours = addresses(sync.github, twin)
+    held = {one.author: one for one in mirrored().messages}
+    assert killed.status == KILLED, (killed.status, killed.out, killed.err)
+    assert left == ([("post", FOLD, twin, "comments", ["begun"])], 2 if when == "after" else 1, [None])
+    assert said(sync.github, twin) == [("mallard", "Does it fold the cedilla too?"), (gh.LOGIN, "Does it fold the cedilla too?")]
+    assert (len(sent(sync.github, "post")), held[REVIEWER].comment, held["mallard"].comment, len(held)) == (1, ours, theirs, 2)
+    assert found["posted"] == [{"local": FOLD, "github": twin, "comment": ours, "message": held[REVIEWER].id}]
+    assert found["received"] == [{"local": FOLD, "github": twin, "comment": theirs, "message": held["mallard"].id}]
+    assert [step for step in steps() if step[0] == "post"] == ([("post", FOLD, twin, "comments", ["begun", "answered", "done"])] if when == "after" else [("post", FOLD, twin, "comments", ["begun", "failed"]), ("post", FOLD, twin, "comments", ["begun", "answered", "done"])])
+    assert (again["posted"], again["received"], again["status"]) == ([], [], 0)
+
+
+def test_a_post_that_got_no_answer_stays_open_and_is_looked_up_by_the_next_sync_run(sync, server, isolated, tmp_path):
+    """Rule 794: a post that gh could not carry is not known to have failed, and it is not sent again in the same
+    sync run, also not in a later round of it, which the write of a title brings about here: its step stays open,
+    and the sync run says so. The next sync run looks the comment up, finds none here, and posts the message,
+    once."""
+    store, twin = paired(sync, isolated, tmp_path)
+    server.new_comment("issues", FOLD, "Does it fold the cedilla too?", mirrored=True)
+    sf.hand_commit(store, {f"issues/{FOLD}.md": issue("Fold every accent", text=FOLDED, twin=twin)}, when=None)
+    sync.github.refuse("post", 0, "error connecting to api.github.com")
+
+    first = report(sync, tmp_path, status=(3,))
+    asked = len(sent(sync.github, "post"))
+    second = report(sync, tmp_path)
+
+    assert [(one["step"], one["local"], one["attribute"]) for one in first["failures"]] == [("post", FOLD, "comments")]
+    assert ([one["attribute"] for one in first["pushed"]], asked, len(sent(sync.github, "issues")) >= 3) == (["title"], 1, True)
+    assert (first["posted"], first["open_items"]) == ([], [])
+    assert said(sync.github, twin) == [(gh.LOGIN, "Does it fold the cedilla too?")]
+    assert second["posted"] == [{"local": FOLD, "github": twin, "comment": addresses(sync.github, twin)[0], "message": mirrored().messages[0].id}]
+    assert [step[4] for step in steps()] == [["begun", "begun", "failed"], ["begun", "answered", "done"]]
+
+
+def test_the_next_sync_run_finishes_the_steps_of_comments_that_were_left_open(sync, server, isolated, tmp_path):
+    """Rule 794: a sync run that stopped after GitHub answered its post and before it wrote the address into the
+    message leaves a step whose second entry holds that address: the next sync run writes it into the message and
+    posts nothing. A comment whose step was begun and that is no message yet is brought in again."""
+    _, twin = paired(sync, isolated, tmp_path)
+    server.new_comment("issues", FOLD, "Does it fold the cedilla too?", mirrored=True)
+    waiting = mirrored().messages[0]
+    posted = address(twin, sync.github.comment(twin, "Does it fold the cedilla too?", by=gh.LOGIN))
+    arriving = address(twin, sync.github.comment(twin, "Seen on the board as well.", by="mallard"))
+    db = syncdb.Db()
+    digest = db.config(NAME)[0]["digest"]
+    step_id = db.begin(1, NAME, digest, syncplan.Step("post", FOLD, twin, "comments", waiting.id, None, None, None), gh.LOGIN)
+    db.note(step_id, "answered", after=posted)
+    db.begin(1, NAME, digest, syncplan.Step("receive", FOLD, twin, "comments", arriving, None, None, None), None)
+    db.close()
+
+    found = report(sync, tmp_path)
+
+    held = {one.author: one for one in mirrored().messages}
+    assert (held[REVIEWER], held["mallard"].comment, len(held), sent(sync.github, "post")) == (replace(waiting, comment=posted), arriving, 2, [])
+    assert found["posted"] == [{"local": FOLD, "github": twin, "comment": posted, "message": waiting.id}]
+    assert found["received"] == [{"local": FOLD, "github": twin, "comment": arriving, "message": held["mallard"].id}]
+    assert steps() == [("post", FOLD, twin, "comments", ["begun", "answered", "done"]), ("receive", FOLD, twin, "comments", ["begun", "failed"]), ("receive", FOLD, twin, "comments", ["begun", "done"])]
+    assert (found["failures"], found["status"]) == ([], 0)
+
+
+def test_a_twin_whose_comments_cannot_be_read_gets_nothing_of_its_thread_in_that_sync_run(sync, server, isolated, tmp_path):
+    """Rules 792 and 793: where the comments of a twin cannot be read, the sync run says so with an open item, takes
+    no step on the mirrored thread of its issue, and goes on; the next sync run reads them and carries the thread."""
+    _, twin = paired(sync, isolated, tmp_path)
+    server.new_comment("issues", FOLD, "Does it fold the cedilla too?", mirrored=True)
+    sync.github.comment(twin, "Seen on the board as well.", by="mallard")
+    sync.github.refuse("comments", 403, "Resource protected by organization SAML enforcement.")
+
+    first = report(sync, tmp_path, status=(3,))
+    left = (said(sync.github, twin), [one.comment for one in mirrored().messages], steps())
+    second = report(sync, tmp_path)
+
+    assert [(one["kind"], one["local"], one["github"], one["attribute"]) for one in first["open_items"]] == [("failure", FOLD, twin, "comments")]
+    assert (first["posted"], first["received"], first["failures"]) == ([], [], [])
+    assert left == ([("mallard", "Seen on the board as well.")], [None], [])
+    assert ([one["local"] for one in second["posted"]], [one["local"] for one in second["received"]], second["open_items"], second["status"]) == ([FOLD], [FOLD], [], 0)
+    assert said(sync.github, twin) == [("mallard", "Seen on the board as well."), (gh.LOGIN, "Does it fold the cedilla too?")]
+
+
+# Rule 795.
+
+
+def test_an_edit_of_a_comment_arrives_as_an_edit_event_and_a_deleted_comment_keeps_its_message(sync, server, isolated, tmp_path):
+    """Rule 795: an edit of a comment on GitHub is written as an edit event of its message, by gh-sync on the agent's
+    side: the message has the new text, and the view keeps the earlier one. A comment that is deleted on GitHub keeps
+    its message, with its text and its address."""
+    store, twin = paired(sync, isolated, tmp_path)
+    number = sync.github.comment(twin, "Seen on the board.", by="mallard")
+    report(sync, tmp_path)
+    before = mirrored()
+    sync.github.edit_comment(number, "Seen on the board, and on the wall.")
+
+    found = report(sync, tmp_path)
+    edited = mirrored()
+    sync.github.delete_comment(number)
+    after = report(sync, tmp_path)
+
+    (events,) = sf.comment_threads(store, "issues", FOLD).values()
+    (first,) = before.messages
+    (viewed,) = (event for event in server.comments("issues", FOLD)["threads"][0]["events"] if event["type"] == "message")
+    assert sf.untimed(events[3:]) == [{"type": "edit", "author": "gh-sync", "role": "agent", "message": first.id, "body": "Seen on the board, and on the wall."}]
+    assert edited == Thread(before.id, (replace(first, body="Seen on the board, and on the wall."),))
+    assert (viewed["body"], viewed["versions"], viewed["comment"]) == ("Seen on the board, and on the wall.", ["Seen on the board."], first.comment)
+    assert steps()[-1] == ("edit-message", FOLD, twin, "comments", ["begun", "done"])
+    assert (mirrored(), said(sync.github, twin)) == (edited, [])
+    assert (found["status"], found["received"], after["status"], after["received"], after["posted"], sent(sync.github, "post")) == (0, [], 0, [], [], [])
+
+
+# Rule 796.
+
+
+def refused_post(sync: gs.Sync, server, isolated, tmp_path: Path) -> tuple[str, dict, Thread]:
+    """A mirrored thread of two messages whose first GitHub refuses to take, and a comment on the twin: the twin,
+    the report of the sync run that met the refusal, and the thread as it is after."""
+    _, twin = paired(sync, isolated, tmp_path)
+    tid = server.new_comment("issues", FOLD, "Does it fold the cedilla too?", mirrored=True)
+    server.comment("issues", FOLD, "reply", thread=tid, body="And the ogonek?").expect_ok()
+    sync.github.comment(twin, "Seen on the board as well.", by="mallard")
+    sync.github.refuse("post", 403, "Must have admin rights to Repository.")
+    return twin, report(sync, tmp_path, status=(3,)), mirrored()
+
+
+def test_a_post_that_github_refuses_is_an_open_item_and_waits(sync, server, isolated, tmp_path):
+    """Rule 796: a post that GitHub refuses is a failure that stays: the sync run names it, ends with 3 and leaves
+    an open item of the comments of the issue. No later message of the thread is posted before it, and the next sync
+    run does not send the post again. A comment of the twin still arrives."""
+    twin, first, held = refused_post(sync, server, isolated, tmp_path)
+
+    second = report(sync, tmp_path, status=(3,))
+
+    arrived = next(one for one in held.messages if one.author == "mallard")
+    assert first["failures"] == [{"local": FOLD, "github": twin, "attribute": "comments", "step": "post", "answer": "GitHub answered 403: Must have admin rights to Repository."}]
+    assert [(one["kind"], one["local"], one["github"], one["attribute"]) for one in first["open_items"]] == [("failure", FOLD, twin, "comments")]
+    assert [(one["kind"], one["local"], one["github"], one["attribute"]) for one in second["open_items"]] == [("failure", FOLD, twin, "comments")]
+    assert first["received"] == [{"local": FOLD, "github": twin, "comment": addresses(sync.github, twin)[0], "message": arrived.id}]
+    assert (first["posted"], second["posted"], second["received"], second["failures"], said(sync.github, twin)) == ([], [], [], [], [("mallard", "Seen on the board as well.")])
+    assert ([one.comment for one in held.messages if one.author == REVIEWER], len(sent(sync.github, "post")), mirrored()) == ([None, None], 1, held)
+    assert steps() == [("post", FOLD, twin, "comments", ["begun", "failed"]), ("receive", FOLD, twin, "comments", ["begun", "done"])]
+
+
+@pytest.mark.xfail(strict=True, reason="waits for coduck gh sync retry, which makes the next sync run try again what failed for good")
+def test_retry_posts_a_refused_message_again(sync, server, isolated, tmp_path):
+    """Rule 796: after coduck gh sync retry of the issue, the next sync run posts the message that GitHub refused,
+    and those behind it."""
+    twin, _, held = refused_post(sync, server, isolated, tmp_path)
+
+    asked = sync.run(tmp_path, "gh", "sync", "retry", FOLD)
+    found = report(sync, tmp_path)
+
+    assert (asked.status, asked.err) == (0, "")
+    assert said(sync.github, twin) == [("mallard", "Seen on the board as well."), (gh.LOGIN, "Does it fold the cedilla too?"), (gh.LOGIN, "And the ogonek?")]
+    assert [one["message"] for one in found["posted"]] == [one.id for one in held.messages if one.author == REVIEWER]
+    assert (found["open_items"], found["status"]) == ([], 0)
+
+
+# Rule 797.
+
+
+def test_a_message_posted_to_the_twin_an_issue_had_is_not_posted_to_its_new_twin(sync, server, isolated, tmp_path):
+    """Rule 797: after the twin of an issue was changed, a message of the mirrored thread that holds the address of
+    a comment on the twin it had counts as posted and is not posted to the new twin; the comments of the new twin
+    arrive after it."""
+    store, twin = paired(sync, isolated, tmp_path)
+    server.new_comment("issues", FOLD, "Does it fold the cedilla too?", mirrored=True)
+    report(sync, tmp_path)
+    posted = mirrored().messages[0]
+    other = sync.github.issue(REPO, "Fold accents", body=FOLDED, status="Todo")
+    sync.github.comment(other, "On the new twin.", by="mallard")
+    sf.hand_commit(store, {f"issues/{FOLD}.md": issue("Fold accents", text=FOLDED, twin=other)}, when=None)
+
+    found = report(sync, tmp_path, status=(0, 3))
+    report(sync, tmp_path, status=(0, 3))
+
+    held = mirrored()
+    arrived = next(one for one in held.messages if one.author == "mallard")
+    assert posted.comment == addresses(sync.github, twin)[0]
+    assert (said(sync.github, twin), said(sync.github, other), len(sent(sync.github, "post"))) == ([(gh.LOGIN, "Does it fold the cedilla too?")], [("mallard", "On the new twin.")], 1)
+    assert [(one.body, one.comment, one.author) for one in held.messages] == [("Does it fold the cedilla too?", posted.comment, REVIEWER), ("On the new twin.", addresses(sync.github, other)[0], "mallard")]
+    assert [one for one in found["received"] if one["local"] == FOLD] == [{"local": FOLD, "github": other, "comment": addresses(sync.github, other)[0], "message": arrived.id}]
+    assert [one for one in found["posted"] if one["local"] == FOLD] == []
+
+
+# Rule 798.
+
+
+def test_the_database_decides_no_pairing_of_a_message_and_a_comment(sync, server, isolated, tmp_path):
+    """Rule 798: the address that each message holds is the truth. With everything the GitHub sync keeps on the
+    machine removed between two sync runs, and the sync config registered anew, no message is posted twice and no
+    comment is brought in twice."""
+    store, twin = paired(sync, isolated, tmp_path)
+    server.new_comment("issues", FOLD, "Does it fold the cedilla too?", mirrored=True)
+    sync.github.comment(twin, "Seen on the board as well.", by="mallard")
+    first = report(sync, tmp_path)
+    held, tip = mirrored(), sf.comment_tip(store, "issues", FOLD)
+    shutil.rmtree(syncdb.home())
+    sync.registered(NAME, gs.coduck_config())
+
+    second = report(sync, tmp_path)
+
+    assert ([one["message"] for one in first["posted"]], [one["message"] for one in first["received"]]) == ([held.messages[0].id], [held.messages[1].id])
+    assert (second["edits"], second["posted"], second["received"], second["status"]) == ([{"local": FOLD, "github": twin}], [], [], 0)
+    assert (mirrored(), sf.comment_tip(store, "issues", FOLD), len(sent(sync.github, "post"))) == (held, tip, 1)
+    assert said(sync.github, twin) == [("mallard", "Seen on the board as well."), (gh.LOGIN, "Does it fold the cedilla too?")]
+    assert sent(sync.github, "comments")[-1].address == twin
+
+
+# Rule 799.
+
+
+def test_the_report_holds_what_was_posted_and_received_and_the_sync_log_a_step_for_each(sync, server, isolated, tmp_path):
+    """Rule 799: the plan names each message a sync run would post and each comment it would bring in, and a sync
+    run that nobody can agree to prints that plan and writes nothing. The report of a sync run names each message it
+    posted and each comment it brought in, with the local issue, its twin, the address of the comment and the id of
+    the message, as text and with -j; and the sync log holds a step for each: a post as three entries, begun,
+    answered with the address that GitHub gave, and done, under the login of gh, and a comment brought in as two,
+    the second with the id of its message. No entry holds a text of a message."""
+    _, twin = paired(sync, isolated, tmp_path)
+    tid = server.new_comment("issues", FOLD, "Does it fold the cedilla too?", mirrored=True)
+    sync.github.comment(twin, "Seen on the board as well.", by="mallard")
+
+    shown_plan = sync.run(tmp_path, "gh", "sync", "plan", NAME)
+    unasked = run(sync, tmp_path)
+    nothing = (said(sync.github, twin), [one.comment for one in mirrored().messages], steps())
+    printed = run(sync, tmp_path, "-y")
+    server.comment("issues", FOLD, "reply", thread=tid, body="And the ogonek?").expect_ok()
+    sync.github.comment(twin, "And on the wall.", by="teal")
+    found = report(sync, tmp_path)
+
+    held = {one.body: one for one in mirrored().messages}
+    made = dict(zip([body for _, body in said(sync.github, twin)], addresses(sync.github, twin), strict=True))
+    ours, theirs, later, last = (held[body] for body in ("Does it fold the cedilla too?", "Seen on the board as well.", "And the ogonek?", "And on the wall."))
+    entries = [entry for entry in syncdb.Db().log(NAME) if entry["step"] in STEPS]
+    assert (shown_plan.status, shown_plan.err, unasked.status, unasked.err, unasked.out) == (0, "", 3, "", shown_plan.out)
+    assert shown_plan.out == (
+        f"sync config {NAME}: 1 issue on GitHub and 1 local issue in its sync sets, 1 pair\n"
+        f"  post to GitHub  {FOLD}  {twin}  message {ours.id}\n"
+        f"  bring in  {FOLD}  {twin}  {theirs.comment}\n"
+        "A sync run would create 0 issues on GitHub and 0 issues locally.\n"
+        "It would post 1 message to GitHub and bring in 1 comment.\n"
+    )
+    assert nothing == ([("mallard", "Seen on the board as well.")], [None], [])
+    assert (printed.status, printed.err) == (0, "")
+    assert printed.out == (
+        f"sync run {found['run'] - 1} of {NAME}\n"
+        f"  posted             {FOLD}  {twin}  message {ours.id} as {ours.comment}\n"
+        f"  received           {FOLD}  {twin}  {theirs.comment} as message {theirs.id}\n"
+        "Nothing is left.\n"
+    )
+    assert found["posted"] == [{"local": FOLD, "github": twin, "comment": made["And the ogonek?"], "message": later.id}]
+    assert found["received"] == [{"local": FOLD, "github": twin, "comment": made["And on the wall."], "message": last.id}]
+    assert steps() == [("post", FOLD, twin, "comments", ["begun", "answered", "done"]), ("receive", FOLD, twin, "comments", ["begun", "done"])] * 2
+    assert [(entry["result"], entry["before"], entry["after"], entry["login"]) for entry in entries[:5]] == [
+        ("begun", ours.id, None, gh.LOGIN),
+        ("answered", ours.id, ours.comment, gh.LOGIN),
+        ("done", ours.id, ours.comment, gh.LOGIN),
+        ("begun", theirs.comment, None, None),
+        ("done", theirs.comment, theirs.id, None),
+    ]
+    assert [word for word in ("cedilla", "ogonek", "board", "wall") if word in json.dumps(syncdb.Db().log(NAME))] == []
+
+
+# Rule 800.
+
+
+def test_a_sync_config_that_leaves_the_comments_out_posts_and_reads_nothing(sync, server, isolated, tmp_path):
+    """Rule 800: comments are synced only where the sync config syncs them. With comments among its excluded
+    fields, a sync run posts no message of a mirrored thread, reads no comment of a twin and brings none in."""
+    store, twin = paired(sync, isolated, tmp_path, gs.coduck_config(more='[sync]\nexcluded_fields = ["comments"]\n'))
+    server.new_comment("issues", FOLD, "Does it fold the cedilla too?", mirrored=True)
+    sync.github.comment(twin, "Seen on the board as well.", by="mallard")
+    tip = sf.comment_tip(store, "issues", FOLD)
+
+    plan = json.loads(sync.run(tmp_path, "gh", "sync", "plan", "-j", NAME).out)
+    found = report(sync, tmp_path)
+
+    assert (plan["steps"], found["posted"], found["received"], found["status"]) == ([], [], [], 0)
+    assert (sent(sync.github, "comments", "post"), said(sync.github, twin)) == ([], [("mallard", "Seen on the board as well.")])
+    assert (sf.comment_tip(store, "issues", FOLD), [one.comment for one in mirrored().messages]) == (tip, [None])
+
+
+def test_a_sync_config_for_files_that_names_the_comments_is_refused(sync, isolated, tmp_path):
+    """Rule 800: comments are synced for CoDuck alone. A sync config for files whose fields name the comments is
+    not registered, since a file has no threads; one for CoDuck that names them is."""
+    folder = tmp_path / "issues"
+    folder.mkdir()
+    sync.github.repo(REPO)
+    gs.seeded(isolated, {})
+    files = sync.written("notes", gs.files_config(folder, more='[sync]\nfields = ["title", "comments"]\n'))
+
+    refused = sync.run(tmp_path, "gh", "sync", "new", "notes", files)
+    sync.registered(NAME, gs.coduck_config(more='[sync]\nfields = ["title", "comments"]\n'))
+
+    assert (refused.status, refused.out) == (1, "")
+    assert "sync.fields.2: comments are not synced for files, since a file has no threads" in refused.err
+    assert [row["name"] for row in syncdb.Db().configs()] == [NAME]
+    assert "comments" in syncconfig.BUILT and syncdb.Db().config(NAME)[1].fields == {"title", "comments"}

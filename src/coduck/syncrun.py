@@ -35,8 +35,8 @@ from coduck import (
 from coduck.syncconfig import Config
 from coduck.syncdb import Db
 from coduck.syncgithub import GitHub, Passing, Read, Refusal, paced
-from coduck.syncplan import Cached, Local, Plan, Remote, Step, World
-from coduck.syncstores import Skipped, Store
+from coduck.syncplan import Cached, Local, Message, Plan, Remote, Step, Thread, World
+from coduck.syncstores import CoduckStore, Skipped, Store
 from coduck.syncvalues import Base, Status, Taken, ValueMap
 
 # Rounds of a plan and its execution that one sync run makes at most.
@@ -262,6 +262,8 @@ TRIES = 3
 # The steps of a plan that bring the pairs cache in line with the twin fields, and those that create an issue.
 CACHE = ("drop", "renamed", "found")
 CREATES = ("create-github", "create-local")
+# The steps of the comments of a mirrored thread.
+COMMENTS = ("post", "receive", "edit-message")
 # The steps of the sync log that say a pair was merged by a sync config, and the two that say it left every sync set
 # of the sync config and came back into one.
 MERGED = ("create-github", "create-local", "write-github", "write-local", "follow", "conflict", "waits", "merged")
@@ -516,7 +518,9 @@ def looked(sides: Sides) -> Look:
     those the database holds, with each twin that this list cannot hold read by its number: one in another
     repository, and one the database does not hold. The World it gives holds the choices of the user, the failures
     that stay while neither side changed, and what the open steps of other sync configs name, with the creates of
-    this one that are open still, so that no issue of such a step gets a second counterpart."""
+    this one that are open still, so that no issue of such a step gets a second counterpart; and for a sync config
+    that syncs the comments, the mirrored threads and the comments of the twins that changed, as `conversing` reads
+    them."""
     config, db, github, store = sides.config, sides.db, sides.github, sides.store
     sides.found.clear()
     locals_ = tuple(store.read())
@@ -560,6 +564,9 @@ def looked(sides: Sides) -> Look:
     maps = {repo: sides.maps(repo) for repo in sorted({config.create_repo, *(syncplan.repository(remote.address) for remote in remotes.values())})}
     for failure in db.failures(store.key):
         key, attribute = failure["local"], failure["attribute"]
+        if attribute == "comments":
+            # A post that GitHub refused is judged with the mirrored thread it is of, which is read below.
+            continue
         local = by_key.get(key)
         stays = False
         if local is not None and local.values is not None and attribute is None:
@@ -574,7 +581,48 @@ def looked(sides: Sides) -> Look:
     taken = {(choice["local"], choice["attribute"]): Taken(choice["side"], choice["text"]) for choice in db.waiting(store.key) if choice["kind"] == "take"}
     held = frozenset(one for step in db.open_steps(None) if step[0]["config"] != sides.name or step[0]["step"] in CREATES for one in (step[0]["local"], step[-1]["github"]) if one is not None)
     look.world = replace(look.world, maps=maps, taken=taken, failed=cast(Mapping[tuple[str, str], str], failed), held=held, creates_allowed=creates_allowed(db, look.world.now))
+    look.world = conversing(sides, look)
     return look
+
+
+def comments_of(address: str) -> str:
+    """The source under which the database keeps, for a sync config, the update time of a twin at which its comments
+    were last read and every step they gave was carried out."""
+    return f"comments of {address}"
+
+
+def conversing(sides: Sides, look: Look) -> World:
+    """Rules 698, 796 and 800: the World of a look with what the comments of a sync config for CoDuck that syncs
+    them are planned from: the mirrored thread of each pair that a sync run merges, and the comments of each such
+    twin whose update time is another than the one its comments were last read at, so that the comments of a twin
+    are read only where a look found it changed. It writes nothing. A twin whose comments cannot be read is a
+    failure of this look, with which nothing of its thread is planned. A post that GitHub refused stays a failure
+    while the message it was of is the first of its thread that holds no address; any other is mended."""
+    store, db, world = sides.store, sides.db, look.world
+    if not isinstance(store, CoduckStore) or "comments" not in sides.config.fields:
+        return world
+    reading = syncplan.read_pairs(world.locals, world.cached)
+    pairs = syncplan.pairs_of(world, reading, sorted(syncplan.sets(world, reading).paired, key=syncplan.order))
+    threads = store.threads([pair.local.key for pair in pairs])
+    comments: dict[str, Sequence[syncplan.Comment]] = {}
+    failed = dict(world.failed)
+    for pair in pairs:
+        key, address = pair.local.key, pair.remote.address
+        if db.read_of(sides.name, comments_of(address))[0] != pair.remote.updated:
+            try:
+                comments[str(pair.local.twin)] = attempt(lambda address=address: sides.github.comments(address))
+            except (Passing, Refusal) as unread:
+                failed[(key, "comments")] = f"the comments of {address} cannot be read: {unread}"
+    for failure in db.failures(store.key):
+        key = failure["local"]
+        if failure["attribute"] != "comments":
+            continue
+        waits = next((message.id for message in threads[key].messages if message.comment is None), None) if key in threads else None
+        if waits is not None and waits == failure["local_form"]:
+            failed.setdefault((key, "comments"), failure["answer"])
+        else:
+            look.mended.append((key, "comments"))
+    return replace(world, threads=threads, comments=comments, failed=failed)
 
 
 def links_of(config: Config, plan: Plan) -> dict[str, object]:
@@ -682,7 +730,7 @@ class Run:
     def begin(self, step: Step, result: str = "begun") -> int:
         """Rule 744: the first entry of a step, which says what the sync run is about to do, with the login a write
         to GitHub is made under; a step that changes neither side is this one entry, which says done."""
-        login = self.sides.login if step.step in ("create-github", "write-github") else None
+        login = self.sides.login if step.step in ("create-github", "write-github", "post") else None
         return self.db.begin(self.numbered(), self.name, self.digest, step, login, result=result)
 
     def skip(self, local: str, why: str) -> None:
@@ -790,6 +838,66 @@ class Run:
             else:
                 self.db.note(int(first["step_id"]), "failed", f"{CUT_OFF} before this write was made; its pair is merged again")
 
+    def finish_comments(self) -> None:
+        """Rule 794: finishes the steps of comments that an earlier sync run of this sync config began and did not
+        complete, before anything is planned. A post whose entry holds the address that GitHub gave gets that
+        address written into its message. A post in doubt is looked up among the comments that the login of gh wrote
+        on the twin since the step began: where one has the text of the message, its address is written into the
+        message, and where none has, the post never happened and is left to the plan. A post that cannot be looked
+        up stays open, so that its message is not posted a second time. A comment brought in is done where its
+        message is there, and else, as an edit, left to the plan, which reads the comments of the twin again."""
+        store = self.store
+        steps = [step for step in self.db.open_steps(self.name) if step[0]["step"] in COMMENTS]
+        if not steps or not isinstance(store, CoduckStore):
+            return
+        for step in steps:
+            first, last = step[0], step[-1]
+            step_id, key = int(first["step_id"]), str(first["local"])
+            try:
+                thread = store.thread(key)
+            except common.Refused as refused:
+                self.db.note(step_id, "failed", f"{CUT_OFF}, and its thread cannot be read: {refused}")
+                continue
+            messages = () if thread is None else thread.messages
+            action = syncplan.recovery(step, None, None, time.time(), DOUBT_SECONDS)
+            if action == "redo":
+                held = next((message.id for message in messages if first["step"] == "receive" and message.comment == first["before"]), None)
+                if held is None:
+                    self.db.note(step_id, "failed", f"{CUT_OFF}; the comments of its twin are read again")
+                else:
+                    self.db.note(step_id, "done", after=held)
+                continue
+            message = next((message for message in messages if message.id == first["before"]), None)
+            if thread is None or message is None:
+                self.db.note(step_id, "failed", f"{CUT_OFF}, and its message is in no mirrored thread by now")
+                continue
+            address = message.comment or (last["after"] if action == "adopt" else None)
+            if address is None:
+                try:
+                    found = self.posted_as(common.seconds(first["at"]), str(last["github"]), thread, message)
+                except (Passing, Refusal):
+                    continue
+                if found is None:
+                    self.db.note(step_id, "failed", f"{CUT_OFF}, and GitHub holds no comment of the message")
+                    continue
+                address = found.address
+                self.db.note(step_id, "answered", after=address, run=self.numbered(), login=self.sides.login)
+            try:
+                store.posted(key, message.id, str(address))
+            except common.Refused as refused:
+                self.db.note(step_id, "answered", str(refused), run=self.numbered())
+                continue
+            self.db.note(step_id, "done", after=address, run=self.numbered())
+
+    def posted_as(self, began: float, address: str, thread: Thread, message: Message) -> syncplan.Comment | None:
+        """Rule 794: the comment that a post in doubt made, None where it made none: the first comment on the twin
+        that the login of gh wrote since the step began, less the margin by which the clocks of this machine and of
+        GitHub may differ, that has the text of the message and whose address no message of the thread holds."""
+        held = {one.comment for one in thread.messages}
+        text = syncvalues.form("text", message.body)
+        written = attempt(lambda: self.github.comments(address))
+        return next((one for one in written if one.author == self.sides.login and one.address not in held and common.seconds(one.created) >= began - MARGIN_SECONDS and syncvalues.form("text", one.body) == text), None)
+
     # The rounds.
 
     def go(self) -> int:
@@ -798,6 +906,7 @@ class Run:
         without it the plan is printed and nothing is written. With the agreement given beforehand the sync run goes
         round until a round wrote nothing, `MAX_ROUNDS` at most; after a yes at the terminal it makes one round."""
         self.finish_creates()
+        self.finish_comments()
         look, plan, found = planned(self.sides)
         self.expected = {local.key: local.twin for local in look.world.locals} | self.expected
         self.close_writes(look.world)
@@ -872,8 +981,9 @@ class Run:
 
     def carry(self, look: Look, plan: Plan) -> None:
         """Rules 735, 737 and 738: carries out one plan: the edits of the pairs cache, the creates on GitHub, the
-        creates of local issues, and then pair by pair the twin that moved, the writes and the sync bases that move
-        without a write. A step that fails ends by itself, and the sync run goes on with the next."""
+        creates of local issues, then pair by pair the twin that moved, the writes and the sync bases that move
+        without a write, and last the comments. A step that fails ends by itself, and the sync run goes on with the
+        next."""
         world = look.world
         for local in world.locals:
             if local.key in self.expected and self.expected[local.key] != local.twin:
@@ -904,7 +1014,7 @@ class Run:
         for key in sorted(plan.sets.paired, key=syncplan.order):
             self.merge(look, by_key[key], steps.get(key, []))
         # The GitHub sync: the membership of the project of a project sync.
-        # The GitHub sync: the comments of a mirrored thread.
+        self.converse(world, plan)
 
     def leaving(self, plan: Plan) -> None:
         """Rule 744: names in the sync log, once, each pair that this sync config merged before and that is in none
@@ -1229,6 +1339,86 @@ class Run:
                 if step.merged_text is not None and pair.planned.get(attribute, 1) > 1:
                     self.begin(Step("merged", key, step.github, attribute, None, None, None, None), "done")
         self.pairs[key] = pair.cached
+        return True
+
+    # The comments.
+
+    def converse(self, world: World, plan: Plan) -> None:
+        """Rules 792 to 799: carries out the steps of the comments, pair by pair, for each pair its posts, then what
+        it brings in, then the edits it follows. A step that fails ends by itself, but for a post: once one failed
+        or stayed open, the messages behind it wait for the next sync run, so that the comments keep the order of
+        the thread; and nothing of a thread is posted while a post of it is open, since that post may have been
+        made. Once every step of a pair is done, the database keeps the update time of the twin at which its
+        comments were read, so that they are read again only once the twin changed."""
+        store = self.store
+        if not isinstance(store, CoduckStore):
+            return
+        steps: dict[str, list[Step]] = {}
+        for step in plan.steps:
+            if step.step in COMMENTS:
+                steps.setdefault(str(step.local), []).append(step)
+        in_doubt = {step[0]["local"] for step in self.db.open_steps(self.name) if step[0]["step"] == "post"}
+        by_key = {local.key: local for local in world.locals}
+        for key in sorted(plan.sets.paired, key=syncplan.order):
+            twin, todo = str(by_key[key].twin), steps.get(key, [])
+            if (not todo and twin not in world.comments) or key in self.skipped or (todo and self.changed(key)):
+                continue
+            posting, waiting = key not in in_doubt, {}
+            if posting and any(step.step == "post" for step in todo):
+                thread = store.thread(key)
+                waiting = {message.id: message for message in (() if thread is None else thread.messages) if message.comment is None}
+            done = True
+            for step in todo:
+                if step.step == "post":
+                    posting = posting and self.post(store, step, waiting.get(str(step.before)))
+                    done = done and posting
+                else:
+                    done = self.arrive(store, step, world.comments[twin]) and done
+            if done and twin in world.comments:
+                self.db.keep_read(self.name, comments_of(world.remotes[twin].address), world.remotes[twin].updated, None)
+
+    def post(self, store: CoduckStore, step: Step, message: Message | None) -> bool:
+        """Rules 792, 794, 796 and 799: one message posted to the twin, with its text as it is, once; answers whether
+        the step is done. A message that holds an address by now, as one that another machine posted meanwhile, is
+        not posted. The first entry of the step is committed before the request. A post that got no answer is not
+        sent again: its step stays open, and the next sync run looks its comment up. A post that GitHub refused is a
+        failure that stays, kept with the id of its message. Once GitHub took the post, the second entry holds the
+        address of the comment, which is then written into the message. The answer is not compared with the text
+        that was sent: the comment is there, and a step that failed here would post it again."""
+        if message is None:
+            return True
+        step_id = self.begin(step)
+        try:
+            made = self.github.post(str(step.github), message.body)
+        except Passing as passing:
+            self.db.note(step_id, "begun", passing.answer)
+            return False
+        except Refusal as refusal:
+            self.fail(step_id, step, f"GitHub answered {refusal.status}: {refusal.answer}", message.id, None)
+            return False
+        self.wrote = True
+        self.db.note(step_id, "answered", after=made.address)
+        try:
+            store.posted(str(step.local), message.id, made.address)
+        except common.Refused as refused:
+            self.db.note(step_id, "answered", str(refused))
+            return False
+        self.db.note(step_id, "done")
+        return True
+
+    def arrive(self, store: CoduckStore, step: Step, comments: Sequence[syncplan.Comment]) -> bool:
+        """Rules 793, 795 and 799: one comment of the twin brought in as a message, or the edit of one written
+        into its message, from the comments that the look read; answers whether the step is done. The first entry
+        of the step is committed before the write, and the last one of a comment brought in names its message."""
+        comment = next(one for one in comments if one.address == (step.before if step.step == "receive" else step.after))
+        step_id = self.begin(step)
+        try:
+            message = store.receive(str(step.local), comment) if step.step == "receive" else store.edited(str(step.local), str(step.before), comment.body)
+        except common.Refused as refused:
+            self.db.note(step_id, "failed", str(refused))
+            return False
+        self.wrote = True
+        self.db.note(step_id, "done", after=message)
         return True
 
     # The end.

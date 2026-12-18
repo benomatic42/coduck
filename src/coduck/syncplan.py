@@ -640,7 +640,6 @@ def pair_steps(world: World, local: str) -> tuple[Step, ...]:
 
 # The parts of this module that are yet to come, each where it will stand.
 # The GitHub sync: the membership of the project of a project sync.
-# The GitHub sync: the sets of comments of a mirrored thread.
 
 
 # What finishing an open step of the sync log does, and the documents of a plan and of the report of a sync run.
@@ -670,8 +669,15 @@ def recovery(entries: Sequence[dict], twin_now: str | None, item_now: bool | Non
     issue on GitHub now, None for none: `commit` where there is one, and else `create`.
 
     A sync attribute to write, `write-github` and `write-local`: `remerge`, since both sides are read and merged
-    again, and the sync base moves where both hold the value. Any other step is `done` here; `item_now` is read by
-    the steps of a project."""
+    again, and the sync base moves where both hold the value.
+
+    A message to post, `post`, rule 794: `adopt` where the step holds the address of the comment that GitHub made,
+    which is then written into the message; and else the post is in doubt, `create`, which looks the comment up
+    among those the login wrote on the twin since the step began and posts the message only where none has its
+    text. A comment to bring in and an edit to follow, `receive` and `edit-message`: `redo`, since each is made
+    again from the comments of the twin, read again, and writes nothing where it was made.
+
+    Any other step is `done` here; `item_now` is read by the steps of a project."""
     first, last = entries[0], entries[-1]
     if last["result"] in ENDED:
         return "done"
@@ -684,6 +690,10 @@ def recovery(entries: Sequence[dict], twin_now: str | None, item_now: bool | Non
         return "await" if now - common.seconds(first["at"]) < doubt else "create"
     if first["step"] == "create-local":
         return "create" if twin_now is None else "commit"
+    if first["step"] == "post":
+        return "create" if last["after"] is None else "adopt"
+    if first["step"] in ("receive", "edit-message"):
+        return "redo"
     return "remerge" if first["step"] in ("write-github", "write-local") else "done"
 
 
@@ -727,11 +737,13 @@ def steps_logged(entries: Sequence[dict]) -> list[list[dict]]:
 
 
 def report_json(name: str, run: int, status: int, entries: Sequence[dict], plan: Plan, folder: str) -> dict:
-    """Rules 734 and 751: the report of a sync run, the document of coduck gh sync run -j where the sync run wrote,
-    made from the entries of the sync log that the sync run wrote: what became of each step is read from its last
-    entry, a value is as the log keeps it, a text as the number of its lines and its digest, and a step that failed
-    or stayed open is a failure. The plan gives what the log does not hold: the files that are no issue files, the
-    open items the sync run left, and how many creates it leaves for a later one."""
+    """Rules 734, 751 and 799: the report of a sync run, the document of coduck gh sync run -j where the sync run
+    wrote, made from the entries of the sync log that the sync run wrote: what became of each step is read from its
+    last entry, a value is as the log keeps it, a text as the number of its lines and its digest, and a step that
+    failed or stayed open is a failure. A message posted and a comment brought in are each named with the local
+    issue, its twin, the address of the comment and the id of the message. The plan gives what the log does not
+    hold: the files that are no issue files, the open items the sync run left, and how many creates it leaves for a
+    later one."""
     done: dict[str, list[dict]] = {}
     failed: list[dict] = []
     for step in steps_logged(entries):
@@ -754,8 +766,8 @@ def report_json(name: str, run: int, status: int, entries: Sequence[dict], plan:
         "pushed": listed("write-github", **written),
         "pulled": listed("write-local", **written),
         "created": {"local": listed("create-local", **pair, where="where"), "github": listed("create-github", **pair, where="where")},
-        "posted": [],
-        "received": [],
+        "posted": listed("post", **pair, comment="after", message="before"),
+        "received": listed("receive", **pair, comment="before", message="after"),
         "conflicts": listed("conflict", **pair, attribute="attribute"),
         "left": listed("left", **pair),
         "edits": listed("found", **pair),
@@ -808,6 +820,9 @@ STEP_WORDS = {
     "create-local": "create locally",
     "write-github": "write to GitHub",
     "write-local": "write locally",
+    "post": "post to GitHub",
+    "receive": "bring in",
+    "edit-message": "take the edit",
 }
 
 
@@ -825,15 +840,23 @@ def step_words(step: Mapping[str, object], names: Mapping[str, str]) -> str:
         said = [STEP_WORDS[word], f"from {step['from']} to {step['to']}", str(github)]
     elif word == "drop":
         said.append(f"({step['to']})")
+    elif word == "post":
+        said.append(f"message {step['from']}")
+    elif word == "receive":
+        said.append(str(step["from"]))
+    elif word == "edit-message":
+        said.append(f"message {step['from']} as {step['to']}")
     return "  ".join(said)
 
 
 def plan_lines(document: Mapping, names: Mapping[str, str]) -> list[str]:
     """Rule 733: the document of a plan as the lines coduck gh sync plan prints: the sets by their sizes, every step,
-    where a sync run would create, the links to look at those issues first, and the files that are no issue files."""
+    where a sync run would create, how many messages it would post and how many comments it would bring in, the
+    links to look at the issues it would create first, and the files that are no issue files."""
     sets, steps, links = document["sets"], document["steps"], document["links"]
     twins = [step for step in steps if step["step"] == "create-github"]
     arriving = [step for step in steps if step["step"] == "create-local"]
+    posts, comments = ([step for step in steps if step["step"] == word] for word in ("post", "receive"))
     lines = [
         f"sync config {document['config']}: {counted(len(sets['gh']), 'issue')} on GitHub and {counted(len(sets['local']), 'local issue')} in its sync sets, {counted(len(sets['paired']), 'pair')}",
         *(f"  {step_words(step, names)}" for step in steps),
@@ -842,6 +865,8 @@ def plan_lines(document: Mapping, names: Mapping[str, str]) -> list[str]:
         lines.append("A sync run would write nothing to either side.")
     else:
         lines.append(f"A sync run would create {counted(len(twins), 'issue')} on GitHub and {counted(len(arriving), 'issue')} locally.")
+    if posts or comments:
+        lines.append(f"It would post {counted(len(posts), 'message')} to GitHub and bring in {counted(len(comments), 'comment')}.")
     if links["local"] or links["github"]:
         lines.append("To look at them first:")
         if links["local"]:
@@ -861,9 +886,9 @@ MARKS = {"conflict": "C", "waits": "W", "failure": "F", "gone": "G", "not-issue-
 
 
 def report_lines(report: Mapping, names: Mapping[str, str]) -> list[str]:
-    """Rule 751: the report of a sync run as the lines coduck gh sync run prints: what it wrote to each side, what
-    it created, the changes of the pairs cache, what it skipped, what failed, and the open items it left with the
-    folder that holds them."""
+    """Rules 751 and 799: the report of a sync run as the lines coduck gh sync run prints: what it wrote to each
+    side, what it created, the messages it posted and the comments it brought in, the changes of the pairs cache,
+    what it skipped, what failed, and the open items it left with the folder that holds them."""
 
     def pair(entry: Mapping) -> str:
         return "  ".join(str(one) for one in (entry.get("local"), entry.get("github")) if one is not None)
@@ -873,6 +898,8 @@ def report_lines(report: Mapping, names: Mapping[str, str]) -> list[str]:
     lines += [f"  created locally    {pair(one)}  in {one['where']}" for one in report["created"]["local"]]
     lines += [f"  pushed             {pair(one)}  {change_words(one, names)}" for one in report["pushed"]]
     lines += [f"  pulled             {pair(one)}  {change_words(one, names)}" for one in report["pulled"]]
+    lines += [f"  posted             {pair(one)}  message {one['message']} as {one['comment']}" for one in report["posted"]]
+    lines += [f"  received           {pair(one)}  {one['comment']} as message {one['message']}" for one in report["received"]]
     lines += [f"  conflict           {pair(one)}  {one['attribute']}" for one in report["conflicts"]]
     lines += [f"  pair found         {pair(one)}" for one in report["edits"]]
     lines += [f"  twin moved         {one['local']}  from {one['from']} to {one['to']}" for one in report["moved"]]
