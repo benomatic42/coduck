@@ -831,6 +831,39 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   labels and assignees merge as sets, one value at a time, and never conflict in a pair that has a base. The module
   runs no git: a text is merged by lines through the `Merger` passed in, asked only where both sides changed the
   text of a pair that has a base.
+- The plan of a sync run is a function of its World alone (`syncplan.plan`, rules 655 to 669): the local issues of
+  one local issue store, the issues on GitHub that a look read, the pairs of that store in the pairs cache, the
+  attribute value mappings of each repository, the choices of the user, the failures that stay and what the open
+  steps of other sync configs name. It reads nothing and writes nothing, so that `plan` shows what `run` would do,
+  and the sync run that builds the World takes the steps in the order the plan gives them (rule 668): the edits of
+  the pairs cache, the creates on GitHub, the creates of local issues, then each pair by itself, then the project
+  of a project sync, then the comments. The twin fields are the truth (rule 657): a local issue and an issue on
+  GitHub are a pair exactly when the field of the local issue names the issue on GitHub, which `syncplan.read_pairs`
+  reads by the seven rows of the design, the first that fits holding, as the table of `tests/syncpaircases.py`
+  gives them. The pairs cache makes no pair and keeps none that no field names, but for a file that is there, is no
+  issue file and has no twin field that can be read; it adds the sync base and where each local issue was, by which
+  a renamed file keeps its pair. A sync run plans for its own local issue store alone (rule 655). Local issues
+  that name one twin are in no set, with that twin (rule 656). A twin is one issue on GitHub, so it is named twice
+  also where one field names it by the address it had and another by the one it moved to, which the reading of a
+  World knows (`syncplan.read_world`), and where a field names the twin of a pair that the pairs cache keeps for a
+  file that is no issue file. Nothing of the pairs cache changes for a pair that holds such a twin with a local
+  issue that names it or that is not there; every other pair that no field names is dropped, also where it holds
+  that twin or one of those local issues. So the edits and the creates of a plan never leave a local issue or a
+  twin in two pairs, which `tests/oracle/test_gh_sync_pairs.py` holds for every case of the table. An issue gets a
+  counterpart only while it has none (rule 662), a pair is merged where one of its two issues is in a sync set
+  (rule 663), and a pair without a sync base writes nothing where its issues differ (rule 661). An issue on GitHub
+  is in the sync set by the address it has now and by the attribute value mappings of the repository it is in: the
+  filter of both sides passes it where it holds a value that the mapping counts as the same as a local value the
+  filter names (rule 667), while the GitHub filter is compared with the values an issue read on GitHub holds. A
+  plan knows no issue status by its name, so the sync run that builds the World gives the `state` of that filter
+  in those values, the ids of issue statuses or the words of `syncvalues.PLAIN`, and a filter that still held the
+  names would pass no issue. The local keys and the addresses have one order, a run of digits read as its number
+  and two keys that tie by it taken by their text, so that a plan never follows the order in which its World holds
+  its issues. A step of a create holds where it creates and no values, which the sync run takes from the side it
+  reads just before it creates. Each kind of step is a part of its own that `plan` calls, as `membership_steps`
+  and `comment_steps` are, and the words `conflict`, `waits` and `merged` stand in the sync log alone: a plan
+  holds the first two as open items, and what moves a sync base without a write is no step either, which
+  `syncplan.merges` gives, so the sync run takes those sync bases from it.
 - What the GitHub sync keeps on a machine lives in `gh-sync/` of the state folder (`syncdb.home`), the machine's as
   the folders of runs are and of no state repository, whichever is current and whether there is one (rule 675): one
   SQLite database, `sync.db`, for every sync config and every local issue store, which `syncdb.Db` alone opens, and
