@@ -3066,8 +3066,9 @@ refused; a retired sync config prints what its last sync run left.
 With `-j`: `format`, `config`, `folder`, and `open_items`, a list with for each one its `kind`, `local`, `github`,
 `attribute` and `since`, in the order the sync run left them.
 
-The folder of open items is `open/NAME/` among the files of the sync. Every sync run of NAME writes it anew, whole:
-it is built beside its place and renamed into it, so it never holds a part of one. It holds the file `STATUS`, a
+The folder of open items is `open/NAME/` among the files of the sync. Every sync run of NAME writes it anew, whole,
+at its end, but for one that printed its plan and wrote nothing: it is built beside its place and renamed into it,
+so it never holds a part of one. It holds the file `STATUS`, a
 line for each open item and for each thing the sync run did, as the mark, a blank, the local issue, a blank, the
 twin, a blank, and the sync attribute, with a hyphen where there is none: the six marks above, and `M` for a text
 that merged by lines and was written to both sides, which has no line of its two writes, `>` for a sync attribute

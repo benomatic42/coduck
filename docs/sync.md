@@ -473,7 +473,8 @@ in the report of every sync run, with what is wrong with it, and skipped; it cha
 
 **The folder of open items.** After every sync run the sync writes a folder among its own files,
 `gh-sync/open/NAME/` in CoDuck's state folder, and `run` and `status` print its path. It is written anew as a
-whole each time, so it holds what the last sync run left and nothing older. It holds:
+whole each time, so it holds what the last sync run left and nothing older; a sync run that only printed its plan
+and wrote nothing leaves it as it was. It holds:
 
 - a file `STATUS`, with a line for each open item and for each thing the sync run did: the mark, the local issue,
   its twin and the sync attribute, each after a blank, with a hyphen where there is none. Besides the six marks
