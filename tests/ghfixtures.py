@@ -464,15 +464,18 @@ class GitHub:
 
     def repo(self, name: str, statuses: bool | Sequence[str] = True, private: bool = True, permission: str = "admin", labels_created: bool = True, assignable: Sequence[str] = (LOGIN,), milestones: Sequence[str] = ()) -> None:
         """A repository: with the eight issue statuses, none, or those named; with the right of the login on it,
-        read, triage, write, maintain or admin; whether a label it lacks is created on first use; the logins that
-        can be assigned; and its milestones by their titles, numbered from 1."""
+        read, triage, write, maintain or admin; whether a label that it has in no case is created on first use;
+        the logins that can be assigned, each as its account spells it; and its milestones by their titles,
+        numbered from 1."""
         with self.changing() as hub:
             ghapi.make_repo(hub, name, statuses, private, permission, labels_created, assignable, milestones)
 
     def issue(self, repo: str, title: str, body: str = "", status: str | None = None, state: str = "open", labels: Sequence[str] = (), assignees: Sequence[str] = (), milestone: str | None = None, author: str = LOGIN) -> str:
         """An issue as someone made it on GitHub; answers its address. In a repository with issue statuses it is in
         Backlog, in the issue status named, or in none for an empty name; state is open, closed, or closed with
-        its reason after a colon, as closed:not_planned."""
+        its reason after a colon, as closed:not_planned. Its labels are the repository's, rule 814: a name that
+        the repository has in another case is that label, and one it has in no case is made as it is spelled; an
+        assignee who can be assigned is named as the repository spells the login."""
         with self.changing() as hub:
             return ghapi.make_issue(hub, repo, title, body, status, state, labels, assignees, milestone, author)
 
@@ -483,9 +486,9 @@ class GitHub:
 
     def edit(self, address: str, **changes: object) -> None:
         """Changes an issue as a colleague does, which moves its update time and its tag: `status` by the name of an
-        issue status, or None for none; `state` as issue takes it; `title`, `body`, `labels`, `assignees` and
-        `milestone`, its title, as given; and `created_at` and `updated_at` as GitHub writes a time, for an issue
-        made or last changed long ago, whose update time then stays as given."""
+        issue status, or None for none; `state` as issue takes it; `labels` and `assignees` as issue takes them;
+        `title`, `body` and `milestone`, its title, as given; and `created_at` and `updated_at` as GitHub writes a
+        time, for an issue made or last changed long ago, whose update time then stays as given."""
         with self.changing() as hub:
             ghapi.edit_issue(hub, address, changes)
 

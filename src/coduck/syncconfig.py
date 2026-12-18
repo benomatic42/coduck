@@ -6,11 +6,12 @@ checks that need neither side (`checked`), of which the first is the schema
 `stored/syncconfig/1/syncconfig.schema.json` written by hand (`shaped`), the config as a sync run reads it
 (`Config`), its digest, the built-in table of states (`STATE_ROWS`), the check that two configs of one store map no
 value differently (`clash`), the key of a local issue store, and the paths of a config for files. `BUILT` is the set
-of sync attributes this version syncs, and a config that names another is refused. A refusal names its key
-(`Invalid`): the path of a value in the TOML, as product.github.repo, with a row of a mapping and a value of a list
-by its number from 1. The module is pure, rule 582: it runs no git and reads no file, no clock and no setting, so the
-home folder that a path is expanded against is passed in, and of CoDuck's modules it imports common, without its
-names that run git or read outside, model and tasks alone."""
+of sync attributes this version syncs, and a config that names another is refused. `folded` is what a value is
+compared by, the name of a label and a login without regard to case (rules 810 and 811), here and in the modules
+after this one. A refusal names its key (`Invalid`): the path of a value in the TOML, as product.github.repo, with a
+row of a mapping and a value of a list by its number from 1. The module is pure, rule 582: it runs no git and reads
+no file, no clock and no setting, so the home folder that a path is expanded against is passed in, and of CoDuck's
+modules it imports common, without its names that run git or read outside, model and tasks alone."""
 
 from __future__ import annotations
 
@@ -30,6 +31,9 @@ FORMAT = 1
 ATTRIBUTES = ("title", "text", "state", "labels", "assignees", "milestone", "projects", "comments")
 # The sync attributes a sync config can hold an attribute value mapping of.
 MAPPED = ("state", "labels", "assignees", "milestone")
+# What holds names that GitHub knows without regard to the case of their letters: the names of labels, and logins,
+# which the assignees of an issue and the author that a filter names are.
+CASELESS = ("labels", "assignees", "author")
 BUILT: frozenset[str] = frozenset()
 POLL_INTERVAL = 300
 LEAST_POLL_INTERVAL = 60
@@ -117,6 +121,13 @@ STATE_ROWS = (
     Row(("complete",), ("Done",)),
     Row(("cancelled",), ("Not planned", "Duplicate")),
 )
+
+
+def folded(attribute: str, value: str) -> str:
+    """Rules 810 and 811: what a value of a sync attribute, or the author that a filter names, is compared by: the
+    name of a label and a login without regard to the case of their letters, as GitHub knows them, and every other
+    value as it is written, a milestone and a state among them."""
+    return value.casefold() if attribute in CASELESS else value
 
 
 class Invalid(common.Refused):
@@ -331,16 +342,19 @@ def sided(value: str | list[str]) -> tuple[str, ...]:
 
 
 def once_on_each_side(found: Mapping[str, tuple[Row, ...]]) -> None:
-    """Rule 621: within one attribute value mapping, a value stands in one row only, on each side."""
+    """Rule 621: within one attribute value mapping, a value stands in one row only, on each side. Rules 810 and
+    811: a label and an assignee that two rows name in two cases are one value in two rows, and the refusal names
+    the other spelling."""
     for attribute, mapping in found.items():
         for where in ("local", "github"):
-            seen: dict[str, int] = {}
+            seen: dict[str, tuple[int, str]] = {}
             for number, row in enumerate(mapping, start=1):
                 for value in getattr(row, where):
-                    if value in seen:
+                    if (held := seen.get(folded(attribute, value))) is not None:
                         key = f"sync.value_mappings.{attribute}.{number}.{where}"
-                        raise Invalid(f"{key}: {shown(value)} stands in row {seen[value]} as well, and a value stands in one row only on each side", key)
-                seen.update(dict.fromkeys(getattr(row, where), number))
+                        other = "" if held[1] == value else f", as {shown(held[1])}, which is the same value without regard to case"
+                        raise Invalid(f"{key}: {shown(value)} stands in row {held[0]} as well{other}, and a value stands in one row only on each side", key)
+                seen.update({folded(attribute, value): (number, value) for value in getattr(row, where)})
 
 
 def states_of_coduck(mapping: tuple[Row, ...]) -> None:
@@ -484,14 +498,14 @@ def counterpart(mapping: tuple[Row, ...], attribute: str, where: str, value: str
     config, None where the value has no counterpart: the first value of the other side of the row that names it;
     else, for state, the first value that the rows have left on the other side of the built-in row that names it;
     else the value itself, unless a row names that string on the other side, since the default counts as a built-in
-    row for each value."""
+    row for each value. Rules 810 and 811: a row names a label and an assignee in any case."""
     other = "github" if where == "local" else "local"
     for row in mapping:
-        if value in getattr(row, where):
+        if folded(attribute, value) in {folded(attribute, name) for name in getattr(row, where)}:
             return getattr(row, other)[0]
-    taken = {name for row in mapping for name in getattr(row, other)}
+    taken = {folded(attribute, name) for row in mapping for name in getattr(row, other)}
     if attribute != "state":
-        return None if value in taken else value
+        return None if folded(attribute, value) in taken else value
     for row in STATE_ROWS:
         if value in getattr(row, where):
             return next((name for name in getattr(row, other) if name not in taken), None)
@@ -502,17 +516,19 @@ def clash(new: Config, other: Config) -> str | None:
     """Rule 626: the words of the first value that two sync configs of one local issue store map differently, None
     where they map every value alike. For each sync attribute that can have an attribute value mapping, in their
     order, it compares every local value and then every value of GitHub that a row of either names, and for state
-    the built-in table names, each side in sorted order, by what a sync run writes to the other side for it. The
-    login that the reviewer's name stands for in CoDuck, username or the login that gh runs as, is no row and is not
-    compared here, since gh's login is known to the caller alone."""
+    the built-in table names, each side in sorted order, by what a sync run writes to the other side for it. Rules
+    810 and 811: a label and an assignee are one value in every case, and the two sync configs map one alike where
+    what they write for it differs in case alone, which a sync run writes nowhere. The login that the reviewer's
+    name stands for in CoDuck, username or the login that gh runs as, is no row and is not compared here, since
+    gh's login is known to the caller alone."""
     for attribute in MAPPED:
         both = (new.rows.get(attribute, ()), other.rows.get(attribute, ()))
         for where, written in (("local", "the local value {} maps to {} on GitHub"), ("github", "the value {} on GitHub maps to {} locally")):
             built_in = STATE_ROWS if attribute == "state" else ()
             for value in sorted({name for mapping in (*both, built_in) for row in mapping for name in getattr(row, where)}):
-                ours, theirs = (counterpart(mapping, attribute, where, value) for mapping in both)
-                if ours != theirs:
-                    mapped = ["no value" if found is None else shown(found) for found in (ours, theirs)]
+                found = [counterpart(mapping, attribute, where, value) for mapping in both]
+                if len({None if one is None else folded(attribute, one) for one in found}) > 1:
+                    mapped = ["no value" if one is None else shown(one) for one in found]
                     return f"{attribute}: {written.format(shown(value), mapped[0])}, and to {mapped[1]} in the other sync config"
     return None
 

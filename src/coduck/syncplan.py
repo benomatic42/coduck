@@ -30,8 +30,10 @@ choices of the user, the failures that stay and what the open steps of other syn
   for GitHub through the attribute value mappings, the GitHub filter is compared with the values an issue read on
   GitHub holds, so the World holds its `state` as ids of issue statuses or words of `syncvalues.PLAIN`, and where
   the local filter of a sync config for CoDuck names no state, an issue in `inbox` or `proposed` is not in the sync
-  set (rule 664). A pair is merged where one of its two issues is in a sync set, whatever product the local issue
-  has and whatever repository its twin is in (rule 663). Only a local issue whose twin field is empty gets a twin,
+  set (rule 664). Every filter names a label and a login, of an assignee or of the author of an issue, without
+  regard to case, as the merge compares them (rules 810 and 811), and every other value as it is written. A pair
+  is merged where one of its two issues is in a sync set, whatever product the local issue has and whatever
+  repository its twin is in (rule 663). Only a local issue whose twin field is empty gets a twin,
   and only an issue on GitHub that no local issue of the store names, and that is not the twin of a file there that
   is no issue file, gets a local issue (rule 662). An issue without a counterpart that was last changed before
   `since` gets none (rule 665). Sync configs have no order: each is planned by itself, and once a sync run of one
@@ -329,7 +331,8 @@ def chosen(choice: Choice | None, holds: Callable[[str], bool]) -> bool:
 
 def passes(found: Filter, values: Mapping[str, object], projects: AbstractSet[str], author: str | None, same: Callable[[str, str, object], bool]) -> bool:
     """Rule 667: whether an issue with these values passes a filter. `same` says whether a value the filter names
-    for a sync attribute is a value the issue holds."""
+    for a sync attribute is a value the issue holds. The author of an issue is a login, which is compared without
+    regard to case (rule 811)."""
 
     def holds(attribute: str) -> Callable[[str], bool]:
         held = values.get(attribute)
@@ -342,12 +345,15 @@ def passes(found: Filter, values: Mapping[str, object], projects: AbstractSet[st
         and chosen(found.labels, holds("labels"))
         and chosen(found.assignees, holds("assignees"))
         and chosen(found.projects, projects.__contains__)
-        and (found.author is None or author in found.author)
+        and (found.author is None or any(plainly("author", wanted, author) for wanted in found.author))
     )
 
 
 def plainly(attribute: str, wanted: str, held: object) -> bool:
-    return wanted == held
+    """Whether a value that a filter names is a value an issue holds, with no attribute value mapping between the
+    two. Rules 810 and 811: a label and a login are the same in every case, so that the two issues of a pair that
+    spell a label differently pass the same filter; every other value is compared as it is written."""
+    return isinstance(held, str) and syncconfig.folded(attribute, wanted) == syncconfig.folded(attribute, held)
 
 
 def selected_locally(config: Config, local: Local) -> bool:
@@ -370,14 +376,15 @@ def selected_on_github(world: World, remote: Remote) -> bool:
     item of its GitHub Project, by the address it has now, that passes the filter of both sides and the GitHub filter.
     The filter of both sides holds local values: the issue passes where it holds a value that the attribute value
     mapping of its repository counts as the same, so that a filter on one of several local values that map to one
-    value on GitHub selects the twins of all of them. The GitHub filter holds the values of GitHub as an issue read
-    there holds them, and the default of the local filter for CoDuck does not apply here."""
+    value on GitHub selects the twins of all of them; where the repository has no mapping for a sync attribute, the
+    issue passes by the value itself. The GitHub filter holds the values of GitHub as an issue read there holds
+    them, and the default of the local filter for CoDuck does not apply here."""
     config = world.config
     maps = world.maps.get(repository(remote.address), {})
 
     def mapped(attribute: str, wanted: str, held: object) -> bool:
         found = maps.get(attribute)
-        return wanted == held if found is None else isinstance(held, str) and found.same(wanted, held)
+        return plainly(attribute, wanted, held) if found is None else isinstance(held, str) and found.same(wanted, held)
 
     rooted = config.github_project in remote.projects if config.root == "project" else repository(remote.address) == config.repo
     return rooted and passes(config.both, remote.values, remote.projects, remote.author, mapped) and passes(config.github, remote.values, remote.projects, remote.author, plainly)

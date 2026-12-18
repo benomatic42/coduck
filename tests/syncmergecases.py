@@ -1,11 +1,13 @@
-"""The table of the merges of the GitHub sync, rules 643 to 653, which `tests/oracle/test_gh_sync_merge.py` holds
-`syncvalues.merge` to with no repository, no database, no GitHub and no git: for one sync attribute of one pair, the
-local value, the value on GitHub, the sync base with its two halves, the attribute value mapping, whether a merged
-text must be confirmed and what the user chose, with the merge they must give (`CASES`); merges of one pair one after
-the other, each on the base the one before left (`SERIES`); the maps the cases name (`MAPS`); and the answers of the
-stand-in for the merge by lines, by the base, the local text and the text on GitHub it is asked with (`MERGES`). Data
-alone: a map is the arguments of `syncvalues.value_map`, a base the two halves of `syncvalues.Base`, a choice the
-fields of `syncvalues.Taken` and an expected merge the fields of `syncvalues.Merged`, which the tests make of them."""
+"""The table of the merges of the GitHub sync, rules 643 to 653, 810 and 811, which
+`tests/oracle/test_gh_sync_merge.py` holds `syncvalues.merge` to with no repository, no database, no GitHub and no
+git: for one sync attribute of one pair, the local value, the value on GitHub, the sync base with its two halves, the
+attribute value mapping, whether a merged text must be confirmed and what the user chose, with the merge they must
+give (`CASES`); merges of one pair one after the other, each on the base the one before left (`SERIES`, and
+`SPELLINGS` for labels and logins that differ in case alone); the maps the cases name (`MAPS`); and the answers of
+the stand-in for the merge by lines, by the base, the local text and the text on GitHub it is asked with (`MERGES`).
+Data alone: a map is the arguments of `syncvalues.value_map`, a base the two halves of `syncvalues.Base`, a choice
+the fields of `syncvalues.Taken` and an expected merge the fields of `syncvalues.Merged`, which the tests make of
+them."""
 
 from typing import NamedTuple
 
@@ -262,6 +264,47 @@ CASES = [
     Case("the reviewer's name beside the login, in a pair with no base", 653, "assignees", labels("Ada"), labels("ada-l"), None, "people", Merged("equal", base=(labels("Ada"), labels("ada-l")))),
     Case("an assignee added locally is copied as the text it is", 643, "assignees", labels("Ada", "grace"), labels("ada-l"), (labels("Ada"), labels("ada-l")), "people", Merged("push", github=labels("ada-l", "grace"), base=(labels("Ada", "grace"), labels("ada-l", "grace")))),
     Case("the login assigned on GitHub arrives as the reviewer's name", 643, "assignees", labels(), labels("ada-l"), both(labels()), "people", Merged("pull", local=labels("Ada"), base=(labels("Ada"), labels("ada-l")))),
+    # Labels are compared without regard to case: a difference of case alone is written nowhere, and each side keeps
+    # its own spelling.
+    Case("labels that differ in case alone are equal in a pair with no base, which takes both spellings", 810, "labels", labels("Kind-Docs", "bug"), labels("kind-docs", "bug"), None, "labels", Merged("equal", base=(labels("Kind-Docs", "bug"), labels("kind-docs", "bug")))),
+    Case("a label spelled in another case locally is written nowhere, and the local half of the base takes the spelling", 810, "labels", labels("Kind-Docs"), labels("kind-docs"), both(labels("kind-docs")), "labels", Merged("moved", base=(labels("Kind-Docs"), labels("kind-docs")))),
+    Case("a label that GitHub holds in its own spelling after a write is written nowhere, and its half of the base takes the spelling", 810, "labels", labels("Kind-Docs"), labels("kind-docs"), both(labels("Kind-Docs")), "labels", Merged("moved", base=(labels("Kind-Docs"), labels("kind-docs")))),
+    Case("a label spelled anew on both sides is written nowhere, and both halves of the base move", 810, "labels", labels("Kind-Docs"), labels("KIND-DOCS"), both(labels("kind-docs")), "labels", Merged("both", base=(labels("Kind-Docs"), labels("KIND-DOCS")))),
+    Case("a label added locally that GitHub got in another case meanwhile is written nowhere", 810, "labels", labels("bug", "Docs"), labels("bug", "docs"), both(labels("bug")), "labels", Merged("both", base=(labels("bug", "Docs"), labels("bug", "docs")))),
+    Case("a label added locally that GitHub held in another case all along is written nowhere", 810, "labels", labels("bug", "Docs"), labels("bug", "docs"), (labels("bug"), labels("bug", "docs")), "labels", Merged("moved", base=(labels("bug", "Docs"), labels("bug", "docs")))),
+    Case("a label added locally beside one that differs in case alone on the two sides is written alone", 810, "labels", labels("Bug", "page"), labels("bug"), (labels("Bug"), labels("bug")), "labels", Merged("push", github=labels("bug", "page"), base=(labels("Bug", "page"), labels("bug", "page")))),
+    Case("a label removed locally is removed on GitHub in the spelling GitHub holds", 810, "labels", labels("bug"), labels("bug", "docs"), (labels("bug", "Docs"), labels("bug", "docs")), "labels", Merged("push", github=labels("bug"), base=both(labels("bug")))),
+    Case("a label removed on GitHub is removed locally in the local spelling", 810, "labels", labels("bug", "Docs"), labels("bug"), (labels("bug", "Docs"), labels("bug", "docs")), "labels", Merged("pull", local=labels("bug"), base=both(labels("bug")))),
+    Case("a label removed on GitHub is removed locally also where it was spelled anew there meanwhile", 810, "labels", labels("Bug"), labels(), both(labels("bug")), "labels", Merged("pull", local=labels(), base=both(labels()))),
+    Case("a label removed locally is removed on GitHub also where GitHub spelled it anew meanwhile", 810, "labels", labels(), labels("Bug"), both(labels("bug")), "labels", Merged("push", github=labels(), base=both(labels()))),
+    Case("two local labels that differ in case alone are one label for GitHub, written once, in the spelling that sorts first", 810, "labels", labels("bug", "Bug", "docs"), labels(), both(labels()), "labels", Merged("push", github=labels("Bug", "docs"), base=(labels("bug", "Bug", "docs"), labels("Bug", "docs")))),
+    Case("a second local spelling of a label that GitHub holds is written nowhere", 810, "labels", labels("bug", "Bug"), labels("bug"), both(labels("bug")), "labels", Merged("moved", base=(labels("bug", "Bug"), labels("bug")))),
+    Case("one of two local spellings of a label removed takes nothing off GitHub while the other stands", 810, "labels", labels("bug"), labels("Bug"), (labels("bug", "Bug"), labels("Bug")), "labels", Merged("moved", base=(labels("bug"), labels("Bug")))),
+    Case("a label removed on GitHub takes every local spelling of it away", 810, "labels", labels("bug", "Bug", "docs"), labels("docs"), (labels("bug", "Bug", "docs"), labels("Bug", "docs")), "labels", Merged("pull", local=labels("docs"), base=both(labels("docs")))),
+    Case("two local spellings of a label beside the label on GitHub, in a pair with no base", 810, "labels", labels("bug", "Bug"), labels("BUG"), None, "labels", Merged("equal", base=(labels("bug", "Bug"), labels("BUG")))),
+    Case("sets of labels that differ in more than case are a conflict in a pair with no base", 810, "labels", labels("Bug", "docs"), labels("bug", "ui"), None, "labels", Merged("conflict")),
+    Case("the local labels taken leave a label on GitHub that differs in case alone as GitHub spells it", 810, "labels", labels("Bug", "docs"), labels("bug", "ui"), None, "labels", Merged("push", github=labels("bug", "docs"), base=(labels("Bug", "docs"), labels("bug", "docs"))), taken=("local", None)),
+    Case("the labels of GitHub taken leave a local label that differs in case alone as it is spelled locally", 810, "labels", labels("Bug", "docs"), labels("bug", "ui"), None, "labels", Merged("pull", local=labels("Bug", "ui"), base=(labels("Bug", "ui"), labels("bug", "ui"))), taken=("github", None)),
+    Case("two local spellings of a label taken in a pair with no base are written once", 810, "labels", labels("bug", "Bug"), labels("ui"), None, "labels", Merged("push", github=labels("Bug"), base=(labels("bug", "Bug"), labels("Bug"))), taken=("local", None)),
+    Case("a row applies to a local label that differs from its value in case alone", 810, "labels", labels("Defect"), labels(), both(labels()), "kinds", Merged("push", github=labels("kind/bug"), base=(labels("Defect"), labels("kind/bug")))),
+    Case("a row applies to a label on GitHub that differs from its value in case alone", 810, "labels", labels(), labels("Kind/Bug"), both(labels()), "kinds", Merged("pull", local=labels("bug"), base=(labels("bug"), labels("Kind/Bug")))),
+    Case("labels of a row in other cases mean the same in a pair with no base", 810, "labels", labels("DEFECT"), labels("KIND/BUG"), None, "kinds", Merged("equal", base=(labels("DEFECT"), labels("KIND/BUG")))),
+    Case("a label of a row removed on GitHub takes every local label of the row away, in every case", 810, "labels", labels("Bug", "DEFECT", "docs"), labels("docs"), (labels("Bug", "DEFECT", "docs"), labels("Kind/Bug", "docs")), "kinds", Merged("pull", local=labels("docs"), base=both(labels("docs")))),
+    Case("a local label that a row leaves with no counterpart is not written in another case either", 810, "labels", labels("bug", "Defect"), labels("defect"), (labels("bug"), labels("defect")), "defect", Merged("moved", base=(labels("bug", "Defect"), labels("defect")), unmapped=("Defect",))),
+    Case("a milestone whose title differs in case alone is another milestone, in a pair with no base", 810, "milestone", "Next", "next", None, "milestones", Merged("conflict")),
+    Case("a milestone spelled in another case locally is written to GitHub", 810, "milestone", "Next", "next", both("next"), "milestones", Merged("push", github="Next", base=both("Next"))),
+    # The logins of assignees are compared without regard to case.
+    Case("an assignee and a login that differ in case alone are the same person, in a pair with no base", 811, "assignees", labels("Ada", "Grace"), labels("ada-l", "grace"), None, "people", Merged("equal", base=(labels("Ada", "Grace"), labels("ada-l", "grace")))),
+    Case("a login that GitHub names in its own spelling after a write is written nowhere", 811, "assignees", labels("Ada", "mallard"), labels("ada-l", "Mallard"), (labels("Ada", "mallard"), labels("ada-l", "mallard")), "people", Merged("moved", base=(labels("Ada", "mallard"), labels("ada-l", "Mallard")))),
+    Case("an assignee added on both sides in different cases is written nowhere", 811, "assignees", labels("teal"), labels("Teal"), both(labels()), "people", Merged("both", base=(labels("teal"), labels("Teal")))),
+    Case("an assignee removed locally is removed on GitHub in the spelling GitHub holds", 811, "assignees", labels(), labels("Grace"), (labels("grace"), labels("Grace")), "people", Merged("push", github=labels(), base=both(labels()))),
+    Case("an assignee removed on GitHub is removed locally in the local spelling", 811, "assignees", labels("grace", "teal"), labels("teal"), (labels("grace", "teal"), labels("Grace", "teal")), "people", Merged("pull", local=labels("teal"), base=both(labels("teal")))),
+    Case("the reviewer's name in another case stands for the login", 811, "assignees", labels("ada"), labels(), both(labels()), "people", Merged("push", github=labels("ada-l"), base=(labels("ada"), labels("ada-l")))),
+    Case("the login in another case arrives as the reviewer's name", 811, "assignees", labels(), labels("Ada-L"), both(labels()), "people", Merged("pull", local=labels("Ada"), base=(labels("Ada"), labels("Ada-L")))),
+    Case("the reviewer's name beside the login in another case, in a pair with no base", 811, "assignees", labels("ADA"), labels("Ada-L"), None, "people", Merged("equal", base=(labels("ADA"), labels("Ada-L")))),
+    Case("assignees with no map are compared without regard to case all the same", 811, "assignees", labels("Grace"), labels("grace"), both(labels("grace")), None, Merged("moved", base=(labels("Grace"), labels("grace")))),
+    Case("an assignee added on both sides in different cases is written nowhere, with no map either", 811, "assignees", labels("Teal"), labels("teal"), both(labels()), None, Merged("both", base=(labels("Teal"), labels("teal")))),
+    Case("labels with no map that differ in case alone are equal in a pair with no base", 810, "labels", labels("Bug"), labels("bug"), None, None, Merged("equal", base=(labels("Bug"), labels("bug")))),
     # A text: merged by lines where both sides changed it.
     Case("a text that neither side changed", 645, "text", TEXT, TEXT, both(TEXT), None, Merged("equal")),
     Case("a text changed locally is written to GitHub, and nothing is merged", 643, "text", LOCAL, TEXT, both(TEXT), None, Merged("push", github=LOCAL, base=both(LOCAL))),
@@ -415,6 +458,50 @@ SERIES = [
             Step("complete", "S_3", Merged("moved", base=("complete", "S_3"), unmapped=("complete",))),
             Step("complete", "S_4", Merged("equal")),
             Step("todo", "S_4", Merged("conflict")),
+        ),
+    ),
+]
+
+# A label and a login keep the spelling of each side from one merge to the next, and a difference of case alone is
+# never written.
+SPELLINGS = [
+    Series(
+        "a label added locally that the repository holds in another case settles once GitHub holds it in its own spelling",
+        810,
+        "labels",
+        both(labels("page")),
+        "labels",
+        (
+            Step(labels("Kind-Docs", "page"), labels("page"), Merged("push", github=labels("Kind-Docs", "page"), base=both(labels("Kind-Docs", "page")))),
+            Step(labels("Kind-Docs", "page"), labels("kind-docs", "page"), Merged("moved", base=(labels("Kind-Docs", "page"), labels("kind-docs", "page")))),
+            Step(labels("Kind-Docs", "page"), labels("kind-docs", "page"), Merged("equal")),
+            Step(labels("page"), labels("kind-docs", "page"), Merged("push", github=labels("page"), base=both(labels("page")))),
+        ),
+    ),
+    Series(
+        "a pair with no base whose labels differ in case alone writes nothing, and then carries what either side changes",
+        810,
+        "labels",
+        None,
+        "labels",
+        (
+            Step(labels("Bug", "Docs"), labels("bug", "docs"), Merged("equal", base=(labels("Bug", "Docs"), labels("bug", "docs")))),
+            Step(labels("Bug", "Docs", "page"), labels("bug", "docs"), Merged("push", github=labels("bug", "docs", "page"), base=(labels("Bug", "Docs", "page"), labels("bug", "docs", "page")))),
+            Step(labels("Bug", "Docs", "page"), labels("bug", "page"), Merged("pull", local=labels("Bug", "page"), base=(labels("Bug", "page"), labels("bug", "page")))),
+            Step(labels("Bug", "page"), labels("bug", "page"), Merged("equal")),
+        ),
+    ),
+    Series(
+        "an assignee whose login GitHub names in its own spelling settles, and is taken off GitHub when it goes locally",
+        811,
+        "assignees",
+        both(labels()),
+        "people",
+        (
+            Step(labels("Mallard"), labels(), Merged("push", github=labels("Mallard"), base=both(labels("Mallard")))),
+            Step(labels("Mallard"), labels("mallard"), Merged("moved", base=(labels("Mallard"), labels("mallard")))),
+            Step(labels("Mallard"), labels("mallard"), Merged("equal")),
+            Step(labels(), labels("mallard"), Merged("push", github=labels(), base=both(labels()))),
         ),
     ),
 ]

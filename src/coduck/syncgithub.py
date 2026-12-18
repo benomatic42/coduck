@@ -9,9 +9,11 @@ issue.
 An issue is read into the values of its sync attributes on GitHub: `title` and `text`, the body, each a string;
 `state`, the node id of its issue status, or a word of syncvalues.PLAIN for an issue without one; `labels` and
 `assignees`, each a frozenset; and `milestone`, the title or None. GitHub's REST API names an issue status by a
-number or a name and its GraphQL API by a node id, so the class keeps the issue statuses of every repository it
-met, reads those of a repository the first time an issue of it names one, and once more where an issue names one
-that its list lacks, rule 679.
+number and a name, and its GraphQL API by a node id and a name and by no number: its type of an issue status has
+no field for one, and a query that names it is refused. So the class keeps the issue statuses of every repository
+it met, reads those of a repository with one request the first time an issue of it names one, finds the issue
+status of an issue in that list by its name, and reads the list once more where an issue names one that it lacks,
+as one that was renamed, rules 679 and 813.
 
 GitHub reads the owner and the name of a repository without regard to case, so two addresses that differ in case
 alone are one issue. An answer that holds an issue at another place than the one asked for is a twin that moved
@@ -49,7 +51,7 @@ UPDATED = frozenset({"title", "body", "state", "state_reason", "milestone"})
 ITEM_KINDS = {"ISSUE": "issue", "PULL_REQUEST": "pull request", "DRAFT_ISSUE": "draft"}
 # The HTTP status a refusal of GitHub's GraphQL API stands for, by the type of its error; any other stands for 422.
 REFUSED = {"NOT_FOUND": 404, "FORBIDDEN": 403, "INSUFFICIENT_SCOPES": 403}
-STATUSES = "query SyncStatuses($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { planningStatuses(first: 50) { nodes { id databaseId name category { key state stateReason } } } } }"
+STATUSES = "query SyncStatuses($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { planningStatuses(first: 50) { nodes { id name category { key state stateReason } } } } }"
 SET_STATUS = "mutation SyncSetStatus($issue: ID!, $status: ID!) { updateIssue(input: {id: $issue, statusId: $status}) { issue { id state stateReason } } }"
 ORG_PROJECT = "query SyncOrgProject($owner: String!, $number: Int!) { organization(login: $owner) { projectV2(number: $number) { id title viewerCanUpdate } } }"
 USER_PROJECT = "query SyncUserProject($owner: String!, $number: Int!) { user(login: $owner) { projectV2(number: $number) { id title viewerCanUpdate } } }"
@@ -271,7 +273,7 @@ class GitHub:
         self.lists: dict[str, tuple[Status, ...] | None] = {}
         self.anew: dict[str, tuple[Status, ...] | None] = {}
         # The issue statuses that an issue named and that the list of its repository, read after that, lacked.
-        self.lacked: set[tuple[str, object, object]] = set()
+        self.lacked: set[tuple[str, object]] = set()
 
     def sent(self, method: str, path: str, body: object | None = None, headers: Mapping[str, str] | None = None, taken: Sequence[int] = ()) -> ApiAnswer:
         """Rule 685: one request through gh, answered with a status below 300 or one of those the caller takes; any
@@ -333,18 +335,14 @@ class GitHub:
             return Repository(str(found["full_name"]), bool(found["private"]), bool(rights.get("push")), bool(rights.get("triage")), bool(found.get("has_issues", True)))
 
     def statuses(self, repo: str) -> tuple[Status, ...] | None:
-        """Rule 679: the issue statuses of a repository, read anew, None where it has none. Each holds its number
-        in GitHub's REST API where GraphQL gives one, and is known by its name alone where it gives none."""
+        """Rules 679 and 813: the issue statuses of a repository, read anew with one request, None where it has
+        none. GitHub's GraphQL type of an issue status has no number, so the request asks for none and an issue
+        status that was read holds none."""
         owner, _, name = repo.partition("/")
-        try:
-            data = self.asked(STATUSES, {"owner": owner, "name": name})
-        except Refusal as refusal:
-            if "databaseId" not in refusal.answer:
-                raise
-            data = self.asked(STATUSES.replace(" databaseId", ""), {"owner": owner, "name": name})
+        data = self.asked(STATUSES, {"owner": owner, "name": name})
         with reading():
             nodes = ((data["repository"] or {}).get("planningStatuses") or {}).get("nodes") or []
-            found = tuple(Status(str(node["id"]), node.get("databaseId"), str(node["name"]), str((node.get("category") or {}).get("key") or "")) for node in nodes)
+            found = tuple(Status(str(node["id"]), None, str(node["name"]), str((node.get("category") or {}).get("key") or "")) for node in nodes)
         self.lists[repo] = self.anew[repo] = found or None
         return found or None
 
@@ -358,18 +356,20 @@ class GitHub:
         return dict(self.anew)
 
     def status_id(self, repo: str, status: Mapping[str, object]) -> str | None:
-        """The node id of the issue status that the answer for an issue of the repository names: by its number
-        where the answer names one, and by its name where the answer names no number or the list holds none. The
-        list is read where the repository is new, and once more for each issue status that it lacks; None for
-        one that it lacks still."""
-        number = status.get("id")
-        named = (repo, number, status.get("name"))
+        """Rule 813: the node id of the issue status that the answer for an issue of the repository names, found
+        by its name, which is all that the answer and the list of the repository share: the answer names a number
+        of GitHub's REST API beside it, and the list a node id. The list is read where the repository is new, and
+        once more for each issue status that it lacks, as one renamed since it was read; None for one that it
+        lacks still. Until the list is read again, a new issue status that took the name of a renamed one is
+        taken for that one."""
+        name = status.get("name")
+        named = (repo, name)
         fresh = repo not in self.lists
         if fresh:
             self.statuses(repo)
         while True:
             for one in self.lists[repo] or ():
-                if (number is not None and number in (one.number, one.id)) or ((number is None or one.number is None) and status.get("name") == one.name):
+                if one.name == name:
                     return one.id
             if fresh or named in self.lacked:
                 self.lacked.add(named)
