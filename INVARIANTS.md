@@ -850,20 +850,19 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   DELETE on it, for any connection; a step is the entries that share its `step_id`, the largest so far plus one;
   `begin` writes the first entry and `note` each next one, which repeats what the last one held but for what it is
   given; and what became of a step is read from its last entry, a step being open while that says neither `done` nor
-  `failed`. Since no entry ever leaves the log, it takes no text whole: its writer gives the number of lines and the
-  digest, and a text given as the value of the sync attribute `text` is refused. Writes of several tables that must
-  hold together, as the entry that says a step is done and the pair it leaves, are made inside one `Db.transaction()`,
-  of which every writing method called inside is a part. One sync run goes at a time on a machine (rule 678), through
-  `syncdb.lock`, an `fcntl` lock on `lock`, which holds nothing and which the thread that holds it takes again; a
-  command that only reads takes no lock and reads what was committed, also while a sync run has a transaction open.
-  The issue statuses of each repository are kept as they were last listed, with id, number, name and category (rule
-  679), and a sync config stays bound, in `config_statuses`, to the id that the name of a status had when it was first
-  read: at registration for the repository it names, and through `bind` for another one when a sync run first meets
-  it, which never replaces a binding that exists. A registered sync config never changes (rule 627): `register`
-  refuses a name that exists, retired or not, and writes the file before the row, inside the row's transaction, so
-  that a stop leaves no row without its file, and `config` refuses a sync config whose file is gone or no longer has
-  the digest it was registered with.
-||||||| d85d441
+  `failed`. Since no entry ever leaves the log, it holds no text: `begin` and `note` keep a value of the sync
+  attribute `text` as the number of its lines and its digest, as `syncvalues.described` gives them. Writes of several
+  tables that must hold together, as the entry that says a step is done and the pair it leaves, are made inside one
+  `Db.transaction()`, of which every writing method called inside is a part. One sync run goes at a time on a machine
+  (rule 678), through `syncdb.lock`, an `fcntl` lock on `lock`, which holds nothing and which the thread that holds it
+  takes again; a command that only reads takes no lock and reads what was committed, also while a sync run has a
+  transaction open. The issue statuses of each repository are kept as they were last listed, with id, number, name and
+  category (rule 679), and a sync config stays bound, in `config_statuses`, to the id that the name of a status had
+  when it was first read: at registration for the repository it names, and through `bind` for another one when a sync
+  run first meets it, which never replaces a binding that exists. A registered sync config never changes (rule 627):
+  `register` refuses a name that exists, retired or not, and writes the file before the row, inside the row's
+  transaction, so that a stop leaves no row without its file, and `config` refuses a sync config whose file is gone or
+  no longer has the digest it was registered with. ||||||| d85d441
 
 ## `coduck upgrade`
 

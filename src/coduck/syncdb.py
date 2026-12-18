@@ -7,7 +7,8 @@ sync run holds at a time, and the folder of open items of each sync config, open
 sync run. The module brings the database to a newer format itself when it opens it. It runs no git and no gh.
 
 The database keeps a value as JSON, a set as a sorted list and a sync base as its two halves, and gives the labels
-and the assignees back as sets. A time is one that common.now gives."""
+and the assignees back as sets. Of a text the sync log keeps the number of lines and the digest alone. A time is one
+that common.now gives."""
 
 from __future__ import annotations
 
@@ -22,7 +23,7 @@ from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
 
-from coduck import common, syncconfig
+from coduck import common, syncconfig, syncvalues
 from coduck.syncconfig import Config
 from coduck.syncplan import Cached, Remote, Step
 from coduck.syncvalues import Base, Status
@@ -37,8 +38,6 @@ TIMEOUT = 30.0
 # What an entry of the sync log says of its step. A step whose last entry says one of ENDED is no open step.
 RESULTS = ("begun", "answered", "done", "failed")
 ENDED = ("done", "failed")
-# The sync attributes whose value is a set.
-SETS = ("labels", "assignees")
 # The steps of the schema: the statements that bring a database of the format a step stands at to the next format.
 # A change to what the database holds is a new step here, with a new FORMAT.
 STEPS: tuple[tuple[str, ...], ...] = (
@@ -124,19 +123,22 @@ def kept(value: object) -> object:
 def given(attribute: str | None, value: object) -> object:
     """A value as it was given to the database, from the form the database kept it in: the labels and the assignees
     as a set again."""
-    return frozenset(value) if attribute in SETS and isinstance(value, list) else value
+    return frozenset(value) if attribute in syncvalues.SETS and isinstance(value, list) else value
 
 
 def logged(attribute: str | None, value: object) -> str:
-    """Rule 677: the value of a sync attribute before or after a step, as the sync log keeps it. Of a text the log
-    keeps the number of lines and the digest, which its writer gives, as syncvalues.described makes them: a text
-    given whole is refused, alone or as one of the values of a create, since no entry ever leaves the log."""
+    """Rule 677: the value of a sync attribute before or after a step, as the sync log keeps it. A text is kept as
+    the number of its lines and its digest, as syncvalues.described gives them, alone or as one of the values of a
+    create, since no entry ever leaves the log; every other value is kept as the database keeps any."""
+    return json.dumps(without_texts(attribute, value))
+
+
+def without_texts(attribute: str | None, value: object) -> object:
     if attribute == "text" and isinstance(value, str):
-        raise ValueError("the sync log keeps the number of lines and the digest of a text, never the text")
+        return syncvalues.described(attribute, value)
     if isinstance(value, Mapping):
-        for key, one in value.items():
-            logged(str(key), one)
-    return json.dumps(kept(value))
+        return {str(key): without_texts(str(key), one) for key, one in value.items()}
+    return kept(value)
 
 
 def result_of(result: str) -> str:

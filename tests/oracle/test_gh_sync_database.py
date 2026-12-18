@@ -25,7 +25,7 @@ import pytest
 
 import repositoryfixtures as rp
 import statefixtures as sf
-from coduck import cli, common, git, syncconfig, syncdb
+from coduck import cli, common, git, syncconfig, syncdb, syncvalues
 from coduck.syncplan import Cached, Remote, Step
 from coduck.syncvalues import Base, Status
 
@@ -121,6 +121,11 @@ def config_of(store: str = "coduck", repo: str | None = "acme/work", create_repo
 def digest_of(raw: bytes) -> str:
     """The digest that a sync config is known by: the SHA-256 of the bytes of its file as registered, in hex."""
     return hashlib.sha256(raw).hexdigest()
+
+
+def lines_and_digest(text: str) -> dict:
+    """A text as the sync log keeps it and as the output with -j gives it: the number of its lines and its SHA-256."""
+    return {"lines": text.count("\n") + 1, "digest": hashlib.sha256(text.encode()).hexdigest()}
 
 
 def entry(seq: int, step_id: int, result: str, **fields: object) -> dict:
@@ -485,25 +490,29 @@ def test_the_log_of_a_sync_config_is_read_from_a_time_on(isolated, clock):
         db.log("work", "yesterday")
 
 
-def test_the_sync_log_takes_no_text_whole(isolated, clock):
-    """The sync log keeps of a text its number of lines and its digest, which its writer gives: an entry whose
-    value of the sync attribute text is the text itself is refused, alone or among the values of a create, when the
-    step begins and when a later entry gives the value after, and nothing is written."""
+def test_the_sync_log_keeps_of_a_text_the_number_of_its_lines_and_its_digest(isolated, clock):
+    """No entry ever leaves the sync log, so it holds no text: the value of the sync attribute text, before or after
+    a step, alone or among the values of a create, and the value after that a later entry gives, is kept as the
+    number of its lines and the SHA-256 of it, the form in which the output with -j gives a text. A value given in
+    that form already is kept as it is, and no file of the database holds a word of the texts."""
     db = syncdb.Db()
-    described = {"lines": 2, "digest": "ab" * 32}
-    step = db.begin(8, "work", DIGEST, Step("write-github", "12-fix-x", "acme/work#41", "text", described, described | {"lines": 3}, None, None), "ada")
+    old, new = "One.\nTwo.", "One.\nTwo.\nThree, which no log may hold."
+    write = db.begin(8, "work", DIGEST, Step("write-github", "12-fix-x", "acme/work#41", "text", old, new, None, None), "ada")
+    db.begin(8, "work", DIGEST, Step("create-github", "13-add-y", None, None, None, {"title": "Add y", "text": new}, "acme/work", None), "ada")
+    db.note(write, "done", after=old)
+    db.begin(8, "work", DIGEST, Step("write-local", "12-fix-x", "acme/work#41", "text", lines_and_digest(old), lines_and_digest(new), None, None), "ada")
+    kept = [(each["before"], each["after"]) for each in db.log("work")]
+    db.close()
 
-    for whole in (
-        Step("write-github", "12-fix-x", "acme/work#41", "text", described, "One.\nTwo.\nThree.", None, None),
-        Step("write-local", "12-fix-x", "acme/work#41", "text", "One.\nTwo.", described, None, None),
-        Step("create-github", "13-add-y", None, None, None, {"title": "Add y", "text": "One.\nTwo."}, "acme/work", None),
-    ):
-        with pytest.raises(ValueError, match="the sync log keeps the number of lines and the digest of a text, never the text"):
-            db.begin(8, "work", DIGEST, whole, "ada")
-    with pytest.raises(ValueError, match="never the text"):
-        db.note(step, "done", after="One.\nTwo.\nThree.")
-
-    assert [(each["before"], each["after"]) for each in db.log("work")] == [(described, described | {"lines": 3})]
+    assert (lines_and_digest(old)["lines"], lines_and_digest(new)["lines"]) == (2, 3)
+    assert kept == [
+        (lines_and_digest(old), lines_and_digest(new)),
+        (None, {"title": "Add y", "text": lines_and_digest(new)}),
+        (lines_and_digest(old), lines_and_digest(old)),
+        (lines_and_digest(old), lines_and_digest(new)),
+    ]
+    assert [syncvalues.described("text", text) for text in (old, new)] == [lines_and_digest(old), lines_and_digest(new)]
+    assert [path.name for path in syncdb.home().iterdir() if path.is_file() and b"no log may hold" in path.read_bytes()] == []
 
 
 def test_an_entry_and_what_the_pairs_cache_holds_are_committed_together(isolated, clock):
