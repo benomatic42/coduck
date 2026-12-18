@@ -199,17 +199,6 @@ def test_new_refuses_a_name_that_is_taken_also_by_a_retired_sync_config(sync, is
     assert (sorted(registered()), kept_files(), len(sync.github.requests())) == (["work"], ["work.toml"], asked)
 
 
-def test_new_refuses_a_sync_config_rooted_in_a_project(sync, isolated, tmp_path):
-    """This version syncs products alone: a project sync is refused before either side is read."""
-    gs.seeded(isolated, products={PRODUCT: sf.product("Work")})
-    project = sync.written("rewrite", 'format = 1\n\n[project.coduck]\nproject = "12-parser-rewrite"\n\n[project.github]\nproject = "orgs/acme/projects/7"\ncreate_in = "acme/work"\n')
-
-    refused = sync.run(tmp_path, "gh", "sync", "new", "rewrite", project)
-
-    assert sf.outcome(refused) == (1, "", "coduck: the sync config is rooted in a project, and this version of the GitHub sync syncs products alone\n")
-    assert (registered(), kept_files(), sync.github.requests()) == ({}, [], [])
-
-
 def test_new_runs_gh_and_refuses_without_it_before_anything_else(sync, isolated, tmp_path):
     """Rule 549 for new: on a PATH of git alone it is refused in the words that name gh, before the screen names,
     which are equal here, and before the state folder is made, while a usage error of its own comes first."""

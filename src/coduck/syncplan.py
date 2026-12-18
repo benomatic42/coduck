@@ -488,18 +488,25 @@ def merge_steps(world: World, reading: Reading, found: Sets) -> tuple[tuple[Step
     return tuple(steps), items
 
 
+def archived_from(config: Config, pair: Cached, path: str) -> str | None:
+    """The path that the pairs cache keeps for a file as the one it had outside the archive, once the file of the
+    pair is at the path given: none for a file that is out of the archive; for one in it the path the pair held
+    already, and else the path the pair was under, where that is outside the archive, since the user moved the
+    file from there."""
+    if not syncconfig.in_archive(config, Path(path)):
+        return None
+    return pair.archived_from or (None if syncconfig.in_archive(config, Path(pair.local)) else pair.local)
+
+
 def path_had(world: World, reading: Reading, key: str) -> str | None:
     """The path that a file in the archive had before it was moved there, as the pairs cache holds it; for a file
     that the plan finds renamed into the archive, the path the pairs cache holds its pair under. None where the
     pairs cache holds none."""
     known = reading.known.get(key)
     if known is not None:
-        return known.archived_from
+        return archived_from(world.config, known, key)
     old = next((old for old, new in reading.renamed.items() if new == key), None)
-    if old is None:
-        return None
-    held = next(pair.archived_from for pair in world.cached if pair.local == old)
-    return held or (None if syncconfig.in_archive(world.config, Path(old)) else old)
+    return None if old is None else archived_from(world.config, next(pair for pair in world.cached if pair.local == old), key)
 
 
 def membership(world: World, reading: Reading, found: Sets) -> dict[str, Merged]:
@@ -629,7 +636,6 @@ def pair_steps(world: World, local: str) -> tuple[Step, ...]:
 
 
 # The parts of this module that are yet to come, each where it will stand.
-# The GitHub sync: the membership of the project of a project sync.
 # The GitHub sync: the sets of comments of a mirrored thread.
 
 
@@ -660,8 +666,12 @@ def recovery(entries: Sequence[dict], twin_now: str | None, item_now: bool | Non
     issue on GitHub now, None for none: `commit` where there is one, and else `create`.
 
     A sync attribute to write, `write-github` and `write-local`: `remerge`, since both sides are read and merged
-    again, and the sync base moves where both hold the value. Any other step is `done` here; `item_now` is read by
-    the steps of a project."""
+    again, and the sync base moves where both hold the value.
+
+    A step of the project of a project sync, `put-in`, `take-out` and `move` (rule 776), for which `item_now` says
+    whether the issue is in the project now on the side the step writes, the twin as an item of the GitHub Project,
+    the local issue on the board, or the file out of the archive: `done` where that is as the first entry of the
+    step says it is to be, and else `redo`, which takes the step. Any other step is `done` here."""
     first, last = entries[0], entries[-1]
     if last["result"] in ENDED:
         return "done"
@@ -674,6 +684,8 @@ def recovery(entries: Sequence[dict], twin_now: str | None, item_now: bool | Non
         return "await" if now - common.seconds(first["at"]) < doubt else "create"
     if first["step"] == "create-local":
         return "create" if twin_now is None else "commit"
+    if first["step"] in MEMBERSHIP:
+        return "done" if item_now is not None and item_now == bool(first["after"]) else "redo"
     return "remerge" if first["step"] in ("write-github", "write-local") else "done"
 
 
@@ -720,8 +732,11 @@ def report_json(name: str, run: int, status: int, entries: Sequence[dict], plan:
     """Rules 734 and 751: the report of a sync run, the document of coduck gh sync run -j where the sync run wrote,
     made from the entries of the sync log that the sync run wrote: what became of each step is read from its last
     entry, a value is as the log keeps it, a text as the number of its lines and its digest, and a step that failed
-    or stayed open is a failure. The plan gives what the log does not hold: the files that are no issue files, the
-    open items the sync run left, and how many creates it leaves for a later one."""
+    or stayed open is a failure. A step that put an issue into the project of a project sync or took it out is
+    among what was written, with the sync attribute projects: to GitHub where its entry holds the login it was
+    made under, as every write to GitHub does, and else locally, a file that was moved by its new path. The plan
+    gives what the log does not hold: the files that are no issue files, the open items the sync run left, and how
+    many creates it leaves for a later one."""
     done: dict[str, list[dict]] = {}
     failed: list[dict] = []
     for step in steps_logged(entries):
@@ -736,13 +751,15 @@ def report_json(name: str, run: int, status: int, entries: Sequence[dict], plan:
 
     pair = {"local": "local", "github": "github"}
     written = pair | {"attribute": "attribute", "from": "before", "to": "after"}
+    members = sorted((entry for word in MEMBERSHIP for entry in done.get(word, ())), key=lambda entry: entry["step_id"])
+    put = {to_github: [{field: entry[column] for field, column in written.items()} for entry in members if (entry["login"] is not None) == to_github] for to_github in (True, False)}
     return {
         "format": DOCUMENT,
         "config": name,
         "run": run,
         "status": status,
-        "pushed": listed("write-github", **written),
-        "pulled": listed("write-local", **written),
+        "pushed": [*listed("write-github", **written), *put[True]],
+        "pulled": [*listed("write-local", **written), *put[False]],
         "created": {"local": listed("create-local", **pair, where="where"), "github": listed("create-github", **pair, where="where")},
         "posted": [],
         "received": [],
@@ -772,6 +789,8 @@ def value_words(attribute: str | None, value: object, names: Mapping[str, str]) 
     and an issue status by its name where `names` holds its id."""
     if isinstance(value, Mapping) and "lines" in value:
         return f"{value['lines']} line{'' if value['lines'] == 1 else 's'}"
+    if isinstance(value, bool):
+        return "in" if value else "out"
     if isinstance(value, list):
         return ", ".join(str(one) for one in value) or "none"
     if value is None:
@@ -798,6 +817,9 @@ STEP_WORDS = {
     "create-local": "create locally",
     "write-github": "write to GitHub",
     "write-local": "write locally",
+    "put-in": "put into",
+    "take-out": "take out of",
+    "move": "move to",
 }
 
 
@@ -815,6 +837,8 @@ def step_words(step: Mapping[str, object], names: Mapping[str, str]) -> str:
         said = [STEP_WORDS[word], f"from {step['from']} to {step['to']}", str(github)]
     elif word == "drop":
         said.append(f"({step['to']})")
+    elif word in MEMBERSHIP:
+        said = [f"{STEP_WORDS[word]} {step['where']}", *said[1:]]
     return "  ".join(said)
 
 

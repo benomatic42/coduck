@@ -30,7 +30,7 @@ FORMAT = 1
 ATTRIBUTES = ("title", "text", "state", "labels", "assignees", "milestone", "projects", "comments")
 # The sync attributes a sync config can hold an attribute value mapping of.
 MAPPED = ("state", "labels", "assignees", "milestone")
-BUILT: frozenset[str] = frozenset({"title", "text", "state", "labels"})
+BUILT: frozenset[str] = frozenset({"title", "text", "state", "labels", "projects"})
 POLL_INTERVAL = 300
 LEAST_POLL_INTERVAL = 60
 TEXT_MERGES = ("auto", "confirm")
