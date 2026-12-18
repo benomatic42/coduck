@@ -186,9 +186,10 @@ page file or fixtures file an entry of its own.
 - `src/coduck/syncplan.py`: the plan of a sync run of the GitHub sync, as functions of values: the pairs read from
   the twin fields and the pairs cache (`read_pairs`, a `Reading`), the five sets of a sync config (`sets`), the
   steps of a sync run in their order with the cap on creates (`plan`, of a `World`, and `pair_steps` for one pair
-  merged anew), what finishing an open step of the sync log does (`recovery`), the membership of the project of a
-  project sync, the sets of comments of a mirrored thread, and the JSON of a plan, of a report and of the open items
-  (`plan_json`, `report_json`, `status_json`). It is pure as the two before it are, which it may import.
+  merged anew, with `merges`, the merge of each of its sync attributes), what finishing an open step of the sync log
+  does (`recovery`), the membership of the project of a project sync, the sets of comments of a mirrored thread, and
+  the JSON of a plan, of a report and of the open items (`plan_json`, `report_json`, `status_json`). It is pure as
+  the two before it are, which it may import.
 - `src/coduck/syncdb.py`: what the GitHub sync keeps on a machine, in `gh-sync/` of the state folder (`home`),
   outside every state repository: the database `sync.db` (`Db`, sqlite3, which raises its own schema), with the
   registered sync configs, the pairs cache, the issues read on GitHub, the issue statuses, the sync log, which only
@@ -482,7 +483,8 @@ What each fixtures file holds, and what a test must do so that it does not fail 
   the tables of the pure modules of the GitHub sync, which their tests read with no repository, no database and no
   GitHub: sync configs that are taken and refused, with the words of each refusal; attribute value mappings and
   the values they map; the merges of one sync attribute of one pair; and the readings of the pairs from twin
-  fields and a pairs cache.
+  fields and a pairs cache, beside which `tests/syncpaircases.py` holds what the tests of the plan share: a sync
+  config, local issues, issues on GitHub and a World, each made by hand.
 - `tests/herdrfixtures.py` is the stand-in for herdr in the same form (rule 546), the only herdr a test runs: an
   executable `herdr` in a folder of the test that notes each start with its arguments and what it read on standard
   input, answers `pane list`, `agent list`, `tab create`, `agent start`, `agent prompt` and the reports of a pane's or a
