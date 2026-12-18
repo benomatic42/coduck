@@ -18,6 +18,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -42,6 +43,11 @@ CREATE = Step("create-github", "13-add-y", None, None, None, {"title": "Add y", 
 BACKLOG = Status("S_1", 1, "Backlog", "backlog")
 TODO = Status("S_3", 3, "Todo", "todo")
 DONE = Status("S_6", 6, "Done", "done")
+# One name with its accented letter in the two forms Unicode has for it, as one character and as a letter with a
+# combining accent, and in capitals.
+COMPOSED = "caf\N{LATIN SMALL LETTER E WITH ACUTE}"
+DECOMPOSED = "cafe\N{COMBINING ACUTE ACCENT}"
+CAPITALS = "CAF\N{LATIN CAPITAL LETTER E WITH ACUTE}"
 # The tables of the database in format 1.
 TABLES = ["config_statuses", "configs", "failures", "github_issues", "items", "log", "open_items", "pairs", "reads", "repositories", "runs", "statuses", "waiting"]
 # What holds the lock of a sync run with a transaction open, then commits it, then lets the lock go, each when a line
@@ -368,25 +374,29 @@ def test_a_file_that_is_no_database_is_refused_and_left_as_it_was(isolated):
 # Rule 677: the sync log only grows, and what became of a step is read from its last entry.
 
 
-def test_no_entry_of_the_sync_log_is_changed_or_removed(isolated, clock):
-    """An UPDATE and a DELETE on the log fail, for the database's own connection and for any other, whatever rows
-    they name, and the log holds what it held."""
+def test_no_entry_of_the_sync_log_is_changed_removed_or_replaced(isolated, clock):
+    """An UPDATE and a DELETE on the log fail, and so does an INSERT that would take the place of an entry, for the
+    database's own connection and for any other, whatever rows they name, and the log holds what it held. An entry
+    is still added after them."""
     db = syncdb.Db()
     step = db.begin(8, "work", DIGEST, WRITE, "ada")
     db.note(step, "done")
     held = db.log("work")
     other = sqlite3.connect(db.path, isolation_level=None)
     refusals = []
+    in_place_of = "INTO log (seq, at, config, digest, step_id, step, before, after, result) VALUES ({seq}, 'later', 'work', 'none', 1, 'write-github', 'null', 'null', 'failed')"
+    statements = ("UPDATE log SET result = 'failed'", "UPDATE log SET answer = 'x' WHERE seq = 1", "DELETE FROM log", "DELETE FROM log WHERE seq = 2", "INSERT OR REPLACE " + in_place_of.format(seq=1), "REPLACE " + in_place_of.format(seq=2))
 
-    for statement in ("UPDATE log SET result = 'failed'", "UPDATE log SET answer = 'x' WHERE seq = 1", "DELETE FROM log", "DELETE FROM log WHERE seq = 2"):
+    for statement in statements:
         for connection in (db.connection, other):
             with pytest.raises(sqlite3.DatabaseError) as refused:
                 connection.execute(statement)
             refusals.append(str(refused.value))
     other.close()
 
-    assert refusals == ["the sync log only grows: no entry is changed"] * 4 + ["the sync log only grows: no entry is removed"] * 4
+    assert refusals == [f"the sync log only grows: no entry is {word}" for word in ("changed", "removed", "replaced") for _ in range(4)]
     assert db.log("work") == held == [entry(1, 1, "begun"), entry(2, 1, "done")]
+    assert (db.begin(8, "work", DIGEST, WRITE, "ada"), [each["seq"] for each in db.log("work")]) == (2, [1, 2, 3])
 
 
 def test_a_step_is_its_first_entry_and_the_entries_noted_after_it(isolated, clock):
@@ -394,7 +404,9 @@ def test_a_step_is_its_first_entry_and_the_entries_noted_after_it(isolated, cloc
     the sync config by its name and its digest, the step, the local issue and its twin, the sync attribute with its
     value before and after, where it creates, the login, and that it has begun. note writes each next entry, which
     holds what the last one held but for what the call gives: what it says of the step, the answer, the value
-    after, the local issue, the twin, the sync run and the login. A set is kept as a sorted list."""
+    after, the local issue, the twin, the sync run and the login. A set is kept as a sorted list. A value after of
+    None is a value, as where no milestone is left: the entry holds it, while a note that gives no value after keeps
+    the one of the entry before."""
     db = syncdb.Db()
     write = db.begin(8, "work", DIGEST, WRITE, "ada")
     create = db.begin(8, "work", DIGEST, CREATE, "ada")
@@ -403,15 +415,22 @@ def test_a_step_is_its_first_entry_and_the_entries_noted_after_it(isolated, cloc
     db.note(write, "failed", "HTTP 422: Validation Failed")
     clock.now = T2
     db.note(create, "done", after={"title": "Add y", "labels": frozenset({"api"})}, run=9, login="grace", local="13-add-y-too")
+    milestone = db.begin(9, "work", DIGEST, Step("write-github", "12-fix-x", "acme/work#41", "milestone", None, "v1", None, None), "ada")
+    db.note(milestone, "answered")
+    db.note(milestone, "done", after=None)
     created = {"step": "create-github", "local": "13-add-y", "github": None, "attribute": None, "before": None, "after": {"title": "Add y", "labels": ["api", "bug"]}, "where": "acme/work"}
+    planned = {"at": T2, "run": 9, "attribute": "milestone", "before": None, "after": "v1"}
 
-    assert (write, create) == (1, 2)
+    assert (write, create, milestone) == (1, 2, 3)
     assert db.log("work") == [
         entry(1, 1, "begun"),
         entry(2, 2, "begun", **created),
         entry(3, 2, "answered", **created | {"at": T1, "github": "acme/work#57"}),
         entry(4, 1, "failed", at=T1, answer="HTTP 422: Validation Failed"),
         entry(5, 2, "done", **created | {"at": T2, "github": "acme/work#57", "local": "13-add-y-too", "after": {"title": "Add y", "labels": ["api"]}, "run": 9, "login": "grace"}),
+        entry(6, 3, "begun", **planned),
+        entry(7, 3, "answered", **planned),
+        entry(8, 3, "done", **planned | {"after": None}),
     ]
 
 
@@ -426,29 +445,58 @@ def test_a_step_that_changes_neither_side_is_one_entry_that_says_done(isolated, 
 def test_what_became_of_a_step_is_read_from_its_last_entry(isolated, clock):
     """An open step is one whose last entry says neither done nor failed. open_steps gives each open step with its
     entries in their order, the steps in the order they began, for one sync config or for all of them; a step that
-    was answered is open still, and one that is done or failed is not, whatever its earlier entries say."""
+    was answered is open still, and one that is done or failed is not. The last entry alone counts: a step with an
+    entry that says failed or done is open where a later entry says answered or begun, and is given with all its
+    entries, and a step whose last entry says done is not open, whatever its earlier entries say."""
     db = syncdb.Db()
     begun = db.begin(8, "work", DIGEST, WRITE, "ada")
     answered = db.begin(8, "work", DIGEST, CREATE, "ada")
     done = db.begin(8, "work", DIGEST, WRITE, "ada")
     failed = db.begin(8, "work", DIGEST, WRITE, "ada")
     other = db.begin(3, "notes", DIGEST, WRITE, "ada")
+    tried = db.begin(8, "work", DIGEST, WRITE, "ada")
+    taken = db.begin(8, "work", DIGEST, WRITE, "ada")
     db.note(answered, "answered", github="acme/work#57")
     db.note(done, "answered")
     db.note(done, "done")
     db.note(failed, "failed", "HTTP 422")
+    db.note(tried, "failed", "HTTP 502")
+    db.note(tried, "answered")
+    db.note(taken, "done")
+    db.note(taken, "begun")
+    again = [(tried, ["begun", "failed", "answered"]), (taken, ["begun", "done", "begun"])]
 
-    assert results(db.open_steps("work")) == [(begun, ["begun"]), (answered, ["begun", "answered"])]
+    assert results(db.open_steps("work")) == [(begun, ["begun"]), (answered, ["begun", "answered"]), *again]
     assert results(db.open_steps("notes")) == [(other, ["begun"])]
-    assert results(db.open_steps(None)) == [(begun, ["begun"]), (answered, ["begun", "answered"]), (other, ["begun"])]
+    assert results(db.open_steps(None)) == [(begun, ["begun"]), (answered, ["begun", "answered"]), (other, ["begun"]), *again]
     assert results(db.open_steps("gone")) == []
     assert db.open_steps("work")[1] == [each for each in db.log("work") if each["step_id"] == answered]
+    assert db.open_steps("work")[2] == [each for each in db.log("work") if each["step_id"] == tried]
 
     db.note(begun, "done")
     db.note(answered, "failed", "gh: no answer")
     db.note(other, "answered")
+    db.note(tried, "done")
 
-    assert results(db.open_steps(None)) == [(other, ["begun", "answered"])]
+    assert results(db.open_steps(None)) == [(other, ["begun", "answered"]), (taken, ["begun", "done", "begun"])]
+
+
+def test_an_entry_says_of_its_step_one_of_four_words(isolated, clock):
+    """What an entry says of its step is begun, answered, done or failed. Any other word, which would leave the step
+    open for good, is refused for a first entry and for a next one, and the log holds no entry more."""
+    db = syncdb.Db()
+    step = db.begin(8, "work", DIGEST, WRITE, "ada")
+    refusals = []
+
+    for write in (lambda: db.begin(8, "work", DIGEST, WRITE, "ada", result="ok"), lambda: db.note(step, "Done"), lambda: db.note(step, "")):
+        with pytest.raises(ValueError) as refused:
+            write()
+        refusals.append(str(refused.value))
+
+    assert refusals == [f"an entry of the sync log says of its step one of begun, answered, done, failed, not {word!r}" for word in ("ok", "Done", "")]
+    assert db.log(None) == [entry(1, step, "begun")]
+    assert not db.connection.in_transaction
+    assert db.begin(8, "work", DIGEST, WRITE, "ada") == 2
 
 
 def test_the_id_of_a_step_is_the_largest_so_far_plus_one(isolated, clock):
@@ -659,30 +707,51 @@ def test_a_sync_config_stays_bound_to_the_id_that_the_name_of_a_status_had_when_
     assert (db.bound("plain", "acme/plain"), db.bound("gone", "acme/work")) == (None, None)
 
 
-def test_the_statuses_of_a_repository_are_read_again_where_a_write_by_id_is_refused_or_a_read_shows_one_the_list_lacks(isolated, tmp_path):
-    """The database holds the list of a repository as it was first read, at the registration. A sync run that reads
-    an issue in a status which that list lacks lists the statuses of the repository again and keeps the new list,
-    with the status that the old one lacked; and so does one whose write of a status by its id GitHub refuses."""
+def test_the_statuses_of_a_repository_are_read_again_where_a_read_shows_one_the_list_lacks(isolated, tmp_path):
+    """The database holds the list of a repository as it was last read, at the registration: Backlog and Todo. A
+    sync run that reads an issue in the status Blocked, which that list lacks, lists the statuses of the repository
+    again and keeps the new list, with Blocked. What stands in for GitHub holds the repository acme/work with the
+    statuses Backlog, Todo and Blocked, and in it an issue of the sync set in the status Blocked."""
     sync = gs.started(tmp_path)
-    store = gs.seeded(isolated, {"1-fold-accents": sf.issue("Fold accents", product=gs.PRODUCT, state="todo")})
-    sync.github.repo(gs.REPO)
+    store = gs.seeded(isolated, {})
+    sync.github.repo(gs.REPO, statuses=("Backlog", "Todo"))
     sync.registered("work", gs.coduck_config())
-    first = syncdb.Db().statuses(gs.REPO) or ()
+    first = syncdb.Db().statuses(gs.REPO)
     blocked = sync.github.add_status(gs.REPO, "Blocked", "planned")
     sync.github.issue(gs.REPO, "Search is slow", status="Blocked")
 
-    read = sync.run(tmp_path, "gh", "sync", "run", "-y", "work")
-    second = syncdb.Db().statuses(gs.REPO) or ()
-    waiting = sync.github.add_status(gs.REPO, "Waiting", "planned")
-    sf.hand_commit(store, {"issues/1-fold-accents.md": sf.issue("Fold accents", product=gs.PRODUCT, state="in progress", twin=f"{gs.REPO}#2")}, when=None)
-    sync.github.refuse("set-status", 422, "Could not resolve to a node with the global id of the issue status")
-    refused = sync.run(tmp_path, "gh", "sync", "run", "-y", "work")
-    third = syncdb.Db().statuses(gs.REPO) or ()
+    ran = sync.run(tmp_path, "gh", "sync", "run", "-y", "work")
 
-    assert (read.status, refused.status) == (0, 3), read.err + refused.err
-    assert ([one.name for one in first], [one for one in second if one not in first]) == (list(syncvalues.STATUSES), [Status(blocked, 9, "Blocked", "planned")])
-    assert [one for one in third if one not in second] == [Status(waiting, 10, "Waiting", "planned")]
-    assert "state: inbox\n" in sf.file_at(store, "issues/2-search-is-slow.md")
+    assert ran.status == 0, ran.err
+    assert first == (Status("S_2", 2, "Backlog", "backlog"), Status("S_3", 3, "Todo", "planned"))
+    assert syncdb.Db().statuses(gs.REPO) == (*first, Status(blocked, 4, "Blocked", "planned"))
+    assert "state: inbox\n" in sf.file_at(store, "issues/1-search-is-slow.md")
+
+
+def test_the_statuses_of_a_repository_are_read_again_where_a_write_by_id_is_refused(isolated, tmp_path):
+    """A sync config knows Todo by the id it had when the list was first read, S_3. Where the repository has lost
+    that status since, GitHub refuses the write of it by its id, and the sync run then lists the statuses of the
+    repository again and keeps the new list, without Todo. What stands in for GitHub holds the repository acme/work,
+    which has the status Backlog alone by then and refuses a write of S_3, and the twin in Backlog; the local issue
+    took the state todo after the sync base."""
+    sync = gs.started(tmp_path)
+    sync.github.repo(gs.REPO, statuses=("Backlog", "Todo"))
+    twin = sync.github.issue(gs.REPO, "Fold accents")
+    store = gs.seeded(isolated, {"1-fold-accents": sf.issue("Fold accents", product=gs.PRODUCT, state="inbox", twin=twin)})
+    sync.registered("work", gs.coduck_config())
+    paired = sync.run(tmp_path, "gh", "sync", "run", "-y", "work")
+    bound = syncdb.Db().bound("work", gs.REPO)
+    with sync.github.changing() as hub:
+        hub["repos"][gs.REPO]["statuses"] = [one for one in hub["repos"][gs.REPO]["statuses"] if one["name"] != "Todo"]
+    sf.hand_commit(store, {"issues/1-fold-accents.md": sf.issue("Fold accents", product=gs.PRODUCT, state="todo", twin=twin)}, when=None)
+
+    refused = sync.run(tmp_path, "gh", "sync", "run", "-y", "work")
+
+    assert (paired.status, refused.status) == (0, 3), paired.err + refused.err
+    assert bound == {"Backlog": "S_2", "Todo": "S_3"}
+    assert [(one.op, one.body["variables"]["status"]) for one in sync.github.requests() if one.op == "set-status"] == [("set-status", "S_3")]
+    assert syncdb.Db().statuses(gs.REPO) == (Status("S_2", 2, "Backlog", "backlog"),)
+    assert sync.github.state_of(twin)["status"] == "Backlog"
 
 
 # The registered sync configs.
@@ -691,8 +760,9 @@ def test_the_statuses_of_a_repository_are_read_again_where_a_write_by_id_is_refu
 def test_a_sync_config_is_registered_once_under_its_name_with_its_file_beside_the_database(isolated, clock):
     """Registering keeps the bytes given as configs/NAME.toml beside the database and a row with the digest of those
     bytes, the kind, the store with its key, the state repository, the time and the sync config it replaces. A name
-    that exists is refused, retired or not, in words that say what to do, and its file and its row stay as they
-    were. Retiring keeps the time it was first retired, and is refused for a name that is not registered."""
+    that exists is refused, before it is retired and after, in words that say what to do, and its file, its row and
+    what it bound stay as they were. Retiring keeps the time it was first retired, and is refused for a name that
+    is not registered."""
     db = syncdb.Db()
     files = syncdb.home() / "configs"
     db.register("work", RAW, config_of(), STORE, "default", None, {})
@@ -706,11 +776,16 @@ def test_a_sync_config_is_registered_once_under_its_name_with_its_file_beside_th
         db.retire(name)
         clock.now = T2
     db.retire("work")
+    for name in ("work", "notes"):
+        with pytest.raises(common.Refused) as refused:
+            db.register(name, b"a text for a retired name\n", config_of(), STORE, "default", None, {"Backlog": "S_1"})
+        again.append(str(refused.value))
     with pytest.raises(common.Refused) as unknown:
         db.retire("gone")
     row = {"name": "work", "digest": digest_of(RAW), "kind": "product", "store": "coduck", "store_key": STORE, "repository": "default", "registered": T0, "retired": T1, "replaces": None, "agreed": None}
 
-    assert again == [f"a sync config {name} is registered already, and a sync config never changes; coduck gh sync new -r {name} NAME FILE registers a file under a new name in its place" for name in ("work", "notes")]
+    assert again == [f"a sync config {name} is registered already, and a sync config never changes; coduck gh sync new -r {name} NAME FILE registers a file under a new name in its place" for name in ("work", "notes")] * 2
+    assert (db.bound("work", "acme/work"), db.bound("notes", "acme/work")) == (None, None)
     assert str(unknown.value) == "there is no sync config gone; coduck gh sync list lists them"
     assert db.configs() == [row | {"name": "notes", "digest": digest_of(RAW + b"# of files\n"), "store": "files", "store_key": FILES, "repository": None, "registered": T1, "retired": T2, "replaces": "work"}, row]
     assert sorted(path.name for path in files.iterdir()) == ["notes.toml", "work.toml"]
@@ -727,6 +802,30 @@ def test_a_name_that_is_no_name_of_a_file_is_not_registered(isolated, name):
     assert str(refused.value) == f"{name!r} is no name of a sync config: a name is one name of a file, without a slash or a control character and not starting with a dot"
     assert db.configs() == []
     assert not (syncdb.home() / "configs").exists()
+
+
+@pytest.mark.parametrize(("first", "second"), [("work", "Work"), ("Work", "WORK"), (COMPOSED, DECOMPOSED), (DECOMPOSED, CAPITALS)])
+def test_a_name_that_differs_from_a_registered_one_in_case_or_form_alone_is_not_registered(isolated, clock, first, second):
+    """A file system that ignores the case of a letter, or the form in which an accented one is written, as that of
+    macOS does, takes two such names for one file, so that the second registration would write over the sync config
+    of the first. It is refused on every machine alike, in words that name the registered one, also once that one
+    is retired, and the file and the row of the first stay as they were."""
+    db = syncdb.Db()
+    files = syncdb.home() / "configs"
+    db.register(first, RAW, config_of(), STORE, "default", None, {})
+    refusals = []
+
+    for _ in range(2):
+        with pytest.raises(common.Refused) as refused:
+            db.register(second, b"another text\n", config_of(), STORE, "default", None, {"Backlog": "S_1"})
+        refusals.append(str(refused.value))
+        db.retire(first)
+
+    assert refusals == [f"a sync config {first} is registered already, and {second} differs from it only in the case or the form of its letters, which a file system may take for one name; register the file under another name"] * 2
+    assert [(each["name"], each["digest"]) for each in db.configs()] == [(first, digest_of(RAW))]
+    assert [unicodedata.normalize("NFC", path.name) for path in files.iterdir()] == [unicodedata.normalize("NFC", f"{first}.toml")]
+    assert db.file_of(first).read_bytes() == RAW
+    assert db.bound(second, "acme/work") is None
 
 
 def test_a_stop_while_registering_leaves_no_row_without_its_file(isolated, clock):
