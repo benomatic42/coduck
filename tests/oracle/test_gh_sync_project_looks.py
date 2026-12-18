@@ -387,6 +387,11 @@ def team(choice: str, github: str = '["Mallard", "login-3"]', local: str = "team
     return BOTH_FILTER + f'{choice}\n\n[[sync.value_mappings.assignees]]\nlocal = "{local}"\ngithub = {github}\n'
 
 
+def release(github: str) -> str:
+    """The filter of both sides on the local milestone release, with the row that names its titles on GitHub."""
+    return BOTH_FILTER + f'milestone = ["release"]\n\n[[sync.value_mappings.milestone]]\nlocal = "release"\ngithub = {github}\n'
+
+
 # A sync config by what it adds to the smallest project sync, the queries of the lists that its look asks for, None
 # for the whole list, the places of a row of ten whose issues those lists hold, None for every item, and the places
 # of those that are in its sync set of GitHub.
@@ -416,6 +421,10 @@ LOOKS: list[tuple[str, str, list[str | None], tuple[int, ...] | None, tuple[int,
     ("a milestone", GITHUB_FILTER + 'milestone = ["1.9.0"]\n', ['milestone:"1.9.0"'], (6,), (6,)),
     ("one of two milestones and a label", PYTHON + 'milestone = ["2.0.0", "1.9.0"]\n', ['label:"Python" milestone:"2.0.0","1.9.0"'], (6,), (6,)),
     ("a milestone of both sides", BOTH_FILTER + 'milestone = ["1.9.0"]\n', ['milestone:"1.9.0"'], (6,), (6,)),
+    ("a milestone of both sides by its row", release('"1.9.0"'), ['milestone:"1.9.0"'], (6,), (6,)),
+    ("a milestone of both sides with two titles", release('["1.9.0", "2.0.0"]'), [None], None, (6,)),
+    ("milestones of both filters with one title in common", GITHUB_FILTER + 'milestone = ["2.0.0", "1.9.0"]\n\n' + BOTH_FILTER + 'milestone = ["1.9.0", "3.0.0"]\n', ['milestone:"1.9.0"'], (6,), (6,)),
+    ("milestones of both filters with no title in common", GITHUB_FILTER + 'milestone = ["1.9.0"]\n\n' + BOTH_FILTER + 'milestone = ["2.0.0"]\n', [None], None, ()),
     ("a milestone that holds a double quote", GITHUB_FILTER + "milestone = ['say \"hi\"', '1.9.0']\n", [None], None, (6,)),
     ("an author", GITHUB_FILTER + 'author = ["Teal"]\n', [None], None, (8,)),
     ("an author and a label", GITHUB_FILTER + 'labels = { any = ["docs"] }\nauthor = ["mallard", "Teal"]\n', ['label:"docs"'], (2, 3), ()),
@@ -438,7 +447,9 @@ def test_a_look_asks_for_the_items_its_filters_can_pass_and_plans_as_the_whole_l
     `assignee:` for each; the reviewer's name goes as the login it stands for; where both filters name assignees
     both are sent; a choice of any with a local name that stands for two logins is not sent, and of a choice of
     every such a name is left out; a milestone is one `milestone:` with every title, and is not sent where a title
-    holds a double quote; and an author is never sent, so that a sync config which names nothing else reads the
+    holds a double quote; a local milestone of the filter of both sides goes as the one title that its row names,
+    and is not sent where the row names two; where both filters name milestones the titles that both name are
+    sent, and no milestone where there is none; and an author is never sent, so that a sync config which names nothing else reads the
     whole list, and asks about no issue by its node id.
 
     The GitHub Project holds 250 items of which a few pass, and 40 where the look reads the whole list. The look
