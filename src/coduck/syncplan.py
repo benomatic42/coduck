@@ -48,7 +48,10 @@ the address its twin field names in `github` and in `before` and the address the
 `write-github` and `write-local` the local issue, the twin at the address it has now, the sync attribute, in `before`
 the value of the side written in its compared form, in `after` the value to write, and in `base` the sync base once
 the writes read back as sent. A create holds no values: the sync run takes them from the side it reads just before
-it creates."""
+it creates. The steps of the comments, rules 792 to 800, hold the local issue, the twin at the address it has now and
+the sync attribute `comments`, and no text: `post` the id of the message to post in `before`, `receive` the address
+of the comment to bring in in `before`, and `edit-message` the id of the message in `before` and the address of its
+comment in `after`."""
 
 from __future__ import annotations
 
@@ -56,8 +59,9 @@ import datetime
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Protocol
 
 from coduck import common, syncconfig, syncvalues
 from coduck.syncconfig import ATTRIBUTES, Choice, Config, Filter
@@ -116,6 +120,59 @@ class Cached:
 
 
 @dataclass(frozen=True)
+class Message:
+    """A message of a mirrored thread: its id, the text it has now, the address of its comment on GitHub, None while
+    it holds none, the name it was written under, and its time."""
+
+    id: str
+    body: str
+    comment: str | None
+    author: str
+    at: str
+
+
+@dataclass(frozen=True)
+class Thread:
+    """The mirrored thread of an issue in CoDuck: its id and its messages, in the order of the thread."""
+
+    id: str
+    messages: tuple[Message, ...]
+
+
+class Comment(Protocol):
+    """A comment of an issue on GitHub as a plan reads one, which syncgithub.Comment is: its number, the address of
+    its page, the login of its author, when it was made and last edited, as GitHub writes a time, and its text."""
+
+    @property
+    def id(self) -> int: ...
+
+    @property
+    def address(self) -> str: ...
+
+    @property
+    def author(self) -> str: ...
+
+    @property
+    def created(self) -> str: ...
+
+    @property
+    def updated(self) -> str: ...
+
+    @property
+    def body(self) -> str: ...
+
+
+@dataclass(frozen=True)
+class CommentSets:
+    """The three sets of a mirrored thread and the comments of its twin, rules 792 to 797: the messages that hold
+    the address of a comment, those that hold none, and the comments whose address no message holds."""
+
+    paired: tuple[Message, ...]
+    to_post: tuple[Message, ...]
+    to_bring_in: tuple[Comment, ...]
+
+
+@dataclass(frozen=True)
 class Reading:
     """The pairs of a local issue store, read from the twin fields of its issues set against the pairs cache: the
     twins that two or more local issues name, with those issues; the pairs the pairs cache knows; the files that
@@ -152,7 +209,9 @@ class World:
     `taken` the choices of the user and `failed` the failures that stay, each by local issue and sync attribute, a
     twin that cannot be read under the attribute `twin`, with `gone` for one that was deleted and else GitHub's
     answer; `held` the locals and twins that an open step of another sync config names; `creates_allowed` how many
-    twins a sync run may still create."""
+    twins a sync run may still create. `threads` holds the mirrored thread of each local issue that has one, and
+    `comments` the comments of each twin whose comments the look read, under the address its twin field names: a
+    twin that it lacks was not read, which is another thing than a twin without comments."""
 
     config: Config
     name: str
@@ -167,6 +226,8 @@ class World:
     now: float
     creates_allowed: int
     merger: Merger
+    threads: Mapping[str, Thread] = field(default_factory=dict)
+    comments: Mapping[str, Sequence[Comment]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -468,10 +529,51 @@ def membership_steps(world: World, reading: Reading, found: Sets) -> tuple[tuple
     return (), []
 
 
+def comment_sets(thread: Thread | None, comments: Sequence[Comment] | None) -> CommentSets:
+    """Rules 792, 793 and 797: the three sets of the mirrored thread of an issue, None where it has none, and the
+    comments of its twin, None where the look did not read them. A message that holds the address of a comment is
+    paired, whatever issue that comment is on, and counts as posted; every other message is to post, in the order
+    of the thread; and every comment whose address no message holds is to bring in, in the order GitHub gives them.
+    The address a message holds is the truth: nothing else says which comment a message is."""
+    messages = () if thread is None else thread.messages
+    held = {message.comment for message in messages if message.comment is not None}
+    return CommentSets(
+        tuple(message for message in messages if message.comment is not None),
+        tuple(message for message in messages if message.comment is None),
+        tuple(comment for comment in comments or () if comment.address not in held),
+    )
+
+
+def edited_comments(paired: Sequence[Message], comments: Sequence[Comment] | None) -> tuple[tuple[Message, Comment], ...]:
+    """Rule 795: the paired messages whose comment was edited on GitHub, each with its comment: the comment is
+    among those read, says that it was edited after it was made, and holds another text than the message has now. A
+    comment that is not among them, as one that was deleted or one on another issue, leaves its message as it is."""
+    by_address = {comment.address: comment for comment in comments or ()}
+    found = ((message, by_address.get(message.comment or "")) for message in paired)
+    return tuple((message, comment) for message, comment in found if comment is not None and comment.updated != comment.created and comment.body != message.body)
+
+
 def comment_steps(world: World, reading: Reading, found: Sets) -> tuple[tuple[Step, ...], list[dict]]:
-    """The steps of the comments of a mirrored thread, `post`, `receive` and `edit-message`, with the open items
-    they leave. This version plans none."""
-    return (), []
+    """Rules 792 to 800: the steps of the comments, for the mirrored thread of each pair that a sync run merges,
+    pair by pair in the order of the local keys: `post` for each message that holds no address, in the order of the
+    thread; `receive` for each comment of the twin whose address no message holds, which starts the mirrored thread
+    where the issue has none; and `edit-message` for each message whose comment was edited on GitHub. A step holds
+    no text: the sync run takes the text of a message from the thread and that of a comment from the comments it
+    read. Comments are synced for CoDuck alone, and only where the sync config syncs them (rule 800). While the
+    World holds a failure of the comments of a local issue, as a post that GitHub refused, nothing of its thread is
+    posted (rule 796); the open item of that failure is among the failures of the World."""
+    if world.config.store != "coduck" or "comments" not in world.config.fields:
+        return (), []
+    steps: list[Step] = []
+    for pair in pairs_of(world, reading, sorted(found.paired, key=order)):
+        key, address = pair.local.key, pair.remote.address
+        read = world.comments.get(pair.local.twin or "")
+        of_thread = comment_sets(world.threads.get(key), read)
+        if (key, "comments") not in world.failed:
+            steps += [Step("post", key, address, "comments", message.id, None, None, None) for message in of_thread.to_post]
+        steps += [Step("receive", key, address, "comments", comment.address, None, None, None) for comment in of_thread.to_bring_in]
+        steps += [Step("edit-message", key, address, "comments", message.id, comment.address, None, None) for message, comment in edited_comments(of_thread.paired, read)]
+    return tuple(steps), []
 
 
 def failures(world: World) -> list[dict]:
