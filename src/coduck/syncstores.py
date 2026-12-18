@@ -263,27 +263,30 @@ class CoduckStore:
         if where is not None and git.current() is not None:
             git.read_anew(where, [comments.ref("issue", local) for local in locals])
         commented = comments.summary(cat)[issues.FOLDERS["issue"]]
-        found: dict[str, Thread] = {}
-        for local in locals:
-            view = comments.view("issue", local, cat) if local in commented else {"threads": []}
-            for thread in view["threads"]:
-                if thread["mirrored"]:
-                    found[local] = Thread(thread["id"], tuple(Message(event["id"], event["body"], event["comment"], event["author"], event["at"]) for event in thread["events"] if event["type"] == "message"))
-        return found
+        found = {local: self.mirrored(cat, local) for local in locals if local in commented}
+        return {local: thread for local, thread in found.items() if thread is not None}
 
     def thread(self, local: str) -> Thread | None:
         """The mirrored thread of one issue, None where it has none."""
         return self.threads([local]).get(local)
+
+    def mirrored(self, cat: issues.Catalog, local: str) -> Thread | None:
+        """The mirrored thread of an issue of the catalog as the view of its comments gives it, None where it has
+        none."""
+        for thread in comments.view("issue", local, cat)["threads"]:
+            if thread["mirrored"]:
+                return Thread(thread["id"], tuple(Message(event["id"], event["body"], event["comment"], event["author"], event["at"]) for event in thread["events"] if event["type"] == "message"))
+        return None
 
     def receive(self, local: str, comment: Comment) -> str:
         """Rule 793: a comment of the twin written as a message of the mirrored thread of the issue, by the action
         receive of comments.py: under the login of its author, at the time it was made, on the agent's side, with
         the address of the comment, in a mirrored thread that it starts where the issue has none. It writes nothing
         where a message of the thread holds that address already. Answers the id of the message that holds it."""
-        self.here()
+        cat = self.catalog()
         action = comments.action_of({"kind": "receive", "body": comment.body, "author": comment.author, "at": comment.created, "comment": comment.address})
-        comments.act(common.Writer(comment.author, common.AGENT), "issue", local, action)
-        thread = self.thread(local)
+        comments.act(common.Writer(comment.author, common.AGENT), "issue", local, action, cat)
+        thread = self.mirrored(cat, local)
         found = next((message.id for message in (() if thread is None else thread.messages) if message.comment == comment.address), None)
         if found is None:
             raise common.Refused(f"the mirrored thread of issue {local} holds no message for the comment {comment.address}, which was written into it")
@@ -300,10 +303,11 @@ class CoduckStore:
         self.amended(local, message, {"body": body})
 
     def amended(self, local: str, message: str, change: Mapping[str, str]) -> None:
-        thread = self.thread(local)
+        cat = self.catalog()
+        thread = self.mirrored(cat, local)
         if thread is None:
             raise common.Refused(f"issue {local} has no mirrored thread, so no message of it takes the address of a comment or an edit")
-        comments.act(self.writer, "issue", local, comments.action_of({"kind": "edit", "thread": thread.id, "message": message, **change}))
+        comments.act(self.writer, "issue", local, comments.action_of({"kind": "edit", "thread": thread.id, "message": message, **change}), cat)
 
     def written(self, changes: Sequence[state.Change]) -> dict:
         """One commit on main of the changes, by the sync on the agent's side. A change that CoDuck refuses because
