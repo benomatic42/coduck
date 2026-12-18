@@ -1245,7 +1245,7 @@ def test_the_state_of_the_github_filter_is_asked_for_as_issue_statuses(sync, sta
     filters = [
         (f"Which issues of {PRODUCT}?", "2"),
         ("Which filter do you set?", "3"),
-        ("What must an issue hold to pass it? Name one of state, labels and author; nothing ends this filter.", "state"),
+        ("What must an issue hold to pass it? Name one of state, milestone, labels, assignees, projects and author; nothing ends this filter.", "state"),
         (which, "todo"),
         (which, "Done"),
         ("What must an issue hold to pass it?", ""),
