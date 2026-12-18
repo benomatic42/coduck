@@ -52,7 +52,6 @@ STEPS: tuple[tuple[str, ...], ...] = (
         "CREATE TABLE repositories (repo TEXT PRIMARY KEY, has_statuses INTEGER NOT NULL, private INTEGER, read_at TEXT NOT NULL)",
         "CREATE TABLE statuses (repo TEXT NOT NULL, id TEXT NOT NULL, number INTEGER, name TEXT NOT NULL, category TEXT NOT NULL, PRIMARY KEY (repo, id))",
         "CREATE TABLE reads (config TEXT NOT NULL, source TEXT NOT NULL, since TEXT NOT NULL, etag TEXT, PRIMARY KEY (config, source))",
-        "CREATE TABLE items (project TEXT NOT NULL, twin TEXT NOT NULL, item TEXT NOT NULL, archived INTEGER NOT NULL, PRIMARY KEY (project, twin))",
         "CREATE TABLE runs (run INTEGER PRIMARY KEY AUTOINCREMENT, config TEXT NOT NULL, started TEXT NOT NULL, ended TEXT, status INTEGER)",
         'CREATE TABLE log (seq INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, run INTEGER, config TEXT NOT NULL, digest TEXT NOT NULL, step_id INTEGER NOT NULL, step TEXT NOT NULL, local TEXT, github TEXT, attribute TEXT, before TEXT NOT NULL, after TEXT NOT NULL, "where" TEXT, login TEXT, result TEXT NOT NULL, answer TEXT)',
         "CREATE INDEX log_by_step ON log (step_id, seq)",
