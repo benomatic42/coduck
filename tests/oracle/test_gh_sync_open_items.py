@@ -905,7 +905,7 @@ def edited(store: Path, name: str, text: str) -> None:
 def writes(sync: gs.Sync, since: int = 0) -> list[str]:
     """The requests that came to the stand-in after the first `since` and that are no reads, each as what the
     stand-in took it for with the address of its issue."""
-    return [f"{one.op} {one.address}" for one in sync.github.requests()[since:] if one.method != "GET" and one.op not in ("statuses", "project", "items", "items-of")]
+    return [f"{one.op} {one.address}" for one in sync.github.requests()[since:] if one.method != "GET" and one.op not in ("statuses", "project", "items", "items-of", "update-times")]
 
 
 def kinds(items: Sequence[dict]) -> list[tuple]:

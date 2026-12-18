@@ -35,7 +35,7 @@ NAME = "work"
 STORE = "coduck:default"
 KILLED = -9
 # What the stand-in takes the queries of GraphQL for, which read alone.
-QUERIES = ("statuses", "project", "items", "items-of")
+QUERIES = ("statuses", "project", "items", "items-of", "update-times")
 # The child Python of a sync run that waits before it looks up a create in doubt.
 DOUBT = 3
 DOUBTING = f"import sys\nfrom coduck import cli, syncrun\nsyncrun.WRITE_PAUSE = 0\nsyncrun.DOUBT_SECONDS = {DOUBT}\nsys.exit(cli.main(sys.argv[1:]))\n"

@@ -1153,7 +1153,7 @@ def test_a_sync_run_waits_after_each_write_before_its_next_request(hub, synced):
 
     assert done.status in (0, 3), done.err
     requests = hub.requests()
-    written = [at for at, one in enumerate(requests[:-1]) if one.method != "GET" and one.op not in ("statuses", "project", "items", "items-of")]
+    written = [at for at, one in enumerate(requests[:-1]) if one.method != "GET" and one.op not in ("statuses", "project", "items", "items-of", "update-times")]
     assert len([one for one in requests if one.op == "create"]) == 2
     assert [(requests[at].op, round(requests[at + 1].at - requests[at].at, 3)) for at in written if requests[at + 1].at - requests[at].at < PAUSE] == []
 
