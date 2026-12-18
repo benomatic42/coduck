@@ -14,6 +14,7 @@ the fields of an issue file and how CoDuck writes a header. The package ships tw
 `coduck/stored/issuefile/1/`: `header.schema.json`, the JSON Schema of those fields, and `cases.json`, the cases
 that both of CoDuck's readers are tested on, so that a program of your own can be checked against them. CoDuck
 reads and writes headers as it did.
+
 **An issue** can hold three more fields in its header, each of which may be left out: `twin`, the issue on GitHub it
 is paired with, as `OWNER/NAME#N`; `assignees`, the people it is assigned to; and `milestone`. The format of the
 state repository stays 1: a version before 1.8.0 keeps the three as written and shows them among an issue's other
