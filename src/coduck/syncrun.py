@@ -2286,6 +2286,18 @@ def may_send(config: Config, locals_: Iterable[Local]) -> dict[str, frozenset[st
     }
 
 
+def as_github_spells(vmap: ValueMap, spellings: Mapping[str, str]) -> ValueMap:
+    """Rule 841: the attribute value mapping of assignees in which each local name given is written to GitHub as
+    the login given for it, the spelling GitHub holds of the login that the mapping wrote it as: a row that names
+    that login holds it in that spelling, and a name that no row named gets a row of its own before the others,
+    one for every case it is written in. Nothing else changes: a login is compared without regard to case, so the
+    local side keeps its own spelling, and the login on GitHub means what it meant."""
+    held = {syncconfig.folded("assignees", login): login for login in spellings.values()}
+    rows = tuple(Row(row.local, tuple(held.get(syncconfig.folded("assignees", login), login) for login in row.github)) for row in vmap.rows)
+    alone = {syncconfig.folded("assignees", name): Row((name,), (login,)) for name, login in spellings.items() if not vmap.named(name)}
+    return replace(vmap, rows=(*alone.values(), *rows)) if spellings else vmap
+
+
 def without(vmap: ValueMap, values: Sequence[str]) -> ValueMap:
     """The attribute value mapping in which each of the local values given has no counterpart on GitHub, so that it
     is never written there: a row of that value alone stands before every other row. What GitHub holds is read as
@@ -2374,16 +2386,32 @@ class Checks:
     once, so that the next sync run asks anew: whether a login can be assigned to the issues of a repository, and
     the milestones of a repository, the number of each by its title. GitHub refuses a whole create that names a
     login it cannot assign, and a whole update that names a milestone the repository lacks, so the sync sends
-    neither. `lacking` holds, by repository and sync attribute, the local values that GitHub cannot take there."""
+    neither. `lacking` holds, by repository and sync attribute, the local values that GitHub cannot take there.
+    Rule 841: `logins` holds each login asked about as GitHub spells it, None for one it cannot assign, and
+    `listed` the logins that can be assigned in a repository, by `syncconfig.folded`, read only where a login was
+    answered 404."""
 
-    logins: dict[tuple[str, str], bool] = field(default_factory=dict)
+    logins: dict[tuple[str, str], str | None] = field(default_factory=dict)
     numbers: dict[str, Mapping[str, int]] = field(default_factory=dict)
     lacking: dict[tuple[str, str], frozenset[str]] = field(default_factory=dict)
+    listed: dict[str, Mapping[str, str]] = field(default_factory=dict)
 
-    def assignable(self, github: GitHub, repo: str, login: str) -> bool:
-        """Rule 781: whether GitHub says that the login can be assigned to the issues of the repository."""
+    def assignable(self, github: GitHub, repo: str, login: str) -> str | None:
+        """Rules 781 and 841: the login as GitHub assigns it to the issues of the repository, None where it cannot.
+        GitHub answers the question whether a login can be assigned exactly in case, while its write takes any
+        case. So a login that the question answers 404 for is looked up in the list of the logins that can be
+        assigned there, which is read once in a sync run and only then, and one that the list holds in another
+        case is given in the spelling of the list. A list that GitHub refuses holds no login."""
         if (repo, login) not in self.logins:
-            self.logins[(repo, login)] = attempt(lambda: github.assignable(repo, login))
+            if attempt(lambda: github.assignable(repo, login)):
+                self.logins[(repo, login)] = login
+            else:
+                if repo not in self.listed:
+                    try:
+                        self.listed[repo] = {syncconfig.folded("assignees", one): one for one in attempt(lambda: github.assignees(repo))}
+                    except Refusal:
+                        self.listed[repo] = {}
+                self.logins[(repo, login)] = self.listed[repo].get(syncconfig.folded("assignees", login))
         return self.logins[(repo, login)]
 
     def milestones(self, github: GitHub, repo: str) -> Mapping[str, int]:
@@ -2402,15 +2430,18 @@ class Checks:
 
     def fitted(self, github: GitHub, repo: str, maps: Mapping[str, ValueMap], sent: Mapping[str, frozenset[str]]) -> dict[str, ValueMap]:
         """The attribute value mappings of a repository as a sync run uses them, once GitHub was asked about the
-        local values it may send: an assignee whose login GitHub cannot assign there has no counterpart. A milestone
+        local values it may send: an assignee whose login GitHub cannot assign there has no counterpart, and one
+        whose login GitHub spells in another case is written as GitHub spells it (rule 841, `as_github_spells`). A milestone
         whose title the repository lacks keeps its counterpart: only its write to a twin is kept back (`keeps_back`),
         so that a milestone which a twin held, and which GitHub renamed or deleted, is read as a change made there.
         Only a value that the rows give a counterpart is asked about."""
         found = dict(maps)
         people, milestone = maps.get("assignees"), maps.get("milestone")
         if people is not None:
-            lacking = [name for name in sorted(sent["assignees"]) if (login := people.github_of(name)) is not None and not self.assignable(github, repo, login)]
-            found["assignees"], self.lacking[(repo, "assignees")] = without(people, lacking), frozenset(lacking)
+            asked = {name: (login, self.assignable(github, repo, login)) for name in sorted(sent["assignees"]) if (login := people.github_of(name)) is not None}
+            lacking = [name for name, (_, held) in asked.items() if held is None]
+            respelled = {name: held for name, (login, held) in asked.items() if held is not None and held != login}
+            found["assignees"], self.lacking[(repo, "assignees")] = without(as_github_spells(people, respelled), lacking), frozenset(lacking)
         if milestone is not None:
             self.lacking[(repo, "milestone")] = frozenset(name for name in sent["milestone"] if (title := milestone.github_of(name)) is not None and title not in self.milestones(github, repo))
         return found

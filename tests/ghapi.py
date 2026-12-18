@@ -18,7 +18,10 @@ regard to case, as GitHub does, rule 814: a label added to an issue in another c
 is the repository's label, one that the repository has in no case is created with the spelling given, and a login
 is answered as its account spells it. Of that, GitHub was seen to attach the repository's label for a name in
 another case and to answer a read of a label by its name in another case; that a label is taken off an issue by
-its name in another case follows from that read and was not seen, and nothing of a login in another case was seen.
+its name in another case follows from that read and was not seen. Of a login in another case, rule 841, GitHub was
+seen to assign the account in an add of assignees and to answer the question whether the login can be assigned
+with 404: that question alone is answered exactly in case, 204 for the login as its account spells it, and the
+list of the logins that can be assigned names each as its account spells it.
 A read with the tag of what it would answer is answered 304 with no body and
 is not counted against the requests left. The clock moves a second with every request and every change, and never
 runs behind the machine's.
@@ -67,6 +70,7 @@ REASONS = {200: "OK", 201: "Created", 204: "No Content", 301: "Moved Permanently
 CHANGED = {"state": "all", "per_page": str(PAGE), "sort": "updated", "direction": "asc"}
 CREATED = {"state": "all", "per_page": str(PAGE), "sort": "created", "direction": "desc"}
 MILESTONES = {"state": "all", "per_page": str(PAGE)}
+ASSIGNEES = {"per_page": str(PAGE)}
 COMMENTS = {"per_page": str(PAGE)}
 # The fields of the body of each write, and those of them it must hold.
 CREATE = ({"title", "body", "labels", "assignees", "milestone"}, {"title"})
@@ -655,6 +659,8 @@ def routed(hub: dict, request: Mapping) -> tuple[str, str | None, list[str]]:
             return "repository" if method == "GET" and bare else "unknown"
         if rest == ["milestones"]:
             return "milestones" if method == "GET" and lists(MILESTONES) and "page" in query else "unknown"
+        if rest == ["assignees"]:
+            return "assignees" if method == "GET" and lists(ASSIGNEES) and "page" in query else "unknown"
         if len(rest) == 2 and rest[0] == "assignees":
             return "assignable" if method == "GET" and bare else "unknown"
         if rest == ["issues"]:
@@ -713,8 +719,10 @@ def answered(hub: dict, request: Mapping) -> tuple[int, object, dict]:
         return 200, {"full_name": name, "node_id": repo["node"], "private": repo["private"], "has_issues": repo.get("has_issues", True), "permissions": permissions}, {}
     if op == "milestones":
         return paged([{"number": one["number"], "title": one["title"], "state": "open"} for one in repo["milestones"]], request["query"], f"repos/{name}/milestones")
+    if op == "assignees":
+        return paged([{"login": login} for login in repo["assignable"]], request["query"], f"repos/{name}/assignees")
     if op == "assignable":
-        return (204, None, {}) if spelled(repo["assignable"], parts[4]) is not None else missing()
+        return (204, None, {}) if parts[4] in repo["assignable"] else missing()
     if op in ("issues", "created"):
         return listed(hub, name, request["query"])
     if op == "create":

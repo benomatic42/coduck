@@ -1098,13 +1098,16 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   The stand-in knows a label and a login without regard to case, as GitHub does (rule 814): a label added to an
   issue, in an add or a create, in another case than the repository has it in is the repository's label, one
   that the repository has in no case is created with the spelling given, a label is taken off an issue by its
-  name in any case, and a login is checked, assigned, taken away and listed in any case and answered as its
+  name in any case, and a login is assigned, taken away and listed in any case and answered as its
   account spells it. Of these the trial on GitHub saw two: an add of `Kind-Docs` attached the repository's
   `kind-docs`, and a read of the label by the name `Kind-Docs` answered `kind-docs`. That a label is taken off an
   issue by its name in another case follows from that read and was not seen; the GitHub sync does not rest on it,
-  since the merge removes a label in the spelling that GitHub holds. Nothing of a login in another case was seen
-  in that trial, and the stand-in follows rule 811 there. What a test makes or changes there as a colleague would
-  goes by the same rule, so the stand-in never holds a label in two cases.
+  since the merge removes a label in the spelling that GitHub holds. Of a login in another case a later trial saw
+  two things (rule 841): an add of assignees with `EWOERD` assigned `ewoerd`, and the question whether `EWOERD`
+  can be assigned, `GET repos/OWNER/NAME/assignees/LOGIN`, answered 404 where `ewoerd` answered 204. So the
+  stand-in answers that one question exactly in case, and gives the list of the logins that can be assigned,
+  `GET repos/OWNER/NAME/assignees`, each as its account spells it, by pages. What a test makes or changes there
+  as a colleague would goes by the same rule, so the stand-in never holds a label in two cases.
 - A request that fails is `Passing` where the failure goes away by itself, a gh that got no answer, a status of
   500 or more, 429, and a 403 or an error of GraphQL that names a rate limit, and a `Refusal` with the status and
   GitHub's words for any other. An answer that a method reads is neither: the 304 of a tag (`changed`, `issue`),
@@ -1413,7 +1416,15 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   several. Only what the sync would send stays local, and what GitHub holds is read as ever. For an assignee the
   answer goes into the attribute value mappings of that repository (`Checks.fitted`, which `Sides.maps` calls): a
   local assignee whose login cannot be assigned there has no counterpart (`syncrun.without`), while the login an
-  issue on GitHub holds still means that name. So the plan, a function of its World, holds no write of such a login,
+  issue on GitHub holds still means that name. GitHub answers the question exactly in case and assigns a login
+  written in any case, so a no is not the last word (rule 841): `Checks.assignable` then reads the list of the
+  logins that can be assigned in the repository (`GitHub.assignees`), once in a sync run and only where a login
+  was answered 404, and answers a login that the list holds in another case in the spelling of the list. Such a
+  login does not stay local: `syncrun.as_github_spells` gives the mapping in which the rows that name it hold it
+  as GitHub spells it, and a name that no row named a row of its own, so that the spelling of the list is the one
+  sent, in a create and in an add, while the local side keeps its own spelling and the login on GitHub means what
+  it meant, since a login is compared without regard to case. A list that GitHub refuses holds no login, and the
+  login stays local as before. So the plan, a function of its World, holds no write of such a login,
   a create leaves it out (`syncrun.carried`), and the merge leaves it where it is and names it as its sync base
   takes it in (`Merged.unmapped`); since the sync base then holds it beside what the two sides share,
   `syncrun.taking_part` takes it out of the sync base a sync run merges with once GitHub can assign it, so that the

@@ -3538,7 +3538,12 @@ one.
   in a create and in an update of the issue, and none is sent as null. The sync creates no milestone.
 - **What a sync run asks.** For each repository it meets, the one it creates twins in and that of each twin, a sync
   run asks GitHub `GET repos/OWNER/NAME/assignees/LOGIN` once for each login, and reads the milestones of the
-  repository once, `GET repos/OWNER/NAME/milestones`. It asks about the assignees and the milestones of the local
+  repository once, `GET repos/OWNER/NAME/milestones`. GitHub answers the question about a login exactly in case,
+  404 for one written in another case than its account, while its write assigns a login in any case. So where
+  the question answers 404, the sync run reads the logins that can be assigned in the repository,
+  `GET repos/OWNER/NAME/assignees`, by pages, once and only then. A login that this list holds in another case is
+  sent in the spelling of the list and does not stay local, and the local issue keeps its own spelling; where
+  GitHub refuses the list, the login stays local. It asks about the assignees and the milestones of the local
   issues it may write, those that have a twin or are in the local sync set, and only about a value that the rows
   give a counterpart. `plan` and `new` ask the same. What GitHub answered is kept for that one sync run, or for
   the one plan: the next sync run asks anew.

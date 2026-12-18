@@ -172,3 +172,62 @@ def test_a_sync_base_that_kept_the_login_as_a_name_with_no_counterpart_gives_it_
     assert found["pushed"] == [{"local": "1-fold-accents", "github": twin, "attribute": "assignees", "from": [], "to": [LOGIN]}]
     assert (sent(sync, *CARRY, since=mark), on_github(sync, twin), held(store, "1-fold-accents")) == ([("add-assignees", {"assignees": [LOGIN]})], [LOGIN], [LOGIN])
     assert bases() == {"1-fold-accents": Base(people(LOGIN), people(LOGIN))}
+
+
+# Rule 841: GitHub answers whether a login can be assigned exactly in case, and its write takes any case.
+
+
+def edited(store: Path, name: str, text: str) -> None:
+    """Changes the file of a local issue as a person does, by a commit on main of the state repository."""
+    sf.hand_commit(store, {f"issues/{name}.md": text}, when=None)
+
+
+def test_a_login_written_in_another_case_is_assigned_in_the_spelling_github_holds(sync, isolated, tmp_path):
+    """Rule 841: GitHub answers the question whether a login can be assigned exactly in case, 404 for a login
+    written in another case than its account, while its write takes any case. So where the question answers 404,
+    the sync run reads the list of the logins that can be assigned in the repository, once and only then, and a
+    login that the list holds in another case is sent in the spelling of the list, in a create and in an add
+    alike, and does not stay local. The local issue keeps its own spelling, the sync base holds each side as it is
+    spelled, a login the list holds in no case stays local, and the next sync run writes nothing. A sync run in
+    which every login answers 204 reads no list."""
+    sync.github.repo(REPO, assignable=(LOGIN, "Mallard"))
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents", assignees=["Mallard"]), "2-sort-by-date": issue("Sort by date")})
+    first, second, third = (f"{REPO}#{number}" for number in (1, 2, 3))
+    mark = len(sync.github.requests())
+
+    report(sync, tmp_path)
+    exact = sent(sync, "assignable", "assignees", since=mark)
+    edited(store, "2-sort-by-date", issue("Sort by date", assignees=["MALLARD", "bob"], twin=second))
+    edited(store, "3-crash-on-paste", issue("Crash on paste", assignees=["mallard"]))
+    mark = len(sync.github.requests())
+    found = report(sync, tmp_path)
+    asked = sorted(sent(sync, "assignable", "assignees", since=mark))
+    carried = sent(sync, "create", "add-assignees", since=mark)
+    mark = len(sync.github.requests())
+    again = report(sync, tmp_path)
+
+    assert exact == [("assignable", "Mallard")]
+    assert asked == [("assignable", "MALLARD"), ("assignable", "Mallard"), ("assignable", "bob"), ("assignable", "mallard"), ("assignees", "assignees")]
+    assert carried == [("create", {"title": "Crash on paste", "body": "", "labels": [], "assignees": ["Mallard"]}), ("add-assignees", {"assignees": ["Mallard"]})]
+    assert [on_github(sync, twin) for twin in (first, second, third)] == [["Mallard"]] * 3
+    assert [held(store, name) for name in ("1-fold-accents", "2-sort-by-date", "3-crash-on-paste")] == [["Mallard"], ["MALLARD", "bob"], ["mallard"]]
+    assert [one for one in found["pushed"] if one["attribute"] == "assignees"] == [{"local": "2-sort-by-date", "github": second, "attribute": "assignees", "from": [], "to": ["Mallard"]}]
+    assert bases() == {"1-fold-accents": Base(people("Mallard"), people("Mallard")), "2-sort-by-date": Base(people("MALLARD", "bob"), people("Mallard")), "3-crash-on-paste": Base(people("mallard"), people("Mallard"))}
+    assert staying() == [("2-sort-by-date", ["bob"])]
+    assert (again["pushed"], again["pulled"], again["status"], sent(sync, *CARRY, since=mark), len(sent(sync, "assignees", since=mark))) == ([], [], 0, [], 1)
+
+
+def test_the_login_of_the_reviewer_named_in_another_case_is_sent_as_github_spells_it(sync, isolated, tmp_path):
+    """Rule 841: where username names the login of the reviewer in another case than its account, the reviewer's
+    name and that login written locally are sent in the spelling GitHub holds, and the login on GitHub still
+    arrives as the reviewer's name."""
+    sync.github.repo(REPO)
+    arriving = sync.github.issue(REPO, "Search is slow", assignees=(LOGIN,))
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents", assignees=[REVIEWER]), "2-sort-by-date": issue("Sort by date", assignees=[LOGIN.upper()])}, gs.coduck_config(more=f'username = "{LOGIN.upper()}"\n'))
+    mark = len(sync.github.requests())
+
+    report(sync, tmp_path)
+
+    assert [body["assignees"] for _, body in sent(sync, "create")] == [[LOGIN], [LOGIN]]
+    assert ([on_github(sync, f"{REPO}#{number}") for number in (2, 3)], held(store, "3-search-is-slow"), staying()) == ([[LOGIN], [LOGIN]], [REVIEWER], [])
+    assert (sorted(sent(sync, "assignable", "assignees", since=mark)), arriving) == ([("assignable", LOGIN.upper()), ("assignees", "assignees")], f"{REPO}#1")

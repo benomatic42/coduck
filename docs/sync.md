@@ -835,7 +835,10 @@ repository does not have: the issue is not created, and nothing of the update is
 neither.
 
 - Before it sends a login, the sync asks GitHub whether that login can be assigned to the issues of the repository
-  of the twin, once in a sync run for each login.
+  of the twin, once in a sync run for each login. GitHub answers that question exactly in case, though it assigns
+  a login written in any case. So where it says no, the sync reads the list of the logins that can be assigned
+  there, once in a sync run and only then, and a login that the list holds in another case is sent as the list
+  spells it. The local issue keeps its own spelling.
 - It reads the milestones of that repository, once in a sync run, and sends a milestone by the number GitHub gave
   it. It creates no milestone.
 

@@ -527,8 +527,14 @@ class GitHub:
             return frozenset(str(one["login"]) for one in written(address, held(answer))["assignees"])
 
     def assignable(self, repo: str, login: str) -> bool:
-        """Whether GitHub says the login can be assigned to an issue of the repository."""
+        """Whether GitHub says the login can be assigned to an issue of the repository. Rule 841: GitHub answers
+        this exactly in case, so it says no to a login written in another case than its account."""
         return self.sent("GET", f"repos/{repo}/assignees/{urllib.parse.quote(login, safe='')}", None, None, (404,)).status != 404
+
+    def assignees(self, repo: str) -> tuple[str, ...]:
+        """Rule 841: the logins that can be assigned to the issues of a repository, each as its account spells it."""
+        with reading():
+            return tuple(str(one["login"]) for one in self.pages(f"repos/{repo}/assignees", {"per_page": str(PER_PAGE)}))
 
     def milestones(self, repo: str) -> Mapping[str, int]:
         """The milestones of a repository, open and closed: the number of each by its title."""

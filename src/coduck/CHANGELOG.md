@@ -127,7 +127,8 @@ machine that shares the state repository through its remote, and run no server o
   login it cannot assign or a milestone the repository lacks, so the sync asks first and sends neither: such a
   value stays in the local issue, and the sync run that first finds it names it once, in a line `stays local` of
   its report, with `-j` in `stays_local`, and in the sync log, as `stays-local`. The next sync run sends it once
-  GitHub can take it. The sync creates no milestone.
+  GitHub can take it. The sync creates no milestone. A login written in another case than GitHub spells it does
+  not stay local: it is sent in GitHub's spelling, and the local issue keeps its own.
 - A sync run finishes every pair before it asks anything, and leaves an open item for what only you can settle: a
   conflict, a text that merged by lines and waits, with `text_merge = "confirm"`, a failure that stays, a twin that
   is gone, a paired file that is no issue file any more, and a twin that two local issues name.
