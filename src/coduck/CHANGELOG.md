@@ -3,6 +3,35 @@
 What changed in each version for someone who runs the `coduck` command, newest first. `coduck changes` prints the
 section of the version installed, and `coduck changes -s X.Y.Z` every section after version X.Y.Z.
 
+## 1.8.3, 2026-12-18
+
+1.8.3 does for a project sync, a sync config of `coduck gh sync` that is rooted in a project, what 1.8.2 did for a
+product sync: a look asks GitHub only for the items of the GitHub Project that the filters of its sync config can
+select, so that what a look costs follows the sync set and not the size of the GitHub Project. No command changed,
+and 1.8.2 and 1.8.3 read and write the same state.
+
+**`coduck gh sync`**:
+
+- A project sync reads from GitHub the items of its GitHub Project that its filters can select, at every look, the
+  first and every later one. Until now a look read the whole list of the items, a hundred at a request, and at
+  its first look every issue of it: on a GitHub Project of 7,575 items, about 7,600 requests at the first look and
+  76 at every later one, for a sync config that selects 131 of them by a label. A look now sends the GitHub filter
+  and the filter of both sides to GitHub with the request for the list, as far as that list takes them: labels, a
+  milestone, assignees, and open or closed issues where every state that the GitHub filter names is one of an open
+  issue, or every one is one of a closed issue. It then reads by its number only the issues of that list that
+  changed. So a first look reads one issue for each item that the filters can select, and a look after which
+  nothing changed reads no issue, whatever the GitHub Project holds. The sync applies the filters itself to what
+  comes back, as before, and `plan`, `run`, `new` and `watch` print what they printed. `coduck docs sync` says
+  under "What a look costs" what is sent for each filter.
+- An issue that the sync knows and that the list holds no more, as a twin that lost the label a filter asks for,
+  is asked about itself, a hundred of them in one request: whether it changed, and whether it is an item of the
+  GitHub Project still. So such a twin is read once more and stays in the project, and one that a colleague took
+  out of the GitHub Project is known as taken out.
+- Not sent are an author and the states of `[sync.filters]`, the filter of both sides, and neither is a label or
+  a milestone whose name holds a double quote or a comma. A sync config whose filters name nothing that is sent,
+  as one with no filter or with an author alone, still reads the whole list of the items at every look, and at
+  its first look every issue of it. On a large GitHub Project, give it a filter that GitHub can take.
+
 ## 1.8.2, 2026-12-18
 
 1.8.2 mends two things in the GitHub sync: a product sync of a repository with many issues and pull requests no
@@ -71,19 +100,6 @@ state.
   again`; `REF here and at the remote each hold commits that the other lacks; mend it by hand, then run coduck state
   migrate again`; or, for a ref that a hand moved back here, `REF at the remote holds commits that this state
   repository lacks, and they could not be taken in; mend it by hand, then run coduck state migrate again`.
-
-**A project sync**, a sync config of `coduck gh sync` that is rooted in a project, now asks GitHub at every look
-for the items of its GitHub Project that its filters can select, and no longer for every item: the labels of a
-filter, open or closed where the filter of GitHub names states of one kind, its assignees and its milestones. It
-reads by its number only the issues of that list that changed. So a first look reads one issue for each item that
-passes, and a look after which nothing changed sends the one request for the list, whatever the GitHub Project
-holds: on a GitHub Project of 7,575 items a sync config that selects 131 of them by a label made about 7,600
-requests at its first look and 76 at every later one. An issue that the sync knows and that the list holds no more,
-as a twin that lost its label, is asked about itself, a hundred in one request, so the sync still knows whether it
-is in the GitHub Project. No command and nothing that one prints changed. A sync config with no filter, and one
-whose filters name only an author or the states of `[sync.filters]`, which are not sent, reads the whole list as
-before.
-"What a look costs" in `coduck docs sync` says what is sent.
 
 ## 1.8.0, 2026-12-18
 
