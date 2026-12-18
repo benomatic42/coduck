@@ -139,6 +139,13 @@ class ValueMap:
             return True
         return folded(self.attribute, local) == folded(self.attribute, github) and not self.named(local)
 
+    def githubs_of(self, local: str) -> tuple[str, ...]:
+        """Rule 850: every value on GitHub that means the same as a local value (`same`), each once: those of the
+        rows that name the local value, and the value itself where no row names it and the map has that default.
+        A label and an assignee stand for themselves in every case (rules 810 and 811)."""
+        found = [value for row in (*self.rows, *self.reads) if self.holds(row.local, local) for value in row.github]
+        return tuple({folded(self.attribute, value): value for value in (*found, *(() if self.named(local) else (local,)))}.values())
+
     def named(self, value: str) -> bool:
         """Rule 641: whether a value does not map to itself: the map has no such default, or a row names the value
         on either side, since the default counts as a built-in row for each value, which a row takes the value out

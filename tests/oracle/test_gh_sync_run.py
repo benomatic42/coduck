@@ -13,6 +13,12 @@ written where it is (748), a pair made elsewhere is merged without a sync base t
 of an hour stop at a limit (750). It ends with 0 where nothing is left and with 3 where something is (730), is
 refused where it cannot work (731), and prints a report made from the sync log (751).
 
+Rules 850 to 852: every look of a product sync asks GitHub for what the filters of its sync config can pass, in the
+parameters that GitHub's list takes, and its plan is the plan that the whole list gives (850); at most one field is
+split into several lists, which are united, and the time a look read up to is kept for what its lists were asked
+with (851); and a look that asks for more than a time asks for the update times of the issues it knows, a hundred in
+a request, and reads by its number each one that changed and that its lists lack (852).
+
 Every command runs in the child Python of tests/ghsyncfixtures.py, with no pause after a write, against the stand-in
 for GitHub of tests/ghapi.py; no test reaches GitHub."""
 
@@ -29,15 +35,17 @@ import sys
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+import ghapi
 import ghfixtures as gh
 import ghsyncfixtures as gs
 import repositoryfixtures as rp
 import statefixtures as sf
 from coduck import cli, syncdb, syncgithub, syncplan, syncrun, syncstores, syncvalues
-from conftest import Result, environment
+from conftest import REVIEWER, Result, environment
 
 PRODUCT, REPO = gs.PRODUCT, gs.REPO
 OTHER = "acme/notes"
@@ -48,7 +56,7 @@ NO_GH = "coduck: coduck gh sync run runs gh, GitHub's command line program, whic
 PLAN_KEYS = ["format", "config", "sets", "steps", "links", "not_issue_files", "open_items", "creates_left"]
 REPORT_KEYS = ["format", "config", "run", "status", "pushed", "pulled", "created", "posted", "received", "edited", "conflicts", "stays_local", "left", "edits", "moved", "renamed", "dropped", "skipped", "not_issue_files", "open_items", "failures", "creates_left", "folder"]
 # What the stand-in takes the queries of GraphQL for, which read alone.
-QUERIES = ("statuses", "project", "items", "items-of")
+QUERIES = ("statuses", "project", "items", "items-of", "update-times")
 # The eight issue statuses of a repository of the stand-in, each with its id.
 STATUS_IDS = {name: f"S_{number}" for number, name in enumerate(syncvalues.STATUSES, 1)}
 # The child Python of a sync run whose constants a test sets on the module before the command runs.
@@ -1399,3 +1407,407 @@ def test_the_pairs_cache_follows_a_file_that_was_renamed_and_drops_the_pair_of_o
     assert found["created"] == {"local": [{"local": str(back), "github": second, "where": str(back)}], "github": []}
     assert (pairs(f"files:{folder}/*.md|"), back.read_text()) == ({str(new): first, str(back): second}, sf.thing([("state", "todo"), ("twin", second)], "Sort by date", None))
     assert len([one for one in sync.github.requests() if one.op == "create"]) == 2
+
+
+# Rules 850 to 852: what a look of a product sync asks GitHub for.
+
+# The parameters that every list of a repository's issues carries, and those that name a page.
+FIXED = ("per_page", "sort", "direction", "after", "page")
+MILESTONES = ("1.8.0", "1.9.0")
+# What the issues of the repository of the looks hold beside their titles, by their numbers: every other issue of
+# the 120 holds nothing, is in Backlog and was made by the login of gh.
+HELD: dict[int, dict[str, Any]] = {
+    3: {"labels": ["bug"]},
+    4: {"labels": ["Bug", "search"]},
+    5: {"labels": ["search"], "milestone": "1.9.0"},
+    6: {"labels": ["defect"], "milestone": "1.8.0", "assignees": ["mallard"]},
+    7: {"assignees": [gh.LOGIN, "mallard"], "author": "teal"},
+    8: {"status": "Done", "labels": ["bug"], "author": "teal"},
+    9: {"status": "Todo", "assignees": [gh.LOGIN]},
+    10: {"status": "In progress", "labels": ["crash"]},
+}
+GITHUB_FILTER, BOTH_FILTER = "[product.github.filters]\n", "[sync.filters]\n"
+ELEVEN = ["bug", "search", "defect", "crash", *(f"label-{number}" for number in range(5, 12))]
+# A sync config by what it adds to the smallest one, the lists its first look asks for, each by its parameters but
+# those of FIXED, and the numbers of the issues that are in its sync set of GitHub, None for every issue.
+LOOKS: list[tuple[str, str, list[dict[str, str]], tuple[int, ...] | None]] = [
+    ("no filter", "", [{"state": "all"}], None),
+    ("every label of the github filter", GITHUB_FILTER + 'labels = { all = ["bug", "search"] }\n', [{"state": "all", "labels": "bug,search"}], (4,)),
+    ("any label of the github filter", GITHUB_FILTER + 'labels = { any = ["bug", "search"] }\n', [{"state": "all", "labels": "bug"}, {"state": "all", "labels": "search"}], (3, 4, 5, 8)),
+    ("a label of both sides by its row", BOTH_FILTER + 'labels = { all = ["bug"] }\n\n[[sync.value_mappings.labels]]\nlocal = "bug"\ngithub = "defect"\n', [{"state": "all", "labels": "defect"}], (6,)),
+    ("a label of both sides with two counterparts", BOTH_FILTER + 'labels = { all = ["bug"] }\n\n[[sync.value_mappings.labels]]\nlocal = "bug"\ngithub = ["defect", "crash"]\n', [{"state": "all"}], (6, 10)),
+    ("labels of both sides that keep their names", BOTH_FILTER + 'labels = { any = ["BUG", "search"] }\n', [{"state": "all", "labels": "BUG"}, {"state": "all", "labels": "search"}], (3, 4, 5, 8)),
+    ("the labels of both filters", GITHUB_FILTER + 'labels = { all = ["bug"] }\n\n' + BOTH_FILTER + 'labels = { all = ["search"] }\n', [{"state": "all", "labels": "bug,search"}], (4,)),
+    ("one milestone", GITHUB_FILTER + 'milestone = ["1.9.0"]\n', [{"state": "all", "milestone": "2"}], (5,)),
+    ("two milestones", GITHUB_FILTER + 'milestone = ["1.8.0", "1.9.0"]\n', [{"state": "all", "milestone": "1"}, {"state": "all", "milestone": "2"}], (5, 6)),
+    ("a milestone the repository lacks", GITHUB_FILTER + 'milestone = ["2.0.0"]\n', [], ()),
+    ("a milestone the repository has and one it lacks", GITHUB_FILTER + 'milestone = ["2.0.0", "1.9.0"]\n', [{"state": "all", "milestone": "2"}], (5,)),
+    ("the milestones of both filters", GITHUB_FILTER + 'milestone = ["1.8.0", "1.9.0"]\n\n' + BOTH_FILTER + 'milestone = ["1.9.0", "2.0.0"]\n', [{"state": "all", "milestone": "2"}], (5,)),
+    ("any assignee", GITHUB_FILTER + f'assignees = {{ any = ["{gh.LOGIN}", "mallard"] }}\n', [{"state": "all", "assignee": gh.LOGIN}, {"state": "all", "assignee": "mallard"}], (6, 7, 9)),
+    ("every assignee", GITHUB_FILTER + f'assignees = {{ all = ["{gh.LOGIN}", "mallard"] }}\n', [{"state": "all", "assignee": gh.LOGIN}], (7,)),
+    ("the reviewer's name in the filter of both sides", BOTH_FILTER + f'assignees = {{ any = ["{REVIEWER}"] }}\n', [{"state": "all", "assignee": gh.LOGIN}], (7, 9)),
+    ("one author", GITHUB_FILTER + 'author = ["Teal"]\n', [{"state": "all", "creator": "Teal"}], (7, 8)),
+    ("two authors", GITHUB_FILTER + 'author = ["teal", "mallard"]\n', [{"state": "all", "creator": "teal"}, {"state": "all", "creator": "mallard"}], (7, 8)),
+    ("issue statuses of open issues", GITHUB_FILTER + 'state = ["Todo", "In progress"]\n', [{"state": "open"}], (9, 10)),
+    ("an issue status of closed issues", GITHUB_FILTER + 'state = ["Done"]\n', [{"state": "closed"}], (8,)),
+    ("issue statuses of open and of closed issues", GITHUB_FILTER + 'state = ["Todo", "Done"]\n', [{"state": "all"}], (8, 9)),
+    ("a local state of both sides", BOTH_FILTER + 'state = ["in progress"]\n', [{"state": "open"}], (10,)),
+    ("a local state of closed issues and a label", BOTH_FILTER + 'state = ["complete"]\nlabels = { all = ["bug"] }\n', [{"state": "closed", "labels": "bug"}], (8,)),
+    ("a second field that would need several lists", GITHUB_FILTER + 'labels = { any = ["bug", "search"] }\nauthor = ["teal", "mallard"]\n', [{"state": "all", "labels": "bug"}, {"state": "all", "labels": "search"}], (8,)),
+    ("a field of one value beside the one that is split", GITHUB_FILTER + 'labels = { any = ["bug", "search"] }\nmilestone = ["1.9.0"]\n', [{"state": "all", "labels": "bug", "milestone": "2"}, {"state": "all", "labels": "search", "milestone": "2"}], (5,)),
+    ("more values than a look splits", GITHUB_FILTER + f"labels = {{ any = {json.dumps(ELEVEN)} }}\nauthor = [\"teal\"]\n", [{"state": "all", "creator": "teal"}], (8,)),
+]
+
+
+def looks_repository(sync: gs.Sync) -> list[str]:
+    """The repository of the looks: 120 issues, which is more than a page, of which those of HELD hold something,
+    and a pull request."""
+    sync.github.repo(REPO, milestones=MILESTONES, assignable=(gh.LOGIN, "mallard"))
+    made = [sync.github.issue(REPO, f"Issue {number}", **HELD.get(number, {})) for number in range(1, 121)]
+    sync.github.pull_request(REPO)
+    return made
+
+
+def in_process(sync: gs.Sync, monkeypatch) -> None:
+    """Puts the stand-in for gh first on the PATH of the test's own process."""
+    for name, value in sync.stand_in.env().items():
+        monkeypatch.setenv(name, value)
+
+
+def lists_asked(requests: Sequence[gh.Request]) -> list[dict[str, str]]:
+    """The lists of issues that the requests asked for, each by the parameters of its first page but those every
+    list carries."""
+    return [{key: value for key, value in one.query.items() if key not in FIXED} for one in requests if one.op == "issues" and "after" not in one.query]
+
+
+def looked(requests: Sequence[gh.Request]) -> list[tuple[str, str | None]]:
+    """What a look asked of the issues of GitHub: each list, each query for update times and each read of an issue
+    by its number, with its address."""
+    return [(one.op, one.address) for one in requests if one.op in ("issues", "update-times", "issue") and "after" not in one.query]
+
+
+@pytest.mark.parametrize(("more", "listed", "passing"), [case[1:] for case in LOOKS], ids=[case[0] for case in LOOKS])
+def test_the_first_look_asks_for_what_the_filters_can_pass_and_plans_as_the_whole_list_does(sync, isolated, tmp_path, monkeypatch, more: str, listed: list[dict[str, str]], passing: tuple[int, ...] | None):
+    """Rules 850 and 851: the first look of a product sync sends the filters of its sync config as far as GitHub's
+    list takes them, and its plan is the plan that the whole list of the repository gives: the same five sets and
+    the same steps. A choice of every label is one list, and one of any label a list for each; a local label of the
+    filter of both sides goes as the one label on GitHub that its row names, and is not sent where the row names
+    two; a milestone goes by its number, a list for each title, and one the repository lacks gives no list; of a
+    choice of every assignee one login is sent, and of one of any a list for each, the reviewer's name as the login
+    it stands for; an author is a list for each login; and the state is open or closed where every state the
+    filters pass is that, and else all. Only one field is split into several lists: a second one that would need
+    several is not sent, one of a single value goes with each list, and a field of more than ten values is not
+    split. A sync config with no filter asks for every issue, as before. The first look reads no update times,
+    since the database holds no issue yet."""
+    made = looks_repository(sync)
+    started(sync, isolated, {}, gs.coduck_config(more=more))
+    in_process(sync, monkeypatch)
+    before = len(sync.github.requests())
+
+    plan, _ = syncrun.plan_of(NAME)
+    sent = sync.github.requests()[before:]
+    monkeypatch.setattr(syncrun, "selections", lambda *given: (syncgithub.WHOLE,))
+    whole, _ = syncrun.plan_of(NAME)
+
+    assert lists_asked(sent) == listed
+    assert (plan.sets, plan.steps) == (whole.sets, whole.steps)
+    assert plan.sets.gh == (set(made) if passing is None else {f"{REPO}#{number}" for number in passing})
+    assert [step.github for step in plan.steps] == sorted(plan.sets.gh, key=syncplan.order) and {step.step for step in plan.steps} <= {"create-local"}
+    assert [one.op for one in sent if one.op in ("update-times", "issue")] == []
+    assert len([one for one in sent if one.op == "milestones"]) == ("milestone" in more)
+    assert lists_asked(sync.github.requests()[before + len(sent) :]) == [{"state": "all"}]
+
+
+def test_an_issue_with_two_of_the_labels_of_a_choice_of_any_comes_once(sync, isolated, tmp_path):
+    """Rule 851: the lists of a look are united. An issue that holds two of the labels of a choice of any is in two
+    of them and arrives once."""
+    sync.github.repo(REPO)
+    both = sync.github.issue(REPO, "Search is slow", labels=["bug", "search"])
+    one = sync.github.issue(REPO, "Export to PDF", labels=["search"])
+    sync.github.issue(REPO, "Dark mode")
+    store = started(sync, isolated, {}, gs.coduck_config(more=GITHUB_FILTER + 'labels = { any = ["bug", "search"] }\n'))
+
+    found = report(sync, tmp_path, status=(0,))
+
+    assert found["created"]["local"] == [{"local": "1-search-is-slow", "github": both, "where": PRODUCT}, {"local": "2-export-to-pdf", "github": one, "where": PRODUCT}]
+    assert sorted(name for name in sf.files_at(store) if name.startswith("issues/")) == ["issues/1-search-is-slow.md", "issues/2-export-to-pdf.md"]
+
+
+def test_a_twin_that_the_lists_of_a_look_lack_is_read_by_its_number_and_paired(sync, isolated, tmp_path, monkeypatch):
+    """Rule 850: a local issue of the sync set names a twin that the filters of GitHub do not pass, so no list of
+    the look holds it and the database does not either. The look reads it by its number, as it reads a twin in
+    another repository, and the plan merges the pair as the plan of the whole list does."""
+    sync.github.repo(REPO)
+    twin = sync.github.issue(REPO, "Fold all accents", status="Todo")
+    passed = sync.github.issue(REPO, "Search is slow", labels=["bug"])
+    started(sync, isolated, {"1-fold-accents": issue("Fold accents", twin=twin)}, gs.coduck_config(more=GITHUB_FILTER + 'labels = { all = ["bug"] }\n'))
+    in_process(sync, monkeypatch)
+    before = len(sync.github.requests())
+
+    plan, _ = syncrun.plan_of(NAME)
+    sent = sync.github.requests()[before:]
+    monkeypatch.setattr(syncrun, "selections", lambda *given: (syncgithub.WHOLE,))
+    whole, _ = syncrun.plan_of(NAME)
+
+    assert looked(sent) == [("issues", None), ("issue", twin)]
+    assert (plan.sets.gh, plan.sets.paired, plan.sets.missing_local) == ({passed}, {"1-fold-accents": twin}, (passed,))
+    assert (plan.sets, plan.steps) == (whole.sets, whole.steps)
+    assert [(item["kind"], item["attribute"]) for item in plan.open_items] == [("conflict", "title")]
+
+
+def test_a_later_look_asks_the_same_with_its_time_and_an_issue_that_comes_to_pass_arrives(sync, isolated, tmp_path):
+    """Rules 850 and 693: every look sends what the first one sent, and a later one the time with it: one minute
+    before the newest change that the look before it listed. An issue that gets the label of the filter after the
+    first look changed since, so the list holds it and it arrives."""
+    sync.github.repo(REPO)
+    first = sync.github.issue(REPO, "Search is slow", labels=["bug"])
+    later = sync.github.issue(REPO, "Export to PDF")
+    store = started(sync, isolated, {}, gs.coduck_config(more=GITHUB_FILTER + 'labels = { all = ["bug"] }\n'))
+    report(sync, tmp_path, status=(0,))
+    newest = sync.github.state_of(first)["updated_at"]
+    before = len(sync.github.requests())
+    sync.github.edit(later, labels=["Bug"])
+
+    found = report(sync, tmp_path, status=(0,))
+
+    asked = lists_asked(sync.github.requests()[before:])
+    assert asked[0] == {"state": "all", "labels": "bug", "since": asked[0]["since"]} and ghapi.seconds(asked[0]["since"]) == ghapi.seconds(newest) - 60
+    assert found["created"]["local"] == [{"local": "2-export-to-pdf", "github": later, "where": PRODUCT}]
+    assert "labels:\n  - bug\n" in text_of(store, "2-export-to-pdf")
+
+
+def paired_under(sync: gs.Sync, isolated, more: str, **held: Any) -> tuple[Path, str, str]:
+    """A product sync with the filter given and two pairs that a sync run merged, the twins made on GitHub with
+    what is given and their local issues named after them; answers the state repository and the two twins."""
+    sync.github.repo(REPO)
+    sync.github.repo(OTHER)
+    fold, sort = sync.github.issue(REPO, "Fold accents", **held), sync.github.issue(REPO, "Sort by date", **held)
+    store = started(sync, isolated, {}, gs.coduck_config(more=more))
+    return store, fold, sort
+
+
+def test_a_twin_that_lost_the_label_of_the_filter_is_found_by_its_update_time_and_leaves_the_sync_set(sync, isolated, tmp_path):
+    """Rule 852: a twin that loses the label a filter asks for has changed, and passes what the look sends no more,
+    so no list holds it. The look asks GitHub for the update times of the issues that the database holds and its
+    lists lack, in one request, finds that the twin changed, and reads it by its number. The label is taken off
+    the local issue as well, and then neither issue is in a sync set: the pair is named as left, as before. The
+    look after that finds the update time it kept and reads nothing."""
+    store, fold, _ = paired_under(sync, isolated, BOTH_FILTER + 'labels = { all = ["shared"] }\n', status="Todo", labels=["shared"])
+    report(sync, tmp_path, status=(0,))
+    before = len(sync.github.requests())
+    sync.github.edit(fold, labels=[])
+
+    found = report(sync, tmp_path, status=(0,))
+    again = len(sync.github.requests())
+    quiet = report(sync, tmp_path, status=(0,))
+
+    assert looked(sync.github.requests()[before:again]) == [("issues", None), ("update-times", None), ("issue", fold), ("issues", None), ("update-times", None)]
+    assert (found["pulled"], found["left"]) == ([{"local": "1-fold-accents", "github": fold, "attribute": "labels", "from": ["shared"], "to": []}], [{"local": "1-fold-accents", "github": fold}])
+    assert "labels:" not in text_of(store, "1-fold-accents") and "labels:\n  - shared\n" in text_of(store, "2-sort-by-date")
+    assert (looked(sync.github.requests()[again:]), quiet["left"], quiet["pulled"]) == ([("issues", None), ("update-times", None)], [], [])
+
+
+def test_a_twin_that_was_closed_under_a_filter_on_open_issues_is_found_by_its_update_time(sync, isolated, tmp_path):
+    """Rule 852: the GitHub filter passes the issues in Todo, which are open, so the look asks for open issues. A
+    twin that is closed is in no list after that. The look finds its update time changed, reads it by its number,
+    and the state arrives at its local issue, which is in the sync set still."""
+    store, fold, _ = paired_under(sync, isolated, GITHUB_FILTER + 'state = ["Todo"]\n', status="Todo")
+    report(sync, tmp_path, status=(0,))
+    before = len(sync.github.requests())
+    sync.github.edit(fold, status="Done")
+
+    found = report(sync, tmp_path, status=(0,))
+
+    sent = sync.github.requests()[before:]
+    assert lists_asked(sent)[0] | {"since": ""} == {"state": "open", "since": ""}
+    assert looked(sent)[:3] == [("issues", None), ("update-times", None), ("issue", fold)]
+    assert found["pulled"] == [{"local": "1-fold-accents", "github": fold, "attribute": "state", "from": "todo", "to": "complete"}]
+    assert "state: complete\n" in text_of(store, "1-fold-accents") and "state: todo\n" in text_of(store, "2-sort-by-date")
+
+
+@pytest.mark.parametrize("how", ["deleted", "transferred"])
+def test_a_twin_that_github_resolves_no_more_or_elsewhere_is_read_by_its_number_as_a_twin_is(sync, isolated, tmp_path, how: str):
+    """Rule 852: a twin that was deleted is in no list, and GitHub resolves its node id to nothing; one that was
+    transferred resolves to an issue of another repository. The look reads either by its number, and what that
+    read finds is treated as it is for any twin: the deleted one is an open item and gets no new twin, and the
+    transferred one is followed into the twin field."""
+    store, fold, sort = paired_under(sync, isolated, GITHUB_FILTER + 'labels = { all = ["shared"] }\n', status="Todo", labels=["shared"])
+    report(sync, tmp_path, status=(0,))
+    before = len(sync.github.requests())
+    moved = sync.github.transfer(fold, OTHER) if how == "transferred" else sync.github.delete(fold)
+
+    found = report(sync, tmp_path, status=(3,) if how == "deleted" else (0,))
+
+    sent = sync.github.requests()[before:]
+    assert looked(sent)[:3] == [("issues", None), ("update-times", None), ("issue", fold)]
+    assert next(one.body["variables"] for one in sent if one.op == "update-times" and isinstance(one.body, dict)) == {"ids": [sync.github.holds()["issues"][fold]["node_id"]]}
+    if how == "deleted":
+        assert [(one["kind"], one["local"], one["github"]) for one in found["open_items"]] == [("gone", "1-fold-accents", fold)]
+        assert (writes(sync.github, before), f"twin: {fold}\n" in text_of(store, "1-fold-accents")) == ([], True)
+    else:
+        assert (found["moved"], found["open_items"]) == ([{"local": "1-fold-accents", "from": fold, "to": moved}], [])
+        assert f"twin: {moved}\n" in text_of(store, "1-fold-accents")
+    assert f"twin: {sort}\n" in text_of(store, "2-sort-by-date")
+
+
+def test_a_look_costs_one_list_and_one_request_for_the_update_times_whatever_the_repository_holds(sync, isolated, tmp_path):
+    """Rules 850 and 852: of 300 issues three pass the filter, and two of them are twins that local issues name. A
+    look with nothing changed sends one list, which GitHub answers as not modified, and one request for the update
+    times of the three issues it knows, and reads no issue; so does a look after a change of an issue that passes
+    nothing. An issue that the database holds and that did not change costs no read."""
+    sync.github.repo(REPO)
+    made = [sync.github.issue(REPO, f"Issue {number}", status="Todo", labels=["shared"] if number in (7, 150, 290) else []) for number in range(1, 301)]
+    for at, number in enumerate((7, 150, 290), 1):
+        sync.github.edit(made[number - 1], updated_at=f"2025-03-0{at}T01:00:00Z")
+    files = {"1-fold-accents": issue("Issue 7", labels=["shared"], twin=made[6]), "2-sort-by-date": issue("Issue 150", labels=["shared"], twin=made[149])}
+    started(sync, isolated, files, gs.coduck_config(more=GITHUB_FILTER + 'labels = { all = ["shared"] }\n'))
+    first = report(sync, tmp_path, status=(0,))
+    before = len(sync.github.requests())
+
+    quiet = sync.run(tmp_path, "gh", "sync", "plan", "-j", NAME)
+    between = len(sync.github.requests())
+    sync.github.edit(made[0], title="Changed, and passes nothing")
+    after = sync.run(tmp_path, "gh", "sync", "plan", "-j", NAME)
+
+    assert first["created"]["local"] == [{"local": "3-issue-290", "github": made[289], "where": PRODUCT}]
+    assert (quiet.status, after.status, json.loads(quiet.out)["steps"], json.loads(after.out)["steps"]) == (0, 0, [], [])
+    look, later = sync.github.requests()[before:between], sync.github.requests()[between:]
+    assert looked(look) == looked(later) == [("issues", None), ("update-times", None)]
+    assert [(one.query["labels"], one.status) for one in (*look, *later) if one.op == "issues"] == [("shared", 304)] * 2
+    asked = [one.body["variables"]["ids"] for one in (*look, *later) if one.op == "update-times" and isinstance(one.body, dict)]
+    assert [sorted(ids) for ids in asked] == [sorted(sync.github.holds()["issues"][made[number - 1]]["node_id"] for number in (7, 150, 290))] * 2
+    assert [one.op for one in sync.github.requests() if one.op == "issues" and "after" in one.query] == []
+
+
+def test_a_sync_config_that_sends_nothing_but_a_time_asks_what_it_asked_before_and_no_update_times(sync, isolated, tmp_path):
+    """Rules 850 and 852: where the filters give nothing that GitHub's list takes, a look is what it was: the whole
+    list at first, then the list of what changed since, which holds a twin whatever happened to it. So it asks for
+    no update times."""
+    sync.github.repo(REPO)
+    twin = sync.github.issue(REPO, "Fold accents", status="Todo")
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents", twin=twin)}, gs.coduck_config(more='[product.coduck.filters]\nstate = ["todo"]\n'))
+    report(sync, tmp_path, status=(0,))
+    before = len(sync.github.requests())
+    sync.github.edit(twin, title="Fold all accents")
+
+    report(sync, tmp_path, status=(0,))
+
+    sent = sync.github.requests()[before:]
+    assert lists_asked(sent)[0] | {"since": ""} == {"state": "all", "since": ""}
+    assert [one.op for one in sync.github.requests() if one.op == "update-times"] == []
+    assert text_of(store, "1-fold-accents") == issue("Fold all accents", twin=twin)
+
+
+def test_the_lists_of_a_split_field_carry_no_tag_and_the_time_is_that_of_the_newest_change_of_any(sync, isolated, tmp_path):
+    """Rule 851: where a look reads several lists, the time it keeps is the newest change that any of them held,
+    less the seconds that reading them took, rounded up, and less one minute; each list of the next look carries
+    it, and none carries a tag, which belongs to one list."""
+    sync.github.repo(REPO)
+    bug = sync.github.issue(REPO, "Search is slow", labels=["bug"])
+    search = sync.github.issue(REPO, "Export to PDF", labels=["search"])
+    started(sync, isolated, {}, gs.coduck_config(more=GITHUB_FILTER + 'labels = { any = ["bug", "search"] }\n'))
+    for _ in range(3):
+        report(sync, tmp_path, status=(0,))
+    before, source = len(sync.github.requests()), f"{REPO} labels=bug&state=all labels=search&state=all"
+    since, tag = syncdb.Db().read_of(NAME, source)
+
+    report(sync, tmp_path, status=(0,))
+
+    lists = [one for one in sync.github.requests()[before:] if one.op == "issues"]
+    newest = int(ghapi.seconds(sync.github.state_of(search)["updated_at"]))
+    assert sync.github.state_of(bug)["updated_at"] < sync.github.state_of(search)["updated_at"]
+    assert [(one.query["labels"], one.query["since"], one.headers, one.status) for one in lists] == [("bug", since, {}, 200), ("search", since, {}, 200)]
+    again, tag_again = syncdb.Db().read_of(NAME, source)
+    assert (tag, tag_again) == (None, None) and since is not None and again is not None
+    # Reading two lists takes a second at least as the look counts it, and a sync run of these tests two minutes at most.
+    assert all(1 <= newest - 60 - int(ghapi.seconds(kept)) <= 120 for kept in (since, again))
+    assert syncdb.Db().read_of(NAME, REPO) == (None, None)
+
+
+def test_an_issue_that_enters_the_first_list_while_a_later_one_is_read_is_listed_by_the_next_look(sync, isolated, tmp_path, monkeypatch, capsys):
+    """Rule 851: the lists of a look are read one after another. After the first list was read, a colleague makes
+    an issue with its label, and five minutes later changes an issue of the second list, which is read after that.
+    The new issue is in no list of the look, and the newest change that the look listed is later than it by more
+    than a minute. The time the look keeps is earlier by what reading its lists took, so the next look lists the
+    new issue, in this sync run where it looks again after it wrote and else in the next one, and brings it in."""
+    sync.github.repo(REPO)
+    sync.github.issue(REPO, "Search is slow", labels=["bug"])
+    search = sync.github.issue(REPO, "Export to PDF", labels=["search"])
+    started(sync, isolated, {}, gs.coduck_config(more=GITHUB_FILTER + 'labels = { any = ["bug", "search"] }\n'))
+    report(sync, tmp_path, status=(0,))
+    in_process(sync, monkeypatch)
+    monkeypatch.setattr(syncrun, "WRITE_PAUSE", 0)
+    changed, monotonic, passed, entered = syncgithub.GitHub.changed, time.monotonic, [0], []
+
+    def slow(self, repo, since, etag, selection=syncgithub.WHOLE):
+        if selection.labels == ("search",) and not entered:
+            entered.append(sync.github.issue(REPO, "Dark mode", labels=["bug"]))
+            later = ghapi.stamp(int(ghapi.seconds(sync.github.state_of(entered[0])["updated_at"])) + 300)
+            sync.github.edit(search, body="As a vector drawing too.", updated_at=later)
+            passed[0] = 300
+        return changed(self, repo, since, etag, selection)
+
+    monkeypatch.setattr(syncgithub.GitHub, "changed", slow)
+    monkeypatch.setattr(time, "monotonic", lambda: monotonic() + passed[0])
+
+    reports = []
+    for _ in range(2):
+        assert cli.main(["gh", "sync", "run", "-j", "-y", NAME]) == 0
+        reports.append(json.loads(capsys.readouterr().out))
+
+    assert [one["github"] for found in reports for one in found["created"]["local"]] == entered
+    assert search in [one["github"] for one in reports[0]["pulled"]]
+
+
+def test_a_sync_config_that_takes_the_place_of_another_goes_on_from_its_time_only_where_it_asks_the_same(sync, isolated, tmp_path):
+    """Rule 851: the time up to which a sync config read the issues of a repository holds for what its lists were
+    asked with. A sync config that takes the place of another and passes more starts from no time, so that an
+    issue which the first never listed, and which did not change since, arrives; one that asks the same goes on
+    from the time of the one before it."""
+    sync.github.repo(REPO)
+    bug = sync.github.issue(REPO, "Search is slow", labels=["bug"])
+    search = sync.github.issue(REPO, "Export to PDF", labels=["search"])
+    wider = GITHUB_FILTER + 'labels = { any = ["bug", "search"] }\n'
+    store = started(sync, isolated, {}, gs.coduck_config(more=GITHUB_FILTER + 'labels = { all = ["bug"] }\n'))
+    report(sync, tmp_path, status=(0,))
+    before = len(sync.github.requests())
+
+    sync.registered("wider", gs.coduck_config(more=wider), "-r", NAME)
+    found = report(sync, tmp_path, name="wider", status=(0,))
+    between = len(sync.github.requests())
+    sync.registered("same", gs.coduck_config(more=wider), "-r", "wider")
+
+    first, again = lists_asked(sync.github.requests()[before:between]), lists_asked(sync.github.requests()[between:])
+    assert first[:2] == [{"state": "all", "labels": "bug"}, {"state": "all", "labels": "search"}]
+    assert found["created"]["local"] == [{"local": "2-export-to-pdf", "github": search, "where": PRODUCT}] and f"twin: {bug}\n" in text_of(store, "1-search-is-slow")
+    assert [sorted(one) for one in again] == [["labels", "since", "state"]] * 2
+    source = f"{REPO} labels=bug&state=all labels=search&state=all"
+    assert syncdb.Db().read_of("same", source) == syncdb.Db().read_of("wider", source) != (None, None)
+
+
+def test_since_of_a_sync_config_goes_with_the_lists_and_a_twin_from_before_it_is_read_by_its_number(sync, isolated, tmp_path, monkeypatch):
+    """Rule 850: the time that a look sends is the later of the time up to which the sync config read the lists
+    and the start of the day that since names, in UTC. An issue that was last changed before that day is in no
+    list; it got no local issue before either, so the steps are those of the whole list, and a twin from before
+    that day that a local issue of the sync set names is read by its number and merged."""
+    sync.github.repo(REPO)
+    old, twin, new = sync.github.issue(REPO, "Told long ago"), sync.github.issue(REPO, "Fold accents", status="Todo"), sync.github.issue(REPO, "Search is slow")
+    for address in (old, twin):
+        sync.github.edit(address, updated_at="2026-03-02T01:00:00Z")
+    started(sync, isolated, {"1-fold-accents": issue("Fold accents", twin=twin)}, gs.coduck_config(more='[sync]\nsince = "2026-06-01"\n'))
+    in_process(sync, monkeypatch)
+    before = len(sync.github.requests())
+
+    plan, _ = syncrun.plan_of(NAME)
+    sent = sync.github.requests()[before:]
+    monkeypatch.setattr(syncrun, "sent_since", lambda config, since: since)
+    whole, _ = syncrun.plan_of(NAME)
+    ran = report(sync, tmp_path, status=(0,))
+    later = len(sync.github.requests())
+    report(sync, tmp_path, status=(0,))
+
+    assert (lists_asked(sent), looked(sent)) == ([{"state": "all", "since": "2026-06-01T00:00:00Z"}], [("issues", None), ("issue", twin)])
+    assert (plan.sets.gh, whole.sets.gh, plan.sets.paired) == ({twin, new}, {old, twin, new}, {"1-fold-accents": twin})
+    assert plan.steps == whole.steps and [(step.step, step.github) for step in plan.steps] == [("found", twin), ("create-local", new)]
+    assert ran["created"]["local"] == [{"local": "2-search-is-slow", "github": new, "where": PRODUCT}]
+    assert ghapi.seconds(lists_asked(sync.github.requests()[later:])[0]["since"]) == ghapi.seconds(sync.github.state_of(new)["updated_at"]) - 60

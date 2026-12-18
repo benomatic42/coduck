@@ -753,7 +753,7 @@ Losing the folder is accepted, and costs four things:
   of the local issues, and the first sync run after the loss makes a conflict, once, of every sync attribute that
   differs between two paired issues;
 - a choice made with `coduck gh sync take` that no sync run had written yet, and the time up to which each sync config
-  had read GitHub, so that its next sync run reads the whole list again;
+  had read GitHub, so that its next sync run reads again everything that it asks GitHub for;
 - the pair of a file whose `twin` field cannot be read, whose twin then gets a new file.
 
 The registered sync configs are lost with it. The file a sync config was registered from is yours to keep, and

@@ -1748,7 +1748,7 @@ def test_new_registers_a_project_sync_and_writes_nothing_to_either_side(sync, is
     row = next(row for row in syncdb.Db().configs() if row["name"] == NAME)
     assert (row["kind"], row["store"], row["repository"], row["store_key"]) == ("project", "coduck", "default", "coduck:default")
     assert (sf.head(store), sync.github.holds()) == before
-    assert [one.op for one in sync.github.requests() if one.method != "GET" and one.op not in ("statuses", "project", "items", "items-of")] == []
+    assert [one.op for one in sync.github.requests() if one.method != "GET" and one.op not in ("statuses", "project", "items", "items-of", "update-times")] == []
 
 
 def refused(sync: gs.Sync, tmp_path: Path, text: str) -> tuple[int, str, str]:
