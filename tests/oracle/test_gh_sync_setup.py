@@ -56,7 +56,6 @@ NO_TERMINAL = (
 STOPPED = "coduck: coduck gh sync setup was stopped before its last question was answered with yes, so nothing was registered and nothing was written\n"
 NOTHING = "Nothing was registered, and nothing was written.\n"
 ROOTED_IN_A_PROJECT = "a sync config rooted in a project is refused at registration in this version"
-FIRST_FOUR = "this version syncs no sync attribute yet, so setup says nothing of the states"
 REWRITE_CONFIG = f'format = 1\n\n[project.coduck]\nproject = "{REWRITE}"\n\n[project.github]\nproject = "{BOARD}"\ncreate_in = "{REPO}"\n'
 
 
@@ -306,11 +305,13 @@ def test_setup_takes_no_argument_and_its_help_names_new(sync, tmp_path):
 
 def test_the_guided_way_from_this_machine_registers_a_product_sync(sync, started, isolated, tmp_path):
     """The second transcript of the design, answered with its defaults: a user who starts from this machine names a
-    product and then its repository, and setup shows what each holds. After the yes the file holds the smallest sync
-    config, which is registered under its name; nothing of the state repository changed, and no request wrote to
-    GitHub."""
+    product and then its repository, and setup shows what each holds. Before its last question it prints the sync
+    config and what a first sync run would create on each side, with the links of plan to look at those issues.
+    After the yes the file holds the smallest sync config, which is registered under its name, and the plan is not
+    printed again; nothing of the state repository changed, and no request wrote to GitHub."""
     store = gs.seeded(isolated, products={PRODUCT: sf.product("Work"), "2-notes": sf.product("Notes")})
     sync.github.repo(REPO)
+    sync.github.issue(REPO, "Search is slow")
     before = (rp.kept(rp.state_folder(isolated), leave_out=(syncdb.FOLDER,)), sync.github.holds())
     setup = started()
 
@@ -327,15 +328,20 @@ def test_the_guided_way_from_this_machine_registers_a_product_sync(sync, started
     assert "  2 issues in inbox or proposed stay local, by the default filter.\n" in said[5]
     assert options(said[5]) == ["everything this version syncs default", "a choice"]
     assert config_in(ran.out) == gs.coduck_config()
+    assert said[9].endswith(
+        "\nA sync run would create 2 issues on GitHub and 1 issue locally.\nTo look at them first:\n"
+        f"  on this machine  http://localhost:8090/issues?product={PRODUCT}&state=all\n"
+        "                   (also shows 1 issue that a sync run would not create)\n"
+        f"  on GitHub        https://github.com/{REPO}/issues?q=is%3Aissue\nRegister it? [yes]\n"
+    )
     assert (tmp_path / "work.toml").read_text() == gs.coduck_config()
-    assert f"wrote {tmp_path / 'work.toml'}\nregistered sync config work: product {PRODUCT} in default with {REPO}\n" in ran.out
+    assert ran.out.endswith(f"wrote {tmp_path / 'work.toml'}\nregistered sync config work: product {PRODUCT} in default with {REPO}\n")
     row = registered()["work"]
     assert (row["kind"], row["store"], row["repository"], row["digest"]) == ("product", "coduck", "default", syncconfig.digest(gs.coduck_config().encode()))
     assert (rp.kept(rp.state_folder(isolated), leave_out=(syncdb.FOLDER,)), sync.github.holds()) == before
     assert sf.main(store) is not None and writes(sync.github) == []
 
 
-@pytest.mark.xfail(strict=True, reason=FIRST_FOUR)
 def test_setup_says_that_the_built_in_table_fits_the_issue_statuses(sync, started, isolated):
     """Where every issue status of the repository has its counterpart in the built-in table of states, setup asks
     nothing about values and says so in one line."""
@@ -906,6 +912,70 @@ def test_setup_says_how_many_local_issues_the_filters_select(sync, started, isol
     assert (tmp_path / "work.toml").read_text() == (
         f'format = 1\n\n[product.coduck]\nproduct = "{PRODUCT}"\n\n[product.github]\nrepo = "{REPO}"\n\n[product.github.filters]\nauthor = ["ada"]\n\n[sync.filters]\nlabels = {{ any = ["search", "ui"] }}\n'
     )
+
+
+def test_setup_asks_again_for_a_value_that_a_sync_config_cannot_hold(sync, started, isolated, tmp_path):
+    """What is synced, a setting and a row enter the sync config only where the checks of a sync config take them:
+    a word that is no sync attribute, a date that is none, a number of seconds below the least, and a row whose
+    local state is no state of CoDuck are refused with the key at fault, as new names it, and asked for again. The
+    sync config holds what was taken alone."""
+    gs.seeded(isolated)
+    sync.github.repo(REPO)
+    setup = started(every=True)
+
+    said = setup.answers(
+        *FROM_THIS_MACHINE[:5],
+        ("What is synced?", "2"),
+        ("Which sync attributes are synced?", "title, author"),
+        ("Which sync attributes are synced?", "title, text"),
+        ("Which sync attributes are left out?", ""),
+        ("More settings? [no]", "y"),
+        ("Leave out issues without a twin", "yesterday"),
+        ("Leave out issues without a twin", "2026-01-31"),
+        ("When both sides changed a text", "ask"),
+        ("When both sides changed a text", ""),
+        ("How many seconds", "soon"),
+        ("How many seconds", "59"),
+        ("How many seconds", "60"),
+        ("Which login on GitHub", ""),
+        ("Which product does a new local issue get?", "9-nowhere"),
+        ("Which product does a new local issue get?", ""),
+        ("In which repository is a new twin made?", ""),
+        ("A row of an attribute value mapping", "title"),
+        ("A row of an attribute value mapping", "state"),
+        ("Which local value", "doing"),
+        ("Which value on GitHub", "In progress"),
+        ("A row of an attribute value mapping", ""),
+        *FROM_THIS_MACHINE[7:],
+    )
+    ran = setup.refused_all()
+
+    refused = {7: 'sync.fields.2 must be a sync attribute', 11: 'sync.since must be a date in quotes, as "2026-01-31": "yesterday"', 13: 'sync.text_merge must be "auto" or "confirm": "ask"'}
+    refused |= {15: "Type a whole number of seconds, 60 or more.", 16: "product.github.poll_interval must be a whole number of seconds, 60 or more: 59", 19: "there is no product 9-nowhere"}
+    refused |= {22: "Name one of state, labels, assignees and milestone, or nothing.", 25: 'sync.value_mappings.state.1.local: "doing" is no state of an issue in CoDuck'}
+    assert {at: said[at].startswith(f"  {words}") for at, words in refused.items()} == dict.fromkeys(refused, True)
+    assert config_in(ran.out) == f'format = 1\n\n[product.coduck]\nproduct = "{PRODUCT}"\n\n[product.github]\nrepo = "{REPO}"\npoll_interval = 60\n\n[sync]\nfields = ["title", "text"]\nsince = "2026-01-31"\n'
+
+
+def test_a_sync_config_that_is_refused_after_the_yes_stays_in_its_file(sync, started, isolated, tmp_path):
+    """After the yes setup writes the file and runs the checks of new once more, on what both sides hold then.
+    Where they refuse the sync config then, as for a repository that gh can no longer read, nothing is registered,
+    the file stays, and the refusal names the command that registers it."""
+    gs.seeded(isolated)
+    sync.github.repo(REPO)
+    setup = started()
+    setup.answers(*FROM_THIS_MACHINE)
+    assert question(setup.asked() or "") == LAST[0]
+
+    sync.github.hide(REPO)
+    setup.type("yes")
+    ran = setup.closed()
+
+    file = tmp_path / "work.toml"
+    assert (ran.status, ran.out.endswith(f"wrote {file}\n"), registered()) == (1, True, {})
+    assert ran.err.startswith(f"coduck: gh cannot read the repository {REPO} as {LOGIN}: GitHub answered 404")
+    assert ran.err.endswith(f"; the sync config is in {file}, and coduck gh sync new work {file} registers it once that is mended\n")
+    assert file.read_text() == gs.coduck_config()
 
 
 # Rule 809: every sync config that the schema takes can be built.

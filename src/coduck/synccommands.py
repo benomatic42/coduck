@@ -148,9 +148,11 @@ def menu(question: str, options: Sequence[tuple[str, str]], default: int | None 
 
     def taken(answer: str) -> int:
         at = picked(answer, options, default)
-        if at is None and named is None:
+        if at is not None:
+            return at
+        if named is None:
             raise Again(f"Type a number from 1 to {len(options)}.")
-        return named(answer) if at is None and named is not None else at if at is not None else 0
+        return named(answer)
 
     return asked(options_of(question, options, default), taken)
 
@@ -290,13 +292,15 @@ class Setup:
         return syncconfig.checked(self.data(), Path.home())
 
     def kept(self, held: dict[str, Any], key: str, value: object) -> None:
-        """Puts a value into a table of the sync config, and takes it out again where the sync config is then
-        refused."""
+        """Puts a value into a table of the sync config, and leaves the table as it was where the sync config is
+        then refused."""
+        before = dict(held)
         held[key] = value
         try:
             self.config()
         except syncconfig.Invalid:
-            del held[key]
+            held.clear()
+            held.update(before)
             raise
 
     def coduck(self) -> issues.Catalog:
@@ -310,8 +314,6 @@ class Setup:
 
     def login(self) -> str:
         return syncrun.answered("the login of gh", self.github.login)
-
-    # What setup reads and shows of the side of GitHub.
 
     def repository(self, repo: str) -> None:
         """Reads a repository with its issue statuses and shows what the login of gh may do there; refused in the
@@ -362,8 +364,6 @@ class Setup:
                 raise Again(how)
 
         asked(f"Which {what}? gh runs as {login}.", taken)
-
-    # What setup reads and shows of this machine.
 
     def products(self) -> list[tuple[str, str]]:
         """The products of CoDuck as options, each with the number of its issues."""
@@ -483,8 +483,6 @@ class Setup:
         in_use(states, Counter(label for values in held for label in syncvalues.set_form(values.get("labels"))))
         self.words = [word for word in sorted(states) if word not in syncvalues.STATES]
 
-    # Where a new issue is made.
-
     def new_issues(self) -> None:
         """Where a new issue is made, where the answers so far leave that open: the repository of a new twin for a
         project sync, and for files the path of a new file and, for a project sync, the archive."""
@@ -525,8 +523,6 @@ class Setup:
             return typed_one(answer) if at is None else asked("Which repository? Type it as OWNER/NAME.", typed_one)
 
         self.remote["create_in"] = asked(options_of(question, options, 0), taken) if self.board else asked(f"{question} Type it as OWNER/NAME.", typed_one)
-
-    # Which issues, what is synced, and which values mean the same.
 
     def rooted(self, config: Config) -> list[syncplan.Local]:
         """The local issues that the sync config is rooted in: those of its product, those on the board of its
@@ -650,8 +646,6 @@ class Setup:
         if not made and not self.words:
             print(f"States: the built-in table fits the issue statuses of {these}.")
 
-    # More settings, the name and the file.
-
     def setting(self, held: dict[str, Any], key: str, question: str, read: Callable[[str], object] = str) -> None:
         """A setting that the return key leaves out of the sync config, and that a typed value puts into it, also
         where that is the value it has when it is left out."""
@@ -766,8 +760,8 @@ def setup_arguments(sub: argparse.ArgumentParser) -> None:
         "It asks one question at a time, from the side you start from, GitHub or this machine, and shows before each what both sides hold: where you start; which repository or GitHub Project; "
         "which product or project in CoDuck, or which folder of Markdown files; where a new issue is made; which issues, all of them or those that the filters pass; what is synced; "
         "which state and which issue status mean the same, where the built-in table has no counterpart for one; more settings, only after a yes; the name; and the file the sync config is kept in, which is yours to keep. "
-        "The return key takes the default, which each question shows. It then prints the sync config, runs the checks of coduck gh sync new, asks once more where the repository in which twins are made is public, "
-        "and asks whether to register. It writes nothing before the yes to that last question: after it, it makes a local project that you asked for, writes the file, and registers the sync config. "
+        "The return key takes the default, which each question shows. It then prints the sync config, runs the checks of coduck gh sync new, prints what a first sync run would create on each side with the links of coduck gh sync plan, "
+        "asks once more where the repository in which twins are made is public, and asks whether to register. It writes nothing before the yes to that last question: after it, it makes a local project that you asked for, writes the file, and registers the sync config. "
         "A no ends it with 0, and an end of the input or an interrupt with 1, each with nothing written. It makes no product, no repository and no GitHub Project. "
         "It needs gh, GitHub's command line program, on the PATH."
     )
@@ -775,9 +769,10 @@ def setup_arguments(sub: argparse.ArgumentParser) -> None:
 
 def setup_command(args: argparse.Namespace) -> int:
     """Rules 805 and 806: asks the questions of setup at a terminal, prints the sync config their answers give, runs
-    the checks of new, and asks, for a public repository once more, whether to register it. Nothing is written
-    before the yes to its last question: then the local project that the user asked for is made, as coduck project
-    new makes one, the file is written, and the sync config is registered from it."""
+    the checks of new, prints what a first sync run would create with the links of plan, and asks, for a public
+    repository once more, whether to register it. Nothing is written before the yes to its last question: then the
+    local project that the user asked for is made, as coduck project new makes one, the file is written, and the
+    sync config is registered from its bytes once the checks of new held again."""
     if not sys.stdin.isatty():
         raise common.Refused(NO_TERMINAL)
     setup = Setup()
@@ -785,7 +780,10 @@ def setup_command(args: argparse.Namespace) -> int:
         name, file, text = setup.questions()
         print("\n" + "\n".join(f"  {line}" if line else "" for line in text.splitlines()) + "\n")
         sys.stdout.flush()
-        found = syncrun.registration(name, text.encode(), None)
+        raw = text.encode()
+        making = None if setup.making is None else setup.local["project"]
+        found = syncrun.registration(name, raw, None, making)
+        print("\n".join(syncplan.summary_lines(syncrun.first_plan(found))))
         public = f"The repository {found.config.create_repo} is public: anyone can read everything that is synced there. Go on?"
         if (found.public and not agreed(public, False)) or not agreed("Register it?", True):
             print(NOTHING)
@@ -798,15 +796,19 @@ def setup_command(args: argparse.Namespace) -> int:
         made = state.write(state.writer(args.caller), issues.create_project_change(product, title, "", name=setup.local["project"]))
         print(f"created project {made['name']}, open")
     try:
-        with open(file, "xb") as kept:
-            kept.write(text.encode())
+        with open(file, "xb") as written:
+            written.write(raw)
     except OSError as error:
         raise common.Refused(f"the sync config cannot be written to {file}: {error.strerror or error}") from None
     print(f"wrote {file}")
     try:
-        return syncrun.register(name, file, None, found.public, sys.stdout)
+        again = syncrun.registration(name, raw, None)
+        if again.public and not found.public:
+            raise common.Refused(f"the repository {again.config.create_repo}, in which the sync config creates twins, is public now, so anyone can read everything that is synced there")
     except common.Refused as refused:
         raise common.Refused(f"{refused}; the sync config is in {file}, and coduck gh sync new {name} {file} registers it once that is mended") from None
+    syncrun.kept(again, sys.stdout)
+    return 0
 
 
 def new_arguments(sub: argparse.ArgumentParser) -> None:

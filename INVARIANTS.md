@@ -1036,11 +1036,14 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   refused where its standard input is none, in words that name `new`. It reads both sides to show what is there and
   writes nothing, anywhere, before the yes to its last question: no file, no project, no sync config, and no request
   that writes to GitHub. Before that question it runs `syncrun.registration`, the checks of `new` and no others, on
-  the text it built, so that a sync config that `new` refuses makes no project and no file; a public repository gets
-  a question of its own before the last one. Only after the yes it makes the local project that the user asked for,
-  by the maker of `coduck project new` under the command user's name, with the name it gave it in the sync config,
-  then writes the file, which it never writes over, and registers the sync config from that file through
-  `syncrun.register`, so that what it registers is what `new` would. The sync config is the data that the answers
+  the text it built, so that a sync config that `new` refuses makes no project and no file, and prints the end of
+  the plan of a first sync run (`syncrun.first_plan`, `syncplan.summary_lines`), which writes nothing as `plan_of`
+  writes nothing; a public repository gets a question of its own before the last one. A local project that the
+  user asked for is not there when those checks run, so they are given its name (`making`) and take it as there.
+  Only after the yes it makes that project, by the maker of `coduck project new` under the command user's name,
+  with the name it gave it in the sync config, then writes the file, which it never writes over, runs
+  `syncrun.registration` again on the bytes of the file, and registers them through `syncrun.kept`, the one write
+  of a registration, which `syncrun.register` makes too, so that what it registers is what `new` would. The sync config is the data that the answers
   hold, and its text a function of that data alone (`synccommands.toml_of`): the format, the local side, the side
   of GitHub, each with its filter, then `[sync]`, the rows and the filter of both sides, every key in the order of
   the schema; so both ways in, from GitHub and from this machine, give the same bytes for the same answers. A

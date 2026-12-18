@@ -86,9 +86,10 @@ def github_side(config: Config) -> str:
     return str(config.repo if config.root == "product" else config.github_project)
 
 
-def state_repository(config: Config) -> str | None:
+def state_repository(config: Config, making: str | None = None) -> str | None:
     """Rules 718 to 720: the state repository a sync config belongs to, the current one for CoDuck and none for
-    files, once its local side is there. For files, the folder that the pattern starts from exists, and nothing of
+    files, once its local side is there. A local project named `making` is one that the caller makes once the user
+    agreed, as coduck gh sync setup does, and counts as there. For files, the folder that the pattern starts from exists, and nothing of
     a state repository is read, its settings among it. For CoDuck, the two screen names differ, as for every command
     that reads them, and the product it names and the one a new local issue gets are products of the current state
     repository, read after the recovery of its log of actions, which every command that reads it runs first."""
@@ -162,10 +163,11 @@ class Registration:
     public: bool
 
 
-def registration(name: str, raw: bytes, replaces: str | None) -> Registration:
+def registration(name: str, raw: bytes, replaces: str | None, making: str | None = None) -> Registration:
     """Rules 715 to 721, section 5.12 of the design: the checks of a sync config that is to be registered under
     NAME from the bytes of its file, in the place of the sync config that replaces names. It writes nothing
-    anywhere. The checks that ask GitHub nothing come first: the name, the file as syncconfig reads it, no sync
+    anywhere. `making` names a local project that is not there yet and that the caller makes before it registers
+    the sync config, rule 806, which the checks of the local side take as there. The checks that ask GitHub nothing come first: the name, the file as syncconfig reads it, no sync
     config of the name, the sync config it replaces, the local side, and no other sync config of the same local
     issue store that maps a value differently. Then gh reads the repository and the one twins are created in, each
     with a login that may write issues there, and the issue statuses that the rows name."""
@@ -191,7 +193,7 @@ def registration(name: str, raw: bytes, replaces: str | None) -> Registration:
     repo = config.repo
     if config.root == "project" or repo is None:
         raise common.Refused("the sync config is rooted in a project, and this version of the GitHub sync syncs products alone")
-    repository = state_repository(config)
+    repository = state_repository(config, making)
     key = syncconfig.store_key(config, repository)
     for other in rows.values():
         if other["retired"] is not None or other["store_key"] != key or other["name"] == replaces:
@@ -220,10 +222,23 @@ def register(name: str, file: Path, replaces: str | None, public: bool, out: Tex
     found = registration(name, raw, replaces)
     if found.public and not public:
         raise common.Refused(f"the repository {found.config.create_repo}, in which the sync config creates twins, is public, so anyone can read everything that is synced there; agree to that with -y")
+    kept(found, out)
+    plan, links = plan_of(name)
+    for line in syncplan.plan_lines(syncplan.plan_json(plan, links), status_names()):
+        print(line, file=out)
+    return 0
+
+
+def kept(found: Registration, out: TextIO) -> None:
+    """Rules 715 and 716: registers a sync config that passed the checks of its registration, in one transaction
+    of the database: the issue statuses of the repository are kept, the sync config is registered with the ids of
+    the issue statuses it knows by name, and the one it replaces is retired and hands over the time up to which it
+    read the repository. It writes nothing to either side."""
+    name, replaces = found.name, found.replaces
     db = syncdb.Db()
     with db.transaction():
         db.keep_statuses(found.repo, found.statuses)
-        db.register(name, raw, found.config, found.store_key, found.repository, replaces, found.ids)
+        db.register(name, found.raw, found.config, found.store_key, found.repository, replaces, found.ids)
         if replaces is not None:
             db.retire(replaces)
             since, etag = db.read_of(replaces, found.repo)
@@ -232,10 +247,6 @@ def register(name: str, file: Path, replaces: str | None, public: bool, out: Tex
     print(f"registered sync config {name}: {local_side(found.config, found.repository)} with {github_side(found.config)}", file=out)
     if replaces is not None:
         print(f"retired sync config {replaces}, from whose last read of GitHub {name} goes on", file=out)
-    plan, found = plan_of(name)
-    for line in syncplan.plan_lines(syncplan.plan_json(plan, found), status_names()):
-        print(line, file=out)
-    return 0
 
 
 def last_run(db: syncdb.Db, name: str) -> dict | None:
@@ -623,6 +634,13 @@ def plan_of(name: str) -> tuple[Plan, dict]:
     the time it read up to, and binds no issue status. It takes no lock, so it also works while a sync run goes."""
     row, config = at_home(name)
     return planned(sides_of(name, row, config))[1:]
+
+
+def first_plan(found: Registration) -> dict:
+    """Rule 806: the document of the plan of a first sync run of a sync config that passed the checks of its
+    registration and is not registered yet, with its links. As plan_of, it writes nothing anywhere."""
+    _, plan, links = planned(sides_of(found.name, {"repository": found.repository}, found.config))
+    return syncplan.plan_json(plan, links)
 
 
 def planned(sides: Sides) -> tuple[Look, Plan, dict]:

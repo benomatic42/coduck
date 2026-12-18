@@ -499,12 +499,14 @@ again.
    `NAME.toml` in the folder `setup` runs in. A file that is there already is not taken. The file is yours to keep.
 
 **The last question.** `setup` then prints the sync config it built and runs the checks of `coduck gh sync new`: a
-sync config that `new` would refuse is refused here, with nothing written. Where the repository in which twins are
-made is public, it asks about that in a question of its own, whose default is no. Its last question is `Register
-it? [yes]`. Nothing is written anywhere before the yes to it. After the yes it makes the local project you asked
-for, as `coduck project new` makes one, writes the file, and registers the sync config from it. A no ends `setup`
-with 0, and an end of the input or an interrupt at any question with 1, each with nothing written and nothing
-registered.
+sync config that `new` would refuse is refused here, with nothing written. It prints how many issues a first sync
+run would create on each side, with the links of `coduck gh sync plan` to look at those issues first. Where the
+repository in which twins are made is public, it asks about that in a question of its own, whose default is no. Its
+last question is `Register it? [yes]`. Nothing is written anywhere before the yes to it. After the yes it makes the
+local project you asked for, as `coduck project new` makes one, writes the file, and registers the sync config, as
+`new` would register that file. A no ends `setup` with 0, and an end of the input or an interrupt at any question
+with 1, each with nothing written and nothing registered. No issue is created by any of this: `coduck gh sync run
+NAME` makes the first sync run.
 
 ```
 $ coduck gh sync setup
@@ -553,6 +555,10 @@ In which file is it kept? [python-client.toml]
   [product.github]
   repo = "acme/python-client-work"
 
+A sync run would create 21 issues on GitHub and 0 issues locally.
+To look at them first:
+  on this machine  http://localhost:8090/issues?product=2-python-client&state=all
+                   (also shows 75 issues that a sync run would not create)
 Register it? [yes]
 >
 wrote /home/ada/python-client.toml

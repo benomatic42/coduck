@@ -2953,22 +2953,26 @@ order, each left out where the answers so far settled it:
 
 `setup` then prints the sync config, each line after two blanks, between two empty lines, and runs the checks of
 [`coduck gh sync new`](#coduck-gh-sync-new) on it: a sync config that `new` would refuse is refused here in the
-same words, with exit 1 and nothing written. Where the repository in which twins are made is public it asks `The
-repository OWNER/NAME is public: anyone can read everything that is synced there. Go on? [no]`, and last `Register
-it? [yes]`. Up to the yes to that last question it writes nothing: not to GitHub, not to the state repository, no
-file, and no sync config. After it, in this order, it makes the local project the user asked for, open and about
-the product named, under the name of the command user as `coduck project new` makes one, and prints `created
-project NAME, open`; writes the file, which it never writes over, and prints `wrote FILE`; and registers the sync
-config from that file as `new` does, printing what `new` prints. A no to either of the last two questions prints
-`Nothing was registered, and nothing was written.` and ends with 0. An end of the input or an interrupt at any
+same words, with exit 1 and nothing written. It reads both sides as `coduck gh sync plan` does and prints the
+lines that a plan ends with: how many issues a first sync run would create on each side, the links to look at
+those issues first, and the files that are no issue files. Where the repository in which twins are made is public
+it asks `The repository OWNER/NAME is public: anyone can read everything that is synced there. Go on? [no]`, and
+last `Register it? [yes]`. Up to the yes to that last question it writes nothing: not to GitHub, not to the state
+repository, no file, and no sync config. After it, in this order, it makes the local project the user asked for,
+open and about the product named, under the name of the command user as `coduck project new` makes one, and prints
+`created project NAME, open`; writes the file, which it never writes over, and prints `wrote FILE`; and runs the
+checks of `new` once more and registers the sync config with the bytes of that file, printing `registered sync
+config NAME: LOCAL with GITHUB` and no plan again. Where those checks refuse it then, the file stays, and the
+refusal names `coduck gh sync new NAME FILE` as what registers it once that is mended. A no to either of the last
+two questions prints `Nothing was registered, and nothing was written.` and ends with 0. An end of the input or an interrupt at any
 question ends with 1 and `coduck gh sync setup was stopped before its last question was answered with yes, so
 nothing was registered and nothing was written`.
 
 The text of the sync config is a function of its data alone: `format`, then the table of the local side and the
 table of the side of GitHub, each followed by its filter, then `[sync]`, the rows of the attribute value mappings,
 and the filter of both sides, every key in the order the schema names it. `setup` makes no product, no repository
-and no GitHub Project. It needs gh on the PATH, reads the screen names where it reads CoDuck, and reads GitHub with
-the requests of a registration and those that read a GitHub Project and its items.
+and no GitHub Project. It needs gh on the PATH, reads the screen names where it reads CoDuck, and sends GitHub only
+requests that read: those of a registration, those of a plan, and those that read a GitHub Project and its items.
 
 #### `coduck gh sync new`
 
