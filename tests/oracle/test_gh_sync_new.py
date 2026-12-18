@@ -68,6 +68,11 @@ def registered() -> dict[str, dict]:
     return {row["name"]: row for row in syncdb.Db().configs()}
 
 
+def before_the_plan(ran: Result, lines: int = 1) -> tuple[int, str, str]:
+    """What new ended with, the lines it printed before the plan of a first sync run, and its standard error."""
+    return ran.status, "".join(ran.out.splitlines(keepends=True)[:lines]), ran.err
+
+
 def kept_files() -> list[str]:
     """The names of the sync configs kept as files beside the database."""
     folder = syncdb.home() / "configs"
@@ -106,7 +111,7 @@ def test_new_registers_a_sync_config_and_writes_nothing_to_either_side(sync, iso
 
     ran = sync.run(tmp_path, "gh", "sync", "new", "work", file)
 
-    assert sf.outcome(ran) == (0, f"registered sync config work: product {PRODUCT} in default with {REPO}\n", "")
+    assert before_the_plan(ran) == (0, f"registered sync config work: product {PRODUCT} in default with {REPO}\n", "")
     row = registered()["work"]
     assert (row["digest"], row["kind"], row["store"], row["repository"], bool(row["retired"]), row["replaces"]) == (hashlib.sha256(file.read_bytes()).hexdigest(), "product", "coduck", "default", False, None)
     assert kept_files() == ["work.toml"] and (syncdb.home() / "configs" / "work.toml").read_bytes() == file.read_bytes()
@@ -114,18 +119,19 @@ def test_new_registers_a_sync_config_and_writes_nothing_to_either_side(sync, iso
     assert sf.main(store) is not None and writes(sync.github) == []
 
 
-@pytest.mark.xfail(strict=True, reason="new prints what a first sync run would do once a sync run can be planned")
 def test_new_prints_what_a_first_sync_run_would_do(sync, isolated, tmp_path):
-    """After the line of the registration, new prints the plan of a first sync run, as plan does: each local issue
-    that would get a twin and each issue on GitHub that would get a local issue. The two issues that the default
-    filter keeps local are not among them."""
+    """After the line of the registration, new prints the plan of a first sync run, as plan does, with the same
+    links: each local issue that would get a twin and each issue on GitHub that would get a local issue. The two
+    issues that the default filter keeps local are not among them."""
     gs.seeded(isolated)
     sync.github.repo(REPO)
     arriving = [sync.github.issue(REPO, "Search is slow"), sync.github.issue(REPO, "Export to PDF")]
 
     ran = sync.run(tmp_path, "gh", "sync", "new", "work", sync.written("work", gs.coduck_config()))
+    planned = sync.run(tmp_path, "gh", "sync", "plan", "work")
 
     assert (ran.status, ran.err) == (0, "")
+    assert (planned.status, ran.out.splitlines(keepends=True)[1:]) == (0, planned.out.splitlines(keepends=True))
     assert [name for name in ("1-fold-accents", "2-sort-by-date", *arriving) if name not in ran.out] == []
     assert [name for name in ("3-crash-on-paste", "4-dark-mode") if name in ran.out] == []
 
@@ -332,7 +338,7 @@ def test_new_with_r_retires_the_old_sync_config_and_goes_on_from_its_read_time(s
     retired = sync.run(tmp_path, "gh", "sync", "new", "-r", "work", "work3", file)
 
     assert sf.outcome(unknown) == (1, "", "coduck: there is no sync config wrok; coduck gh sync list lists them\n")
-    assert sf.outcome(replaced) == (0, f"registered sync config work2: product {PRODUCT} in default with {REPO}\nretired sync config work, from whose last read of GitHub work2 goes on\n", "")
+    assert before_the_plan(replaced, 2) == (0, f"registered sync config work2: product {PRODUCT} in default with {REPO}\nretired sync config work, from whose last read of GitHub work2 goes on\n", "")
     assert sf.outcome(retired) == (1, "", "coduck: the sync config work is retired already, so no sync config takes its place\n")
     rows = registered()
     assert {name: (bool(row["retired"]), row["replaces"]) for name, row in rows.items()} == {"work": (True, None), "work2": (False, "work")}
@@ -356,7 +362,7 @@ def test_new_for_files_needs_the_folder_that_the_pattern_starts_from(sync, tmp_p
 
     assert sf.outcome(refused) == (1, "", f"coduck: the folder that the pattern {folder}/*.md starts from, {folder}, does not exist; the GitHub sync makes no such folder\n")
     assert nothing == ({}, [], [])
-    assert sf.outcome(taken) == (0, f"registered sync config notes: files {folder}/*.md with {REPO}\n", "")
+    assert before_the_plan(taken) == (0, f"registered sync config notes: files {folder}/*.md with {REPO}\n", "")
 
 
 # Rule 720: the state repository of a sync config.
@@ -377,7 +383,7 @@ def test_a_sync_config_for_coduck_belongs_to_the_state_repository_current_when_i
     foreign = sync.run(tmp_path, "gh", "sync", "new", "foreign", sync.written("foreign", gs.coduck_config()))
     listing = sync.run(tmp_path, "gh", "sync", "list")
 
-    assert sf.outcome(pond) == (0, f"registered sync config pond: product 3-pond in team with {OTHER_REPO}\n", "")
+    assert before_the_plan(pond) == (0, f"registered sync config pond: product 3-pond in team with {OTHER_REPO}\n", "")
     assert sf.outcome(foreign) == (1, "", f"coduck: there is no product {PRODUCT} in the state repository team; the GitHub sync makes no product, and coduck product list lists them\n")
     assert {name: (row["repository"], row["store_key"]) for name, row in registered().items()} == {"work": ("default", "coduck:default"), "pond": ("team", "coduck:team")}
     assert sf.outcome(listing) == (0, listed(line("pond", "product 3-pond in team", OTHER_REPO), line("work", f"product {PRODUCT} in default")), "")
@@ -402,9 +408,9 @@ def test_a_sync_config_for_files_touches_no_state_repository(sync, coduck, isola
     second = sync.run(tmp_path, "gh", "sync", "new", "more", sync.written("more", gs.files_config(folder, repo=OTHER_REPO)), env=equal)
     reading = coduck(tmp_path, "issue", "list")
 
-    assert sf.outcome(first) == (0, f"registered sync config notes: files {folder}/*.md with {REPO}\n", "")
+    assert before_the_plan(first) == (0, f"registered sync config notes: files {folder}/*.md with {REPO}\n", "")
     assert alone == [syncdb.FOLDER]
-    assert sf.outcome(second) == (0, f"registered sync config more: files {folder}/*.md with {OTHER_REPO}\n", "")
+    assert before_the_plan(second) == (0, f"registered sync config more: files {folder}/*.md with {OTHER_REPO}\n", "")
     assert rp.kept(rp.state_folder(isolated), leave_out=(syncdb.FOLDER,)) == before
     assert {name: (row["store"], row["repository"]) for name, row in registered().items()} == {"notes": ("files", None), "more": ("files", None)}
     assert (reading.status, "gone" in reading.err) == (1, True)

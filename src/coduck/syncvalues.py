@@ -1,8 +1,9 @@
 """The values of the sync attributes of the GitHub sync, rules 635 to 653: the built-in table of states, the
 attribute value mappings, which say which local values and which values on GitHub mean the same, the form in which
 two values are compared, the sync base of a pair with its two halves, and the merge of one sync attribute of one
-pair. A text is merged by lines through a merger passed in, so the module runs no git. It is pure, rule 582: of
-CoDuck's modules it imports common, without its names that run git, model, tasks and syncconfig alone.
+pair. A text is merged by lines through a merger passed in, so the module runs no git. It is pure, rule 582, as
+syncconfig.py is: of CoDuck's modules it imports common, without its names that run git or read outside, model,
+tasks and syncconfig alone.
 
 The value of a sync attribute is a string for `title` and `text`; for `state` a local state, or on GitHub the id of
 an issue status or a word of `PLAIN`; a frozenset for `labels` and `assignees`; a string or None for `milestone`;

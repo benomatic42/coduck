@@ -12,7 +12,6 @@ The module runs no program and reads no state repository: its tests run with no 
 import ast
 import dataclasses
 import hashlib
-import io
 import json
 import shutil
 import sqlite3
@@ -23,6 +22,7 @@ from pathlib import Path
 
 import pytest
 
+import ghsyncfixtures as gs
 import repositoryfixtures as rp
 import statefixtures as sf
 from coduck import cli, common, git, syncconfig, syncdb, syncvalues
@@ -659,19 +659,30 @@ def test_a_sync_config_stays_bound_to_the_id_that_the_name_of_a_status_had_when_
     assert (db.bound("plain", "acme/plain"), db.bound("gone", "acme/work")) == (None, None)
 
 
-@pytest.mark.xfail(strict=True, reason="waits for the sync run, which lists the issue statuses of a repository again where a write by an id is refused or a read shows an issue status that the kept list lacks")
-def test_the_statuses_of_a_repository_are_read_again_where_a_write_by_id_is_refused_or_a_read_shows_one_the_list_lacks(isolated, clock):
-    """The database holds the list of a repository as it was first read. A sync run that reads an issue in a status
-    which that list lacks, or whose write of a status by its id GitHub refuses, lists the statuses of the repository
-    again and keeps the new list, with the status that the old one lacked."""
-    syncrun = sf.coduck_module("syncrun")
-    db = syncdb.Db()
-    db.keep_statuses("acme/work", (BACKLOG, TODO))
+def test_the_statuses_of_a_repository_are_read_again_where_a_write_by_id_is_refused_or_a_read_shows_one_the_list_lacks(isolated, tmp_path):
+    """The database holds the list of a repository as it was first read, at the registration. A sync run that reads
+    an issue in a status which that list lacks lists the statuses of the repository again and keeps the new list,
+    with the status that the old one lacked; and so does one whose write of a status by its id GitHub refuses."""
+    sync = gs.started(tmp_path)
+    store = gs.seeded(isolated, {"1-fold-accents": sf.issue("Fold accents", product=gs.PRODUCT, state="todo")})
+    sync.github.repo(gs.REPO)
+    sync.registered("work", gs.coduck_config())
+    first = syncdb.Db().statuses(gs.REPO) or ()
+    blocked = sync.github.add_status(gs.REPO, "Blocked", "planned")
+    sync.github.issue(gs.REPO, "Search is slow", status="Blocked")
 
-    status = syncrun.run("work", syncrun.Asked("yes"), False, io.StringIO())
+    read = sync.run(tmp_path, "gh", "sync", "run", "-y", "work")
+    second = syncdb.Db().statuses(gs.REPO) or ()
+    waiting = sync.github.add_status(gs.REPO, "Waiting", "planned")
+    sf.hand_commit(store, {"issues/1-fold-accents.md": sf.issue("Fold accents", product=gs.PRODUCT, state="in progress", twin=f"{gs.REPO}#2")}, when=None)
+    sync.github.refuse("set-status", 422, "Could not resolve to a node with the global id of the issue status")
+    refused = sync.run(tmp_path, "gh", "sync", "run", "-y", "work")
+    third = syncdb.Db().statuses(gs.REPO) or ()
 
-    assert status in (0, 3)
-    assert Status("S_9", 9, "Blocked", "todo") in (db.statuses("acme/work") or ())
+    assert (read.status, refused.status) == (0, 3), read.err + refused.err
+    assert ([one.name for one in first], [one for one in second if one not in first]) == (list(syncvalues.STATUSES), [Status(blocked, 9, "Blocked", "planned")])
+    assert [one for one in third if one not in second] == [Status(waiting, 10, "Waiting", "planned")]
+    assert "state: inbox\n" in sf.file_at(store, "issues/2-search-is-slow.md")
 
 
 # The registered sync configs.
