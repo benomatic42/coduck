@@ -1210,7 +1210,7 @@ def watch_arguments(sub: argparse.ArgumentParser) -> None:
         "A change of any other issue starts none, as one of an issue that only another sync config syncs. "
         "Each sync run writes without asking and goes round as coduck gh sync run -y does, and waits while another sync run goes on this machine, where coduck gh sync run is refused. "
         "It never makes the first creates of a sync config: until one coduck gh sync run NAME was agreed to, at its question or with -y, it creates no issue on either side and says so once, on standard error, "
-        "and a sync run of it that held a create back ends with 3, as coduck gh sync show says of the last sync run. A sync run whose plan held nothing to write is no agreement. "
+        "and a sync run of it that held a create back ends with 3, as coduck gh sync show says of the last sync run. A sync run that was given -y is that agreement also where its plan held nothing to write; one without -y whose plan held nothing to write asked nothing and is none. "
         "It prints one line for each step of a sync run once the step ended, the line that coduck gh sync log prints for the entry that says done or failed, "
         "and one line for each open item when it arises: open item, its kind, the local issue, the twin and the sync attribute. A sync run that had nothing to do prints nothing. "
         "An open item does not stop it: settle it from another terminal. Exit 130 on an interrupt, and 1, with the reason on standard error, once it can no longer work: gh is no longer on the PATH, or has no login for GitHub, which is said in words that name gh auth login; "

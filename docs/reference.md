@@ -3374,8 +3374,9 @@ is refused, and takes its sync config as it is once it holds the lock, so that o
 run. While no sync run of the sync config was agreed to, at the question of `run` or with its `-y`, it carries out
 its plan without the creates on either side, and the watch says so once as it starts, on standard error: `coduck:
 no sync run of the sync config NAME was agreed to yet, so coduck gh sync watch creates no issue on either side; run
-coduck gh sync run NAME and agree to a plan that writes something`. A sync run whose plan holds no write asks
-nothing and is no agreement, with `-y` too. A sync run of the watch that held a create back ends with 3, the exit
+coduck gh sync run NAME and answer its question with yes, or run coduck gh sync run -y NAME`. A sync run that was
+given `-y` is that agreement also where its plan held nothing to write; one without `-y` whose plan holds no write
+asks nothing and is none. A sync run of the watch that held a create back ends with 3, the exit
 status that `show` gives for it, and an agreement that comes while the watch goes holds from its next sync run on.
 And it prints no report.
 

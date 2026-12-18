@@ -975,8 +975,9 @@ change and makes one more sync run, which finds nothing to write.
 **It writes without asking**, and goes round as `run -y` does. **It never makes the first creates** of a sync
 config. Until one `coduck gh sync run NAME` was agreed to, at its question or with `-y`, the watch creates no issue
 on either side, says so once on standard error, and writes only what needs no create, as the pairs that `twin`
-fields make. A sync run whose plan held nothing to write asked nothing and is no agreement, with `-y` too: agree to
-a plan that writes something. A sync run of the watch that held a create back ends with 3, as one that leaves
+fields make. A sync run that you gave `-y` is that agreement also where its plan held nothing to write; one
+without `-y` whose plan held nothing to write asked nothing and is none. A sync run of the watch that held a
+create back ends with 3, as one that leaves
 creates for a later sync run, so `coduck gh sync show NAME` says that something is left. Once a sync run was agreed
 to, also while the watch goes, the watch creates by itself: a twin for a local issue that comes into the sync set,
 a local issue for an issue that a colleague opens, and the creates that the limit of an hour left over.

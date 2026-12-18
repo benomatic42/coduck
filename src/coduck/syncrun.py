@@ -2750,14 +2750,16 @@ def watch(name: str, json_out: bool, out: TextIO, present: Callable[[], None] = 
     since the sync run of the poll reads all of it.
 
     Each sync run waits for the lock, writes without asking, and makes no create while no sync run of the sync
-    config was agreed to, which is said once as the watch starts. An open item does not stop the watch. It works on
+    config was agreed to, which is said once as the watch starts, with the two ways to agree: a yes to the question
+    of a sync run, and a sync run that is given -y, which is the agreement also where its plan holds nothing to
+    write (rule 828). An open item does not stop the watch. It works on
     the state repository that the command chose as it started."""
     try:
         if active(name)[1].store == "files":
             raise common.Refused(f"coduck gh sync watch is for issues in CoDuck, and the sync config {name} syncs files; run coduck gh sync run {name} at an interval, as from a timer, or from a watcher of the files")
         row, config = at_home(name)
         if row["agreed"] is None:
-            print(f"coduck: no sync run of the sync config {name} was agreed to yet, so coduck gh sync watch creates no issue on either side; run coduck gh sync run {name} and agree to a plan that writes something", file=sys.stderr, flush=True)
+            print(f"coduck: no sync run of the sync config {name} was agreed to yet, so coduck gh sync watch creates no issue on either side; run coduck gh sync run {name} and answer its question with yes, or run coduck gh sync run -y {name}", file=sys.stderr, flush=True)
         db = Db()
         key = syncconfig.store_key(config, row["repository"])
         filters = watching.Filters(kinds=WATCHED, caller=syncstores.WRITER)

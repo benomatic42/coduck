@@ -52,7 +52,7 @@ NEVER = 3600
 INTERRUPTED = 130
 KILLED = -9
 NO_GH = "coduck: coduck gh sync watch runs gh, GitHub's command line program, which is not on the PATH; install it from https://cli.github.com and log in with gh auth login\n"
-NOT_AGREED = "coduck: no sync run of the sync config work was agreed to yet, so coduck gh sync watch creates no issue on either side; run coduck gh sync run work and agree to a plan that writes something\n"
+NOT_AGREED = "coduck: no sync run of the sync config work was agreed to yet, so coduck gh sync watch creates no issue on either side; run coduck gh sync run work and answer its question with yes, or run coduck gh sync run -y work\n"
 CLOSED = "coduck: the output of coduck gh sync watch was closed, so it ended\n"
 RETIRED = "coduck: the sync config work is retired, and no sync run is made for it any more; coduck gh sync list lists the sync configs\n"
 # The seconds between two polls of a watch whose test counts on a poll that comes no sooner.
@@ -603,6 +603,29 @@ def test_a_comment_that_the_sync_brings_in_starts_one_more_sync_run(sync, isolat
 
     assert (runs(), [entry["step"] for entry in logged() if entry["run"] == 4]) == ([0] * 4, [])
     assert sf.comment_tip(store, "issues", "1-fold-accents") is not None
+
+
+def test_watch_creates_after_a_sync_run_given_y_whose_plan_held_nothing_to_write(sync, isolated, watch, tmp_path):
+    """Rule 828: a sync run that was given -y is the agreement to the first creates of its sync config, also where
+    its plan held nothing to write. A watch that starts after it says nothing of an agreement that is missing, and
+    creates by itself: here the twin of an issue that comes into the sync set while the watch goes. The help of
+    watch says that such a sync run is the agreement."""
+    store = started(sync, isolated, {})
+    given = sync.run(tmp_path, "gh", "sync", "run", "-y", NAME, timeout=WAIT)
+
+    running = watch()
+    ended(1 + 1)
+    edited(store, "1-fold-accents", issue("Fold accents"))
+    created = running.until("create-github  done")
+    ended(3)
+    stopped = running.interrupt()
+    helped = " ".join(sync.run(tmp_path, "gh", "sync", "watch", "-h").out.split())
+
+    assert (given.status, "nothing to write" in given.out) == (0, True)
+    assert created.endswith(f"create-github  done  1-fold-accents  {FIRST}")
+    assert (stopped.status, stopped.err) == (INTERRUPTED, "")
+    assert (pairs(), text_of(store, "1-fold-accents"), runs()) == ({"1-fold-accents": FIRST}, issue("Fold accents", twin=FIRST), [0] * 3)
+    assert "A sync run that was given -y is that agreement also where its plan held nothing to write" in helped
 
 
 # Rule 788: what the watch prints.
