@@ -735,7 +735,7 @@ class Setup:
             held["local"] = as_side([value for value in sided(held["local"]) if value != local])
             held = None
         if held is None:
-            left = syncvalues.taken_over(self.config().rows["state"], syncvalues.BUILT_IN)[len(rows) :]
+            left = syncvalues.taken_over("state", self.config().rows["state"], syncvalues.BUILT_IN)[len(rows) :]
             first = next((row for row in left if row.local[:1] == (local,)), None)
             held = {"local": local, "github": []} if first is None else {"local": as_side(first.local), "github": [name for name in first.github if name in named]}
             rows.append(held)
