@@ -312,8 +312,9 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   `receive` and `edit`, which bring in what a twin holds, are for the code that does (rule 607).
 - One thread of an issue that has a twin carries the mark of the mirrored thread, a `mirror` event in its log,
   since `comments.json` never changes after its first commit. Whether the issue has a twin is read from its file at
-  the commit of `main` a write is judged on (`comments.has_twin`: a `twin` of the form `OWNER/NAME#N` in a header
-  that reads), which on a replay is `main` as the replay built it; a project has none. The landing rules are rows
+  the commit of `main` a write is judged on (`comments.has_twin`: a `twin` in a header that reads, one value that
+  `issues.twin_value` takes, so that the form of a twin is that of rule 586 alone), which on a replay is `main` as
+  the replay built it; a project has none. The landing rules are rows
   of `model.RULES` as every write's (rule 612), so a replay judges each as when it was made: the mark, on a thread
   or with a new one, lands only on an open thread on the whole issue while no other thread carries it, and is
   NOTHING on the thread that carries it (rule 603); a resolve of a mirrored thread is held (rule 604); a message in

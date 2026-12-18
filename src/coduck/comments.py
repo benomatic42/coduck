@@ -58,8 +58,6 @@ EVERY = {"type", "author", "role", "at"}
 MESSAGE = re.compile(r"[0-9a-f]{8}|#[1-9][0-9]*")
 # Rule 607: the address of a comment, one run of characters without white space, kept as it is given.
 ADDRESS = re.compile(r"[^\s\x00-\x1f\x7f]+")
-# Rule 603: the form of the twin of an issue, OWNER/NAME#N with N from 1, as the header of its file holds it.
-TWIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+#[1-9][0-9]*")
 # The verbs whose commit adds a message, which gets an id, rule 601.
 SAID = ("comment", "reply", "receive")
 
@@ -325,15 +323,21 @@ def logged(events: list[dict]) -> list[dict]:
 
 def has_twin(where: Path, main: str | None, kind: str, name: str) -> bool:
     """Rule 603: whether the thing has a twin at the commit of main given: an issue whose file there has a header
-    that holds twin, one value in the form OWNER/NAME#N. A project has none, and neither has a file that is no text
-    or whose header cannot be read."""
+    that holds twin, one value that issues.twin_value takes, rule 586. A project has none, and neither has a file
+    that is no text or whose header cannot be read."""
     if kind != "issue" or main is None:
         return False
     (data,) = git.read_blobs(where, [f"{main}:{issues.FOLDERS[kind]}/{name}.md"])
     if data is None or tasks.why_no_text(data) is not None:
         return False
     found = issues.held(tasks.parse_header(data.decode()).get("twin"))
-    return found is not None and TWIN.fullmatch(found[1]) is not None
+    if found is None:
+        return False
+    try:
+        issues.twin_value(found[1])
+    except common.Malformed:
+        return False
+    return True
 
 
 def view(kind: str, name: str, cat: issues.Catalog | None = None) -> dict:
