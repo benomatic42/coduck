@@ -1422,10 +1422,10 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   `Reading.gone`), so that the plan holds no open item of it and the sync run that drops the pair leaves none. A
   failure of the look itself, as a twin that cannot be read, is no kept failure and stays an open item, and a
   pair that only left its sync sets keeps its failures.
-- The report names an edit that was taken (rule 832). `syncplan.report_json` holds in `edits`, after the pairs
-  found, each step `edit-message` that the entries of the sync run say is done, with the local issue, its twin,
-  the address of the comment and the id of the message, as `posted` and `received` hold theirs; an entry of
-  `edits` that holds `message` is such an edit, and one without is a pair found. `syncplan.report_lines` prints a
+- The report names an edit that was taken (rule 832). `syncplan.report_json` holds in `edited`, a list of its
+  own, each step `edit-message` that the entries of the sync run say is done, with the local issue, its twin,
+  the address of the comment and the id of the message, as `posted` and `received` hold theirs; `edits` holds
+  the pairs found alone, so that no list holds two kinds of things. `syncplan.report_lines` prints a
   line `edit taken` for it, so that a sync run which took an edit does not print `nothing to write`. An edit that
   an earlier sync run began and this one ended is in the report of this one, as every step that it finished.
 - A post that failed names its message (rule 833), by its id in the form `message ID`

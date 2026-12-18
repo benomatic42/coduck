@@ -143,7 +143,7 @@ machine that shares the state repository through its remote, and run no server o
   a post got no answer, no sync run takes a step on its thread, until the next sync run of its sync config has
   looked the comment up. `coduck gh sync plan` names the steps `post`, `receive` and `edit-message`, and the report
   of `coduck gh sync run` holds what was posted and received, as `posted` and `received` with `-j`, and each edit
-  of a comment that it took into a message, in a line `edit taken` and with `-j` in `edits`, after the pairs found,
+  of a comment that it took into a message, in a line `edit taken` and with `-j` in a list of its own, `edited`,
   with `comment` and `message`. A post that
   GitHub refuses is an open item, with which the sync run ends with 3, and the messages behind it wait. The line
   of a post that failed names its message, as `message 5be07d21`, in the report, in `coduck gh sync status` and in

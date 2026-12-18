@@ -46,7 +46,7 @@ QUESTION = "Write this? [y/N] "
 NO_GH = "coduck: coduck gh sync run runs gh, GitHub's command line program, which is not on the PATH; install it from https://cli.github.com and log in with gh auth login\n"
 # The keys of the documents that plan -j and run -j print, rule 734.
 PLAN_KEYS = ["format", "config", "sets", "steps", "links", "not_issue_files", "creates_left"]
-REPORT_KEYS = ["format", "config", "run", "status", "pushed", "pulled", "created", "posted", "received", "conflicts", "left", "edits", "moved", "renamed", "dropped", "skipped", "not_issue_files", "open_items", "failures", "creates_left", "folder"]
+REPORT_KEYS = ["format", "config", "run", "status", "pushed", "pulled", "created", "posted", "received", "edited", "conflicts", "left", "edits", "moved", "renamed", "dropped", "skipped", "not_issue_files", "open_items", "failures", "creates_left", "folder"]
 # What the stand-in takes the queries of GraphQL for, which read alone.
 QUERIES = ("statuses", "project", "items", "items-of")
 # The eight issue statuses of a repository of the stand-in, each with its id.
@@ -632,6 +632,7 @@ def test_the_documents_of_plan_and_run_with_j(sync, isolated, tmp_path):
         "created": {"local": [{"local": "3-search-is-slow", "github": arriving, "where": PRODUCT}], "github": [{"local": "2-sort-by-date", "github": f"{REPO}#3", "where": REPO}]},
         "posted": [],
         "received": [],
+        "edited": [],
         "conflicts": [],
         "left": [],
         "edits": [],

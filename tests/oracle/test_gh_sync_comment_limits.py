@@ -163,9 +163,9 @@ def test_the_database_takes_out_every_failure_of_a_local_issue_in_the_transactio
 
 def test_the_report_names_each_edit_of_a_comment_that_the_sync_run_took(sync, server, isolated, tmp_path):
     """Rule 832: a sync run that took an edit of a comment into its message names it in its report, with the local
-    issue, its twin, the address of the comment and the id of the message: in `edits` with -j, and in a line of
-    the text, with which the sync run does not say that it had nothing to write. A sync run that takes none holds
-    none."""
+    issue, its twin, the address of the comment and the id of the message: in `edited` with -j, a list of its own,
+    and in a line of the text, with which the sync run does not say that it had nothing to write. A sync run that
+    takes none holds none, and `edits`, the pairs found, holds no edit of a comment."""
     _, twin = sc.paired(sync, isolated, tmp_path)
     number = sync.github.comment(twin, "Seen on the board.", by="mallard")
     arrived = sc.report(sync, tmp_path)
@@ -177,8 +177,8 @@ def test_the_report_names_each_edit_of_a_comment_that_the_sync_run_took(sync, se
     printed = sc.run(sync, tmp_path, "-y")
     nothing = sc.run(sync, tmp_path, "-y")
 
-    assert (arrived["edits"], [one["message"] for one in arrived["received"]]) == ([], [first.id])
-    assert found["edits"] == [{"local": sc.FOLD, "github": twin, "comment": first.comment, "message": first.id}]
+    assert (arrived["edited"], [one["message"] for one in arrived["received"]]) == ([], [first.id])
+    assert (found["edited"], found["edits"]) == ([{"local": sc.FOLD, "github": twin, "comment": first.comment, "message": first.id}], [])
     assert (found["received"], found["posted"], found["failures"], found["status"]) == ([], [], [], 0)
     assert (printed.status, printed.err, nothing.status, nothing.err) == (0, "", 0, "")
     assert printed.out == (
@@ -207,16 +207,17 @@ def test_the_report_names_an_edit_that_the_sync_run_finished(sync, isolated, tmp
 
     found = sc.report(sync, tmp_path)
 
-    assert found["edits"] == [{"local": sc.FOLD, "github": twin, "comment": first.comment, "message": first.id}]
+    assert found["edited"] == [{"local": sc.FOLD, "github": twin, "comment": first.comment, "message": first.id}]
     assert (sc.written_by_run(found["run"]), found["failures"], found["status"]) == ([("edit-message", "done")], [], 0)
 
 
-def test_the_edits_of_a_report_hold_the_pairs_found_and_then_the_edits_taken(sync, isolated, tmp_path):
+def test_a_report_holds_the_pairs_found_and_the_edits_taken_each_in_a_list_of_its_own(sync, isolated, tmp_path):
     """Rule 832: `edits` holds the pairs that the sync run found in a twin field and had not seen, each with its
-    local issue and its twin alone, and after them the edits of comments that it took, each with the address of its
-    comment and the id of its message too; the text has a line `pair found` for the first and `edit taken` for the
-    second. Here everything that the GitHub sync keeps is removed between two sync runs, so the second finds the
-    pair anew and, since it reads the comments of the twin as never read, takes the edit."""
+    local issue and its twin alone, and `edited` the edits of comments that it took, each with the address of its
+    comment and the id of its message too: neither list holds what the other does. The text has a line `pair
+    found` for the first and `edit taken` for the second. Here everything that the GitHub sync keeps is removed
+    between two sync runs, so the second finds the pair anew and, since it reads the comments of the twin as never
+    read, takes the edit."""
     _, twin = sc.paired(sync, isolated, tmp_path)
     number = sync.github.comment(twin, "Seen on the board.", by="mallard")
     sc.report(sync, tmp_path)
@@ -232,7 +233,7 @@ def test_the_edits_of_a_report_hold_the_pairs_found_and_then_the_edits_taken(syn
     found = sc.report(sync, tmp_path)
 
     assert printed.out.splitlines()[1:3] == [f"  edit taken         {sc.FOLD}  {twin}  {first.comment} into message {first.id}", f"  pair found         {sc.FOLD}  {twin}"]
-    assert found["edits"] == [{"local": sc.FOLD, "github": twin}, {"local": sc.FOLD, "github": twin, "comment": first.comment, "message": first.id}]
+    assert (found["edits"], found["edited"]) == ([{"local": sc.FOLD, "github": twin}], [{"local": sc.FOLD, "github": twin, "comment": first.comment, "message": first.id}])
 
 
 # ==== rule 833: a post that failed names its message

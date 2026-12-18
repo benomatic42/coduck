@@ -812,7 +812,7 @@ def report_json(name: str, run: int, status: int, entries: Sequence[dict], plan:
     posted, and is a failure where they leave it open; where they say that it never happened, it is none, since the
     plan takes up anew what is left of it. A message posted and a comment brought in are each named with the local
     issue, its twin, the address of the comment and the id of the message. Rule 832: so is an edit of a comment that
-    was taken into its message, in `edits`, after the pairs found, which hold no message. The plan gives what the log does not
+    was taken into its message, in `edited`, a list of its own: `edits` holds the pairs found alone. The plan gives what the log does not
     hold: the files that are no issue files, the open items the sync run left, and how many creates it leaves for a
     later one."""
     done: dict[str, list[dict]] = {}
@@ -839,9 +839,10 @@ def report_json(name: str, run: int, status: int, entries: Sequence[dict], plan:
         "created": {"local": listed("create-local", **pair, where="where"), "github": listed("create-github", **pair, where="where")},
         "posted": listed("post", **pair, comment="after", message="before"),
         "received": listed("receive", **pair, comment="before", message="after"),
+        "edited": listed("edit-message", **pair, comment="after", message="before"),
         "conflicts": listed("conflict", **pair, attribute="attribute"),
         "left": listed("left", **pair),
-        "edits": [*listed("found", **pair), *listed("edit-message", **pair, comment="after", message="before")],
+        "edits": listed("found", **pair),
         "moved": listed("follow", local="local", **{"from": "before", "to": "after"}),
         "renamed": listed("renamed", **{"from": "before", "to": "after"}, github="github"),
         "dropped": listed("drop", **pair, why="after"),
@@ -978,9 +979,9 @@ def report_lines(report: Mapping, names: Mapping[str, str]) -> list[str]:
     lines += [f"  pulled             {pair(one)}  {change_words(one, names)}" for one in report["pulled"]]
     lines += [f"  posted             {pair(one)}  message {one['message']} as {one['comment']}" for one in report["posted"]]
     lines += [f"  received           {pair(one)}  {one['comment']} as message {one['message']}" for one in report["received"]]
-    lines += [f"  edit taken         {pair(one)}  {one['comment']} into message {one['message']}" for one in report["edits"] if "message" in one]
+    lines += [f"  edit taken         {pair(one)}  {one['comment']} into message {one['message']}" for one in report["edited"]]
     lines += [f"  conflict           {pair(one)}  {one['attribute']}" for one in report["conflicts"]]
-    lines += [f"  pair found         {pair(one)}" for one in report["edits"] if "message" not in one]
+    lines += [f"  pair found         {pair(one)}" for one in report["edits"]]
     lines += [f"  twin moved         {one['local']}  from {one['from']} to {one['to']}" for one in report["moved"]]
     lines += [f"  renamed            from {one['from']} to {one['to']}  {one['github']}" for one in report["renamed"]]
     lines += [f"  pair dropped       {pair(one)}  ({one['why']})" for one in report["dropped"]]

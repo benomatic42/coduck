@@ -440,11 +440,10 @@ it.
 With `-j`, `run` prints one JSON document. Where it printed its plan and wrote nothing, that is the document of
 `plan -j`. Else it is the report: `format`, `config`, `run`, the number of the sync run, `status`, the exit status,
 `pushed` and `pulled`, each a list with `local`, `github`, `attribute`, `from` and `to`; `created`, with `local` and
-`github`, each a list with `local`, `github` and `where`; `posted` and `received`, each a list with `local`,
+`github`, each a list with `local`, `github` and `where`; `posted`, `received` and `edited`, the edits of comments
+taken into their messages, each a list with `local`,
 `github`, `comment` and `message`; `conflicts`, with `local`, `github` and `attribute`, the conflicts that arose in
-this sync run; `left`, with `local` and `github`; `edits`, the pairs found, with `local` and `github`, and after
-them the edits of comments taken into their messages, each with `comment` and `message` too; `moved`, with `local`,
-`from` and `to`; `renamed`,
+this sync run; `left` and `edits`, with `local` and `github`; `moved`, with `local`, `from` and `to`; `renamed`,
 with `from`, `to` and `github`; `dropped`, with `local`, `github` and `why`, which is `unpaired` or `gone`;
 `skipped`, with `local` and `why`; `not_issue_files`; `open_items`, every open item that waits, each with `kind`,
 `local`, `github`, `attribute` and `since`; `failures`, with `local`, `github`, `attribute`, `step` and `answer`,
@@ -780,7 +779,7 @@ be read is an open item of that sync run, which then takes no step on its thread
 **The plan, the report and the log.** `plan` names each step: `post` with the id of the message, `receive` with
 the address of the comment, and `edit-message` with both. The report of a sync run holds `posted` and `received`,
 each with `local`, `github`, `comment`, the address of the comment, and `message`, the id of the message, and
-names each edit of a comment that it took into its message the same way, in `edits`:
+names each edit of a comment that it took into its message the same way, in `edited`:
 
 ```
 sync run 4 of client
