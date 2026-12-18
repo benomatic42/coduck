@@ -825,7 +825,10 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   after a write starts no sooner than the pause, a query of GraphQL being no write (rule 694); `syncgithub.py`
   stands before `syncrun.py` in the order, so the pause comes as a function and no constant is imported.
 - The list of the issues that changed comes oldest change first, so a change puts its issue at the end of the
-  list (rule 691). An issue of a page already read that changes before the last page is read therefore
+  list, and `changed` holds the two things that follow from that (rules 691 and 692). A first page that is full
+  stays as it is whatever changes after it, and its tag would be answered 304 for a list that changed: a `Listing`
+  names a tag only where its first page held fewer issues than a page takes, and the look after a longer list
+  sends none and reads every page. And an issue of a page already read that changes before the last page is read
   moves the first issue of the next page into a page that is not read again: the issue that changed then comes
   twice, and the list is read again from its first page with no tag, `READS` times at most, after which the look
   is `Passing`. An issue that is deleted or transferred away between two pages moves the list in the same way and

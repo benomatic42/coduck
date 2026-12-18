@@ -78,7 +78,8 @@ class Read:
 @dataclass(frozen=True)
 class Listing:
     """The issues of a repository that changed since a time: whether the answer was not modified, the issues, the
-    tag of the first page, and the time of the newest change."""
+    tag to send with the first page of the next look, and the time of the newest change. The tag is None where
+    the first page was full: a later change then shows on another page, and the next look must read them all."""
 
     same: bool
     issues: tuple[Remote, ...]
@@ -399,10 +400,11 @@ class GitHub:
         other filter, the whole list for None. The first page carries the tag given, and an answer of 304 is the
         same list as the tag's. Pull requests are left out, but count for the time of the newest change.
 
-        The oldest change comes first, so a change puts its issue at the end of the list. An issue of a page
-        already read that changes therefore moves every issue after it one place forward, the first of the next
-        page into a page that is not read again: it comes twice then, and the list is read again from its first
-        page, READS times at most."""
+        The oldest change comes first, so a change puts its issue at the end of the list. A first page that is
+        full therefore stays as it is whatever changes after it, and its tag would be answered 304 for a list that
+        changed: the listing then has no tag. And an issue of a page already read that changes moves every issue
+        after it one place forward, the first of the next page into a page that is not read again: it comes twice
+        then, and the list is read again from its first page, READS times at most."""
         query = {"state": "all", "per_page": str(PER_PAGE), "sort": "updated", "direction": "asc"} | ({} if since is None else {"since": since})
         for _ in range(READS):
             found: list[dict] = []
@@ -413,7 +415,7 @@ class GitHub:
                 if answer.status == 304:
                     return Listing(True, (), etag, None)
                 more = entries(answer)
-                if page == 1:
+                if page == 1 and len(more) < PER_PAGE:
                     tag = answer.headers.get("etag")
                 found += more
                 if not next_page(answer):
