@@ -3213,7 +3213,8 @@ one.
   value, and again only after the value changed; for a milestone that is where the last entry of the sync log about
   the milestone of the local issue does not name it. The report of that sync run names it too, since it is made from
   the sync log: a line `stays local LOCAL TWIN ATTRIBUTE: VALUES`, and with `-j` an entry of `stays_local`. It is no
-  open item and changes no exit status. Once GitHub can take the value, the next sync run sends it.
+  open item and changes no exit status, and a plan shows no write of it, also for a pair that the plan finds through
+  its `twin` field. Once GitHub can take the value, the next sync run sends it.
 - **Only what the sync would send stays local.** An assignee that cannot be assigned has no counterpart on GitHub
   as a local name, and the login an issue on GitHub holds still means that name: a pair whose two sides hold it is
   equal, and a login that GitHub took off the twin is taken off the local issue. A milestone that the repository

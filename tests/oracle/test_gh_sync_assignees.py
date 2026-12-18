@@ -66,6 +66,13 @@ def twice(name, asked, json_out, out):
 syncrun.run = twice
 sys.exit(cli.main(sys.argv[1:]))
 """
+# A command that prints the open items of the plan of a sync run, which coduck gh sync plan does not print: each as
+# its kind, its local issue and its sync attribute.
+LEFT_BY_PLAN = """import json, sys
+from coduck import syncrun
+plan, _ = syncrun.plan_of(sys.argv[1])
+print(json.dumps([[item["kind"], item["local"], item["attribute"]] for item in plan.open_items]))
+"""
 
 
 @pytest.fixture
@@ -103,6 +110,26 @@ def report(sync: gs.Sync, cwd: Path, status: int = 0) -> dict:
     ran = sync.run(cwd, "gh", "sync", "run", "-j", "-y", NAME)
     assert ran.status == status, (ran.status, ran.out, ran.err)
     return json.loads(ran.out)
+
+
+def left_by_plan(sync: gs.Sync, cwd: Path) -> list[tuple[str, str, str | None]]:
+    """The open items that the plan of a sync run holds, each as its kind, its local issue and its sync attribute."""
+    done = subprocess.run([sys.executable, "-c", LEFT_BY_PLAN, NAME], cwd=cwd, env=environment({**sync.stand_in.env()}), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120, check=False)
+    assert (done.returncode, done.stderr) == (0, ""), (done.returncode, done.stderr)
+    return [(kind, local, attribute) for kind, local, attribute in json.loads(done.stdout)]
+
+
+def left_by_run(found: dict) -> list[tuple[str, str, str | None]]:
+    """The open items that the report of a sync run holds, as `left_by_plan` gives those of a plan."""
+    return [(one["kind"], one["local"], one["attribute"]) for one in found["open_items"]]
+
+
+def writes_of_plan(sync: gs.Sync, cwd: Path) -> list[tuple[str, str, object, object]]:
+    """The writes that coduck gh sync plan shows, each as its local issue, its sync attribute and the value before
+    and after."""
+    ran = sync.run(cwd, "gh", "sync", "plan", "-j", NAME)
+    assert (ran.status, ran.err) == (0, ""), (ran.status, ran.err)
+    return [(step["local"], step["attribute"], step["from"], step["to"]) for step in json.loads(ran.out)["steps"] if step["step"] in ("write-github", "write-local")]
 
 
 def edited(store: Path, name: str, text: str) -> None:
@@ -824,6 +851,34 @@ def test_a_milestone_kept_back_in_a_pair_with_no_sync_base_leaves_its_other_conf
     assert (again["conflicts"], staying()) == ([], [("1-search-is-slow", twin, "milestone", "2.0")])
     assert (held(store, "1-search-is-slow"), on_github(sync, twin), sync.github.state_of(twin)["title"]) == (([], "2.0"), ([], None), "Search is slow in long notes")
     assert (sent(sync, *CARRY), refused(sync)) == ([], [])
+
+
+def test_the_plan_of_a_pair_it_finds_holds_what_the_sync_run_writes_and_leaves(sync, isolated, tmp_path):
+    """Rules 733 and 782: a plan shows what a sync run does and leaves, also for a pair that the plan finds through
+    its twin field and whose local milestone the repository lacks. The plan holds no conflict of that milestone,
+    as the sync run that carries it out leaves none; and where the user chose the local side, it holds no write of
+    the milestone, as the sync run makes none. Once the repository has the milestone, the plan holds the conflicts
+    that the sync run leaves and the write that it makes."""
+    sync.github.repo(REPO, milestones=(MILESTONE,))
+    bare = sync.github.issue(REPO, "Search is slow", status="Todo")
+    other = sync.github.issue(REPO, "Export to PDF", status="Todo", milestone=MILESTONE)
+    chosen = sync.github.issue(REPO, "Crash on paste", status="Todo", milestone=MILESTONE)
+    started(sync, isolated, {"1-search-is-slow": issue("Search is slow", milestone="2.0", twin=bare), "2-export-to-pdf": issue("Export to PDF", milestone="2.0", twin=other), "3-crash-on-paste": issue("Crash on paste", milestone="2.0", twin=chosen)})
+    syncdb.Db().wait("coduck:default", "3-crash-on-paste", "milestone", "take", "local", None)
+
+    planned = (left_by_plan(sync, tmp_path), writes_of_plan(sync, tmp_path))
+    found = report(sync, tmp_path)
+    with sync.github.changing() as hub:
+        hub["repos"][REPO]["milestones"].append({"number": 2, "title": "2.0"})
+    planned_later = (left_by_plan(sync, tmp_path), writes_of_plan(sync, tmp_path))
+    later = report(sync, tmp_path, status=3)
+
+    conflicts = [("conflict", "1-search-is-slow", "milestone"), ("conflict", "2-export-to-pdf", "milestone")]
+    write = [("3-crash-on-paste", "milestone", MILESTONE, "2.0")]
+    assert planned == (left_by_run(found), [(one["local"], one["attribute"], one["from"], one["to"]) for one in found["pushed"]]) == ([], [])
+    assert (found["conflicts"], [one[0] for one in staying()]) == ([], ["1-search-is-slow", "2-export-to-pdf", "3-crash-on-paste"])
+    assert planned_later == (left_by_run(later), [(one["local"], one["attribute"], one["from"], one["to"]) for one in later["pushed"]]) == (conflicts, write)
+    assert (on_github(sync, bare), on_github(sync, other), on_github(sync, chosen), refused(sync)) == (([], None), ([], MILESTONE), ([], "2.0"), [])
 
 
 def test_a_file_renamed_while_its_milestone_stays_local_still_sends_it_later(sync, isolated, tmp_path):

@@ -428,9 +428,11 @@ QUESTION = "Write this? [y/N] "
 AGREES = ("y", "yes")
 # How many times one sync run sends a request that fails in a way that goes away, before it leaves its step open.
 TRIES = 3
-# The steps of a plan that bring the pairs cache in line with the twin fields, and those that create an issue.
+# The steps of a plan that bring the pairs cache in line with the twin fields, those that create an issue, and
+# those of one pair, which a sync run takes pair by pair.
 CACHE = ("drop", "renamed", "found")
 CREATES = ("create-github", "create-local")
+OF_A_PAIR = ("follow", "write-github", "write-local")
 # The steps of the sync log that say a pair was merged by a sync config, and the two that say it left every sync set
 # of the sync config and came into one.
 MERGED = ("create-github", "create-local", "write-github", "write-local", "follow", "conflict", "waits", "merged")
@@ -839,9 +841,19 @@ def moving(merges: Mapping[str, Merged]) -> dict[str, Base]:
     return {attribute: merged.base for attribute, merged in merges.items() if merged.base is not None and merged.outcome not in WRITTEN}
 
 
+def merged_alone(world: World, pair: Cached, address: str) -> tuple[World, dict[str, Merged], tuple[Step, ...], list[dict]]:
+    """One pair merged by the sync base given, whatever the World holds of the pair: the World of that pair alone,
+    its merges, its steps, and the open items that those merges leave, which name its twin by the address given."""
+    alone = replace(world, cached=(pair,))
+    merges = syncplan.merges(alone, pair.local)
+    items = [syncplan.item(merged.outcome, pair.local, address, attribute) for attribute, merged in merges.items() if merged.outcome in syncplan.OPEN]
+    return alone, merges, syncplan.pair_steps(alone, pair.local), items
+
+
 def planned(sides: Sides) -> tuple[Look, Plan, dict]:
     """One look at both sides and the plan made of it, with its links, each step that makes a file with the path of
-    that file, so that a plan shows the step a sync run takes."""
+    that file, and each pair that the plan found merged as a sync run merges it (`as_a_sync_run_merges`), so that a
+    plan shows the steps a sync run takes and holds the open items it leaves."""
     try:
         look = looked(sides)
     except Passing as passing:
@@ -849,7 +861,7 @@ def planned(sides: Sides) -> tuple[Look, Plan, dict]:
     except Refusal as refusal:
         raise Unreachable(f"gh cannot read {sides.config.repo or sides.config.github_project} on GitHub, which answered {refusal.status}: {refusal.answer}") from None
     plan = syncplan.plan(look.world)
-    plan = replace(plan, steps=tuple(placed(sides.config, look.world, step) for step in plan.steps))
+    plan = as_a_sync_run_merges(replace(plan, steps=tuple(placed(sides.config, look.world, step) for step in plan.steps)), sides.checks)
     return look, plan, links_of(sides.config, plan)
 
 
@@ -1143,10 +1155,10 @@ class Run:
                     self.create_local(world, world.remotes[str(step.github)], str(step.where))
         steps: dict[str, list[Step]] = {}
         for step in plan.steps:
-            if step.step in ("follow", "write-github", "write-local"):
+            if step.step in OF_A_PAIR:
                 steps.setdefault(str(step.local), []).append(step)
         for key in sorted(plan.sets.paired, key=syncplan.order):
-            self.merge(look, by_key[key], steps.get(key, []), key in plan.reading.unseen)
+            self.merge(look, by_key[key], steps.get(key, []))
         # The GitHub sync: the membership of the project of a project sync.
         # The GitHub sync: the comments of a mirrored thread.
 
@@ -1264,7 +1276,7 @@ class Run:
                 return
         base: dict[str, Base] = {}
         writes: list[Step] = []
-        merges: dict[str, syncvalues.Merged] = {}
+        merges: dict[str, Merged] = {}
         values = local.values or {}
         kept_back = False
         for attribute in syncplan.VALUED:
@@ -1326,22 +1338,20 @@ class Run:
 
     # The pairs.
 
-    def merge(self, look: Look, local: Local, steps: list[Step], unseen: bool) -> None:
+    def merge(self, look: Look, local: Local, steps: list[Step]) -> None:
         """Rules 732, 738, 741 and 746: carries out the steps of one pair. The twin field is read again first, and a
         pair whose field changed is skipped. Before a write to GitHub the twin is read again by its number, with the
         tag of its last read: where it changed, the pair is merged again; where it moved, it is followed; and where
         it is gone or cannot be read, the pair is left alone. After a yes at the terminal the twin is read again
         before any step of its pair, a local write among them, and a pair whose twin changed is skipped, since the
         plan the user agreed to did not hold that merge. Then the sync bases that move without a write, which the
-        merges of the pair give and no step holds, are committed, and what stays local is named. Rule 782: a pair
-        that this plan found, `unseen`, is not in the pairs cache of the World, so the plan merged its milestone
-        with no sync base and kept none back: where the sync run keeps it back, the pair is merged again as the
-        pairs cache holds it since."""
+        merges of the pair give and no step holds, are committed, and what stays local is named. Rule 782: a
+        milestone that is kept back is in no step, also in a pair that this plan found, whose steps the plan holds
+        as the sync run merges the pair (`as_a_sync_run_merges`); whether it is kept back is read by the sync base
+        that the pairs cache holds for the pair."""
         world, key = look.world, local.key
         merges = syncplan.merges(world, key)
         kept_back = "milestone" in merges and self.keeps_back(world, local)
-        if unseen and kept_back:
-            world, merges, steps = self.merged_again(world, local, world.remotes[str(local.twin)])
         if key in self.skipped or (not steps and not moving(merges) and not kept_back) or self.changed(key):
             return
         twin = str(local.twin)
@@ -1379,15 +1389,14 @@ class Run:
             self.pairs[key] = pair.cached
         self.stay_local(pair, merges, kept_back)
 
-    def merged_again(self, world: World, local: Local, remote: Remote) -> tuple[World, dict[str, syncvalues.Merged], list[Step]]:
+    def merged_again(self, world: World, local: Local, remote: Remote) -> tuple[World, dict[str, Merged], list[Step]]:
         """One pair merged again with its twin as given, by the pair that the pairs cache holds now, as a sync run
         merges it (`taking_part`): the World of that pair alone, its merges and its steps. The open items that these
         merges leave take the place of those the plan held for the pair."""
         key = local.key
-        world = replace(world, cached=(taking_part(self.pairs.get(key) or Cached(key, str(local.twin), {}, None), local, remote, world.maps, world.taken, self.sides.checks),))
-        merges = syncplan.merges(world, key)
-        self.remerged[key] = [syncplan.item(merged.outcome, key, remote.address, attribute) for attribute, merged in merges.items() if merged.outcome in syncplan.OPEN]
-        return world, merges, list(syncplan.pair_steps(world, key))
+        pair = taking_part(self.pairs.get(key) or Cached(key, str(local.twin), {}, None), local, remote, world.maps, world.taken, self.sides.checks)
+        world, merges, steps, self.remerged[key] = merged_alone(world, pair, remote.address)
+        return world, merges, list(steps)
 
     def read_again(self, look: Look, local: Local, known: Remote) -> Remote | None:
         """Rules 688 to 690 and 746: the twin of a pair as GitHub holds it just before the steps of the pair are
@@ -1565,7 +1574,7 @@ class Run:
             return False
         return self.sides.checks.keeps_back(remote, local.values, {} if cached is None else cached.base, world.maps, world.taken.get((local.key, "milestone")))
 
-    def stay_local(self, pair: Paired, merges: Mapping[str, syncvalues.Merged], kept_back: bool) -> None:
+    def stay_local(self, pair: Paired, merges: Mapping[str, Merged], kept_back: bool) -> None:
         """Rules 781 and 782: names in the sync log what of a local issue GitHub cannot take in the repository of
         its twin and stays local, once, and again only after it changed. Of the assignees those among the values
         without a counterpart that the merge of the pair named, once the sync base of the pair holds what that
@@ -1699,6 +1708,33 @@ def taking_part(pair: Cached, local: Local | None, remote: Remote, maps: Mapping
     if local is not None and local.values is not None and checks.keeps_back(remote, local.values, pair.base, maps, taken.get((local.key, "milestone"))):
         base["milestone"] = Base(syncvalues.form("milestone", local.values["milestone"]), syncvalues.form("milestone", remote.values["milestone"]))
     return pair if base == pair.base else replace(pair, base=base)
+
+
+def as_a_sync_run_merges(plan: Plan, checks: Checks) -> Plan:
+    """Rule 782: the plan with each pair that it found merged as the sync run that carries the plan out merges it.
+    The World holds no pair for one that a plan finds through a twin field, so the plan merged the milestone of
+    such a pair with no sync base and kept none back, while the sync run keeps back a milestone that the repository
+    lacks once the pairs cache holds the pair. Where `taking_part` gives such a pair a sync base, the steps and the
+    open items of its merge by that sync base take the place of those the plan holds for it, so that a plan holds
+    the writes a sync run makes and the open items it leaves. That merge reads the milestone as unchanged and every
+    other sync attribute as the plan did, so it holds no step and no open item that the plan lacks: of what the
+    plan holds for the pair, what this merge holds too stays where it is."""
+    world = plan.world
+    there = {local.key: local for local in world.locals}
+    steps, items = plan.steps, plan.open_items
+    for key in plan.reading.unseen:
+        local = there[key]
+        remote = world.remotes.get(str(local.twin))
+        if key not in plan.sets.paired or remote is None:
+            continue
+        found = Cached(key, str(local.twin), {}, None)
+        pair = taking_part(found, local, remote, world.maps, world.taken, checks)
+        if pair == found:
+            continue
+        _, _, again, left = merged_alone(world, pair, remote.address)
+        steps = tuple(step for step in steps if step.local != key or step.step not in OF_A_PAIR or step in again)
+        items = tuple(item for item in items if item["local"] != key or item["kind"] not in syncplan.OPEN or item in left)
+    return replace(plan, steps=steps, open_items=items)
 
 
 @dataclass
