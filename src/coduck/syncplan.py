@@ -339,6 +339,15 @@ def inside(config: Config, local: Local) -> bool:
     return config.project in local.boards
 
 
+def projects_key(config: Config) -> str:
+    """The name under which the pairs cache keeps the sync base of `projects` of a pair for a project sync: the
+    two projects that the sync config pairs. A pair has one sync base of every other sync attribute, which every
+    sync config of its local issue store shares, while whether its issues are in a project is a value of each two
+    projects that a project sync pairs: under one name, a second project sync of the same state repository would
+    read what the first knows of its own projects as said of the other two."""
+    return " ".join(["projects", *([] if config.project is None else [config.project]), str(config.github_project)])
+
+
 def member(config: Config, remote: Remote | None) -> bool:
     """Whether an issue on GitHub is an item of the GitHub Project of a project sync. One that the look did not read
     is none, since a look reads every item of the GitHub Project."""
@@ -519,17 +528,19 @@ def membership(world: World, reading: Reading, found: Sets) -> dict[str, Merged]
     a pair of the pairs cache that is in no sync set because both of its issues left the project, so that an issue
     put back later is put back on the other side too. A product sync merges no `projects` (rule 768), and neither
     does a project sync that leaves it out of what it syncs (rule 769). A pair whose step failed for good is left
-    out until the sync run tries it again."""
+    out until the sync run tries it again. The pairs cache keeps this sync base under the two projects of the sync
+    config (`projects_key`), apart from that of every other project sync of the local issue store."""
     config = world.config
     if config.root != "project" or "projects" not in config.fields:
         return {}
     merges: dict[str, Merged] = {}
+    slot = projects_key(config)
     for pair in pairs_of(world, reading, sorted(found.paired, key=order)):
         key = pair.local.key
         if (key, "projects") in world.failed:
             continue
         here = inside(config, pair.local)
-        one = syncvalues.merge("projects", here, member(config, pair.remote), pair.base.get("projects"), None, confirm=False, merger=world.merger)
+        one = syncvalues.merge("projects", here, member(config, pair.remote), pair.base.get(slot), None, confirm=False, merger=world.merger)
         if one.outcome == "conflict":
             one = Merged("push", True, None, Base(True, True)) if here else Merged("pull", None, True, Base(True, True))
         merges[key] = one
@@ -538,7 +549,7 @@ def membership(world: World, reading: Reading, found: Sets) -> dict[str, Merged]
     held = {pair.local: pair for pair in world.cached}
     kept = {key: pair.base for key, pair in reading.known.items()} | {new: held[old].base for old, new in reading.renamed.items()}
     for key in sorted(kept, key=order):
-        local, base = there[key], kept[key].get("projects")
+        local, base = there[key], kept[key].get(slot)
         if key in found.paired or local.values is None or local.twin is None or base in (None, out) or (key, "twin") in world.failed or (key, "projects") in world.failed:
             continue
         if not inside(config, local) and not member(config, world.remotes.get(local.twin)):

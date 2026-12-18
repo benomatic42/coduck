@@ -603,8 +603,12 @@ def looked(sides: Sides) -> Look:
         stays = False
         if local is not None and local.values is not None and attribute is None:
             stays = local.twin is None and same_shape(attribute, failure["local_form"], shapes(sending(config, local.values, maps[config.create_repo])))
-        elif local is not None and local.values is not None and local.twin is not None and attribute == "projects":
-            stays = same_shape(attribute, failure["local_form"], syncplan.inside(config, local)) and same_shape(attribute, failure["github_form"], syncplan.member(config, remotes.get(local.twin)))
+        elif attribute == "projects":
+            # A failure of a step of the project of another project sync of the store is left to that one.
+            if not isinstance(failure["local_form"], dict) or failure["local_form"].get("projects") != syncplan.projects_key(config):
+                continue
+            if local is not None and local.values is not None and local.twin is not None:
+                stays = failure["local_form"] == member_form(config, syncplan.inside(config, local)) and failure["github_form"] == member_form(config, syncplan.member(config, remotes.get(local.twin)))
         elif local is not None and local.values is not None and local.twin in remotes and attribute in local.values:
             remote = remotes[local.twin]
             stays = same_shape(attribute, failure["local_form"], syncvalues.described(attribute, local.values[attribute])) and same_shape(attribute, failure["github_form"], syncvalues.described(attribute, remote.values[attribute]))
@@ -650,6 +654,13 @@ def read_items(sides: Sides, look: Look, remotes: dict[str, Remote]) -> dict[str
             if read.kind == "ok" and read.issue is not None:
                 remotes[address], look.read[address], look.tags[address] = read.issue, (read.issue, read.etag), read.etag
     return members
+
+
+def member_form(config: Config, inside: bool) -> dict[str, object]:
+    """The form of one side of a pair that a failure of a step of the project is kept with: whether the issue is in
+    the project, and the two projects of the project sync that failed, since every project sync of a local issue
+    store keeps such a failure under the one sync attribute `projects`, and reads its own alone."""
+    return {"projects": syncplan.projects_key(config), "in": inside}
 
 
 def in_projects(remote: Remote, members: Mapping[str, frozenset[str]]) -> Remote:
@@ -1111,7 +1122,7 @@ class Run:
             self.write(pair, step)
         if put[1] is not None:
             step = Step("put-in", local.key, remote.address, "projects", False, True, self.config.github_project, None)
-            self.fail(self.begin(step), step, put[1], True, False)
+            self.fail(self.begin(step), step, put[1], member_form(self.config, True), member_form(self.config, False))
 
     def create_local(self, world: World, remote: Remote, where: str) -> None:
         """Rules 740 and 748: creates the local issue of an issue on GitHub, with its twin field at once, in the
@@ -1128,7 +1139,7 @@ class Run:
         except (Skipped, common.Refused) as refused:
             self.db.note(step_id, "failed", str(refused))
             return
-        base = {"projects": Base(True, True)} if self.config.root == "project" and "projects" in self.config.fields else {}
+        base = {syncplan.projects_key(self.config): Base(True, True)} if self.config.root == "project" and "projects" in self.config.fields else {}
         for attribute in syncplan.VALUED:
             if attribute in self.config.fields and attribute in values and attribute in remote.values:
                 merged = syncvalues.merge(attribute, values[attribute], remote.values[attribute], None, maps.get(attribute), confirm=False, merger=syncstores.merge_texts)
@@ -1356,7 +1367,7 @@ class Run:
             return None
         except Refusal as refusal:
             return {}, f"GitHub answered {refusal.status}: {refusal.answer}"
-        return ({"projects": Base(True, True)} if "projects" in self.config.fields else {}), None
+        return ({syncplan.projects_key(self.config): Base(True, True)} if "projects" in self.config.fields else {}), None
 
     def moved_to(self, step: Step, remote: Remote) -> str:
         """The path a step moves a file to: the one the step names, and for a file that the pairs cache holds no
@@ -1367,13 +1378,13 @@ class Run:
 
     def settled(self, step_id: int, key: str, twin: str, moved: str | None, inside: bool, base: Base | None, run: int | None = None) -> None:
         """Rule 776: commits a step of the project that is done: in one transaction the entry that says so and the
-        pair, with the sync base of projects that the step leaves; a file that was moved is then paired under its
-        new path, with the path it had outside the archive."""
+        pair, with the sync base of projects that the step leaves, kept under the two projects of the sync config; a
+        file that was moved is then paired under its new path, with the path it had outside the archive."""
         now = key if moved is None else moved
         pairs = {pair.local: pair for pair in self.db.pairs(self.store.key)}
         held = pairs.get(key) or pairs.get(now) or Cached(key, twin, {}, None)
         came = held.archived_from if moved is None else None if inside else key
-        pair = Cached(now, held.twin, {**held.base, **({} if base is None else {"projects": base})}, came)
+        pair = Cached(now, held.twin, {**held.base, **({} if base is None else {syncplan.projects_key(self.config): base})}, came)
         with self.db.transaction():
             self.db.note(step_id, "done", local=now, run=run)
             if now != key:
@@ -1392,7 +1403,7 @@ class Run:
         key, inside = local.key, bool(step.after)
         remote = world.remotes[str(local.twin)]
         to_github = step.where == self.config.github_project
-        forms = (inside, not inside) if to_github else (not inside, inside)
+        forms = (member_form(self.config, inside == to_github), member_form(self.config, inside != to_github))
         if step.step == "move":
             step = replace(step, where=self.moved_to(step, remote))
         step_id = self.unanswered.pop((key, step.step, "projects"), None) or self.begin(step)
@@ -1428,11 +1439,12 @@ class Run:
         for step in plan.steps:
             if step.step in syncplan.MEMBERSHIP and not self.changed(str(step.local)):
                 self.member(world, by_key[str(step.local)], step)
+        slot = syncplan.projects_key(self.config)
         for key, merged in syncplan.membership(world, plan.reading, plan.sets).items():
             held = self.pairs.get(key)
-            if merged.outcome in (*syncplan.TO_GITHUB, *syncplan.TO_LOCAL) or merged.base is None or held is None or held.base.get("projects") == merged.base or self.changed(key):
+            if merged.outcome in (*syncplan.TO_GITHUB, *syncplan.TO_LOCAL) or merged.base is None or held is None or held.base.get(slot) == merged.base or self.changed(key):
                 continue
-            self.pairs[key] = replace(held, base={**held.base, "projects": merged.base})
+            self.pairs[key] = replace(held, base={**held.base, slot: merged.base})
             self.db.keep_pair(self.store.key, self.pairs[key])
 
     def finish_memberships(self) -> None:

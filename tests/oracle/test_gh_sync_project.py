@@ -77,11 +77,18 @@ def item(address: str, **values) -> syncplan.Remote:
     return pc.remote(address, projects=(GITHUB_PROJECT,), **values)
 
 
+def slot(key: str) -> str:
+    """The name under which the pairs cache keeps the sync base of projects of a pair for the project syncs of
+    these tests: of a file, the GitHub Project, and of an issue in CoDuck, the project there and the GitHub
+    Project."""
+    return f"projects {GITHUB_PROJECT}" if key.startswith("/") else f"projects {BOARD} {GITHUB_PROJECT}"
+
+
 def pair(local: syncplan.Local, twin: syncplan.Remote, projects: tuple[bool, bool] | None, archived_from: str | None = None) -> syncplan.Cached:
     """The pair of a local issue and its twin as the pairs cache holds it once the two were merged as they are, with
     the two halves of the sync base of projects given, or none of it."""
     held = pc.based(local, twin)
-    return replace(held, base=dict(held.base) | ({} if projects is None else {"projects": Base(*projects)}), archived_from=archived_from)
+    return replace(held, base=dict(held.base) | ({} if projects is None else {slot(local.key): Base(*projects)}), archived_from=archived_from)
 
 
 def planned(config, locals, remotes=(), pairs=(), **changes) -> syncplan.Plan:
@@ -141,7 +148,7 @@ def test_the_steps_of_the_membership_come_after_the_writes_of_every_pair():
     order of the local keys."""
     first, second = on_board(A, G, title="Changed here"), pc.local(B, H, title="Changed here too")
     remotes = [pc.remote(G), item(H)]
-    pairs = [replace(pair(first, remotes[0], OUT), base={"title": Base(f"Title of {G}", f"Title of {G}"), "projects": Base(False, False)}), replace(pair(second, remotes[1], IN), base={"title": Base(f"Title of {H}", f"Title of {H}"), "projects": Base(True, True)})]
+    pairs = [replace(pair(first, remotes[0], OUT), base={"title": Base(f"Title of {G}", f"Title of {G}"), slot(A): Base(False, False)}), replace(pair(second, remotes[1], IN), base={"title": Base(f"Title of {H}", f"Title of {H}"), slot(B): Base(True, True)})]
 
     plan = planned(project_sync(fields=frozenset({"title", "projects"})), [first, second], remotes, pairs)
 
@@ -256,13 +263,30 @@ def test_the_sync_base_of_projects_moves_without_a_step_where_both_sides_agree()
     issue put back later is put back on the other side and not taken out again."""
     new, back, gone, still_out = on_board(A, G), on_board(B, H), pc.local(C, J), pc.local(D, X)
     remotes = [item(G), item(H), pc.remote(J)]
-    pairs = [pair(new, remotes[0], None), pair(back, remotes[1], OUT), pair(gone, remotes[2], IN), pc.cached(D, X, projects=OUT)]
+    pairs = [pair(new, remotes[0], None), pair(back, remotes[1], OUT), pair(gone, remotes[2], IN), pc.cached(D, X, **{slot(D): OUT})]
 
     plan = planned(project_sync(), [new, back, gone, still_out], remotes[:2], pairs)
 
     assert plan.steps == ()
     assert dict(plan.sets.paired) == {A: G, B: H}
     assert moves(plan) == {A: ("equal", Base(True, True)), B: ("both", Base(True, True)), C: ("both", Base(False, False))}
+
+
+def test_each_project_sync_keeps_what_it_knows_of_a_pair_under_its_own_two_projects():
+    """Rules 765 and 666: a pair has one sync base of its title or its state, which every sync config of its local
+    issue store shares, but whether its issues are in a project is a value of the two projects that one project sync
+    pairs. So the pairs cache keeps that sync base under those two projects, and what one project sync knows of a
+    pair says nothing to another: a pair that both were in for the first, and whose local issue then left the board
+    of the first, is nothing the second moves a sync base of, and the first still takes the twin out."""
+    first, second = project_sync(), project_sync(project=OTHER_BOARD, github_project=OTHER_GITHUB_PROJECT)
+    local, remote = pc.local(A, G), item(G)
+    pairs = [pair(local, remote, IN)]
+
+    plans = [planned(config, [local], [remote], pairs) for config in (first, second)]
+
+    assert [syncplan.projects_key(config) for config in (first, second, files_sync())] == [f"projects {BOARD} {GITHUB_PROJECT}", f"projects {OTHER_BOARD} {OTHER_GITHUB_PROJECT}", f"projects {GITHUB_PROJECT}"]
+    assert [shown(plan.steps) for plan in plans] == [[step("take-out", A, G, "projects", True, False, GITHUB_PROJECT)], []]
+    assert [moves(plan) for plan in plans] == [{A: ("push", Base(False, False))}, {}]
 
 
 def test_a_membership_that_failed_for_good_is_left_out_until_it_is_tried_again():
@@ -558,10 +582,10 @@ def board(*names: str) -> str:
     return sf.project("Parser rewrite", product=ONE, issues=list(names))
 
 
-def project_config(more: str = "", spec: str = SPEC) -> str:
-    """The smallest project sync for CoDuck: the project of the tests with the GitHub Project of the tests, which
-    creates twins in the repository WORK; and after it the tables given."""
-    return f'format = 1\n\n[project.coduck]\nproject = "{PROJECT}"\n\n[project.github]\nproject = "{spec}"\ncreate_in = "{WORK}"\n' + (f"\n{more}" if more else "")
+def project_config(more: str = "", spec: str = SPEC, project: str = PROJECT) -> str:
+    """The smallest project sync for CoDuck: the project of the tests with the GitHub Project of the tests, or those
+    given, which creates twins in the repository WORK; and after it the tables given."""
+    return f'format = 1\n\n[project.coduck]\nproject = "{project}"\n\n[project.github]\nproject = "{spec}"\ncreate_in = "{WORK}"\n' + (f"\n{more}" if more else "")
 
 
 def files_config(folder: Path, archive: Path) -> str:
@@ -653,6 +677,10 @@ def membership(found: dict) -> tuple[list[dict], list[dict]]:
 
 def pair_of(local: str, key: str = "coduck:default"):
     return next((one for one in syncdb.Db().pairs(key) if one.local == local), None)
+
+
+# The names under which the pairs cache keeps the sync base of projects for the project syncs of these tests.
+SLOT, FILES_SLOT = f"projects {PROJECT} {SPEC}", f"projects {SPEC}"
 
 
 def steps(name: str = NAME) -> list[tuple]:
@@ -751,7 +779,7 @@ def test_an_issue_taken_off_the_board_has_the_item_of_its_twin_archived_and_one_
     assert (held(sync), item_of(sync, twin), ops(sync, asked, *ITEM_WRITES)) == ({twin: False, f"{WORK}#2": False}, made, ["unarchive-item"])
     assert [one.method for one in sync.github.requests() if one.method == "DELETE"] == []
     held_pair = pair_of("1-fold-accents")
-    assert held_pair is not None and held_pair.base["projects"] == Base(True, True)
+    assert held_pair is not None and held_pair.base[SLOT] == Base(True, True)
     assert (taken["status"], back["status"], sync.github.unsent()) == (0, 0, [])
 
 
@@ -795,9 +823,38 @@ def test_an_issue_that_left_the_project_on_both_sides_is_put_back_on_both_once_o
     edited(store, {BOARD_FILE: board("1-fold-accents")})
     back = report(sync, tmp_path)
 
-    assert (membership(both_out), left is not None and left.base["projects"]) == (([], []), Base(False, False))
+    assert (membership(both_out), left is not None and left.base[SLOT]) == (([], []), Base(False, False))
     assert membership(back) == ([{"local": "1-fold-accents", "github": twin, "attribute": "projects", "from": False, "to": True}], [])
     assert (sf.file_at(store, BOARD_FILE), held(sync)) == (board("1-fold-accents"), {twin: False})
+
+
+def test_two_project_syncs_of_one_state_repository_do_not_read_each_others_projects(sync, isolated, tmp_path):
+    """Rules 765 and 666: two project syncs of one state repository share the pairs of its issues, and each keeps
+    what it knows of a pair's place in its own two projects apart. An issue that is taken off the board of the
+    first, and that the second never had on its board, has its twin taken out of the GitHub Project of the first,
+    whichever of the two makes its sync run first, and the second writes nothing; the same holds once the issue is
+    put back."""
+    more = {"projects/2-other.md": sf.project("Other", product=ONE)}
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents")}, ("1-fold-accents",), more=more)
+    sync.github.project(OTHER_SPEC, "Another project")
+    sync.registered("other", project_config(spec=OTHER_SPEC, project="2-other"))
+    report(sync, tmp_path)
+    twin = f"{WORK}#1"
+
+    edited(store, {BOARD_FILE: board()})
+    others = [report(sync, tmp_path, name="other")]
+    taken = report(sync, tmp_path)
+    out = held(sync)
+    edited(store, {BOARD_FILE: board("1-fold-accents")})
+    others.append(report(sync, tmp_path, name="other"))
+    back = report(sync, tmp_path)
+
+    assert [(membership(one), one["created"]) for one in others] == [(([], []), {"local": [], "github": []})] * 2
+    assert (membership(taken), out) == (([{"local": "1-fold-accents", "github": twin, "attribute": "projects", "from": True, "to": False}], []), {twin: True})
+    assert (membership(back), held(sync), held(sync, OTHER_SPEC)) == (([{"local": "1-fold-accents", "github": twin, "attribute": "projects", "from": False, "to": True}], []), {twin: False}, {})
+    assert (sf.file_at(store, BOARD_FILE), sf.file_at(store, "projects/2-other.md")) == (board("1-fold-accents"), more["projects/2-other.md"])
+    held_pair = pair_of("1-fold-accents")
+    assert held_pair is not None and (held_pair.base[SLOT], f"projects 2-other {OTHER_SPEC}" in held_pair.base) == (Base(True, True), False)
 
 
 @pytest.mark.parametrize("under", [True, False], ids=["the archive under the pattern's folder", "the archive beside it"])
@@ -889,7 +946,7 @@ def test_a_project_sync_that_leaves_projects_out_puts_new_issues_in_and_carries_
     assert (membership(found), membership(again)) == (([], []), ([], []))
     assert (sf.file_at(store, BOARD_FILE), held(sync), ops(sync, asked, *ITEM_WRITES)) == (board("2-sort-by-date", new), {arriving: False, first: False, second: True}, [])
     held_pair = pair_of("1-fold-accents")
-    assert held_pair is not None and "projects" not in held_pair.base
+    assert held_pair is not None and sorted(held_pair.base) == ["labels", "state", "text", "title"]
 
 
 def test_a_pair_made_by_hand_with_one_issue_in_the_project_is_put_in_on_both_sides(sync, isolated, tmp_path):
@@ -1014,8 +1071,53 @@ def test_a_write_to_the_github_project_that_was_cut_off_is_made_once(sync, isola
     assert next(results for one, _, _, where, results in reversed(steps()) if (one, where) == (word, SPEC)) == ["begun", "done"]
     assert membership(found) == ([{"local": "1-fold-accents", "github": twin, "attribute": "projects", "from": not inside, "to": inside}], [])
     held_pair = pair_of("1-fold-accents")
-    assert held_pair is not None and held_pair.base["projects"] == Base(inside, inside)
+    assert held_pair is not None and held_pair.base[SLOT] == Base(inside, inside)
     assert (found["status"], found["failures"], membership(report(sync, tmp_path))) == (0, [], ([], []))
+
+
+@pytest.mark.parametrize("when", ["before", "after"])
+def test_a_create_that_stopped_before_its_twin_was_put_into_the_github_project_is_finished(sync, isolated, tmp_path, when):
+    """Rules 774 and 739: a new twin is created and then put into the GitHub Project, by two requests. A sync run
+    that is killed at the second, before it reached GitHub or after GitHub took it, leaves the step of the create
+    open, with the twin field written. The next sync run finishes it before its plan: it creates no second twin,
+    puts the twin into the GitHub Project where it is no item of it yet, and commits the pair."""
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents")}, ("1-fold-accents",))
+    twin = f"{WORK}#1"
+
+    cut_off(sync, tmp_path, "add-item", when)
+    left = (steps(), sf.file_at(store, "issues/1-fold-accents.md"), pair_of("1-fold-accents"), held(sync))
+    found = report(sync, tmp_path)
+
+    assert left == ([("create-github", "1-fold-accents", twin, WORK, ["begun", "answered"])], issue("Fold accents", twin=twin), None, {twin: False} if when == "after" else {})
+    assert (ops(sync, 0, "create", *ITEM_WRITES), held(sync)) == (["create", "add-item"], {twin: False})
+    assert steps()[0] == ("create-github", "1-fold-accents", twin, WORK, ["begun", "answered", "done"])
+    assert found["created"]["github"] == [{"local": "1-fold-accents", "github": twin, "where": WORK}]
+    held_pair = pair_of("1-fold-accents")
+    assert held_pair is not None and held_pair.base[SLOT] == Base(True, True)
+    assert (found["status"], found["failures"], sync.github.state_of(twin)["status"], membership(report(sync, tmp_path))) == (0, [], "Todo", ([], []))
+
+
+def test_a_sync_run_is_refused_where_a_project_it_names_is_gone_or_cannot_be_read(sync, isolated, tmp_path):
+    """Rule 731, for a project sync: a sync run and a plan are refused, with nothing written, where the project in
+    CoDuck is not there any more or its file cannot be read, so that its board is not known, and where gh cannot
+    read the GitHub Project."""
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents")}, ("1-fold-accents",))
+    asked = len(sync.github.requests())
+
+    edited(store, {BOARD_FILE: "# A project with no header\n"})
+    unreadable = [sf.outcome(run(sync, tmp_path, "-y")), sf.outcome(sync.run(tmp_path, "gh", "sync", "plan", NAME))]
+    edited(store, {BOARD_FILE: None})
+    gone = sf.outcome(run(sync, tmp_path, "-y"))
+    edited(store, {BOARD_FILE: board("1-fold-accents")})
+    local = len(sync.github.requests()) - asked
+    with sync.github.changing() as kept:
+        del kept["projects"][SPEC]
+    unreached = sf.outcome(run(sync, tmp_path, "-y"))
+
+    assert unreadable == [(1, "", f"coduck: the project {PROJECT} cannot be read, so the GitHub sync does not know its board; coduck state problems says what is wrong with its file\n")] * 2
+    assert gone == (1, "", f"coduck: the project {PROJECT}, which the sync config {NAME} names, is not there any more\n")
+    assert unreached == (1, "", f"coduck: gh cannot reach {SPEC} on GitHub, which answered 404: Could not resolve to a ProjectV2 with the number 7.\n")
+    assert (local, sync.github.holds()["issues"], sf.file_at(store, "issues/1-fold-accents.md")) == (0, {}, issue("Fold accents"))
 
 
 @pytest.mark.parametrize("when", ["before", "after"])
@@ -1042,7 +1144,7 @@ def test_a_change_of_the_board_that_was_cut_off_is_made_once(sync, isolated, tmp
     assert next(results for one, _, _, where, results in reversed(steps()) if (one, where) == (word, PROJECT)) == ["begun", "done"]
     assert membership(found) == ([], [{"local": "1-fold-accents", "github": twin, "attribute": "projects", "from": not inside, "to": inside}])
     held_pair = pair_of("1-fold-accents")
-    assert held_pair is not None and held_pair.base["projects"] == Base(inside, inside)
+    assert held_pair is not None and held_pair.base[SLOT] == Base(inside, inside)
     assert (found["status"], found["failures"], membership(report(sync, tmp_path)), ops(sync, 0, *ITEM_WRITES)) == (0, [], ([], []), [])
 
 
@@ -1073,7 +1175,7 @@ def test_a_move_of_a_file_that_was_cut_off_is_made_once(sync, isolated, tmp_path
     assert next(results for one, _, _, where, results in reversed(steps()) if (one, where) == ("move", new)) == ["begun", "done"]
     assert membership(found) == ([], [{"local": new, "github": twin, "attribute": "projects", "from": True, "to": False}])
     kept = syncdb.Db().pairs(f"files:{folder}/*.md|{archive}")
-    assert [(one.local, one.twin, one.archived_from, one.base["projects"]) for one in kept] == [(new, twin, old, Base(False, False))]
+    assert [(one.local, one.twin, one.archived_from, one.base[FILES_SLOT]) for one in kept] == [(new, twin, old, Base(False, False))]
     assert (found["status"], found["failures"], membership(report(sync, tmp_path)), ops(sync, 0, *ITEM_WRITES)) == (0, [], ([], []), [])
 
 

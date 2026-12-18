@@ -3139,7 +3139,9 @@ is as the sync run read it. No other project of either issue changes, and neithe
 shows such a step as `put into`, `take out of` or `move to`, with the project or the path, and a report holds it in
 `pushed`, for the GitHub Project, or in `pulled`, for the board or the file, with the attribute `projects` and
 `from` and `to` as `true` and `false`. A plan takes the steps of the project after the writes of every pair. Once
-both issues are out, the pair is in no sync set of the sync config, and a sync run leaves it alone.
+both issues are out, the pair is in no sync set of the sync config, and a sync run leaves it alone. What both sides
+held of `projects` when they were last equal is kept for each two projects that a project sync pairs, so two
+project syncs of one state repository, which share the pairs of its issues, do not read each other's projects.
 
 A project sync that leaves `projects` out of what it syncs has the same sync sets and the same creates, and takes
 no step `put-in`, `take-out` or `move`. A product sync never syncs `projects`.
