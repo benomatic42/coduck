@@ -200,7 +200,8 @@ page file or fixtures file an entry of its own.
 - `src/coduck/syncgithub.py`: the side of GitHub (`GitHub`): every request the GitHub sync sends, built and parsed
   here and run through `gh.api`, with what it reads (`Read`, `Listing`, `Comment`, `Item`, `Repository`) and how a
   request fails, for good (`Refusal`) or in a way that goes away (`Passing`); the issue statuses of each repository
-  it met (`known`, `listed`); and the call that waits after each write (`paced`).
+  it met (`known`, `listed`); how often a list whose pages moved while it was read is read again (`READS`); and
+  the call that waits after each write (`paced`).
 - `src/coduck/syncrun.py`: a sync run (`run`): the lock, finishing the open steps, the look at both sides, the plan
   (`plan_of`), the agreement (`Asked`), the rounds, the execution of the steps with their entries in the sync log,
   and the report; also the registration of a sync config (`register`), the loop of `coduck gh sync watch`
@@ -467,13 +468,15 @@ What each fixtures file holds, and what a test must do so that it does not fail 
   test of the GitHub that file holds: it makes repositories, issues, comments and GitHub Projects, edits them as a
   colleague does, reads the requests that came, and refuses or cuts off a request a test names. After every test,
   `github_requests` in `tests/conftest.py` holds each request that came to a `GitHub` the test made to those the
-  GitHub sync may send (`ghfixtures.checked`, rules 686, 687 and 697); a test that sends another on purpose sets
+  GitHub sync may send (`ghfixtures.checked`, rules 686, 687 and 697), which a start of `gh api` that the stand-in
+  could not take and a request it failed on are not; a test that sends another on purpose sets
   `on_purpose` on its `GitHub`. A test of a command of the GitHub sync runs it in the child Python of
   `ghfixtures.syncing`, which sets the pauses of `coduck.syncrun` to 0 first.
 - `tests/ghapi.py` is the stand-in for GitHub behind `gh api`, the only GitHub a test of the GitHub sync reaches:
   GitHub as plain functions over one dict, kept in `github.json` beside the stand-in for gh under a lock, which
   answers the requests the GitHub sync sends and no other, in the form `gh api -i` prints, refuses what GitHub
-  refuses, and notes each request in `requests.jsonl`. It is run by its path and imports nothing of the tests.
+  refuses, and notes each request in `requests.jsonl`, with why under `failed` for a start that is no request as
+  the GitHub sync makes one and for a request it failed on. It is run by its path and imports nothing of the tests.
 - `tests/ghsyncfixtures.py` holds what the tests of the GitHub sync share: a state repository with a product and
   issues, a sync config written and registered, and a command run in a child Python that sets the pauses of
   `coduck.syncrun` to 0 first.

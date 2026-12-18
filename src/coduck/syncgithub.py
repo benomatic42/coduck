@@ -13,6 +13,10 @@ number or a name and its GraphQL API by a node id, so the class keeps the issue 
 met, reads those of a repository the first time an issue of it names one, and once more where an issue names one
 that its list lacks, rule 679.
 
+GitHub reads the owner and the name of a repository without regard to case, so two addresses that differ in case
+alone are one issue. An answer that holds an issue at another place than the one asked for is a twin that moved
+for a read, and a refusal for a write, which wrote nothing then.
+
 A request that fails raises Passing where the failure goes away by itself and Refusal where it stays; a request
 whose answer is one its method reads, as a 304 or the 404 of a login that cannot be assigned, raises neither."""
 
@@ -36,6 +40,8 @@ ADDRESS = re.compile(r"([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#([1-9][0-9]*)")
 PROJECT = re.compile(r"(orgs|users)/([A-Za-z0-9_.-]+)/projects/([1-9][0-9]*)")
 PLACE = re.compile(r"/repos/([^/]+/[^/]+)/issues/([0-9]+)")
 PER_PAGE = 100
+# How often a list of issues is read where its pages moved while it was read, before the look fails for now.
+READS = 3
 # The fields an update of an issue may carry: labels and assignees go as additions and removals, rule 695, and an
 # issue status by a request of its own, rule 696.
 UPDATED = frozenset({"title", "body", "state", "state_reason", "milestone"})
@@ -58,7 +64,8 @@ UNARCHIVE_ITEM = "mutation SyncUnarchiveItem($project: ID!, $item: ID!) { unarch
 class Read:
     """One issue read by its number. `kind` is ok, same where the answer was not modified, moved with where the
     issue went in `moved_to`, gone, or unreadable, with the HTTP status and the words of GitHub's answer in
-    `status` and `answer`. A moved issue is given as it is at its new place, None where it cannot be read there."""
+    `status` and `answer`, or, for a pull request, words that say so. A moved issue is given as it is at its new
+    place, None where it cannot be read there."""
 
     kind: str
     issue: Remote | None
@@ -219,6 +226,26 @@ def issue_path(address: str) -> str:
     return f"repos/{found[1]}/issues/{found[2]}"
 
 
+def place_of(found: Mapping[str, object]) -> str:
+    """The address of the issue that an answer holds."""
+    return f"{str(found['repository_url']).rpartition('/repos/')[2]}#{found['number']}"
+
+
+def same_place(one: str, other: str) -> bool:
+    """Whether two addresses name one issue: GitHub reads an owner and a repository without regard to case."""
+    return one.casefold() == other.casefold()
+
+
+def written(address: str, found: dict) -> dict:
+    """The issue that answers a write to the address. GitHub answers a write to a transferred issue with 301, and
+    a gh that follows that answer with a read gives the issue at its new place, where nothing was written: that
+    is refused as the 301 itself is."""
+    there = place_of(found)
+    if not same_place(there, address):
+        raise Refusal(301, f"the issue moved to {there}")
+    return found
+
+
 def plain(found: Mapping[str, object]) -> str:
     """The state of an issue without an issue status: open, or closed with its reason, completed where it has
     none."""
@@ -330,16 +357,18 @@ class GitHub:
         return dict(self.anew)
 
     def status_id(self, repo: str, status: Mapping[str, object]) -> str | None:
-        """The node id of the issue status that the answer for an issue of the repository names: by its number, or
-        by its name where the list holds no numbers. The list is read where the repository is new, and once more
-        for each issue status that it lacks; None for one that it lacks still."""
-        named = (repo, status.get("id"), status.get("name"))
+        """The node id of the issue status that the answer for an issue of the repository names: by its number
+        where the answer names one, and by its name where the answer names no number or the list holds none. The
+        list is read where the repository is new, and once more for each issue status that it lacks; None for
+        one that it lacks still."""
+        number = status.get("id")
+        named = (repo, number, status.get("name"))
         fresh = repo not in self.lists
         if fresh:
             self.statuses(repo)
         while True:
             for one in self.lists[repo] or ():
-                if status.get("id") in (one.number, one.id) or (one.number is None and status.get("name") == one.name):
+                if (number is not None and number in (one.number, one.id)) or ((number is None or one.number is None) and status.get("name") == one.name):
                     return one.id
             if fresh or named in self.lacked:
                 self.lacked.add(named)
@@ -353,7 +382,8 @@ class GitHub:
 
     def remote(self, found: dict) -> Remote:
         """An issue of an answer of GitHub's REST API, in the values of its sync attributes on GitHub."""
-        repo = str(found["repository_url"]).rpartition("/repos/")[2]
+        address = place_of(found)
+        repo = address.rpartition("#")[0]
         values = {
             "title": str(found["title"]),
             "text": str(found.get("body") or ""),
@@ -362,33 +392,46 @@ class GitHub:
             "assignees": frozenset(str(one["login"]) for one in found.get("assignees") or []),
             "milestone": None if found.get("milestone") is None else str(found["milestone"]["title"]),
         }
-        return Remote(f"{repo}#{found['number']}", values, str(found["node_id"]), str((found.get("user") or {}).get("login") or ""), str(found["updated_at"]), frozenset())
+        return Remote(address, values, str(found["node_id"]), str((found.get("user") or {}).get("login") or ""), str(found["updated_at"]), frozenset())
 
     def changed(self, repo: str, since: str | None, etag: str | None) -> Listing:
         """Rules 691 to 693: the issues of a repository that changed since a time, in every state and with no
         other filter, the whole list for None. The first page carries the tag given, and an answer of 304 is the
-        same list as the tag's. Pull requests are left out, but count for the time of the newest change."""
+        same list as the tag's. Pull requests are left out, but count for the time of the newest change.
+
+        The oldest change comes first, so a change puts its issue at the end of the list. An issue of a page
+        already read that changes therefore moves every issue after it one place forward, the first of the next
+        page into a page that is not read again: it comes twice then, and the list is read again from its first
+        page, READS times at most."""
         query = {"state": "all", "per_page": str(PER_PAGE), "sort": "updated", "direction": "asc"} | ({} if since is None else {"since": since})
-        found: list[dict] = []
-        tag: str | None = None
-        page = 1
-        while True:
-            answer = self.sent("GET", f"repos/{repo}/issues?{urllib.parse.urlencode(query | {'page': str(page)})}", None, {"If-None-Match": etag} if page == 1 and etag else None, (304,))
-            if answer.status == 304:
-                return Listing(True, (), etag, None)
-            found += entries(answer)
-            tag = answer.headers.get("etag") if page == 1 else tag
-            if not next_page(answer):
-                break
-            page += 1
-        with reading():
-            issues = {one.address: one for one in (self.remote(entry) for entry in found if "pull_request" not in entry)}
-            return Listing(False, tuple(issues.values()), tag, max((str(entry["updated_at"]) for entry in found), default=None))
+        for _ in range(READS):
+            found: list[dict] = []
+            tag: str | None = None
+            page = 1
+            while True:
+                answer = self.sent("GET", f"repos/{repo}/issues?{urllib.parse.urlencode(query | {'page': str(page)})}", None, {"If-None-Match": etag} if page == 1 and etag else None, (304,))
+                if answer.status == 304:
+                    return Listing(True, (), etag, None)
+                more = entries(answer)
+                if page == 1:
+                    tag = answer.headers.get("etag")
+                found += more
+                if not next_page(answer):
+                    break
+                page += 1
+            with reading():
+                if len({entry["number"] for entry in found}) == len(found):
+                    issues = tuple(self.remote(entry) for entry in found if "pull_request" not in entry)
+                    return Listing(False, issues, tag, max((str(entry["updated_at"]) for entry in found), default=None))
+            etag = None
+        raise Passing(f"the issues of {repo} changed on GitHub while their list was read, {READS} times in a row")
 
     def issue(self, address: str, etag: str | None) -> Read:
         """Rules 688 to 690: one issue by its number, with the tag of its last read where the caller has one. A
         transferred issue shows as an answer of 301, or as an issue of another repository than the one asked for,
-        which is what gh gives after it followed GitHub; either way it is read at its new place."""
+        which is what gh gives after it followed GitHub; either way it is read at its new place. A pull request,
+        which GitHub answers where an issue is asked for by its number, is unreadable: the GitHub sync reads and
+        writes none."""
         return self.read(address, etag, True)
 
     def read(self, address: str, etag: str | None, follow: bool) -> Read:
@@ -413,9 +456,12 @@ class GitHub:
             there = self.read(moved, None, False) if follow else None
             return Read("moved", None, None, moved) if there is None else Read("moved", there.issue, there.etag, there.moved_to or moved)
         with reading(answer.status):
-            found = self.remote(held(answer))
+            body = held(answer)
+            if "pull_request" in body:
+                return Read("unreadable", None, None, None, answer.status, f"{address} is a pull request, not an issue")
+            found = self.remote(body)
         tag = answer.headers.get("etag")
-        return Read("ok", found, tag, None) if found.address == address else Read("moved", found, tag, found.address)
+        return Read("ok", found, tag, None) if same_place(found.address, address) else Read("moved", found, tag, found.address)
 
     def created_by(self, repo: str, login: str, since: str) -> tuple[Remote, ...]:
         """The issues of a repository that the login created and that changed since the time, newest first: where
@@ -439,13 +485,18 @@ class GitHub:
             raise ValueError(f"an update of an issue carries some of {sorted(UPDATED)}, not {sorted(changes)}")
         answer = self.sent("PATCH", issue_path(address), dict(changes))
         with reading(answer.status):
-            return self.remote(held(answer))
+            return self.remote(written(address, held(answer)))
 
     def set_status(self, node_id: str, status_id: str) -> None:
-        """Rule 696: gives the issue of the node id the issue status of the id. One whose category is duplicate
-        is refused here and never sent, since it needs the issue that this one duplicates."""
-        if any(one.id == status_id and one.category == "duplicate" for found in self.lists.values() for one in found or ()):
-            raise Refusal(422, "the issue status needs the issue that this one duplicates, which the sync does not know, so it is never written")
+        """Rule 696: gives the issue of the node id the issue status of the id, one of a repository whose issue
+        statuses were read or given with known. One whose category is duplicate is refused here and never sent,
+        since it needs the issue that this one duplicates; and so is one that no list names, whose category is
+        not known."""
+        status = next((one for found in self.lists.values() for one in found or () if one.id == status_id), None)
+        if status is None:
+            raise Refusal(422, f"the issue status {status_id} is none of a repository whose issue statuses the GitHub sync read, so it is not written")
+        if status.category == "duplicate":
+            raise Refusal(422, "the issue status needs the issue that this one duplicates, which the GitHub sync does not know, so it is never written")
         self.asked(SET_STATUS, {"issue": node_id, "status": status_id})
 
     def add_labels(self, address: str, names: Sequence[str]) -> frozenset[str]:
@@ -465,13 +516,13 @@ class GitHub:
         login that GitHub left out."""
         answer = self.sent("POST", f"{issue_path(address)}/assignees", {"assignees": list(logins)})
         with reading(answer.status):
-            return frozenset(str(one["login"]) for one in held(answer)["assignees"])
+            return frozenset(str(one["login"]) for one in written(address, held(answer))["assignees"])
 
     def remove_assignees(self, address: str, logins: Sequence[str]) -> frozenset[str]:
         """Rule 695: takes the logins off the issue in one request; answers the assignees it has then."""
         answer = self.sent("DELETE", f"{issue_path(address)}/assignees", {"assignees": list(logins)})
         with reading(answer.status):
-            return frozenset(str(one["login"]) for one in held(answer)["assignees"])
+            return frozenset(str(one["login"]) for one in written(address, held(answer))["assignees"])
 
     def assignable(self, repo: str, login: str) -> bool:
         """Whether GitHub says the login can be assigned to an issue of the repository."""

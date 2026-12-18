@@ -1,7 +1,7 @@
 """Rules 685 to 698: the side of GitHub of the GitHub sync. Every request to GitHub is a start of gh api with the
-user's own environment, read whatever gh exits with, and the sync holds no credential (685). No request deletes an
-issue, a comment or an item of a GitHub Project, and none transfers an issue: the sync takes away a label or
-assignees of an issue and nothing else (686, 687). A twin that was transferred is read at its new place and named
+user's own environment, read whatever gh exits with, and the GitHub sync holds no credential (685). No request
+deletes an issue, a comment or an item of a GitHub Project, and none transfers an issue: the GitHub sync takes away
+a label or assignees of an issue and nothing else (686, 687). A twin that was transferred is read at its new place and named
 as moved, one that was deleted is gone, one that a list lacks is read by its number, and one the login may not read
 is named with GitHub's answer and left alone (688 to 690). A look lists what changed since a time, in every state
 and with no other filter (691); its first page carries the tag of the last answer, and an answer of 304 costs none
@@ -559,16 +559,19 @@ def test_an_update_carries_what_it_was_given_and_a_state_only_when_asked(hub, gi
 
 
 def test_the_issue_status_duplicate_is_never_sent(hub, github):
-    """Duplicate needs the issue that this one duplicates, which the sync does not know: once the side of GitHub
-    has read the issue statuses of a repository, it refuses to set one of that category and sends nothing."""
+    """Duplicate needs the issue that this one duplicates, which the GitHub sync does not know: the side of GitHub
+    refuses to set an issue status of that category and sends nothing. One that has not read the issue statuses
+    of the repository cannot tell the category of an issue status, and refuses it as well."""
     made = github.create(REPO, "Keep the split", "", [], [], None)
     duplicate = next(one.id for one in github.statuses(REPO) or () if one.category == "duplicate")
     before = len(hub.requests())
 
     with pytest.raises(syncgithub.Refusal, match="never written") as refused:
         github.set_status(made.node_id, duplicate)
+    with pytest.raises(syncgithub.Refusal, match="not written") as unread:
+        syncgithub.GitHub().set_status(made.node_id, duplicate)
 
-    assert refused.value.status == 422
+    assert (refused.value.status, unread.value.status) == (422, 422)
     assert len(hub.requests()) == before
     assert hub.state_of(made.address)["status"] == "Backlog"
 
@@ -789,6 +792,27 @@ def test_the_next_look_of_a_sync_run_reads_from_one_minute_before_the_newest_cha
     look = sent(hub, "issues")[looks]
     assert ghapi.seconds(look.query["since"]) == ghapi.seconds(newest) - 60
     assert look.query["page"] == "1"
+
+
+@pytest.mark.xfail(strict=True, reason="waits for the sync run, which keeps the time and the tag of its last look and sends page 1 again with both for as long as the answer is not modified")
+def test_a_sync_run_sends_page_1_again_with_the_same_time_and_tag_while_nothing_changes_on_github(hub, synced):
+    """Rule 692: once the look of a sync run was answered as not modified, the next one asks the same: one
+    request, for page 1, since the same time and with the same tag. Three sync runs come first, after which
+    nothing is left to write and the time has stopped moving."""
+    twin = hub.issue(REPO, "Keep the split", status="Todo")
+    synced.seed(**{LOCAL: sf.issue("Keep the split", state="todo", twin=twin)})
+    synced.register()
+    for _ in range(3):
+        synced.run()
+    looks = len(sent(hub, "issues"))
+
+    synced.run()
+    synced.run()
+
+    fourth, fifth = sent(hub, "issues")[looks:]
+    assert (fourth.status, fifth.status) == (304, 304)
+    assert fourth.query == fifth.query and fourth.query["page"] == "1" and "since" in fourth.query
+    assert fourth.headers == fifth.headers and list(fourth.headers) == ["if-none-match"]
 
 
 @pytest.mark.xfail(strict=True, reason="waits for the sync run, which sends one request at a time and waits at least its pause after each write")
