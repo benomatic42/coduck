@@ -612,9 +612,13 @@ def test_an_issue_that_cannot_be_read_is_still_watched(server, watch, isolated):
     assert (ended[0], ended[1].status, ended[1].rest, ended[2].status) == (130, 130, [], 130)
 
 
+# A project that has the name of an issue, the ids of each kind being counted apart, and whose id, 10, stands after 2
+# in the order of names and before it in the order of text.
+TWIN_P = OTHER
 BOARDS = FILES | {
     f"projects/{FEED_P}.md": sf.project("The feed", labels=["core"], issues=[ISSUE]),
     f"projects/{PAGER_P}.md": sf.project("The pager", product=PAGE, labels=["page"]),
+    f"projects/{TWIN_P}.md": sf.project("Keep the parser small", labels=["core"]),
 }
 CREATED_PROJECT = re.compile(r"created project (\S+), .*\n")
 
@@ -646,12 +650,13 @@ def test_a_change_of_a_projects_file_is_a_file_event_with_its_action(server, cod
     for args, state, labels, action in steps:
         coduck.ok(tmp_path, *args)
         seen.append((running.next(), project_line(store, sf.MAIN, FEED_P, AGENT, "agent", state, labels, action=action)))
-    server.changes([sf.add_change("project", PAGER_P, "labels", ["p1"]), sf.add_change("project", FEED_P, "labels", ["p1"])]).expect_ok()
-    # One commit that changes two projects gives a line for each, in the order of their names.
-    both = running.take(2)
-    wanted_both = [
+    server.changes([sf.add_change("project", name, "labels", ["p1"]) for name in (TWIN_P, PAGER_P, FEED_P)]).expect_ok()
+    # One commit that changes several projects gives a line for each, in the order of their names: 2 before 10.
+    several = running.take(3)
+    wanted_several = [
         project_line(store, sf.MAIN, FEED_P, REVIEWER, "reviewer", "closed", ["core", "page", "p1"], action="add"),
         project_line(store, sf.MAIN, PAGER_P, REVIEWER, "reviewer", "open", ["page", "p1"], product=PAGE, action="add"),
+        project_line(store, sf.MAIN, TWIN_P, REVIEWER, "reviewer", "open", ["core", "p1"], action="add"),
     ]
     # A subject made by hand that starts with a word of CoDuck's own actions is still no action of CoDuck's.
     sf.hand_commit(store, {f"projects/{FEED_P}.md": sf.project("The feed", labels=["core"], issues=[ISSUE])}, message="set the board by hand\n", when=None)
@@ -659,14 +664,15 @@ def test_a_change_of_a_projects_file_is_a_file_event_with_its_action(server, cod
     ended = running.interrupt()
 
     assert [shown for shown, _ in seen] == [wanted for _, wanted in seen]
-    assert both == wanted_both
+    assert several == wanted_several
     assert by_hand == project_line(store, sf.MAIN, FEED_P, sf.HAND, None, "open", ["core"], action=None)
     assert (ended.status, ended.rest) == (130, [])
 
 
 def test_a_commit_that_changes_an_issue_and_a_project_gives_the_issues_line_first(server, coduck, watch, isolated, tmp_path):
     """Rule 595: the lines of one commit on main are those of its issues, then those of its projects, then those of
-    the files it attached, each line once, all with its commit."""
+    the files it attached, each line once, all with its commit; the lines of an issue and of a project of one name
+    differ by their kind."""
     sf.seed(isolated, BOARDS)
     store = sf.state_path(isolated)
     # A new issue of a project is one commit that writes the issue's file and the project's board.
@@ -679,15 +685,25 @@ def test_a_commit_that_changes_an_issue_and_a_project_gives_the_issues_line_firs
     ]
     project = created_project(coduck.ok(tmp_path, "project", "new", "-p", "2", "-l", "page", "-t", "The rows"))
     a_new_project = (running.next(), project_line(store, sf.MAIN, project, AGENT, "agent", "open", ["page"], product=PAGE, action="create"))
-    changes = [sf.add_change("project", PAGER_P, "issues", [OTHER]), sf.add_change("issue", OTHER, "labels", ["page"]), sf.add_change("project", FEED_P, "issues", [OTHER]), sf.add_change("issue", ISSUE, "labels", ["page"])]
+    changes = [
+        sf.add_change("project", TWIN_P, "issues", [OTHER]),
+        sf.add_change("project", PAGER_P, "issues", [OTHER]),
+        sf.add_change("issue", OTHER, "labels", ["page"]),
+        sf.add_change("project", FEED_P, "issues", [OTHER]),
+        sf.add_change("issue", ISSUE, "labels", ["page"]),
+    ]
     server.changes(changes).expect_ok()
-    many = running.take(4)
+    many = running.take(5)
     wanted_many = [
         issue_line(store, sf.MAIN, ISSUE, "file", REVIEWER, "reviewer", "todo", ["core", "page"], action="add"),
         issue_line(store, sf.MAIN, OTHER, "file", REVIEWER, "reviewer", "todo", ["page"], action="add"),
         project_line(store, sf.MAIN, FEED_P, REVIEWER, "reviewer", "open", ["core"], action="add"),
         project_line(store, sf.MAIN, PAGER_P, REVIEWER, "reviewer", "open", ["page"], product=PAGE, action="add"),
+        project_line(store, sf.MAIN, TWIN_P, REVIEWER, "reviewer", "open", ["core"], action="add"),
     ]
+    # The issue and the project of one name, changed by one commit: of what a line is known by, the kind alone differs.
+    twins = [(found["commit"], found["name"], found["event"], found["kind"]) for found in many if found["name"] == OTHER]
+    wanted_twins = [(g.commit_of(store, sf.MAIN), OTHER, "file", kind) for kind in ("issue", "project")]
     by_hand = {
         f"assets/issues/{ISSUE}/crash.txt": "Attached by hand.\n",
         f"projects/{PAGER_P}.md": sf.project("The pager", product=PAGE, labels=["page"]),
@@ -707,6 +723,7 @@ def test_a_commit_that_changes_an_issue_and_a_project_gives_the_issues_line_firs
     assert [list(found) for found in made] == [list(made[0])] * 2
     assert a_new_project[0] == a_new_project[1]
     assert many == wanted_many
+    assert twins == wanted_twins
     assert mixed == wanted_mixed
     assert (ended.status, ended.rest) == (130, [])
 
@@ -827,25 +844,30 @@ def test_the_filters_and_the_caller_hold_for_the_lines_of_a_project(coduck, watc
 
 
 def test_s_prints_the_older_changes_of_a_project_first_then_goes_on(coduck, watch, isolated, tmp_path):
-    """Rules 595 and 209: -s prints the changes of a project's file at the time given or later, oldest first, and the
-    watch goes on from there."""
+    """Rules 595 and 209: -s prints the changes of a project's file at the time given or later, oldest first, each
+    with the project's state, product and labels as its file holds them when the line is printed, and the watch goes
+    on from there."""
     sf.seed(isolated, BOARDS)
     store = sf.state_path(isolated)
     coduck.ok(tmp_path, "project", "add", "1", "labels", "page")
     g.wait_past(g.author_time(store, sf.MAIN))
     coduck.ok(tmp_path, "project", "add", "1", "issues", "10")
-    added = project_line(store, sf.MAIN, FEED_P, AGENT, "agent", "open", ["core", "page"], action="add")
+    added = g.commit_of(store, sf.MAIN)
     g.wait_past(g.author_time(store, sf.MAIN))
     coduck.ok(tmp_path, "project", "remove", "1", "issues", "2")
-    removed = project_line(store, sf.MAIN, FEED_P, AGENT, "agent", "open", ["core", "page"], action="remove")
+    removed = g.commit_of(store, sf.MAIN)
+    g.wait_past(g.author_time(store, sf.MAIN))
+    # The project gains a label after both changes: their lines carry it, as the project is when they are printed.
+    coduck.ok(tmp_path, "project", "add", "1", "labels", "p1")
+    wanted = [project_line(store, commit, FEED_P, AGENT, "agent", "open", ["core", "page", "p1"], action=action) for commit, action in ((added, "add"), (removed, "remove"), (sf.MAIN, "add"))]
 
-    since = watch("-n", WATCHER, "watch", "-s", added["at"])
-    replayed = since.take(2)
+    since = watch("-n", WATCHER, "watch", "-s", at(store, added))
+    replayed = since.take(3)
     coduck.ok(tmp_path, "project", "set", "1", "title", "The feed of changes")
-    titled = project_line(store, sf.MAIN, FEED_P, AGENT, "agent", "open", ["core", "page"], action="set")
+    titled = project_line(store, sf.MAIN, FEED_P, AGENT, "agent", "open", ["core", "page", "p1"], action="set")
     went_on = since.next()
     ended = since.interrupt()
 
-    assert replayed == [added, removed]
+    assert replayed == wanted
     assert went_on == titled
     assert (ended.status, ended.rest) == (130, [])

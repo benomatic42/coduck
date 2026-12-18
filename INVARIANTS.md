@@ -796,12 +796,13 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
 - The watch of a sync of a project hears that an issue was put onto the board or taken off it from `coduck watch`,
   which prints a line for each commit on `main` that changed a project's file (rules 595 and 596): `kind` is
   `project` and `event` is `file`, with the keys of an issue's `file` line, `action` among them, and the project's
-  `state`, `product` and `labels` as its file holds them after the change, null where the file is gone or cannot be
-  read (`watch.project_fields`). `-k project` selects these lines, `-p` and `-l` hold for them, `-i` keeps the lines
-  of the project it names, a project being in itself, and the changes made under the caller's name are left out, so
-  that what the GitHub sync writes under its own name starts nothing. `watch.KINDS` holds `project`, and
-  `watch.Filters`, `watch.tips`, `watch.changes`, `watch.lines` and `watch.run` keep their signatures, since the
-  watch of the GitHub sync may drive them itself.
+  `state`, `product` and `labels` as its file holds them when the line is printed, also for an older change that
+  `-s` prints, null where the file is gone or cannot be read (`watch.project_fields`). `-k project` selects these
+  lines, `-p` and `-l` hold for them, judged on the project as it is then too, `-i` keeps the lines of the project
+  it names, a project being in itself, and the changes made under the caller's name are left out, so that what the
+  GitHub sync writes under its own name starts nothing. `watch.KINDS` holds `project`, and `watch.Filters`,
+  `watch.tips`, `watch.changes`, `watch.lines` and `watch.run` keep their signatures, since the watch of the GitHub
+  sync may drive them itself.
 
 ## `coduck upgrade`
 
