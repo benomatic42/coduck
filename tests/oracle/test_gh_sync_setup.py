@@ -755,6 +755,22 @@ def test_a_machine_without_products_is_asked_for_files_alone(sync, started, isol
     assert question(said[2]) == "Which files? Type a folder, or a pattern as ~/work/issues/*.md."
 
 
+def test_a_state_repository_that_cannot_be_read_leaves_files_alone(sync, started, isolated, tmp_path):
+    """Where the state repository cannot be read, as while the two screen names are equal, setup says why, offers
+    no product and no project of CoDuck, and goes on to the files, which need no state repository."""
+    gs.seeded(isolated)
+    sync.github.repo(REPO)
+    folder = folder_of_files(tmp_path)
+    setup = started(env=git_config({CLIUSER: "Eva", WEBUSER: "eva"}))
+
+    said = setup.answers(("Where do you start?", "2"), ("Which files?", str(folder)), ("Which repository or GitHub Project on GitHub?", REPO))
+    setup.stopped()
+
+    assert said[1].startswith("  CoDuck cannot be read here (coduck.cliuser is Eva, the same name as coduck.webuser, eva: ")
+    assert "so the local issues are a folder of Markdown files.\n" in said[1]
+    assert "  3 files match the pattern, 2 of them issue files.\n" in said[2]
+
+
 # What setup shows of both sides, and the answers it does not take.
 
 

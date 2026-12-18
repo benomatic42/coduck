@@ -275,7 +275,6 @@ READS = (
     ("changes",),
     ("docs",),
     # The commands of coduck gh sync that print a thing or a list, in the order of its help.
-    # The GitHub sync: setup.
     ("gh", "sync", "list"),
     ("gh", "sync", "show"),
     ("gh", "sync", "plan"),
