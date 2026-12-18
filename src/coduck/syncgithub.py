@@ -19,6 +19,10 @@ GitHub reads the owner and the name of a repository without regard to case, so t
 alone are one issue. An answer that holds an issue at another place than the one asked for is a twin that moved
 for a read, and a refusal for a write, which wrote nothing then.
 
+A list comes in pages, and GitHub says where the next one is, rule 691: the first request of a list names no
+page, and each one after it carries the query of the address that the answer before it named as the next page.
+For the list of a repository's issues that is a cursor, and a page number deep into a long list is refused there.
+
 A request that fails raises Passing where the failure goes away by itself and Refusal where it stays; a request
 whose answer is one its method reads, as a 304 or the 404 of a login that cannot be assigned, raises neither."""
 

@@ -1167,6 +1167,24 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   the request after a write starts no sooner than the pause, a query of GraphQL being no write (rule 694);
   `syncgithub.py` stands before `syncrun.py` in the order, so the pause comes as a function and no constant is
   imported.
+- A list on GitHub is read page by page, and the address of each page after the first is GitHub's to give
+  (`GitHub.answers`, `next_page`, rule 691). The first request of a list carries its query and names no page, and
+  each one after it carries the query of the address that the `Link` header of the answer before it marks
+  `rel="next"`, as GitHub wrote it, with the path of the first request, since the address names the repository by
+  its number. `syncgithub.py` counts no pages and builds no cursor. That holds for every list it reads: the issues
+  that changed, the issues a login created, the milestones, the logins that can be assigned and the comments of an
+  issue. GitHub names the next page of the list of a repository's issues by a cursor, `after`, with `page=2`
+  beside it in the first answer and alone in the answers after it, beside the page before under `before`, and it
+  answers a page number deep into a long list with 422, `Pagination with the page parameter is not supported for
+  large datasets, please use cursor based pagination (after/before)`. That was seen on a repository of 26,000
+  issues and pull requests, where page 250 was refused so and a request with the cursor alone gave the same page
+  as one with the page number beside it. The stand-in pages that list in this way, for the issues that changed
+  and for those a login created, and answers every page number above 1 that comes with no cursor with that 422,
+  whatever the length of the list; its other lists name the next page by its number, and how GitHub names theirs
+  was not looked at. It takes a request for a list only as the GitHub sync sends one: with no page number, or
+  with what an answer named as the next page, a number above 1 or, for the list of issues, a cursor. What a
+  cursor of GitHub stands for was not seen. The stand-in's stands for how many entries come before its page, so a
+  list that moves between two requests moves under it as under a page number.
 - The list of the issues that changed comes oldest change first, so a change puts its issue at the end of the
   list, and `changed` holds the two things that follow from that (rules 691 and 692). A first page that is full
   stays as it is whatever changes after it, and its tag would be answered 304 for a list that changed: a `Listing`
@@ -1174,8 +1192,11 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   sends none and reads every page. And an issue of a page already read that changes before the last page is read
   moves the first issue of the next page into a page that is not read again: the issue that changed then comes
   twice, and the list is read again from its first page with no tag, `READS` times at most, after which the look
-  is `Passing`. An issue that is deleted or transferred away between two pages moves the list in the same way and
-  comes twice nowhere, which nothing catches.
+  is `Passing`. So the list moves under a page number and under the cursor of the stand-in. Under a cursor that
+  kept its place by the last issue it gave, no issue would move out of reach, and the issue that changed would
+  come twice all the same, so the list is read again whichever of the two a cursor of GitHub is. An issue that is
+  deleted or transferred away between two pages moves the list in the same way and comes twice nowhere, which
+  nothing catches.
 - A sync run reads and writes local issues through a local issue store alone (`syncstores.py`, rules 705 to 712). The
   store of CoDuck works while the state repository it was given is the current one, and changes `main` only through
   the makers of `issues.py`, those of `issue new`, `set`, `text`, `add` and `remove`, and for the board of a
