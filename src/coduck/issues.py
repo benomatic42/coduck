@@ -45,17 +45,23 @@ REFERENCES = {
     "project": {"product": "product", "issues": "issue", "reviews": "review"},
     "issue": {"product": "product", "children": "issue", "blocked-by": "issue", "reviews": "review"},
 }
-SET = {"product": ("title", "origin"), "project": ("title", "state", "product"), "issue": ("title", "state", "product")}
+SET = {"product": ("title", "origin"), "project": ("title", "state", "product"), "issue": ("title", "state", "product", "twin", "milestone")}
 SETS = {kind: (*fields, "text") for kind, fields in SET.items()}
-LISTS = {"product": ("labels",), "project": ("issues", "labels", "reviews"), "issue": ("labels", "children", "blocked-by", "pull-requests", "reviews")}
+# The values a change may take away, where every other one only takes another value.
+EMPTIED = {"product": ("origin",), "project": (), "issue": ("twin",)}
+LISTS = {"product": ("labels",), "project": ("issues", "labels", "reviews"), "issue": ("labels", "assignees", "children", "blocked-by", "pull-requests", "reviews")}
 ORDERED = ("issues", "children", "reviews")
 # The fields each kind gives a meaning; show lists any other as it is written.
 KNOWN = {
     "product": ("origin", "labels"),
     "project": ("product", "state", "labels", "issues", "reviews"),
-    "issue": ("product", "state", "labels", "children", "reviews", "blocked-by", "pull-requests"),
+    "issue": ("product", "state", "labels", "children", "reviews", "blocked-by", "pull-requests", "twin", "milestone", "assignees"),
 }
-ONE_VALUE = {"product": ("origin",), "project": ("product", "state"), "issue": ("product", "state")}
+ONE_VALUE = {"product": ("origin",), "project": ("product", "state"), "issue": ("product", "state", "twin", "milestone")}
+# Rule 585: the fields of one value that a file may leave out.
+OPTIONAL = {"product": ("origin",), "project": (), "issue": ("twin", "milestone")}
+# Rule 586: the issue a twin names, as owner/repo#N with N of 1 or more, stricter than tasks.PULL_REQUEST in its number.
+TWIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+#[1-9][0-9]*")
 STATES = {"project": PROJECT_STATES, "issue": ISSUE_STATES}
 WHICH = {"project": "open or closed", "issue": "one of " + ", ".join(ISSUE_STATES)}
 ARTICLE = {"product": "a product", "project": "a project", "issue": "an issue"}
@@ -227,10 +233,24 @@ def title_value(value: object) -> str:
     return value.strip()
 
 
-def label_value(value: object) -> str:
+def line_value(value: object, what: str) -> str:
+    """A label, an assignee or a milestone: one line without control characters that holds more than space, stored
+    stripped."""
     if not isinstance(value, str) or common.CONTROL.search(value) or not value.strip() or not encodable(value):
-        raise common.Malformed(f"a label is one line without control characters that holds more than space: {value!r}")
+        raise common.Malformed(f"{what} is one line without control characters that holds more than space: {value!r}")
     return value.strip()
+
+
+def label_value(value: object) -> str:
+    return line_value(value, "a label")
+
+
+def assignee_value(value: object) -> str:
+    return line_value(value, "an assignee")
+
+
+def milestone_value(value: object) -> str:
+    return line_value(value, "a milestone")
 
 
 def origin_value(value: object) -> str:
@@ -248,6 +268,17 @@ def state_value(kind: str, value: object) -> str:
 def pull_request_value(value: object) -> str:
     if not isinstance(value, str) or not tasks.PULL_REQUEST.fullmatch(value):
         raise common.Malformed(f'"{value}" is no pull request in the form owner/repo#N')
+    return value
+
+
+def no_twin(value: object) -> str:
+    return f'"{value}" is no twin in the form owner/repo#N, with N of 1 or more'
+
+
+def twin_value(value: object) -> str:
+    """Rule 586: a twin names an issue as owner/repo#N, N a number of 1 or more written without a leading zero."""
+    if not isinstance(value, str) or not TWIN.fullmatch(value):
+        raise common.Malformed(no_twin(value))
     return value
 
 
@@ -479,9 +510,10 @@ def named_by(things: dict[str, Thing], key: str) -> dict[str, list[str]]:
 
 
 def file_problems(kind: str, header: tasks.Header) -> list[tuple[int | None, str, str, str | None]]:
-    """Rule 93: what makes a file of text unusable, each with its group and the field it is about, None for none: a
-    header that cannot be read, about the field of its line where that line is one, for an issue and a project no
-    header at all, a required field missing, a list where one value goes, and a state of no kind."""
+    """Rules 93 and 585: what makes a file of text unusable, each with its group and the field it is about, None for
+    none: a header that cannot be read, about the field of its line where that line is one, for an issue and a project
+    no header at all, a required field missing, a list where one value goes, a state of no kind, a twin in another
+    form than owner/repo#N, and a milestone of blanks alone."""
     found: list[tuple[int | None, str, str, str | None]] = []
     if kind != "product" or header.unclosed or header.crlf or header.problems:
         keys = {held_field.line: held_field.key for held_field in header.fields}
@@ -494,10 +526,14 @@ def file_problems(kind: str, header: tasks.Header) -> list[tuple[int | None, str
         if held_field is not None and several(held_field):
             found.append((held_field.line, f"{key} takes one value", "field", key))
         elif value is None:
-            if kind != "product":
+            if key not in OPTIONAL[kind]:
                 found.append((1, f"the header has no {key}", "field", key))
         elif key == "state" and value[1] not in STATES[kind]:
             found.append((value[0], f'"{value[1]}" is no state; {ARTICLE[kind]}\'s state is {WHICH[kind]}', "state", key))
+        elif key == "twin" and not TWIN.fullmatch(value[1]):
+            found.append((value[0], no_twin(value[1]), "field", key))
+        elif key == "milestone" and not value[1].strip():
+            found.append((value[0], "the milestone holds no more than space", "field", key))
     return found
 
 
@@ -1281,6 +1317,9 @@ def entry_of(cat: Catalog, kind: str, name: str) -> dict:
 
 
 def issue_view(cat: Catalog, name: str, said: Said = UNSAID) -> dict:
+    """An issue as show gives it. Rule 588: its twin, its milestone and its assignees are fields of their own where
+    it holds them and are left out where it holds none, so that the view of an issue without them is what it was
+    before 1.8.0, which an upgrade keeps, rule 578."""
     thing = found_thing(cat, "issue", name)
     issues = cat.things["issue"]
     blockers = []
@@ -1289,7 +1328,8 @@ def issue_view(cat: Catalog, name: str, said: Said = UNSAID) -> dict:
         state = None if blocker is None else blocker.value("state")
         blockers.append({"name": item, "title": None if blocker is None else blocker.title, "state": state, "open": state in OPEN, "missing": blocker is None, "unreadable": blocker is not None and not blocker.usable})
     holders = part_of(cat, name)
-    return issue_row(cat, name, said) | {
+    held = {"twin": thing.value("twin"), "milestone": thing.value("milestone"), "assignees": thing.items("assignees")}
+    view = issue_row(cat, name, said) | {
         "partOf": {"projects": [entry_of(cat, "project", n) for n in holders["projects"]], "issues": [entry_of(cat, "issue", n) for n in holders["issues"]]},
         "problems": [problem.as_dict() for problem in thing.problems],
         "fields": fields_of(thing),
@@ -1302,6 +1342,7 @@ def issue_view(cat: Catalog, name: str, said: Said = UNSAID) -> dict:
         "reviews": [review_row(cat, item) for item in thing.items("reviews")],
         "offered": offered(cat, thing.value("product")),
     }
+    return view | {key: value for key, value in held.items() if value}
 
 
 def project_parts(cat: Catalog, name: str, said: Said = UNSAID) -> tuple[Thing, dict, list[dict] | None]:
@@ -1840,10 +1881,33 @@ def create_issue(
     projects: Iterable[str] = (),
     parents: Iterable[str] = (),
     source: str = DEFAULT_SOURCE,
+    fields: Mapping[str, object] | None = None,
 ) -> dict:
     """Rules 91 and 92: the change of create_issue_change in a commit of its own, by the writer. Answers its name and
     state."""
-    return store.write(by, create_issue_change(title, text, product, state, labels, projects, parents, source))
+    return store.write(by, create_issue_change(title, text, product, state, labels, projects, parents, source, fields=fields))
+
+
+# Rule 711: the fields a new issue may be given beside its product, its state and its labels, in the order its header
+# holds them.
+NEW_ISSUE_FIELDS = ("assignees", "milestone", "twin")
+
+
+def new_issue_fields(fields: Mapping[str, object] | None) -> dict[str, str | list[str]]:
+    """Rule 711: the fields a new issue is given beside its product, its state and its labels: its assignees, each
+    once, its milestone and its twin, each checked as a change of it checks it, in the order of NEW_ISSUE_FIELDS. One
+    that is None, and assignees that are none, are left out."""
+    given = dict(fields or {})
+    unknown = [key for key in given if key not in NEW_ISSUE_FIELDS]
+    assignees = given.get("assignees") or []
+    if unknown or not isinstance(assignees, (list, tuple)):
+        raise common.Malformed(f"a new issue may be given its {joined(NEW_ISSUE_FIELDS)}, the assignees as a list: {given!r}")
+    checked: dict[str, str | list[str] | None] = {
+        "assignees": unique(map(assignee_value, assignees)) or None,
+        "milestone": None if given.get("milestone") is None else milestone_value(given["milestone"]),
+        "twin": None if given.get("twin") is None else twin_value(given["twin"]),
+    }
+    return {key: value for key, value in checked.items() if value is not None}
 
 
 def create_issue_change(
@@ -1856,13 +1920,17 @@ def create_issue_change(
     parents: Iterable[str] = (),
     source: str = DEFAULT_SOURCE,
     name: str | None = None,
+    fields: Mapping[str, object] | None = None,
 ) -> store.Change:
-    """Rules 91, 92 and 391: the change that makes a new issue, in the state given, else proposed when it is made in a
-    project or as a part of an issue and in the inbox when not; of the product given, else of the first project or
-    parent whose product exists; named as fresh_name names it. The new name goes at the end of the issues of each
-    project and the children of each parent, in the same commit. Its result is its name and state."""
+    """Rules 91, 92, 391 and 711: the change that makes a new issue, in the state given, else proposed when it is made
+    in a project or as a part of an issue and in the inbox when not; of the product given, else of the first project
+    or parent whose product exists; named as fresh_name names it. The new name goes at the end of the issues of each
+    project and the children of each parent, in the same commit. The fields given, as new_issue_fields takes them,
+    stand in its header after its labels, and its data holds them only where there are any, so that the data of an
+    issue made without them is what it was before they came. Its result is its name and state."""
     text = text_value(text, source)
     given, named = made_title(title, text, source)
+    extra = new_issue_fields(fields)
     labels = unique(map(label_value, labels))
     projects = unique(map(name_value, projects))
     parents = unique(map(name_value, parents))
@@ -1880,14 +1948,14 @@ def create_issue_change(
             if chosen is None:
                 raise Unfit("a new issue needs a product, and no project or issue it is made a part of has one", "no product", source)
         made = fresh_name(cat, "issue", named, name)
-        files = {f"issues/{made}.md": new_file([("product", chosen), ("state", made_state), ("labels", labels)], given, text)}
+        files = {f"issues/{made}.md": new_file([("product", chosen), ("state", made_state), ("labels", labels), *extra.items()], given, text)}
         for holder in holders:
             key = "issues" if holder.kind == "project" else "children"
             if made not in holder.items(key):
                 files |= rewritten(holder, key, [*holder.items(key), made])
         subject = f"create issue {made}" + "".join(f" in project {p}" for p in projects) + "".join(f" as a part of issue {p}" for p in parents)
         args = {"title": title, "text": text, "product": product, "state": state, "labels": labels, "projects": projects, "parents": parents, "source": source, "name": made}
-        return store.Made(subject, files, {"name": made, "state": made_state}, data={"maker": "create_issue", "args": args})
+        return store.Made(subject, files, {"name": made, "state": made_state}, data={"maker": "create_issue", "args": args | ({"fields": extra} if extra else {})})
 
     return change
 
@@ -1923,21 +1991,30 @@ def set_value(by: common.Writer, kind: str, name: str, field: str, value: str | 
 
 
 def set_value_change(kind: str, name: str, field: str, value: str | None, over: str | None = None) -> store.Change:
-    """Rules 92 and 391: the change that sets one value of a thing: its title, state, product or origin, None taking
-    the origin away, refused before it is made when the value is none it takes. A value the thing holds already
-    writes nothing. A value may be set over the one it was read with, and is refused when the thing holds another by
-    then, compared in the same write; made over none, its data names the value it read as what it was made over, so
-    that its replay compares that. Its result is the value."""
+    """Rules 92, 391 and 586: the change that sets one value of a thing: its title, state, product or origin, or the
+    twin or the milestone of an issue, None taking the origin or the twin away, refused before it is made when the
+    value is none it takes. A value the thing holds already writes nothing. A value may be set over the one it was
+    read with, and is refused when the thing holds another by then, compared in the same write; made over none, its
+    data names the value it read as what it was made over, so that its replay compares that. Its result is the
+    value."""
     if field not in SET[kind]:
         raise common.Malformed(f"the values of {ARTICLE[kind]} are {joined([f'its {key}' for key in SET[kind]])}, and {field} is none of them")
-    if value is None and field != "origin":
-        raise common.Malformed(f"the {field} of {ARTICLE[kind]} takes a value; only the origin of a product can be taken away")
-    checks: dict[str, Callable[[object], str]] = {"title": title_value, "state": lambda v: state_value(kind, v), "product": name_value, "origin": origin_value}
+    if value is None and field not in EMPTIED[kind]:
+        emptied = joined([f"the {key} of {ARTICLE[of]}" for of, keys in EMPTIED.items() for key in keys])
+        raise common.Malformed(f"the {field} of {ARTICLE[kind]} takes a value; only {emptied} can be taken away")
+    checks: dict[str, Callable[[object], str]] = {
+        "title": title_value,
+        "state": lambda v: state_value(kind, v),
+        "product": name_value,
+        "origin": origin_value,
+        "twin": twin_value,
+        "milestone": milestone_value,
+    }
     new = None if value is None else checks[field](value)
     if field == "title":
         subject = f"set title of {kind} {name}"
     else:
-        subject = f"remove origin of product {name}" if new is None else f"set {field} of {kind} {name} to {new}"
+        subject = f"remove {field} of {kind} {name}" if new is None else f"set {field} of {kind} {name} to {new}"
 
     def change(snapshot: store.Snapshot) -> store.Made:
         cat = change_catalog(snapshot)
@@ -2039,12 +2116,12 @@ def listed(thing: Thing, field: str, current: list[str], after: list[str], over:
 
 
 def add_items_change(kind: str, name: str, field: str, items: Iterable[str], before: str | None = None, over: Sequence[str] | None = None) -> store.Change:
-    """Rules 92 and 121: the change that adds items to a list of a thing, at its end or before an item it holds, made
-    over the list over names when it names one. Items it holds already stay where they are, and the subject names
-    only those added. A reference must name an issue that exists, or a review here. Its result is the list before and
-    the whole list after."""
+    """Rules 92, 121 and 586: the change that adds items to a list of a thing, at its end or before an item it holds,
+    made over the list over names when it names one. Items it holds already stay where they are, and the subject
+    names only those added. A reference must name an issue that exists, or a review here; a label and an assignee
+    are text. Its result is the list before and the whole list after."""
     list_field(kind, field, before is not None)
-    checks: dict[str, Callable[[object], str]] = {"labels": label_value, "pull-requests": pull_request_value}
+    checks: dict[str, Callable[[object], str]] = {"labels": label_value, "assignees": assignee_value, "pull-requests": pull_request_value}
     given = unique(map(checks.get(field, name_value), items))
     before = None if before is None else name_value(before)
 

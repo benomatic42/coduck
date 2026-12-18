@@ -1204,12 +1204,25 @@ def merge_file(git_dir: Path, base: str, ours: str, theirs: str, labels: tuple[s
     each conflict, and the number of conflicts, at most 127 as git counts them. The three texts stand as files in a
     folder of CoDuck's own in the git directory, removed after, so that a merge needs no room but the repository's."""
     where = Path(os.path.abspath(git_dir))
-    folder = tempfile.mkdtemp(prefix="coduck-merge-", dir=where)
+    return merged_in(tempfile.mkdtemp(prefix="coduck-merge-", dir=where), where, base, ours, theirs, labels)
+
+
+def merge_texts(base: str, ours: str, theirs: str, labels: tuple[str, str, str]) -> tuple[str, int]:
+    """Rule 650: the merge of merge_file for texts that are in no repository, as those of the files of a local issue
+    store of the GitHub sync: the three stand as files in a folder of their own in the system's temporary folder,
+    removed after, and git looks for no repository above that folder, so that none's settings change the merge."""
+    folder = tempfile.mkdtemp(prefix="coduck-merge-")
+    return merged_in(folder, None, base, ours, theirs, labels, {"GIT_CEILING_DIRECTORIES": os.path.dirname(os.path.realpath(folder))})
+
+
+def merged_in(folder: str, git_dir: Path | None, base: str, ours: str, theirs: str, labels: tuple[str, str, str], env: Mapping[str, str] | None = None) -> tuple[str, int]:
+    """What one git merge-file makes of the three texts, written as files into the folder given, which is removed
+    after: the merged text and the number of conflicts."""
     try:
         for name, data in (("ours", ours), ("base", base), ("theirs", theirs)):
             with open(os.path.join(folder, name), "wb") as out:
                 out.write(data.encode())
-        proc = run(["merge-file", "--stdout", "-L", labels[0], "-L", labels[1], "-L", labels[2], "ours", "base", "theirs"], cwd=Path(folder), git_dir=where, check=False)
+        proc = run(["merge-file", "--stdout", "-L", labels[0], "-L", labels[1], "-L", labels[2], "ours", "base", "theirs"], cwd=Path(folder), git_dir=git_dir, env=env, check=False)
     finally:
         shutil.rmtree(folder, ignore_errors=True)
     # git exits with the number of conflicts, at most 127, and with a negative value, read as one above that, on an error.
