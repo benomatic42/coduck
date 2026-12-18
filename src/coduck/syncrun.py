@@ -707,8 +707,10 @@ def looked(sides: Sides) -> Look:
         elif twin not in remotes:
             failed[(local.key, "twin")] = unread(read)
     maps = {repo: sides.maps(repo) for repo in sorted({config.create_repo, *(syncplan.repository(remote.address) for remote in remotes.values())})}
+    named = config.repo or config.create_repo
+    held_as = as_github_holds(config, sides.statuses(named), db.bound(sides.name, named))
     kept = db.failures(store.key)
-    threads = mirrored_threads(sides, replace(look.world, maps=maps, failed=cast(Mapping[tuple[str, str], str], failed)), [failure["local"] for failure in kept if failure["attribute"] == "comments"])
+    threads = mirrored_threads(sides, replace(look.world, config=held_as, maps=maps, failed=cast(Mapping[tuple[str, str], str], failed)), [failure["local"] for failure in kept if failure["attribute"] == "comments"])
     for failure in kept:
         key, attribute = failure["local"], failure["attribute"]
         local = by_key.get(key)
@@ -726,8 +728,6 @@ def looked(sides: Sides) -> Look:
             look.mended.append((key, attribute))
     taken = {(choice["local"], choice["attribute"]): Taken(choice["side"], choice["text"]) for choice in db.waiting(store.key) if choice["kind"] == "take"}
     held = frozenset(one for step in db.open_steps(None) if step[0]["config"] != sides.name or step[0]["step"] in HOLDING for one in (step[0]["local"], step[-1]["github"]) if one is not None)
-    named = config.repo or config.create_repo
-    held_as = as_github_holds(config, sides.statuses(named), db.bound(sides.name, named))
     look.world = replace(look.world, config=held_as, maps=maps, taken=taken, failed=cast(Mapping[tuple[str, str], str], failed), held=held, creates_allowed=creates_allowed(db, look.world.now))
     look.world = conversing(sides, replace(look.world, threads=threads))
     return look
@@ -741,7 +741,7 @@ def comments_of(address: str) -> str:
 
 def merged_pairs(world: World) -> list[syncplan.Pair]:
     """The pairs that a sync run of the World merges, in the order of their local issues."""
-    reading = syncplan.read_pairs(world.locals, world.cached)
+    reading = syncplan.read_world(world)
     return syncplan.pairs_of(world, reading, sorted(syncplan.sets(world, reading).paired, key=syncplan.order))
 
 

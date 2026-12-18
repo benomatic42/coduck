@@ -35,7 +35,7 @@ import gitfixtures as g
 import statefixtures as sf
 import storedfixtures as st
 import syncpaircases as pc
-from coduck import common, syncconfig, syncdb, syncgithub, syncplan, syncstores
+from coduck import common, syncconfig, syncdb, syncgithub, syncplan, syncrun, syncstores
 from coduck.syncplan import Message, Thread
 from conftest import AGENT, REVIEWER, VERSION, Result, environment
 from syncpaircases import A, B, C, G, H, items, shown, step
@@ -270,6 +270,17 @@ def test_a_plan_holds_no_step_of_comments_for_a_thread_that_an_open_step_holds_b
         step("edit-message", A, G, "comments", "00000002", address(G, 2)),
         other,
     ]
+
+
+def test_a_look_reads_the_threads_of_the_pairs_that_its_plan_merges_and_of_no_other():
+    """Rules 656 and 792: the pairs whose mirrored threads and comments a look reads are the pairs that the plan of
+    its World merges. Two local issues that name one twin, one by the address it had and one by the address it
+    moved to, are no pair of that plan, so neither thread is read, while that of the pair beside them is."""
+    there = f"{pc.REPO}#77"
+    locals = [pc.local(A, G), pc.local(B, there), pc.local(C, H)]
+    world = pc.world(pc.coduck_config(fields=WITH_COMMENTS), locals, [pc.remote(G, at=there), pc.remote(H)], [pc.cached(A, G), pc.cached(C, H)], under={there: G})
+
+    assert ([pair.local.key for pair in syncrun.merged_pairs(world)], dict(syncplan.plan(world).sets.paired)) == ([C], {C: H})
 
 
 def entry(word: str, result: str, before: object, after: object = None) -> dict:
@@ -619,6 +630,29 @@ def test_a_message_written_after_the_thread_was_mirrored_is_posted_by_the_next_s
     assert said(sync.github, twin) == [(gh.LOGIN, "Does it fold the cedilla too?"), (gh.LOGIN, "And the ogonek?")]
     assert found["posted"] == [{"local": FOLD, "github": twin, "comment": addresses(sync.github, twin)[1], "message": held.messages[1].id}]
     assert [one.comment for one in held.messages] == addresses(sync.github, twin)
+
+
+def test_the_thread_of_a_pair_that_its_twin_alone_brings_into_a_sync_set_is_carried(sync, server, isolated, tmp_path):
+    """Rules 663, 667 and 792: a pair is merged where one of its two issues is in a sync set, and the mirrored thread
+    of every pair that is merged is carried. Here the local issue passes no local filter, and its twin passes a
+    GitHub filter on a state, which names an issue status while an issue read on GitHub holds the id of one: the
+    message of the thread is posted, and the comment of the twin arrives in that thread."""
+    filters = '[product.coduck.filters]\nlabels = { all = ["shared"] }\n\n[product.github.filters]\nstate = ["Todo"]\n'
+    _, twin = paired(sync, isolated, tmp_path, gs.coduck_config(more=filters))
+    tid = server.new_comment("issues", FOLD, ASKED, mirrored=True)
+    waiting = mirrored().messages[0]
+    arriving = address(twin, sync.github.comment(twin, "Seen on the board as well.", by="mallard"))
+
+    plan = json.loads(sync.run(tmp_path, "gh", "sync", "plan", "-j", NAME).out)
+    found = report(sync, tmp_path)
+
+    held = {one.author: one for one in mirrored().messages}
+    posted = held[REVIEWER].comment
+    assert (plan["sets"]["local"], plan["sets"]["gh"], plan["sets"]["paired"]) == ([], [{"github": twin}], [{"local": FOLD, "github": twin}])
+    assert [(one["step"], one["from"]) for one in plan["steps"]] == [("post", waiting.id), ("receive", arriving)]
+    assert found["posted"] == [{"local": FOLD, "github": twin, "comment": posted, "message": waiting.id}]
+    assert found["received"] == [{"local": FOLD, "github": twin, "comment": arriving, "message": held["mallard"].id}]
+    assert (mirrored().id, sorted([posted, arriving]), said(sync.github, twin)) == (tid, sorted(addresses(sync.github, twin)), [("mallard", "Seen on the board as well."), (gh.LOGIN, ASKED)])
 
 
 # Rule 793.
