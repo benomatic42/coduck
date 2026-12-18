@@ -1415,6 +1415,32 @@ def test_an_open_step_of_the_project_that_cannot_be_finished_is_under_the_sync_r
     assert held_pair is not None and held_pair.base[SLOT] == Base(False, False)
 
 
+def test_a_step_of_the_project_that_could_not_be_finished_twice_alike_is_under_the_sync_run_that_ends_it(sync, isolated, tmp_path):
+    """Rules 776 and 824: a sync run that cannot finish an open step of the project says so in an entry of its own,
+    once for each cause: the next sync run, which gets no answer where it reads the items of the twin as the one
+    before did not, adds no entry for that. Its plan takes the step up under its number, and where the request is
+    answered then, the step is done under that sync run, which reports the write as its own and ends with 0: every
+    entry that a sync run writes for a step holds that sync run."""
+    hub(sync)
+    twin = sync.github.issue(WORK, "Fold accents", status="Todo")
+    sync.github.item(SPEC, twin)
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents", twin=twin)}, ("1-fold-accents",))
+    report(sync, tmp_path)
+    edited(store, {BOARD_FILE: board()})
+    cut_off(sync, tmp_path, "archive-item", "before")
+    sync.github.refuse("items-of", 0, "error connecting to api.github.com", times=syncrun.TRIES * 3)
+
+    first = report(sync, tmp_path, status=(1,))
+    second = report(sync, tmp_path)
+
+    said = [(entry["run"], entry["result"], entry["answer"] is None) for entry in syncdb.Db().log(NAME) if entry["step"] == "take-out"]
+    written = ([{"local": "1-fold-accents", "github": twin, "attribute": "projects", "from": True, "to": False}], [])
+    assert said == [(first["run"] - 1, "begun", True), (first["run"], "begun", False), (first["run"], "begun", False), (second["run"], "done", True)]
+    assert ([(one["local"], one["step"]) for one in first["failures"]], membership(first)) == ([("1-fold-accents", "take-out")], ([], []))
+    assert (membership(second), second["failures"], second["status"]) == (written, [], 0)
+    assert (len(ops(sync, 0, "archive-item")), held(sync)) == (1, {twin: True})
+
+
 @pytest.mark.parametrize("when", ["before", "after"])
 def test_a_create_that_stopped_before_its_twin_was_put_into_the_github_project_is_finished(sync, isolated, tmp_path, when):
     """Rules 774 and 739: a new twin is created and then put into the GitHub Project, by two requests. A sync run

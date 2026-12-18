@@ -1270,7 +1270,7 @@ class Run:
         with the form each side had, until one of them changes. That of a step of the project is kept under the two
         projects of the sync config (`failure_name`)."""
         with self.db.transaction():
-            self.db.note(step_id, "failed", answer)
+            self.db.note(step_id, "failed", answer, run=self.numbered())
             self.db.fail(self.store.key, str(step.local), failure_name(self.config, step.attribute), answer, local_form, github_form)
         self.arisen.append(syncplan.item("failure", step.local, step.github, step.attribute))
 
@@ -2163,8 +2163,10 @@ class Run:
         What the side holds after is read back, and a step after which it holds another than was sent has failed.
         A failure that goes away leaves the step open, and one that stays is kept until a side changes. An open step
         is taken up, by a later round or from an earlier sync run, only where this step writes what that one was
-        to write, as a write of a sync attribute is."""
+        to write, as a write of a sync attribute is. Each entry written here holds this sync run, also for a step
+        of an earlier sync run that got no entry of this one where its lookup failed as before (`unfinished`)."""
         key, inside = local.key, bool(step.after)
+        run = self.numbered()
         remote = world.remotes[str(local.twin)]
         to_github = step.where == self.config.github_project
         forms = (inside == to_github, inside != to_github)
@@ -2177,21 +2179,21 @@ class Run:
             elif self.store.put(key, inside, str(step.where) if step.step == "move" else None) != inside:
                 raise common.Refused(f"the local issue is {'not in' if inside else 'still in'} the project after the write that {'put it in' if inside else 'took it out'}")
         except Passing as passing:
-            self.db.note(step_id, "begun", passing.answer)
+            self.db.note(step_id, "begun", passing.answer, run=run)
             self.unanswered[(key, step.step, "projects")] = (step_id, *said)
             return
         except Refusal as refusal:
             self.fail(step_id, step, f"GitHub answered {refusal.status}: {refusal.answer}", *forms)
             return
         except Skipped as skipped:
-            self.db.note(step_id, "failed", str(skipped))
+            self.db.note(step_id, "failed", str(skipped), run=run)
             self.skip(key, f"it changed while the sync run went: {skipped}")
             return
         except common.Refused as refused:
             self.fail(step_id, step, str(refused), *forms)
             return
         self.wrote = True
-        self.settled(step_id, key, str(local.twin), str(step.where) if step.step == "move" else None, inside, step.base)
+        self.settled(step_id, key, str(local.twin), str(step.where) if step.step == "move" else None, inside, step.base, run)
 
     def membership(self, look: Look, plan: Plan) -> None:
         """Rules 765 to 770: carries out the steps of the plan that keep an issue in or out of the project of a
