@@ -38,6 +38,10 @@ DATE = re.compile(r"\d{4}-\d{2}-\d{2}", re.ASCII)
 WILDCARD = re.compile(r"[*?\[]")
 AT_LINE = re.compile(r" \(at line (\d+), column \d+\)$")
 AT_END = " (at end of document)"
+# What a path of create_in is checked with: the number of an issue on GitHub, of one digit and of several, and the
+# words of a title in the three forms a caller makes them in, each with the words for the title that gives it.
+NUMBERS = (1, 1234567)
+SLUGS = {"words": "", "": " for a title with no letter of a to z and no digit", "2026": " for a title of digits alone"}
 
 
 @dataclass(frozen=True)
@@ -370,13 +374,18 @@ def matches(glob: str, path: Path) -> bool:
 
 
 def new_files_are_selected(files: str, paths: Mapping[str, str]) -> None:
-    """Rule 623: a path that create_in makes, with a number for {number} and a word for {slug}, matches glob and
-    lies outside archive. `files` is the key of the table of the files, and the paths have their `~` expanded."""
-    key, path = f"{files}.create_in", made(paths["create_in"], 1, "words")
-    if not matches(paths["glob"], path):
-        raise Invalid(f"{key} makes a path as {path}, which {files}.glob does not match", key)
-    if "archive" in paths and Path(paths["archive"]) in path.parents:
-        raise Invalid(f"{key} makes a path as {path}, which lies in {files}.archive", key)
+    """Rule 623: every path that create_in makes matches glob and lies outside archive. The number of an issue on
+    GitHub has one digit or several, and the words of a title are letters, nothing or digits alone, so a path is
+    made of each such number with each such words, and the first that does not fit is named. `files` is the key of
+    the table of the files, and the paths have their `~` expanded."""
+    key = f"{files}.create_in"
+    for number in NUMBERS:
+        for slug, title in SLUGS.items():
+            path = made(paths["create_in"], number, slug)
+            if not matches(paths["glob"], path):
+                raise Invalid(f"{key} makes a path as {path}{title}, which {files}.glob does not match", key)
+            if "archive" in paths and Path(paths["archive"]) in path.parents:
+                raise Invalid(f"{key} makes a path as {path}{title}, which lies in {files}.archive", key)
 
 
 def names_what_is_synced(store: str, fields: list[str], filters: Mapping[str, dict], mappings: dict) -> None:

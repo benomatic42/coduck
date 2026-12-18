@@ -35,6 +35,8 @@ NO_FIELD = "must be a sync attribute, one of title, text, state, labels, assigne
 NOT_YET = "this version of CoDuck does not sync"
 ONE_ROW = "and a value stands in one row only on each side"
 NO_STATE = "is no state of an issue in CoDuck, whose states are inbox, proposed, todo, paused, in progress, complete and cancelled"
+NO_WORDS = "for a title with no letter of a to z and no digit"
+DIGITS = "for a title of digits alone"
 
 FORMAT = "format = 1\n"
 CODUCK = '\n[product.coduck]\nproduct = "3-coduck"\n'
@@ -507,8 +509,38 @@ BEYOND = (
         FORMAT + '\n[project.files]\nglob = "~/work/launch/*/*.md"\ncreate_in = "~/work/launch/open/{number}-{slug}.md"\narchive = "~/work/launch/archive"\n' + GITHUB_OF_PROJECT_FILES,
     ),
     Beyond(
-        "a pattern with a question mark and a set of characters",
-        FORMAT + '\n[product.files]\nglob = "~/work/issue?/[0-9]*-[a-z]*.md"\ncreate_in = "~/work/issues/{number}-{slug}.md"\n' + GITHUB_OF_FILES,
+        "a pattern with a question mark and a set of characters, which every number and every title fits",
+        FORMAT + '\n[product.files]\nglob = "~/work/issue?/[0-9]*-*.md"\ncreate_in = "~/work/issues/{number}-{slug}.md"\n' + GITHUB_OF_FILES,
+    ),
+    Beyond(
+        "a pattern that asks for a letter after the number, which a title without one does not give",
+        FORMAT + '\n[product.files]\nglob = "~/work/issues/[0-9]*-[a-z]*.md"\ncreate_in = "~/work/issues/{number}-{slug}.md"\n' + GITHUB_OF_FILES,
+        "product.files.create_in",
+        f"product.files.create_in makes a path as /home/ada/work/issues/1-.md {NO_WORDS}, which product.files.glob does not match",
+    ),
+    Beyond(
+        "the words of a title as a folder, which a title without words does not give",
+        FORMAT + '\n[project.files]\nglob = "~/work/launch/*/*.md"\ncreate_in = "~/work/launch/{slug}/{number}.md"\narchive = "~/work/launch/archive"\n' + GITHUB_OF_PROJECT_FILES,
+        "project.files.create_in",
+        f"project.files.create_in makes a path as /home/ada/work/launch/1.md {NO_WORDS}, which project.files.glob does not match",
+    ),
+    Beyond(
+        "a pattern that asks for a name that starts with no digit, which a title of digits does not give",
+        FORMAT + '\n[product.files]\nglob = "~/work/issues/[!0-9]*.md"\ncreate_in = "~/work/issues/{slug}-{number}.md"\n' + GITHUB_OF_FILES,
+        "product.files.create_in",
+        f"product.files.create_in makes a path as /home/ada/work/issues/2026-1.md {DIGITS}, which product.files.glob does not match",
+    ),
+    Beyond(
+        "a pattern that takes a number of one digit alone",
+        FORMAT + '\n[product.files]\nglob = "~/work/issues/?-*.md"\ncreate_in = "~/work/issues/{number}-{slug}.md"\n' + GITHUB_OF_FILES,
+        "product.files.create_in",
+        "product.files.create_in makes a path as /home/ada/work/issues/1234567-words.md, which product.files.glob does not match",
+    ),
+    Beyond(
+        "a path for new files that lies in the archive for a title of digits alone",
+        FORMAT + '\n[project.files]\nglob = "~/work/launch/*/*.md"\ncreate_in = "~/work/launch/in-{slug}/{number}.md"\narchive = "~/work/launch/in-2026"\n' + GITHUB_OF_PROJECT_FILES,
+        "project.files.create_in",
+        f"project.files.create_in makes a path as /home/ada/work/launch/in-2026/1.md {DIGITS}, which lies in project.files.archive",
     ),
     Beyond("a path for new files without a number and without words", FORMAT + '\n[product.files]\nglob = "~/work/issues/*.md"\ncreate_in = "~/work/issues/new.md"\n' + GITHUB_OF_FILES),
     Beyond("a pattern and a path that start in no home folder", FORMAT + '\n[product.files]\nglob = "/srv/issues/*.md"\ncreate_in = "/srv/issues/{number}.md"\n' + GITHUB_OF_FILES),

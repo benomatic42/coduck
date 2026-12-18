@@ -20,7 +20,7 @@ from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError
 
 import syncconfigcases as sc
-from coduck import common, syncconfig, syncvalues
+from coduck import common, issues, syncconfig, syncvalues
 
 ROOT = Path(__file__).resolve().parents[2]
 FOLDER = ROOT / "src" / "coduck" / "stored" / "syncconfig" / "1"
@@ -181,15 +181,31 @@ def test_a_sync_config_is_read_as_the_toml_it_is_and_its_refusal_is_a_refusal_of
 def test_the_checks_beyond_the_schema(case, monkeypatch):
     """Rules 621 to 625, on sync configs that the schema takes, each in a version that builds the sync attributes
     its case names: a value stands in one row only, on each side of a mapping; for CoDuck the local values of the
-    state rows are the seven states; a path that create_in makes matches glob and lies outside archive; comments in
-    fields of a sync config for files are refused; and a sync attribute this version does not build is refused in
-    fields, in a filter and in a mapping, and in excluded_fields it is taken."""
+    state rows are the seven states; every path that create_in makes matches glob and lies outside archive, for a
+    number of one digit and of several and for a title whose words are letters, nothing and digits alone; comments
+    in fields of a sync config for files are refused; and a sync attribute this version does not build is refused
+    in fields, in a filter and in a mapping, and in excluded_fields it is taken."""
     data = tomllib.loads(case.text)
     monkeypatch.setattr(syncconfig, "BUILT", case.built)
 
     assert first_error(data) is None
     assert refusal(lambda: syncconfig.shaped(data)) is None
     assert refusal(lambda: syncconfig.checked(data, sc.HOME)) == expected(case)
+
+
+# Rule 623, with the words of a title as the caller of new_path makes them.
+
+
+def test_a_path_of_create_in_is_checked_with_the_forms_that_a_number_and_the_words_of_a_title_take():
+    """Rule 623: the caller of new_path makes the words of a title with issues.words, which gives letters, nothing
+    for a title with no letter of a to z and no digit, and digits alone for a title of digits; the number of an
+    issue on GitHub has one digit or several. The check of create_in makes a path of each such number with each
+    such words, the number of one digit with the word of letters first."""
+    titles = {"Words": "words", "\u65e5\u672c\u8a9e": "", "???": "", "2026": "2026"}
+
+    assert {title: issues.words(title) for title in titles} == titles
+    assert list(syncconfig.SLUGS) == ["words", "", "2026"]
+    assert syncconfig.NUMBERS[0] == 1 and len(str(syncconfig.NUMBERS[1])) > 1
 
 
 # Rule 625, with the sync attributes this version builds as the module holds them.
