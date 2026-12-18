@@ -1151,7 +1151,7 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   creates no further twin and makes no further round (`Run.doubt`). Never send a create again without that
   lookup, and never plan while a create of the sync config is in doubt. The report counts as a failure a step that
   failed or stayed open, but for a step of an earlier sync run that this one ended as one that never happened,
-  which holds no `begun` among the entries of this sync run: the plan takes up anew what is left of it
+  whose entries of this sync run do not start with `begun`: the plan takes up anew what is left of it
   (`syncplan.report_json`). The sync log holds which pairs are in a sync set of a sync config (`Run.leaving`): a
   pair is in one from a step that merged it or from `back`, until `left`. A step `found` says nothing of the sync
   sets, since a sync run finds every pair of its local issue store, so a pair of the sync sets that the log does
