@@ -442,8 +442,9 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   go, under `~/.local/state/coduck/` (`XDG_STATE_HOME` moves it), beside `write.lock`, which holds nothing, the log of
   actions, `repos`, the list of registered repos of the versions before 1.0.0, which nothing writes and only the
   migration reads, and `changed`, the signal of a change, which is no record. That folder is the machine's
-  (`common.state_dir`): the key, the folders of runs, `repos` and `current`, one line that names the current state
-  repository, `default` where there is none, are its own, and every other file is of a state repository: of `default` in
+  (`common.state_dir`): the key, the folders of runs, `repos`, the folder of the GitHub sync, `gh-sync/` (rule 675),
+  and `current`, one line that names the current state repository, `default` where there is none, are its own and of
+  no state repository, and every other file is of a state repository: of `default` in
   the folder itself, so that nothing of before moves, and of every other in `repositories/NAME/`
   (`common.repository_dir`, rules 405 to 407), from which every path of a state repository is taken, so that the log,
   the lock, the signal, the drafts, the registry and the letter of one are never read for another. Every command and the
@@ -827,6 +828,13 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   and it names no `open`. What a path that such a module is given would read, no search tells. Since none of the
   three may import `issues`, `syncvalues.STATES` repeats `issues.ISSUE_STATES`, and `tests/test_seam.py` holds the
   two equal.
+- What pairs a local issue with an issue on GitHub stands in the issue's own header, the field `twin`, and so do its
+  `assignees` and its `milestone` (rules 585 to 589, under "Products, projects, issues and `main`"). The core reads,
+  checks, shows and writes the three with no module of the GitHub sync, and none of them names GitHub: a twin holds
+  an address. The modules of the GitHub sync read them through the catalog (`Thing.value`, `Thing.items`) and write
+  them through the makers of `issues.py` alone, `set_value_change`, where None empties the twin,
+  `add_items_change` and `remove_items_change`, each over what it read. An issue whose twin cannot be read is
+  unusable, so the GitHub sync never meets a twin in another form than `owner/repo#N`.
 - The form of a header is a specification of its own, the Issue File Header Specification, version 1 (rules 590 to
   593), since the files of a user's own that the GitHub sync takes follow it: the page `docs/headers.md`, which
   `coduck docs headers` prints, and two files of data that the package ships under `stored/issuefile/1/`.
@@ -840,13 +848,6 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   and a change of what a header is changes the page, the cases and both readers together. No file of `src/` holds
   two hyphens in a row, so every second hyphen of a run in that file is written as its JSON escape. CoDuck itself
   reads neither file: the tests do, and so may another program.
-- What pairs a local issue with an issue on GitHub stands in the issue's own header, the field `twin`, and so do its
-  `assignees` and its `milestone` (rules 585 to 589, under "Products, projects, issues and `main`"). The core reads,
-  checks, shows and writes the three with no module of the GitHub sync, and none of them names GitHub: a twin holds
-  an address. The modules of the GitHub sync read them through the catalog (`Thing.value`, `Thing.items`) and write
-  them through the makers of `issues.py` alone, `set_value_change`, where None empties the twin,
-  `add_items_change` and `remove_items_change`, each over what it read. An issue whose twin cannot be read is
-  unusable, so the GitHub sync never meets a twin in another form than `owner/repo#N`.
 - The watch of a sync of a project hears that an issue was put onto the board or taken off it from `coduck watch`,
   which prints a line for each commit on `main` that changed a project's file (rules 595 and 596): `kind` is
   `project` and `event` is `file`, with the keys of an issue's `file` line, `action` among them, and the project's
@@ -857,6 +858,38 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   GitHub sync writes under its own name starts nothing. `watch.KINDS` holds `project`, and `watch.Filters`,
   `watch.tips`, `watch.changes`, `watch.lines` and `watch.run` keep their signatures, since the watch of the GitHub
   sync may drive them itself.
+- A sync config is plain data: the TOML of its file as `syncconfig.parsed` reads it, which `syncconfig.checked`
+  checks with no repository, no database and no GitHub and reads into a `Config` (rules 620 to 625). The command
+  validates nothing with a schema, so the first of those checks, `syncconfig.shaped`, is the schema
+  `stored/syncconfig/1/syncconfig.schema.json` written by hand: the two take and refuse the same sync configs, and a
+  refusal names the key of the first error that jsonschema finds, which `tests/oracle/test_gh_sync_config.py` holds
+  for every case of `tests/syncconfigcases.py`. Change the schema, the checks and the table together. A pattern of
+  the schema is read as JSON Schema reads it, the whole string, so a repository with a line ending after it fits
+  none, where Python's own reading of the pattern's end lets it pass. Beyond the schema, a sync config is refused
+  where a value stands in two rows of one side of an attribute value mapping, where for CoDuck a local value of a
+  state row is none of the seven states, where a path of a sync config for files starts with neither a slash nor
+  `~/`, where `create_in` holds no `{number}`, the number of the issue on GitHub, without which two issues can get
+  one path, since the words of a title can be empty and two titles can give the same words (`{slug}` it may leave
+  out), where a path that `create_in` makes is not matched by `glob` or lies in `archive`, where `fields` names
+  `comments` for files, and where `fields`, a filter or a mapping names a sync attribute outside
+  `syncconfig.BUILT`, the sync attributes this version syncs; `BUILT` is read from the module at each check, and a
+  sync attribute enters it with the change that builds it. A registered sync config is read wherever a command
+  runs, so a path from the folder a command runs in would name another local issue store there under one key of
+  `syncconfig.store_key`, and is refused. Beyond its start a path is compared as written, without a slash written
+  twice, a slash at its end and a folder written as one dot: a folder written as two dots and a link stay what the
+  text says, since only the file system tells what they name. `create_in` makes a path for every issue, so its
+  check (rule 623) makes one of each number of `syncconfig.NUMBERS`, of one digit and of several, with each of the
+  words of `syncconfig.SLUGS`, the three forms in which `issues.words` gives the words of a title: letters, nothing
+  and digits alone, which the test holds; each must match `glob` and lie outside `archive`. `syncconfig.STATE_ROWS`
+  is the built-in table of states, held there because `syncconfig.py` stands before `syncvalues.py` in the order of
+  the modules, and `syncvalues.BUILT_IN` is the same table, which the test holds. A registered sync config never
+  changes (rule 627): it is known by its name and by `syncconfig.digest`, the SHA-256 of the bytes of its file, so
+  what keeps a registered sync config keeps those bytes and reads no others under that name. Two sync configs of
+  one local issue store, which `syncconfig.store_key` names, map no value of a sync attribute differently (rule
+  626): `syncconfig.clash` gives the first value they do, by what a sync run writes to the other side for it under
+  each. It compares the rows and the built-in table of states alone: the login that the reviewer's name stands for
+  in CoDuck, `username` or the login that gh runs as, is no row, and gh's login is known to the caller of `clash`
+  alone, so `clash` does not compare it.
 - One sync attribute of one pair is merged by `syncvalues.merge`, a function of its own values alone (rules 643 to
   653): the local value, the value on GitHub and the sync base. The base keeps both halves (`Base`), the value each
   side held when the two were last equal, and each side is compared with its own half, so nothing is ever translated
@@ -887,6 +920,45 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   leave such an open item; labels and assignees merge as sets, one value at a time, and never conflict in a pair that
   has a base. The module runs no git: a text is merged by lines through the `Merger` passed in, asked only where both
   sides changed the text of a pair that has a base.
+- What the GitHub sync keeps on a machine lives in `gh-sync/` of the state folder (`syncdb.home`), the machine's as
+  the folders of runs are and of no state repository, whichever is current and whether there is one (rule 675): one
+  SQLite database, `sync.db`, for every sync config and every local issue store, which `syncdb.Db` alone opens, and
+  beside it the sync configs as registered, `configs/NAME.toml`, the lock of a sync run, `lock`, and the folder of
+  open items, `open/NAME/`. `syncdb.py` runs no program, reads no state repository and loads no module that reads one,
+  so that a user who syncs files needs neither a state repository nor git for it. No backup, upgrade or migration
+  takes or touches that folder (rule 676): `coduck state backup`, the backup that `coduck upgrade` takes, which is the
+  same function, and `deploy/backup.sh` copy named files of the folder of a state repository alone, and nothing backs
+  the database up. Losing it is accepted and costs the sync log, the sync bases, the choices not written yet with the
+  time up to which each sync config read GitHub, and the pair of a file whose twin field cannot be read;
+  `deploy/install.md` says so. The database has a format, its `user_version`, `syncdb.FORMAT`, 1 today: opening it
+  brings an older one to this format step by step in one transaction (`syncdb.STEPS`), with no command of the user's,
+  and refuses a newer one, which it leaves as it is. A change to what the database holds is a new step and a new
+  format, never a change of a step that was released, and a new format of a sync config brings the registered ones
+  along as such a step does, since nothing else migrates what the GitHub sync keeps. Whoever makes or raises the
+  database holds an `fcntl` lock on its folder meanwhile, since SQLite fails the change to a write ahead log at once
+  where two processes make it; a database that stands takes no lock. It keeps a write ahead log, so that a writer
+  never keeps a reader out. The sync log, its table `log`, only grows (rule 677): triggers refuse every UPDATE and
+  DELETE on it and every INSERT that would take the place of an entry, as an INSERT OR REPLACE, for which SQLite
+  fires no trigger of a DELETE, for any connection; a step is the entries that share its `step_id`, the largest so far
+  plus one; `begin` writes the first entry and `note` each next one, which repeats what the last one held but for what
+  it is given, a value after of None among it, which is a value, as where no milestone is left; an entry says of its
+  step one of `syncdb.RESULTS`, and any other word is refused; and what became of a step is read from its last entry
+  alone, a step being open while that says neither `done` nor `failed`, whatever an earlier entry says. Since no entry
+  ever leaves the log, it holds no text: `begin` and `note` keep a value of the sync
+  attribute `text` as the number of its lines and its digest, as `syncvalues.described` gives them. Writes of several
+  tables that must hold together, as the entry that says a step is done and the pair it leaves, are made inside one
+  `Db.transaction()`, of which every writing method called inside is a part. One sync run goes at a time on a machine
+  (rule 678), through `syncdb.lock`, an `fcntl` lock on `lock`, which holds nothing and which the thread that holds it
+  takes again; a command that only reads takes no lock and reads what was committed, also while a sync run has a
+  transaction open. The issue statuses of each repository are kept as they were last listed, with id, number, name and
+  category (rule 679), and a sync config stays bound, in `config_statuses`, to the id that the name of a status had
+  when it was first read: at registration for the repository it names, and through `bind` for another one when a sync
+  run first meets it, which never replaces a binding that exists. A registered sync config never changes (rule 627):
+  `register` refuses a name that exists, retired or not, and one that differs from a registered name only in the case
+  or the form of its letters (`syncdb.folded`), on every machine alike, since a file system that ignores those, as
+  that of macOS, would keep the two in one file; it writes the file before the row, inside the row's transaction, so
+  that a stop leaves no row without its file, and `config` refuses a sync config whose file is gone or no longer has
+  the digest it was registered with.
 - Every request of the GitHub sync is one call of `gh.api` (rule 685): `gh api` with its option `-i`, the method,
   each header and the body as JSON on standard input, run as the user's own gh with the user's environment and
   stopped with its group after `API_SECONDS`. It answers what GitHub answered, the status of the status line, the
@@ -930,38 +1002,6 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   twice, and the list is read again from its first page with no tag, `READS` times at most, after which the look
   is `Passing`. An issue that is deleted or transferred away between two pages moves the list in the same way and
   comes twice nowhere, which nothing catches.
-- A sync config is plain data: the TOML of its file as `syncconfig.parsed` reads it, which `syncconfig.checked`
-  checks with no repository, no database and no GitHub and reads into a `Config` (rules 620 to 625). The command
-  validates nothing with a schema, so the first of those checks, `syncconfig.shaped`, is the schema
-  `stored/syncconfig/1/syncconfig.schema.json` written by hand: the two take and refuse the same sync configs, and a
-  refusal names the key of the first error that jsonschema finds, which `tests/oracle/test_gh_sync_config.py` holds
-  for every case of `tests/syncconfigcases.py`. Change the schema, the checks and the table together. A pattern of
-  the schema is read as JSON Schema reads it, the whole string, so a repository with a line ending after it fits
-  none, where Python's own reading of the pattern's end lets it pass. Beyond the schema, a sync config is refused
-  where a value stands in two rows of one side of an attribute value mapping, where for CoDuck a local value of a
-  state row is none of the seven states, where a path of a sync config for files starts with neither a slash nor
-  `~/`, where `create_in` holds no `{number}`, the number of the issue on GitHub, without which two issues can get
-  one path, since the words of a title can be empty and two titles can give the same words (`{slug}` it may leave
-  out), where a path that `create_in` makes is not matched by `glob` or lies in `archive`, where `fields` names
-  `comments` for files, and where `fields`, a filter or a mapping names a sync attribute outside
-  `syncconfig.BUILT`, the sync attributes this version syncs; `BUILT` is read from the module at each check, and a
-  sync attribute enters it with the change that builds it. A registered sync config is read wherever a command
-  runs, so a path from the folder a command runs in would name another local issue store there under one key of
-  `syncconfig.store_key`, and is refused. Beyond its start a path is compared as written, without a slash written
-  twice, a slash at its end and a folder written as one dot: a folder written as two dots and a link stay what the
-  text says, since only the file system tells what they name. `create_in` makes a path for every issue, so its
-  check (rule 623) makes one of each number of `syncconfig.NUMBERS`, of one digit and of several, with each of the
-  words of `syncconfig.SLUGS`, the three forms in which `issues.words` gives the words of a title: letters, nothing
-  and digits alone, which the test holds; each must match `glob` and lie outside `archive`. `syncconfig.STATE_ROWS`
-  is the built-in table of states, held there because `syncconfig.py` stands before `syncvalues.py` in the order of
-  the modules, and `syncvalues.BUILT_IN` is the same table, which the test holds. A registered sync config never
-  changes (rule 627): it is known by its name and by `syncconfig.digest`, the SHA-256 of the bytes of its file, so
-  what keeps a registered sync config keeps those bytes and reads no others under that name. Two sync configs of
-  one local issue store, which `syncconfig.store_key` names, map no value of a sync attribute differently (rule
-  626): `syncconfig.clash` gives the first value they do, by what a sync run writes to the other side for it under
-  each. It compares the rows and the built-in table of states alone: the login that the reviewer's name stands for
-  in CoDuck, `username` or the login that gh runs as, is no row, and gh's login is known to the caller of `clash`
-  alone, so `clash` does not compare it.
 
 ## `coduck upgrade`
 
