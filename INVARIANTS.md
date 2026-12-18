@@ -975,6 +975,24 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   retiring keeps the pairs and the sync log. `gh sync list`, `gh sync show` and `gh sync retire` run no gh, read no
   screen name and take no lock, so that they work while a sync run goes (rule 725), and every command of
   `coduck gh sync` but `run`, `status` and `watch` ends with 0, 1 or 2 (rule 726).
+- `coduck gh sync setup` is the guided way to a sync config, for a person at a terminal (rules 805 to 809): it is
+  refused where its standard input is none, in words that name `new`. It reads both sides to show what is there and
+  writes nothing, anywhere, before the yes to its last question: no file, no project, no sync config, and no request
+  that writes to GitHub. Before that question it runs `syncrun.registration`, the checks of `new` and no others, on
+  the text it built, so that a sync config that `new` refuses makes no project and no file; a public repository gets
+  a question of its own before the last one. Only after the yes it makes the local project that the user asked for,
+  by the maker of `coduck project new` under the command user's name, with the name it gave it in the sync config,
+  then writes the file, which it never writes over, and registers the sync config from that file through
+  `syncrun.register`, so that what it registers is what `new` would. The sync config is the data that the answers
+  hold, and its text a function of that data alone (`synccommands.toml_of`): the format, the local side, the side
+  of GitHub, each with its filter, then `[sync]`, the rows and the filter of both sides, every key in the order of
+  the schema; so both ways in, from GitHub and from this machine, give the same bytes for the same answers. A
+  filter, what is synced, a setting and a row enter the data only where `syncconfig.checked` takes the sync config
+  with them, and a question whose answer the earlier ones settled is not asked. What it reads of GitHub are requests that a registration and a look send,
+  through `syncgithub.GitHub`; it makes no product, no repository and no GitHub Project. Its row is a loop, since it
+  waits on a person and what it reads when it registers must be read then, and it runs no recovery of the log of
+  actions as it starts: it reads the state repository only where the user's answers lead there, as a registration
+  does, so that a machine without one sets up a sync of files.
 
 ## `coduck upgrade`
 

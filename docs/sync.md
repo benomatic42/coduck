@@ -247,3 +247,113 @@ config had read GitHub; [the installation guide](../deploy/install.md) says what
 ## Comments
 
 ## Setting a sync config up by questions
+
+`coduck gh sync setup` builds a sync config by asking, and registers it. It is for a person at a terminal: where its
+standard input is no terminal it is refused, with a line that names `coduck gh sync new`. An agent or a script
+writes the sync config as a file and registers it with `new`, as the workflows above do.
+
+**Two ways in.** You start from the side you have in mind, and `setup` asks about that side first:
+
+- from GitHub, "these issues should be on my machine": it asks which repository or which GitHub Project, and then
+  where its issues go on this machine, a product or a project in CoDuck or a folder of Markdown files;
+- from this machine, "these issues should be on GitHub": it asks which product or which project in CoDuck, or which
+  folder of files, and then which repository or which GitHub Project.
+
+Both ways ask the same things in another order, and the same answers give the same sync config, byte for byte. A
+sync config has no direction: whichever way you came in, the sync goes both ways. A repository pairs with a product
+or with a folder of files, and a GitHub Project with a project or with a folder of files, so the first answer
+narrows the second.
+
+**The questions.** `setup` asks them one at a time and leaves out each one that the answers so far have settled.
+Before each it reads both sides and shows what is there. The return key takes the default, which the question
+shows, and a question that names a thing has none. An answer it cannot use is not taken: it says why and asks
+again.
+
+1. Where you start.
+2. What on that side. For CoDuck it lists the products with their numbers of issues, or the open projects with the
+   issues on their boards, and then the states and the labels in use. For files you type a folder or a pattern, as
+   `~/work/issues/*.md`, and it shows how many files match, which of them are no issue files and why, and the
+   states and the labels in use. A repository or a GitHub Project is typed, as `acme/work` or
+   `orgs/acme/projects/7`, and it shows the login that gh runs as and what is there: for a repository whether it is
+   private or public, what that login may do in it, and its issue statuses; for a GitHub Project its issues by
+   repository, and the pull requests, the drafts and the items that login may not see, which a sync leaves out.
+3. Its counterpart on the other side, in the same way. For a local project that is missing, choose "a new project":
+   `setup` asks for its title and its product. It makes no product, no repository and no GitHub Project.
+4. Where a new issue is made, where that is still open: for a project sync the repository of a new twin, by default
+   the one that holds most issues of the GitHub Project; for files the path of a new file, and for a project sync
+   the folder `archive`.
+5. Which issues: all of them by default, or a part, by any of the three filters, one sync attribute at a time. For
+   CoDuck it says how many issues in `inbox` or `proposed` the default filter keeps local, and after the filters how
+   many local issues are in the sync set.
+6. What is synced: everything this version syncs by default, or a choice of the sync attributes that are synced
+   and of those that are left out.
+7. Which values mean the same. It asks nothing where the built-in table of states fits. For an issue status that
+   the owner of a repository made, it offers the local states, and for a state word of your files that is none of
+   the seven states, the issue statuses of the repository; it writes a row for each counterpart you choose.
+8. More settings, only after a yes: `since`, `text_merge`, `poll_interval`, for CoDuck `username`, for a product
+   sync another product for a new local issue and another repository for a new twin, and rows of an attribute
+   value mapping. The return key leaves a setting out of the sync config. A value that holds a comma is typed as
+   TOML writes a string or a list, as `["a, b", "c"]`.
+9. The name, by default the words of the local side, and the file the sync config is kept in, by default
+   `NAME.toml` in the folder `setup` runs in. A file that is there already is not taken. The file is yours to keep.
+
+**The last question.** `setup` then prints the sync config it built and runs the checks of `coduck gh sync new`: a
+sync config that `new` would refuse is refused here, with nothing written. Where the repository in which twins are
+made is public, it asks about that in a question of its own, whose default is no. Its last question is `Register
+it? [yes]`. Nothing is written anywhere before the yes to it. After the yes it makes the local project you asked
+for, as `coduck project new` makes one, writes the file, and registers the sync config from it. A no ends `setup`
+with 0, and an end of the input or an interrupt at any question with 1, each with nothing written and nothing
+registered.
+
+```
+$ coduck gh sync setup
+Where do you start?
+  1. From GitHub: a repository or a GitHub Project whose issues I want here
+  2. From this machine: issues that I want on GitHub
+> 2
+Where are the local issues?
+  1. A product in CoDuck (3 products, 412 issues)    default
+  2. A project in CoDuck (4 open projects)
+  3. A folder of Markdown files
+> 1
+Which product?
+  1. 1-engine           290 issues
+  2. 2-python-client    108 issues
+  3. 3-docs             14 issues
+> 2
+  States in use: inbox (12), proposed (75), todo (9), in progress (4), complete (8).
+  Labels in use: bug (31), docs (12).
+Which repository on GitHub? gh runs as octocat.
+> acme/python-client-work
+  private. octocat may write issues and create labels there.
+  The repository has the issue statuses Draft, Backlog, Todo, In progress, In review, Done, Not planned and Duplicate.
+Which issues of 2-python-client?
+  1. all of them                                     default
+  2. a part of them
+>
+  87 issues in inbox or proposed stay local, by the default filter.
+What is synced?
+  1. everything this version syncs                   default
+  2. a choice
+>
+States: the built-in table fits the issue statuses of this repository.
+More settings? [no]
+>
+Name of the sync config? [python-client]
+>
+In which file is it kept? [python-client.toml]
+>
+
+  format = 1
+
+  [product.coduck]
+  product = "2-python-client"
+
+  [product.github]
+  repo = "acme/python-client-work"
+
+Register it? [yes]
+>
+wrote /home/ada/python-client.toml
+registered sync config python-client: product 2-python-client in default with acme/python-client-work
+```

@@ -225,9 +225,10 @@ without the program, a command that runs it says so, and everything else works a
   an agent carries it into the review.
 - **The GitHub sync.** `coduck gh sync` keeps the issues of a product, or the Markdown files of a folder of your
   own, equal to the issues of a repository on GitHub, in both directions. A sync config, a TOML file, says which
-  issues and how. `coduck gh sync new NAME FILE` checks it against both sides and registers it under a name,
+  issues and how. `coduck gh sync setup` builds one by questions at a terminal, and registers it after your yes.
+  `coduck gh sync new NAME FILE` checks one that you wrote against both sides and registers it under a name,
   writing nothing to either side; `coduck gh sync list` and `coduck gh sync show NAME` print what is registered,
-  and `coduck gh sync retire NAME` ends one. Only `new` runs gh. [The GitHub sync](sync.md) explains it.
+  and `coduck gh sync retire NAME` ends one. Only `setup` and `new` run gh. [The GitHub sync](sync.md) explains it.
 - **herdr.** `coduck herdr marks watch`, run as a service, shows in herdr's sidebar which sessions have open
   reviews and which of those wait on you, and `coduck herdr marks line` gives a session's status line the links
   to its reviews. `coduck herdr discuss ADDRESS` takes one thread of a review into a discussion with you in a new
