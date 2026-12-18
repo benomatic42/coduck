@@ -215,6 +215,7 @@ class CoduckStore:
             None if state_word is None else one("state", state_word),
             many("labels", values.get("labels", ())),
             fields=fields,
+            headed=True,
         )
         return self.written([change])["results"][0]["name"]
 
@@ -230,7 +231,7 @@ class CoduckStore:
             self.written(self.set_changes(local, attribute, over, frozenset(many(attribute, value))))
         elif attribute == "text":
             text, base = one(attribute, value), one(attribute, over)
-            self.written([self.made_over(local, attribute, over, text, lambda thing: issues.set_text_change("issue", local, text, over=(thing.text or "") if held_by(thing, "text") == base else base))])
+            self.written([self.made_over(local, attribute, over, text, lambda thing: issues.set_text_change("issue", local, text, over=(thing.text or "") if held_by(thing, "text") == base else base, headed=True))])
         else:
             new = None if value is None else one(attribute, value)
             self.written([self.made_over(local, attribute, over, new, lambda thing: issues.set_value_change("issue", local, attribute, new, over=(thing.title if attribute == "title" else thing.value(attribute)) or ""))])

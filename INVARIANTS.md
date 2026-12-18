@@ -1042,9 +1042,13 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   (`syncstores.WRITER`) on the agent's side. Each change is made inside the write of `state.write_many`, under the
   write lock, over the value the issue holds then, and is skipped (`Skipped`) where that is another value than the
   sync read, both in their one form; a text that is another by then goes to its maker over the text the sync read, so
-  that CoDuck merges the two by lines and the write is skipped only where they clash. Any other refusal of a maker
-  stays the refusal it is, as that of a text that opens with a heading of level one (`issues.Unfit`). A write of the
-  value an issue holds already, in its one form, changes nothing in either store, however its file writes that value.
+  that CoDuck merges the two by lines and the write is skipped only where they clash. A text that opens with a
+  heading of level one of its own goes below the title, as a file takes it: the store passes `headed` to the makers
+  of `issue text` and `issue new`, which lets such a text stand below a title the file holds or is given, and which
+  their entries keep where it is set, so that a replay makes the same commit; the commands and the routes never
+  pass it and refuse such a text as before (rule 92). Any other refusal of a maker stays the refusal it is, as that
+  of a text with such a heading for an issue whose file has no title line (`issues.Unfit`). A write of the value an
+  issue holds already, in its one form, changes nothing in either store, however its file writes that value.
   A new issue takes its assignees, its milestone and its twin as `fields` of `create_issue_change`, written in the
   same commit, and its entry keeps them, so that a replay makes the same commit; an entry without `fields` is made as
   before. The store of files reads every header with `tasks.parse_header` alone. It checks by hand what the schema of

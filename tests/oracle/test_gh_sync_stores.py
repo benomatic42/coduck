@@ -912,21 +912,47 @@ def test_the_milestone_of_an_issue_in_coduck_is_taken_away_as_its_twin_is(isolat
     assert sf.file_at(where, "issues/3-c.md") == sf.issue("C", state="proposed", milestone="2.0.0")
 
 
-def test_coduck_takes_no_text_that_opens_with_a_heading_of_level_one(isolated):
-    """Rule 711: the store of CoDuck writes through the makers alone, and the makers of issue text and of issue new
-    take no text that opens with a heading of level one (rule 92), which a file takes below its title. Such a text
-    is no skipped write: the store passes the refusal of the maker on as it is, issues.Unfit with the case it names,
-    by which a sync run tells it from every other refusal, and nothing is written."""
+def test_a_text_that_opens_with_a_heading_of_level_one_stands_below_the_title_of_an_issue_in_coduck(isolated):
+    """Rules 92, 710 and 711: the store of CoDuck writes a text that opens with a heading of level one of its own
+    below the title, as a file takes it, in a write and in a new issue, through the makers of issue text and issue
+    new with the argument that lets such a text stand below a title the file holds or is given. The text reads back
+    as it was written and the title stays the title. Each entry holds that argument, so that a replay makes the same
+    commit, while the makers as the commands and the routes call them, without it, refuse such a text as before."""
     where, first = offline(isolated)
     store = coduck_store()
+    store.read()
 
-    with pytest.raises(issues.Unfit, match="opens with a heading of level one, and the text goes below the title") as written:
-        store.write("1-a", "text", TEXT, HEADED)
-    with pytest.raises(issues.Unfit, match="opens with a heading of level one, and a title is given as well") as created:
-        store.create(NEW | {"text": HEADED}, "acme/work#7", "1-coduck")
+    written = store.write("1-a", "text", TEXT, HEADED)
+    name = store.create(NEW | {"text": HEADED}, "acme/work#7", "1-coduck")
+    made = ef.after(where, MAIN, first)
+    entries = lf.entries()
+    with pytest.raises(issues.Unfit) as as_text:
+        issues.set_text_change("issue", "1-a", HEADED)
+    with pytest.raises(issues.Unfit) as as_new:
+        issues.create_issue_change("A title", HEADED, "1-coduck")
 
-    assert (written.value.case, created.value.case) == ("title in text", "two titles")
-    assert sf.head(where) == first
+    assert written == HEADED
+    assert sf.file_at(where, "issues/1-a.md") == FILES["issues/1-a.md"].replace(TEXT, HEADED)
+    assert sf.file_at(where, f"issues/{name}.md") == sf.issue("Read the record once", state="todo", text=HEADED, labels=["bug", "ui"], assignees=["eva"], milestone="1.8.0", twin="acme/work#7")
+    assert [(values_of(local)["title"], values_of(local)["text"]) for local in store.read() if local.key in ("1-a", name)] == [("A", HEADED), ("Read the record once", HEADED)]
+    assert [entry["parts"][0]["inputs"]["changes"][0]["args"]["headed"] for entry in entries] == [True, True]
+    assert [state.replayed(where, entry, entry["parts"][0], parent) for entry, parent in zip(entries, (first, made[0]))] == made
+    assert (as_text.value.case, as_new.value.case) == ("title in text", "two titles")
+
+
+def test_a_text_that_would_become_the_title_of_an_issue_in_coduck_without_one_is_refused(isolated):
+    """Rule 711: an issue whose file has no heading of level one holds its text as its whole body, so a text that
+    holds such a heading would read back as its title: the maker refuses it, issues.Unfit, which the store passes on
+    as it is, and nothing is written."""
+    where = sf.state_path(isolated)
+    first = sf.seed(isolated, sf.PRODUCTS | {"issues/1-a.md": sf.issue(None, state="todo", text="First.")})
+    store = coduck_store()
+    (read,) = store.read()
+
+    with pytest.raises(issues.Unfit, match="has no title, so it would become its title") as refused:
+        store.write("1-a", "text", values_of(read)["text"], HEADED)
+
+    assert (refused.value.case, sf.head(where)) == ("title in text", first)
 
 
 def test_a_text_that_changed_on_other_lines_meanwhile_is_merged_by_coduck(isolated):
@@ -983,9 +1009,9 @@ def test_a_new_issue_in_coduck_is_made_as_issue_new_makes_one_with_its_twin_in_t
 
 
 def test_the_entry_of_a_new_issue_holds_its_twin_and_is_made_again_as_the_same_commit(isolated, coduck, tmp_path):
-    """Rule 711: the entry of a new issue of the sync holds the fields the sync gave it with the arguments of its
-    maker, so that a replay makes the same commit of it. The entry of an issue that issue new makes holds none, as
-    before."""
+    """Rule 711: the entry of a new issue of the sync holds the fields the sync gave it, and that its text is headed,
+    with the arguments of its maker, so that a replay makes the same commit of it. The entry of an issue that issue
+    new makes holds neither, as before."""
     where, first = offline(isolated)
     name = coduck_store().create(NEW, "acme/work#7", "1-coduck")
     made = sf.head(where)
@@ -995,7 +1021,7 @@ def test_the_entry_of_a_new_issue_holds_its_twin_and_is_made_again_as_the_same_c
 
     again = state.replayed(where, ours, part, first)
 
-    assert part["inputs"]["changes"] == [{"maker": "create_issue", "args": {"title": "Read the record once", "text": "First.\n\nSecond.", "product": "1-coduck", "state": "todo", "labels": ["bug", "ui"], "projects": [], "parents": [], "source": "the text", "name": name, "fields": {"assignees": ["eva"], "milestone": "1.8.0", "twin": "acme/work#7"}}}]
+    assert part["inputs"]["changes"] == [{"maker": "create_issue", "args": {"title": "Read the record once", "text": "First.\n\nSecond.", "product": "1-coduck", "state": "todo", "labels": ["bug", "ui"], "projects": [], "parents": [], "source": "the text", "name": name, "fields": {"assignees": ["eva"], "milestone": "1.8.0", "twin": "acme/work#7"}, "headed": True}}]
     assert again == made
     assert sorted(theirs["parts"][0]["inputs"]["changes"][0]["args"]) == ["labels", "name", "parents", "product", "projects", "source", "state", "text", "title"]
 
