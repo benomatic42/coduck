@@ -120,7 +120,8 @@ def test_a_merge_says_by_its_outcome_which_sides_it_writes(case):
     """The outcome names the sides that are written: push GitHub, pull the local side, merged both, and every other
     outcome none. A side that is not written has no value, and the base stays as it is exactly where nothing moved
     or the pair is left open. Of the merges that write nothing in a pair that has a base, both moves both halves of
-    the base, moved one and equal none."""
+    the base, moved one and equal none. The merged text is the merge by lines, in its form, and nothing else, so a
+    text was merged by lines and written where an outcome that writes has it."""
     answer = merged(case, Lines())
     sides = WRITES.get(answer.outcome, ())
     was = formed(case, case.base)
@@ -130,6 +131,7 @@ def test_a_merge_says_by_its_outcome_which_sides_it_writes(case):
     assert "local" in sides or answer.local is None
     assert (answer.base is None) == (answer.outcome in ("conflict", "waits") or (answer.outcome == "equal" and case.base is not None))
     assert answer.clashes == (answer.outcome == "conflict" and answer.merged_text is not None)
+    assert answer.merged_text is None or (case.asks is not None and answer.merged_text == syncvalues.form("text", mc.MERGES[case.asks][0]))
     if was is not None and answer.outcome in MOVES:
         halves = was if answer.base is None else (answer.base.local, answer.base.github)
         assert answer.outcome == MOVES[sum(half != before for half, before in zip(halves, was, strict=True))]
