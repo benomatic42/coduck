@@ -471,8 +471,7 @@ inbox`, `issue show`, `issue comments`, `project list`, `project show`, `project
 show`, `server key`, `state list`, `state switch`, `state join`, `state remote show`, `state remote set`, `state remote
 remove`, `state backup`, `state migrate`, `state problems`, `held list`, `held retry`, `held drop`, `link`, `changes`,
 `skill`, `docs`, `version`, `upgrade`, `gh pr link`, `gh pr watch`, `gh sync list`, `gh sync show`, `gh sync status`,
-`gh sync diff`, `gh sync take`, `gh sync retry`, `gh sync retire`,
-`herdr marks watch`, `herdr marks once` and
+`gh sync diff`, `gh sync take`, `gh sync retry`, `gh sync log`, `gh sync retire`, `herdr marks watch`, `herdr marks once` and
 `herdr marks line`, which read no names (`issue show` and `project show` read them with `-u`, and `state migrate` for
 a review in format 1 alone), refuse to run when the two names are equal, ignoring case, so `agent` and `AGENT` clash; a
 command refuses the same way a name from `-n` that is the web user's. CoDuck reads no environment variables of its own.
