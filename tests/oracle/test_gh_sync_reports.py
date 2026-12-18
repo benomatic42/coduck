@@ -3,18 +3,19 @@ config is held to so that they can.
 
 A document that a command prints with -j names an issue status as the lines do, by its name, while the sync knows
 it by its id (820). The line of the log for a step that writes nothing ends with its sync attribute (821). Sync runs
-and steps are numbered for the machine, over all its sync configs, and the docs say so (822).
-The step merged, which marks a text that was merged by lines (741), is in the lists of steps of the docs.
-A plan lists the open items that a sync run would leave (823).
-A sync run compares an answer of GitHub with what it sent without regard to the case of a label (812). The built-in
-table of states and the same string count as a part of every attribute value mapping where two sync configs are
-checked against each other (626), which the docs say. A sync run that cannot finish an open step of an earlier one,
-since its lookup on GitHub failed, names that step in its report and ends with 1 (824). A sync config is not
-retired while it has an open step (825). The changelog and the skill call the GitHub sync by its name (580).
-A twin that was transferred into the repository of a sync config is known again by its node id (826). A gh that
-has no login for GitHub is a refusal of its own kind, which names the login and which nothing waits out (827). A
-sync run that was given -y is the agreement of the user, whatever its plan held (828). new holds the states that a
-GitHub filter names to those the repository has (829).
+and steps are numbered for the machine, over all its sync configs, and the docs say so (822). A plan lists the open
+items that a sync run would leave (823). A sync run that cannot finish an open step of an earlier one, since its
+lookup on GitHub failed, names that step in its report and ends with 1 (824). A sync config is not retired while it
+has an open step (825). A twin that was transferred into the repository of a sync config is known again by its node
+id (826). A gh that has no login for GitHub is a refusal of its own kind, which names the login and which nothing
+waits out (827). A sync run that was given -y is the agreement of the user, whatever its plan held (828). new holds
+the states that a GitHub filter names to those the repository has (829).
+
+Four rules that stood already are held here as a sync run and the docs hold them: the step merged, which marks a
+text that was merged by lines, is in the lists of steps of the docs (741); a sync run compares an answer of GitHub
+with what it sent without regard to the case of a label (812); the built-in table of states and the same string
+count as a part of every attribute value mapping where two sync configs are checked against each other, which the
+docs say (626); and the changelog and the skill call the GitHub sync by its name (580).
 
 Every command runs in the child Python of tests/ghsyncfixtures.py, with no pause after a write, against the stand-in
 for GitHub of tests/ghapi.py; no test reaches GitHub."""

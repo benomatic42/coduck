@@ -1306,8 +1306,9 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   the database holds. A step that writes nothing, as `conflict`, `waits` and `merged`, holds a sync attribute and
   no value before or after: a line names that sync attribute alone (`syncplan.change_words`, rule 821), and a
   document holds its `from` and its `to` as null. The number of a sync run, the row of `runs`, and the number of a
-  step, its `step_id`, count for the machine, over all its sync configs (rule 822): the docs say so where they first
-  show such a number, and no example of theirs shows the first sync run or the first step of a sync config as number 1.
+  step, its `step_id`, count for the machine, over all its sync configs (rule 822): the docs say so where they
+  first show such a number, and no example of theirs shows the first sync run or the first step of a sync config
+  as number 1.
   A conflict and a merged text that waits are no steps, so a plan shows its open items as well (rule 823):
   `syncplan.plan_json` holds them in `open_items`, each as the report of a sync run gives one, with `since` null,
   since a plan keeps nothing, and `syncplan.plan_lines` prints them after the steps, in the lines of the report.
@@ -1337,8 +1338,8 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   `gh.Unreached`, of `syncgithub.Passing` or of `syncrun.Unreachable`. It is no failure that goes away, so
   `syncgithub.GitHub.sent` leaves it as it is, `attempt` sends nothing again for it, and no code of a sync run
   takes it for a refusal of GitHub or of a local issue store: it ends the command where it arises, as a refusal,
-  and a step that was begun stays open for the next sync run (`Run.write`). What waits out a GitHub that was not
-  reached, as a watch does, tells the two apart by that type and never waits this one out. `configs.agreed` is
+  and a step that was begun stays open for the next sync run (`Run.write`). Whatever waits out a GitHub that was
+  not reached tells the two apart by that type and never waits this one out. `configs.agreed` is
   the time of the first sync run of a sync config that the user agreed to, by which what writes without asking
   knows that the first creates were agreed to. `Run.agreed` sets it for a sync run that was given `-y` and for
   one whose question was answered with yes, the first also where its plan holds nothing to write (rule 828), and
