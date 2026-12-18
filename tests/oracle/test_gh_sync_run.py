@@ -432,7 +432,7 @@ def test_a_plan_that_holds_no_write_needs_no_yes(sync, isolated, tmp_path):
     found = json.loads(ran.out)
     assert (ran.status, list(found), found["edits"]) == (0, REPORT_KEYS, [{"local": "2-sort-by-date", "github": twin}])
     assert (text_of(store, "2-sort-by-date"), sync.github.holds(), writes(sync.github), pairs()) == (*before, [], {"2-sort-by-date": twin})
-    assert sorted(syncdb.Db().pairs("coduck:default")[0].base) == ["labels", "state", "text", "title"]
+    assert sorted(syncdb.Db().pairs("coduck:default")[0].base) == ["assignees", "labels", "milestone", "state", "text", "title"]
 
 
 def test_at_a_terminal_a_no_writes_nothing(sync, isolated, tmp_path):

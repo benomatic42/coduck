@@ -12,7 +12,7 @@ import re
 import sys
 import time
 import urllib.parse
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -32,7 +32,7 @@ from coduck import (
     syncstores,
     syncvalues,
 )
-from coduck.syncconfig import Config
+from coduck.syncconfig import Config, Row
 from coduck.syncdb import Db
 from coduck.syncgithub import GitHub, Passing, Read, Refusal, paced
 from coduck.syncplan import Cached, Local, Plan, Remote, Step, World
@@ -135,10 +135,16 @@ def reviewer_of(config: Config) -> str | None:
     return common.screen_names().web if config.store == "coduck" else None
 
 
+def stands_for(config: Config, reviewer: str | None, login: str) -> tuple[str, str] | None:
+    """Rule 780: the reviewer's name with the login it stands for under a sync config, the one username names, or
+    the login gh runs as where it names none; None where there is no such name, as for files."""
+    return None if reviewer is None else (reviewer, config.username or login)
+
+
 def assignees_map(config: Config, reviewer: str | None, login: str) -> syncvalues.ValueMap:
     """Rule 780: the attribute value mapping of assignees of a sync config: its rows, and for CoDuck the reviewer's
-    name standing for the login that username names, or for the login gh runs as where it names none."""
-    return syncvalues.value_map("assignees", config.rows.get("assignees", ()), me=None if reviewer is None else (reviewer, config.username or login))
+    name standing for a login."""
+    return syncvalues.value_map("assignees", config.rows.get("assignees", ()), me=stands_for(config, reviewer, login))
 
 
 def reviewer_clash(new: Config, other: Config, reviewer: str | None, login: str) -> str | None:
@@ -306,6 +312,11 @@ CREATES = ("create-github", "create-local")
 # of the sync config and came back into one.
 MERGED = ("create-github", "create-local", "write-github", "write-local", "follow", "conflict", "waits", "merged")
 LEFT, BACK = "left", "back"
+# The step of the sync log that names a local value which GitHub cannot take, and which stays local.
+STAYS = "stays-local"
+# The sync attributes of which GitHub takes a value only where the repository knows it: a login that can be assigned
+# there, and the title of one of its milestones.
+PEOPLE_AND_MILESTONE = ("assignees", "milestone")
 # The word of syncvalues.PLAIN that an issue status stands for by its category; any other category is open.
 CLOSED = {"completed": syncvalues.COMPLETED, "not_planned": syncvalues.NOT_PLANNED, "duplicate": syncvalues.DUPLICATE}
 CUT_OFF = "the sync run that began this step got no answer or was cut off"
@@ -346,7 +357,9 @@ def kept_form(attribute: str | None, value: object) -> object:
 @dataclass
 class Sides:
     """What a command of one sync config works with: the sync config under its name, with its row as registered,
-    the database, GitHub, the local issue store and the login gh runs as."""
+    the database, GitHub, the local issue store, the login gh runs as and the reviewer's name, which stands for a
+    login where the store is CoDuck's; the local assignees and milestones that the last look found a sync run may
+    send, None before a look; and what GitHub was asked about them."""
 
     name: str
     row: Mapping[str, Any]
@@ -356,6 +369,9 @@ class Sides:
     store: Store
     login: str = ""
     found: dict[str, dict[str, ValueMap]] = field(default_factory=dict)
+    reviewer: str | None = None
+    sent: Mapping[str, frozenset[str]] | None = None
+    checks: Checks = field(default_factory=lambda: Checks())
 
     def statuses(self, repo: str) -> tuple[Status, ...] | None:
         """Rule 679: the issue statuses of a repository as GitHub holds them for this command: those the database
@@ -367,10 +383,14 @@ class Sides:
     def maps(self, repo: str) -> dict[str, ValueMap]:
         """The attribute value mappings of the sync config for the issues of one repository, by sync attribute. Rule
         679: a row of states stays bound to the ids that its status names had when the sync config first met the
-        repository, and until a sync run has bound them it maps by the list as it is."""
+        repository, and until a sync run has bound them it maps by the list as it is. Rule 780: the reviewer's name
+        stands for a login. Rules 781 and 782: a local assignee that GitHub cannot assign in the repository, and a
+        local milestone that the repository lacks, has no counterpart there."""
         if repo not in self.found:
             statuses, ids = self.statuses(repo), self.db.bound(self.name, repo)
-            self.found[repo] = {attribute: syncvalues.value_map(attribute, self.config.rows.get(attribute, ()), statuses=statuses, registered=ids) for attribute in syncconfig.MAPPED if attribute in self.config.fields}
+            me = stands_for(self.config, self.reviewer, self.login)
+            found = {attribute: syncvalues.value_map(attribute, self.config.rows.get(attribute, ()), statuses=statuses, registered=ids, me=me) for attribute in syncconfig.MAPPED if attribute in self.config.fields}
+            self.found[repo] = self.checks.fitted(self.github, repo, found, may_send(self.config, self.store.read()) if self.sent is None else self.sent)
         return self.found[repo]
 
     def kept_statuses(self) -> None:
@@ -437,7 +457,7 @@ def sides_of(name: str, row: dict, config: Config) -> Sides:
     for repo, found in db.status_lists().items():
         github.known(repo, found)
     sides = Sides(name, row, config, db, github, syncstores.store_of(config, row["repository"]))
-    sides.login = reached(config, github)
+    sides.login, sides.reviewer = reached(config, github), reviewer_of(config)
     return sides
 
 
@@ -480,15 +500,16 @@ def forget(db: Db, address: str) -> None:
 
 def sending(config: Config, values: Mapping[str, object], maps: Mapping[str, ValueMap]) -> dict[str, object]:
     """What a new twin is created with, in the values of GitHub: the title, the text where the sync config syncs
-    it, and each label that has a counterpart on GitHub. A twin is created open: its state is written by a step of
-    its own (rule 696)."""
+    it, each label that has a counterpart on GitHub, and, where the local issue holds one that has a counterpart,
+    its assignees and its milestone by its title (rules 781 and 782). A twin is created open: its state is written
+    by a step of its own (rule 696)."""
     labels = maps.get("labels")
     named = (label if labels is None else labels.github_of(label) for label in sorted(syncvalues.set_form(values.get("labels")))) if "labels" in config.fields else ()
     return {
         "title": syncvalues.form("title", values.get("title")),
         "text": syncvalues.form("text", values.get("text")) if "text" in config.fields else "",
         "labels": frozenset(label for label in named if label is not None),
-    }
+    } | {attribute: value for attribute, value in carried(config, values, maps, True).items() if value}
 
 
 def local_state(vmap: ValueMap | None, statuses: Sequence[Status] | None, value: object) -> str | None:
@@ -505,14 +526,15 @@ def local_state(vmap: ValueMap | None, statuses: Sequence[Status] | None, value:
 
 
 def arriving(config: Config, remote: Remote, maps: Mapping[str, ValueMap], statuses: Sequence[Status] | None) -> dict[str, object]:
-    """What a new local issue is created with, in local values: the title, the text and the labels that have a
-    counterpart, where the sync config syncs them, and the state its issue status maps to."""
+    """What a new local issue is created with, in local values: the title, the text, the labels, the assignees and
+    the milestone that have a counterpart, where the sync config syncs them, and the state its issue status maps
+    to."""
     labels = maps.get("labels")
     named = (label if labels is None else labels.local_of(label) for label in sorted(syncvalues.set_form(remote.values.get("labels")))) if "labels" in config.fields else ()
     values: dict[str, object] = {"title": syncvalues.form("title", remote.values.get("title")), "text": syncvalues.form("text", remote.values.get("text")) if "text" in config.fields else ""}
     values["labels"] = frozenset(label for label in named if label is not None)
     values["state"] = (local_state(maps.get("state"), statuses, remote.values.get("state")) if "state" in config.fields else None) or syncvalues.STATES[0]
-    return values
+    return values | carried(config, remote.values, maps, False)
 
 
 def as_made(attribute: str, github: object, vmap: ValueMap | None) -> Base | None:
@@ -560,6 +582,7 @@ def looked(sides: Sides) -> Look:
     config, db, github, store = sides.config, sides.db, sides.github, sides.store
     sides.found.clear()
     locals_ = tuple(store.read())
+    sides.sent = may_send(config, locals_)
     by_key = {local.key: local for local in locals_}
     remotes: dict[str, Remote] = {}
     look = Look(World(config, sides.name, store.key, locals_, remotes, tuple(db.pairs(store.key)), {}, {}, {}, frozenset(), time.time(), 0, syncstores.merge_texts), {}, {}, {}, [], [])
@@ -613,7 +636,7 @@ def looked(sides: Sides) -> Look:
             look.mended.append((key, attribute))
     taken = {(choice["local"], choice["attribute"]): Taken(choice["side"], choice["text"]) for choice in db.waiting(store.key) if choice["kind"] == "take"}
     held = frozenset(one for step in db.open_steps(None) if step[0]["config"] != sides.name or step[0]["step"] in CREATES for one in (step[0]["local"], step[-1]["github"]) if one is not None)
-    look.world = replace(look.world, maps=maps, taken=taken, failed=cast(Mapping[tuple[str, str], str], failed), held=held, creates_allowed=creates_allowed(db, look.world.now))
+    look.world = replace(look.world, cached=taking_part(look.world.cached, remotes, maps), maps=maps, taken=taken, failed=cast(Mapping[tuple[str, str], str], failed), held=held, creates_allowed=creates_allowed(db, look.world.now))
     return look
 
 
@@ -1004,7 +1027,8 @@ class Run:
         answer = ""
         for _ in range(TRIES):
             try:
-                remote = self.github.create(repo, str(given["title"]), str(given["text"]), sorted(syncvalues.set_form(given["labels"])), [], None)
+                milestone = None if "milestone" not in given else self.sides.checks.milestones(self.github, repo).get(str(given["milestone"]))
+                remote = self.github.create(repo, str(given["title"]), str(given["text"]), sorted(syncvalues.set_form(given["labels"])), sorted(syncvalues.set_form(given.get("assignees"))), milestone)
             except Refusal as refusal:
                 self.fail(step_id, step, f"GitHub answered {refusal.status}: {refusal.answer}", shapes(given), None)
                 return
@@ -1040,6 +1064,7 @@ class Run:
                 return
         base: dict[str, Base] = {}
         writes: list[Step] = []
+        merges: dict[str, syncvalues.Merged] = {}
         values = local.values or {}
         for attribute in syncplan.VALUED:
             if attribute in self.config.fields and attribute in values and attribute in remote.values:
@@ -1050,6 +1075,7 @@ class Run:
                     merged = syncvalues.merge(attribute, values[attribute], held, made, vmap, confirm=False, merger=syncstores.merge_texts, taken=Taken("local", None))
                     if made is not None:
                         base[attribute] = made
+                merges[attribute] = merged
                 if merged.outcome == "push":
                     writes.append(Step("write-github", local.key, remote.address, attribute, syncvalues.form(attribute, held), merged.github, None, merged.base))
                 elif merged.base is not None:
@@ -1065,6 +1091,7 @@ class Run:
         pair.planned = {str(step.attribute): 1 for step in writes}
         for step in writes:
             self.write(pair, step)
+        self.stay_local(pair, merges)
 
     def create_local(self, world: World, remote: Remote, where: str) -> None:
         """Rules 740 and 748: creates the local issue of an issue on GitHub, with its twin field at once, in the
@@ -1141,6 +1168,7 @@ class Run:
             pair.cached = replace(pair.cached, base={**pair.cached.base, **moved})
             self.db.keep_pair(self.store.key, pair.cached)
             self.pairs[key] = pair.cached
+        self.stay_local(pair, merges)
 
     def read_again(self, look: Look, local: Local, known: Remote) -> Remote | None:
         """Rules 688 to 690 and 746: the twin of a pair as GitHub holds it just before a write to it, read by its
@@ -1194,7 +1222,8 @@ class Run:
         """Rules 695 and 696: one sync attribute written to a twin, where it is; answers the value GitHub holds
         after, read from its answer. A title and a text go as an update of the issue. A state goes as the issue
         status by its id, which is then read back by the number of the issue, and as open or closed with a reason
-        only where the repository has no issue statuses. Labels go as additions and removals."""
+        only where the repository has no issue statuses. Labels and assignees go as additions and removals. Rule 782:
+        a milestone goes by the number that the repository gives its title, and none by null."""
         address, attribute, after = str(step.github), step.attribute, step.after
         if attribute == "title":
             return self.github.update(address, {"title": after}).values["title"]
@@ -1208,6 +1237,17 @@ class Run:
             for label in sorted(before - wanted):
                 held = self.github.remove_label(address, label)
             return held
+        if attribute == "assignees":
+            before, wanted = syncvalues.set_form(step.before), syncvalues.set_form(after)
+            held = before
+            if wanted - before:
+                held = self.github.add_assignees(address, sorted(wanted - before))
+            if before - wanted:
+                held = self.github.remove_assignees(address, sorted(before - wanted))
+            return held
+        if attribute == "milestone":
+            number = None if after is None else self.sides.checks.number(self.github, syncplan.repository(address), str(after))
+            return self.github.update(address, {"milestone": number}).values["milestone"]
         if attribute != "state":
             raise Refusal(422, f"this version of CoDuck writes no {attribute} to GitHub")
         if after in syncvalues.PLAIN:
@@ -1271,6 +1311,17 @@ class Run:
         self.pairs[key] = pair.cached
         return True
 
+    def stay_local(self, pair: Paired, merges: Mapping[str, syncvalues.Merged]) -> None:
+        """Rules 781 and 782: names in the sync log the assignees and the milestone of a local issue that GitHub
+        cannot take in the repository of its twin, which stay local: those among the values without a counterpart
+        that a merge of the pair named, once the sync base of the pair holds what that merge left. A merge names
+        such a value as its sync base takes it in, so it is named once, and again only after it changed."""
+        repo = syncplan.repository(pair.remote.address)
+        for attribute, merged in merges.items():
+            stays = sorted(set(merged.unmapped) & self.sides.checks.lacking.get((repo, attribute), frozenset()))
+            if stays and merged.base is not None and pair.cached.base.get(attribute) == merged.base:
+                self.begin(Step(STAYS, pair.local.key, pair.remote.address, attribute, frozenset(stays) if attribute in syncvalues.SETS else stays[0], None, None, None), "done")
+
     # The end.
 
     def ended(self, status: int) -> None:
@@ -1317,7 +1368,119 @@ def run(name: str, asked: Asked, json_out: bool, out: TextIO) -> int:
         return Run(sides_of(name, row, config), asked, json_out, out).go()
 
 
+# What GitHub can take of the assignees and the milestone of a local issue.
+
+
+def may_send(config: Config, locals_: Iterable[Local]) -> dict[str, frozenset[str]]:
+    """The local assignees and the local milestones that a sync run may send to GitHub, by sync attribute: those of
+    each local issue that has a twin or is in the sync set of the sync config, and so may get one."""
+    held = [local.values for local in locals_ if local.values is not None and (local.twin is not None or syncplan.selected_locally(config, local))]
+    return {
+        "assignees": frozenset(name for values in held for name in syncvalues.set_form(values.get("assignees"))),
+        "milestone": frozenset(str(values["milestone"]) for values in held if values.get("milestone") is not None),
+    }
+
+
+def without(vmap: ValueMap, values: Sequence[str]) -> ValueMap:
+    """The attribute value mapping in which each of the local values given has no counterpart on GitHub, so that it
+    is never written there: a row of that value alone stands before every other row. What GitHub holds is read as
+    before: a value that no row named keeps the row of its own name behind that one."""
+    alone = tuple(Row((value,), ()) for value in values)
+    named = tuple(Row((value,), (value,)) for value in values if not vmap.named(value))
+    return replace(vmap, rows=(*alone, *named, *vmap.rows)) if values else vmap
+
+
+def carried(config: Config, values: Mapping[str, object], maps: Mapping[str, ValueMap], to_github: bool) -> dict[str, object]:
+    """The assignees and the milestone that a new issue of one side is created with, of the values its counterpart
+    holds: each assignee and the milestone that has a counterpart on the side of the new issue, where the sync
+    config syncs them, and else none."""
+
+    def across(attribute: str, value: str) -> str | None:
+        found = maps.get(attribute)
+        return value if found is None else found.github_of(value) if to_github else found.local_of(value)
+
+    people = (across("assignees", name) for name in sorted(syncvalues.set_form(values.get("assignees")))) if "assignees" in config.fields else ()
+    milestone = values.get("milestone") if "milestone" in config.fields else None
+    return {"assignees": frozenset(name for name in people if name is not None), "milestone": None if milestone is None else across("milestone", str(milestone))}
+
+
+def without_what_stayed(attribute: str, base: Base, vmap: ValueMap) -> Base:
+    """The sync base of the assignees or of the milestone of a pair, without each local value that it took in while
+    GitHub could not take it and that GitHub can take now: a value of its local half that has a counterpart, while
+    its half of GitHub holds none that means the same. For a milestone the local half is then what its half of
+    GitHub is written as locally."""
+    if attribute in syncvalues.SETS:
+        local, github = syncvalues.set_form(base.local), syncvalues.set_form(base.github)
+        kept = frozenset(value for value in local if vmap.github_of(value) is None or any(vmap.same(value, other) for other in github))
+        return base if kept == local else Base(kept, base.github)
+    here, there = base.local, base.github
+    if not isinstance(here, str) or vmap.github_of(here) is None or (isinstance(there, str) and vmap.same(here, there)):
+        return base
+    back = vmap.local_of(there) if isinstance(there, str) else None
+    return base if isinstance(there, str) and back is None else Base(back, there)
+
+
+def taking_part(cached: Sequence[Cached], remotes: Mapping[str, Remote], maps: Mapping[str, Mapping[str, ValueMap]]) -> tuple[Cached, ...]:
+    """Rules 781 and 782: the pairs of the pairs cache as a sync run merges them. An assignee or a milestone that
+    stayed local is in the sync base of its pair, so that it is named once and merged no more. Once GitHub can take
+    it, the sync base a sync run merges with holds it no more, so that the merge reads it as a value that the local
+    issue gained since, and writes it to the twin."""
+    found = []
+    for pair in cached:
+        remote = remotes.get(pair.twin)
+        of_repo = {} if remote is None else maps.get(syncplan.repository(remote.address), {})
+        base = {attribute: without_what_stayed(attribute, held, of_repo[attribute]) if attribute in PEOPLE_AND_MILESTONE and attribute in of_repo else held for attribute, held in pair.base.items()}
+        found.append(pair if base == pair.base else replace(pair, base=base))
+    return tuple(found)
+
+
+@dataclass
+class Checks:
+    """Rules 781 and 782: what one command asked GitHub before it sends an assignee or a milestone, each asked once,
+    so that a sync run asks anew: whether a login can be assigned to the issues of a repository, and the milestones
+    of a repository, the number of each by its title. GitHub refuses a whole create that names a login it cannot
+    assign, and a whole update that names a milestone the repository lacks, so the sync sends neither. `lacking`
+    holds, by repository and sync attribute, the local values that GitHub cannot take there."""
+
+    logins: dict[tuple[str, str], bool] = field(default_factory=dict)
+    numbers: dict[str, Mapping[str, int]] = field(default_factory=dict)
+    lacking: dict[tuple[str, str], frozenset[str]] = field(default_factory=dict)
+
+    def assignable(self, github: GitHub, repo: str, login: str) -> bool:
+        """Rule 781: whether GitHub says that the login can be assigned to the issues of the repository."""
+        if (repo, login) not in self.logins:
+            self.logins[(repo, login)] = attempt(lambda: github.assignable(repo, login))
+        return self.logins[(repo, login)]
+
+    def milestones(self, github: GitHub, repo: str) -> Mapping[str, int]:
+        """Rule 782: the number of each milestone of the repository, by its title."""
+        if repo not in self.numbers:
+            self.numbers[repo] = attempt(lambda: github.milestones(repo))
+        return self.numbers[repo]
+
+    def number(self, github: GitHub, repo: str, title: str) -> int:
+        """Rule 782: the number of the milestone of that title, by which GitHub takes it. A title the repository
+        lacks is refused here and never sent, since the sync creates no milestone."""
+        found = self.milestones(github, repo).get(title)
+        if found is None:
+            raise Refusal(422, f"the repository {repo} has no milestone {title}, and the GitHub sync creates none")
+        return found
+
+    def fitted(self, github: GitHub, repo: str, maps: Mapping[str, ValueMap], sent: Mapping[str, frozenset[str]]) -> dict[str, ValueMap]:
+        """The attribute value mappings of a repository as a sync run uses them: of the local values it may send,
+        an assignee whose login GitHub cannot assign there, and a milestone whose title the repository lacks, has no
+        counterpart. Only a value that the rows give a counterpart is asked about."""
+        found = dict(maps)
+        people, milestone = maps.get("assignees"), maps.get("milestone")
+        if people is not None:
+            lacking = [name for name in sorted(sent["assignees"]) if (login := people.github_of(name)) is not None and not self.assignable(github, repo, login)]
+            found["assignees"], self.lacking[(repo, "assignees")] = without(people, lacking), frozenset(lacking)
+        if milestone is not None:
+            lacking = [name for name in sorted(sent["milestone"]) if (title := milestone.github_of(name)) is not None and title not in self.milestones(github, repo)]
+            found["milestone"], self.lacking[(repo, "milestone")] = without(milestone, lacking), frozenset(lacking)
+        return found
+
+
 # The parts of this module that are yet to come, each where it will stand.
-# The GitHub sync: the checks of assignable logins and milestones.
 # The GitHub sync: the loop of watch.
 # The GitHub sync: the open items, take and retry.
