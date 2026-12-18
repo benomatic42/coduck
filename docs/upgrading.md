@@ -94,6 +94,16 @@ coduck state migrate
 coduck state switch default
 ```
 
+What the GitHub sync, `coduck gh sync`, keeps is in `gh-sync/` of the state folder, `~/.local/state/coduck/gh-sync/`:
+the registered sync configs, the sync database and the folder of open items. That folder is the machine's and no part
+of a state repository, so no backup takes it, also not the one of step 3, and neither `coduck upgrade` nor
+`coduck state migrate` changes it: the GitHub sync brings its own database to a newer format when one of its commands
+first opens it. Losing the folder is accepted: a sync config comes back when the file it was registered from is
+registered again, and the pairs come back from the `twin` fields of the local issues;
+[Backing up the state repository](../deploy/install.md#backing-up-the-state-repository) says what it costs. The
+GitHub sync needs gh, GitHub's command line program, on the path and logged in with `gh auth login`; nothing else of
+CoDuck needs it but `coduck gh pr checkout` and `coduck gh pr watch`.
+
 A machine with no state repository yet has nothing to check, to back up or to migrate: the upgrade installs and
 restarts alone. The server's port is the last `-p` of the service's command line, else 8090; `coduck upgrade -p PORT`
 names another. The upgrade prints one line for each step as it is done, and last the versions it went from and to:

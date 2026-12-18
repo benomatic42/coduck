@@ -16,6 +16,8 @@ what CoDuck does.
 - For running code blocks in the page, what [Running code blocks](#running-code-blocks) below names: for SQL a
   DuckDB command line program, installed or built in the branch's worktree, or `uv`; for Python the branch's
   `.venv` or `uv`.
+- For the GitHub sync, `coduck gh sync`: gh, GitHub's command line program, on the path and logged in with
+  `gh auth login`. Nothing else of CoDuck needs it but `coduck gh pr checkout` and `coduck gh pr watch`.
 
 ## First install
 
