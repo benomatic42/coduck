@@ -58,6 +58,20 @@ lines whose `kind` is `project`, or type `coduck watch -k issue -k review`. A li
   sync config, `coduck gh sync show [-j] NAME` one as it was registered, and `coduck gh sync retire NAME` ends
   one, keeping its pairs and its sync log. The three read no screen name and need no gh. What the sync keeps is in
   `gh-sync/` of the state folder, in no state repository and no backup.
+- `coduck gh sync run [-j] [-y] NAME` makes one sync run of a sync config: it reads both sides, creates a twin for
+  each local issue of the sync config that has none and a local issue for each issue of the repository that no
+  local issue names, and for each pair writes what one side changed to the other. It syncs the title, the text,
+  the state and the labels of an issue. At a terminal it prints its plan and asks `Write this? [y/N]` before it
+  writes; where standard input is no terminal, as for an agent or a script, it prints the plan, writes nothing and
+  ends with 3; with `-y` it writes without asking and goes round until nothing is left to write. It then prints
+  its report. It ends with 0 where nothing is left and with 3 where something is, as a conflict, a write that
+  failed or creates beyond the 400 of an hour, and is refused, with 1, while another sync run goes on the machine,
+  where gh cannot reach the repository, where the product or the folder of the files is gone, and while another
+  state repository is the current one. `coduck gh sync plan [-j] NAME` prints what a sync run would do, with a
+  link to look at the issues it would create, and writes nothing. `coduck gh sync log [-j] [-s TIME] NAME` prints
+  the sync log, every step of every sync run; a sync run that was cut off is finished from it by the next one, so
+  that no issue is created twice. `coduck gh sync new` prints the plan of a first sync run after the line of the
+  registration.
 
 ## 1.7.2, 2026-12-17
 
