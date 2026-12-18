@@ -1317,7 +1317,12 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   the sync run, names the step among its failures, and the sync run ends with 1 (`Run.stuck`), never with 0 and
   the words that nothing is left. A code path that leaves an open step as it is because a request failed calls
   that function and never passes the step over. Over a create that it could not look up a sync run plans nothing
-  (rule 743): its report then holds the open items as the sync run before left them.
+  (rule 743): its report then holds the open items as the sync run before left them. Only a sync run of its own
+  sync config finishes an open step (rule 742), and a retired sync config gets none, so `coduck gh sync retire` is
+  refused while the sync config has an open step (rule 825), in words that name the first and say that a sync run
+  finishes it: the step would hold its issue back from every other sync config for good (rule 669). The command
+  reads the open steps in the transaction that retires. `coduck gh sync new -r OLD` retires OLD whatever its
+  steps, since it is the one way on from a sync config whose file is gone, for which no sync run is made.
 
 ## `coduck upgrade`
 

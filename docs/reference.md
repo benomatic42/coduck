@@ -3199,6 +3199,11 @@ nothing is closed or deleted on either side, and the name stays taken. It is ref
 registered and for a sync config that is retired already. It asks GitHub nothing, needs no gh and reads no screen
 name. It writes the database, so it waits for the write of another process, as said above.
 
+It is refused as well while the sync config has an open step, in the words `the sync config NAME has an open step,
+step N, STEP of ISSUE, and is not retired while it has one: ...; run coduck gh sync run NAME first`. Only a sync run
+of its own sync config finishes an open step, so the open step of a retired sync config would hold its issue back
+from every other sync config for good. The open steps are read in the transaction that retires.
+
 ## Runnable blocks and their outputs
 
 A fenced block of Python or SQL can be marked as runnable, and what it printed is kept right after it in an output

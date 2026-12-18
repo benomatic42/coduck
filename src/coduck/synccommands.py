@@ -333,18 +333,28 @@ def log_command(args: argparse.Namespace) -> int:
 def retire_arguments(sub: argparse.ArgumentParser) -> None:
     sub.description = (
         "End the sync config NAME: no sync run is made for it any more. Its pairs stay in the pairs cache, each twin field stays in its issue, and its sync log stays; nothing is closed or deleted on either side, and the name stays taken. "
-        "It is refused for a name that is not registered and for a sync config that is retired already. It asks GitHub nothing, needs no gh and reads no screen name. "
+        "It is refused for a name that is not registered, for a sync config that is retired already, and while the sync config has an open step, a step that a sync run began and did not complete: the refusal names the step, and coduck gh sync run NAME finishes it. It asks GitHub nothing, needs no gh and reads no screen name. "
         "It writes the database, so while a sync run has a write of it open it waits, and is refused where that write does not end."
     )
     sub.add_argument("name", metavar="NAME", help="the sync config, by its name")
 
 
 def retire_command(args: argparse.Namespace) -> int:
-    """Rule 724: retires the sync config NAME, whose pairs and sync log stay."""
+    """Rule 724: retires the sync config NAME, whose pairs and sync log stay. Rule 825: it is refused while the
+    sync config has an open step, which only a sync run of that sync config finishes: the open step of a retired
+    sync config would hold its issue back from every other sync config for good. The steps are read in the
+    transaction that retires, so that no sync run begins one between the two."""
     db = syncdb.Db()
     if syncrun.registered(db, args.name)["retired"] is not None:
         raise common.Refused(f"the sync config {args.name} is retired already")
-    with writing():
+    with writing(), db.transaction():
+        steps = db.open_steps(args.name)
+        if steps:
+            last = steps[0][-1]
+            raise common.Refused(
+                f"the sync config {args.name} has an open step, step {last['step_id']}, {last['step']} of {last['local'] or last['github']}{'' if len(steps) == 1 else f', the first of {len(steps)}'}, and is not retired while it has one: "
+                f"a sync run finishes it, and the open step of a retired sync config would hold its issue back from every other sync config for good; run coduck gh sync run {args.name} first"
+            )
         db.retire(args.name)
     print(f"retired sync config {args.name}")
     return 0

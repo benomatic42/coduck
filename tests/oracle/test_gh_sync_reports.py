@@ -9,7 +9,8 @@ A plan lists the open items that a sync run would leave (823).
 A sync run compares an answer of GitHub with what it sent without regard to the case of a label (812). The built-in
 table of states and the same string count as a part of every attribute value mapping where two sync configs are
 checked against each other (626), which the docs say. A sync run that cannot finish an open step of an earlier one,
-since its lookup on GitHub failed, names that step in its report and ends with 1 (824).
+since its lookup on GitHub failed, names that step in its report and ends with 1 (824). A sync config is not
+retired while it has an open step (825).
 
 Every command runs in the child Python of tests/ghsyncfixtures.py, with no pause after a write, against the stand-in
 for GitHub of tests/ghapi.py; no test reaches GitHub."""
@@ -387,3 +388,29 @@ def test_any_open_step_that_a_sync_run_could_not_finish_is_named_and_ends_it_wit
     assert (status, found["status"], [one["local"] for one in found["pushed"]], found["open_items"]) == (1, 1, ["2-sort-by-date"], [])
     assert found["failures"] == [{"local": "1-fold-accents", "github": first, "attribute": "comments", "step": "post", "answer": "gh cannot list the comments of its twin: GitHub answered 500: Server Error"}]
     assert [(entry["run"], entry["result"]) for entry in syncdb.Db().log(NAME) if entry["step_id"] == posted] == [(1, "begun"), (found["run"], "begun")]
+
+
+# Rule 825: retire waits for the open steps.
+
+
+def test_retire_is_refused_while_the_sync_config_has_an_open_step(sync, isolated, tmp_path):
+    """Only a sync run of its own sync config finishes an open step, and a retired sync config gets none: its open
+    step would hold the issue it names back from every other sync config for good. So retire is refused while the
+    sync config has an open step, in words that name the step and say that a sync run finishes it, and nothing is
+    retired. Once a sync run has finished the step, retire ends the sync config."""
+    started(sync, isolated, {"1-fold-accents": issue("Fold accents")})
+    sync.github.cut("create", "after")
+    cut = run(sync, tmp_path, "-y")
+
+    refused = sync.run(tmp_path, "gh", "sync", "retire", NAME)
+    held = [(row["name"], row["retired"]) for row in syncdb.Db().configs()]
+    finished = report(sync, tmp_path, status=(0,))
+    retired = sync.run(tmp_path, "gh", "sync", "retire", NAME)
+
+    words = (
+        "coduck: the sync config work has an open step, step 1, create-github of 1-fold-accents, and is not retired while it has one: "
+        "a sync run finishes it, and the open step of a retired sync config would hold its issue back from every other sync config for good; run coduck gh sync run work first\n"
+    )
+    assert (cut.status, sf.outcome(refused), held) == (KILLED, (1, "", words), [(NAME, None)])
+    assert (finished["created"]["github"], syncdb.Db().open_steps(NAME)) == ([{"local": "1-fold-accents", "github": f"{REPO}#1", "where": REPO}], [])
+    assert sf.outcome(retired) == (0, "retired sync config work\n", "") and syncdb.Db().configs()[0]["retired"] is not None

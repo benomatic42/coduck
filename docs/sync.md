@@ -287,6 +287,11 @@ field stays in its issue, and its sync log stays. Nothing is closed or deleted o
 taken. It prints `retired sync config NAME`, and is refused for a name that is not registered and for a sync config
 that is retired already.
 
+It is refused as well while the sync config has an open step, one that a sync run began and did not complete: the
+refusal names the step, and `coduck gh sync run NAME` finishes it. Only a sync run of its own sync config finishes
+an open step, and a retired sync config gets none, so that step would hold its issue back from every other sync
+config for good.
+
 `retire` and `new` write the database of the sync. While another process holds a write of it open, as a sync run
 does at each of its steps, they wait, and where that write does not end within 30 seconds they are refused, with
 nothing written: run the command again.

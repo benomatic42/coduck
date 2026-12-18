@@ -92,7 +92,8 @@ machine that shares the state repository through its remote, and run no server o
   in one of their sets, with the names of those sets (`local`, `paired`, `missing_remote`, `gh`, `missing_local`),
   from the local side as it is and GitHub as a sync run last read it, with no request.
   `coduck gh sync show [-j] NAME` prints one as it was registered, its file byte for byte, and
-  `coduck gh sync retire NAME` ends one, keeping its pairs and its sync log. The three need no gh; `show` and
+  `coduck gh sync retire NAME` ends one, keeping its pairs and its sync log; it is refused while the sync config
+  has an open step, which `coduck gh sync run NAME` finishes. The three need no gh; `show` and
   `retire` read no screen name, and `list` reads them only with ISSUE, for a sync config for CoDuck. What the sync
   keeps is in `gh-sync/` of the state folder, in no state repository and no backup.
 - `coduck gh sync run [-j] [-y] NAME` makes one sync run of a sync config: it reads both sides, creates a twin for
