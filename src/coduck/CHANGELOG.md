@@ -145,6 +145,9 @@ machine that shares the state repository through its remote, and run no server o
   GitHub refuses is an open item, with which the sync run ends with 3, and the messages behind it wait. A sync
   config syncs the comments unless its `excluded_fields` name `comments` or its `fields` leave them out; one for
   files that names them is refused, as before.
+- The failures of a pair go with the pair: a sync run that drops a pair from the pairs cache, as after you emptied
+  the `twin` field of its issue, takes out the failures kept for it and leaves no open item of them, with no
+  `coduck gh sync retry` asked for. A pair that only left its sync sets keeps its failures.
 
 ## 1.7.2, 2026-12-17
 

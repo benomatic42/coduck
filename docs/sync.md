@@ -535,7 +535,9 @@ mark that the sync prints for it:
 - `F`, **a failure that stays**: a write that GitHub or the local issue store refused, a twin that GitHub refused
   to create, a message of a mirrored thread that GitHub refused to take, or a twin that the login of gh may not
   read. A write that was refused is not sent again until one of the two sides changes, and a message that was
-  refused not before you ask. Take the cause away, then `coduck gh sync retry ISSUE`.
+  refused not before you ask. Take the cause away, then `coduck gh sync retry ISSUE`. A failure goes with its
+  pair: the sync run that drops a pair from the pairs cache, as after you emptied the `twin` field, takes the
+  failures kept for it out, and leaves no open item of them. A pair that only left the sync sets keeps them.
 - `G`, **a twin that is gone**: a twin that was deleted on GitHub. Empty the `twin` field of the local issue to
   get a new twin, or write another issue into it.
 - `H`, **a paired file that is no issue file any more**: a file that has a twin and whose header does not comply

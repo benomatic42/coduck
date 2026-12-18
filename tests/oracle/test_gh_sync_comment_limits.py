@@ -1,18 +1,26 @@
-"""Rule 830: what GitHub cannot take is refused where it is written. What is written into the mirrored thread of an
-issue is posted to its twin as it is, and GitHub takes no comment of more than 65536 characters. So a longer message
-is refused in the mirrored thread, by the command and by the route of the page alike, and so is the mark on a thread
-that holds one; every other thread takes a message of any length, and a comment that arrives is never refused for
-its length.
+"""Rules 830 and 831: what the sync of comments does not leave behind. What GitHub cannot take is refused where
+it is written: what is written into the mirrored thread of an issue is posted to its twin as it is, and GitHub takes
+no comment of more than 65536 characters, so a longer message is refused in the mirrored thread, by the command and
+by the route of the page alike, and so is the mark on a thread that holds one; every other thread takes a message of
+any length, and a comment that arrives is never refused for its length (830). And the failures of a pair go with
+the pair: a sync run that drops a pair from the pairs cache takes out the failures kept for it, in the same
+transaction, and leaves no open item of them (831).
 
 The tests of the mirrored thread make their actions as tests/oracle/test_mirrored_threads.py does, on its state
-repository."""
+repository, and those of a sync run are the command as tests/oracle/test_gh_sync_comments.py runs it, against the
+stand-in for GitHub."""
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import pytest
+import test_gh_sync_comments as sc
 import test_mirrored_threads as mt
 
+import ghsyncfixtures as gs
 import statefixtures as sf
-from coduck import comments
+from coduck import comments, syncdb
 
 LIMIT = 65536
 TOO_LONG = "a" * (LIMIT + 1)
@@ -76,3 +84,67 @@ def test_a_comment_that_arrives_is_never_refused_for_its_length(server, isolated
 
     (shown,) = (event for event in server.comments("issues", mt.ISSUE)["threads"][0]["events"] if event["type"] == "message" and event["id"] == arrived["id"])
     assert (len(arrived["body"]), arrived["comment"], len(shown["body"])) == (LIMIT + 1, mt.ADDRESS, LIMIT + 2)
+
+
+# ==== rule 831: the failures of a pair that is dropped
+
+STORE = "coduck:default"
+FILTERED = '[sync.filters]\nlabels = { all = ["shared"] }\n'
+REFUSED = "GitHub answered 403: Must have admin rights to Repository."
+
+
+@pytest.fixture
+def sync(tmp_path: Path) -> gs.Sync:
+    return gs.started(tmp_path)
+
+
+def failures() -> list[tuple]:
+    """The failures that the database keeps for the local issue store of the tests, each as its local issue and its
+    sync attribute."""
+    return [(one["local"], one["attribute"]) for one in syncdb.Db().failures(STORE)]
+
+
+def test_the_failures_of_a_pair_go_with_the_pair_that_a_sync_run_drops(sync, server, isolated, tmp_path):
+    """Rule 831: a post that GitHub refused is a failure that stays for as long as its pair is in the pairs cache,
+    also once the pair left its sync sets. Once the twin field of the issue is emptied, the sync run that drops the
+    pair takes the failure out with it: its report holds no open item, it ends with 0, the database keeps no
+    failure, and status has nothing that waits, with no retry asked for."""
+    store, twin = sc.paired(sync, isolated, tmp_path, gs.coduck_config(more=FILTERED), labels=["shared"])
+    server.new_comment("issues", sc.FOLD, sc.ASKED, mirrored=True)
+    sync.github.refuse("post", 403, "Must have admin rights to Repository.")
+
+    refused = sc.report(sync, tmp_path, status=(3,))
+    sf.hand_commit(store, {f"issues/{sc.FOLD}.md": sc.issue("Fold accents", text=sc.FOLDED, twin=twin)}, when=None)
+    leaving = sc.report(sync, tmp_path, status=(3,))
+    kept = failures()
+    sf.hand_commit(store, {f"issues/{sc.FOLD}.md": sc.issue("Fold accents", text=sc.FOLDED)}, when=None)
+    dropping = sc.report(sync, tmp_path, status=(0, 3))
+    after = failures()
+    later = sc.report(sync, tmp_path, status=(0, 3))
+    status = sync.run(tmp_path, "gh", "sync", "status", sc.NAME)
+
+    waits = [("failure", sc.FOLD, twin, "comments")]
+    assert (sc.kinds(refused), sc.kinds(leaving), leaving["left"], kept) == (waits, waits, [{"local": sc.FOLD, "github": twin}], [(sc.FOLD, "comments")])
+    assert dropping["dropped"] == [{"local": sc.FOLD, "github": twin, "why": "unpaired"}]
+    assert (dropping["open_items"], dropping["failures"], dropping["status"], after) == ([], [], 0, [])
+    assert (later["dropped"], later["open_items"], later["status"]) == ([], [], 0)
+    assert (status.status, status.out.splitlines()[0]) == (0, f"sync config {sc.NAME}: no open items")
+    assert (len(sc.sent(sync.github, "post")), [one.comment for one in sc.mirrored().messages]) == (1, [None])
+
+
+def test_the_database_takes_out_every_failure_of_a_local_issue_in_the_transaction_of_its_caller(isolated):
+    """Rule 831: the failures of a local issue are taken out together, that of its pair as a whole, of each sync
+    attribute and of its comments, and those of another local issue stay. Inside a transaction of the caller they
+    are a part of it: where it fails, they are all there still."""
+    db = syncdb.Db()
+    kept = [(sc.FOLD, None), (sc.FOLD, "title"), (sc.FOLD, "comments"), ("2-sort-by-date", "labels")]
+    for local, attribute in kept:
+        db.fail(STORE, local, attribute, REFUSED, None, None)
+
+    with pytest.raises(RuntimeError), db.transaction():
+        db.drop_failures(STORE, sc.FOLD)
+        raise RuntimeError("the transaction of the caller fails")
+    undone = failures()
+    db.drop_failures(STORE, sc.FOLD)
+
+    assert (undone, failures()) == (kept, [("2-sort-by-date", "labels")])

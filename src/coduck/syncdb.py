@@ -526,6 +526,12 @@ class Db:
         with self.transaction() as connection:
             connection.execute("DELETE FROM failures WHERE store_key = ? AND local = ? AND attribute IS ?", (store_key, local, attribute))
 
+    def drop_failures(self, store_key: str, local: str) -> None:
+        """Rule 831: takes out every failure of a local issue, that of its pair as a whole, of each sync attribute
+        and of its comments, as they go with a pair that is dropped."""
+        with self.transaction() as connection:
+            connection.execute("DELETE FROM failures WHERE store_key = ? AND local = ?", (store_key, local))
+
     def keep_open_items(self, config: str, items: Sequence[dict]) -> None:
         """Replaces the open items of the sync config with those given, in their order, each with its kind, local,
         github, attribute and since, the time it arose: where that is None, the time of the open item of the same

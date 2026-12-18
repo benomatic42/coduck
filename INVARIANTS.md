@@ -1414,6 +1414,13 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   that stopped before those steps reads them again, and a database that was lost costs one read of each twin. A
   comment that arrives is written under the login of its author, as `common.Writer(login, common.AGENT)`, which is
   why `coduck watch` names it though the sync wrote it; an address and an edit are written as `syncstores.WRITER`.
+- The failures of a pair go with the pair (rule 831). `Run.edit` takes out every failure that the database keeps
+  for the local issue of a pair that it drops, that of each sync attribute and of its comments
+  (`Db.drop_failures`), in the transaction that drops the pair and writes the entry of the sync log. And a look
+  gives the World no failure kept for a pair that its plan drops (`syncrun.looked`, by `Reading.unpaired` and
+  `Reading.gone`), so that the plan holds no open item of it and the sync run that drops the pair leaves none. A
+  failure of the look itself, as a twin that cannot be read, is no kept failure and stays an open item, and a
+  pair that only left its sync sets keeps its failures.
 
 ## `coduck upgrade`
 

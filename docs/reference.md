@@ -3222,7 +3222,8 @@ kinds, each with its mark:
 - `W`, `waits`: a text that both sides changed and that merged by lines, with `text_merge = "confirm"`;
 - `F`, `failure`: a write that GitHub or the local issue store refused, a twin that GitHub refused to create, a
   message of a mirrored thread that GitHub refused to take, under the sync attribute `comments`, or a twin that the
-  login of gh may not read;
+  login of gh may not read; a failure goes with its pair, so the sync run that drops a pair from the pairs cache,
+  as after its `twin` field was emptied, leaves no open item of the failures kept for it;
 - `G`, `gone`: a twin that was deleted;
 - `H`, `not-issue-file`: a file that has a twin and is no issue file any more, or an issue in CoDuck with a twin
   that CoDuck cannot read;

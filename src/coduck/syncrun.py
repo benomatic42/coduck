@@ -678,7 +678,9 @@ def looked(sides: Sides) -> Look:
     own; and for a sync config that syncs the comments, the mirrored thread of each pair and the comments of the
     twins that changed. A post that GitHub refused stays a failure while the message it was of is the first of its
     thread that holds no address (rule 796), whether a sync run merges the pair of its issue in this look or not,
-    until the user asks to try it again, as any failure that stays."""
+    until the user asks to try it again, as any failure that stays. Rule 831: a failure kept for a pair that the
+    plan of this look drops, since its twin field names that twin no more or its local issue is gone, is no failure
+    of the World: it goes with its pair when the sync run drops it."""
     config, db, github, store = sides.config, sides.db, sides.github, sides.store
     sides.found.clear()
     locals_ = tuple(store.read())
@@ -723,10 +725,14 @@ def looked(sides: Sides) -> Look:
     named = config.repo or config.create_repo
     held_as = as_github_holds(config, sides.statuses(named), db.bound(sides.name, named))
     kept = db.failures(store.key)
+    reading = syncplan.read_world(look.world)
+    leaving = {pair.local for pair in (*reading.unpaired, *reading.gone)}
     threads = mirrored_threads(sides, replace(look.world, config=held_as, maps=maps, failed=cast(Mapping[tuple[str, str], str], failed)), [failure["local"] for failure in kept if failure["attribute"] == "comments"])
     look.retried = retried(db, store.key)
     for failure in kept:
         key, attribute = failure["local"], failure["attribute"]
+        if key in leaving:
+            continue
         local = by_key.get(key)
         stays = False
         if attribute == "comments":
@@ -1312,12 +1318,14 @@ class Run:
     def edit(self, world: World, step: Step) -> None:
         """Rule 737: one edit of the pairs cache, which brings it in line with the twin fields: a pair dropped, a
         pair under the new path of its file, or a pair not seen before, taken without a sync base. The entry of the
-        sync log and the pairs cache change in one transaction."""
+        sync log and the pairs cache change in one transaction. Rule 831: the failures kept for a pair that is
+        dropped go with it, in that transaction."""
         key, local = self.store.key, str(step.local)
         with self.db.transaction():
             self.begin(step, "done")
             if step.step == "drop":
                 self.db.drop_pair(key, local)
+                self.db.drop_failures(key, local)
             elif step.step == "found":
                 self.db.keep_pair(key, Cached(local, str(step.github), {}, None))
             else:
