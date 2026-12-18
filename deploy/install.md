@@ -728,11 +728,11 @@ coduck-backup FOLDER
 The GitHub sync, `coduck gh sync`, keeps what it knows in `gh-sync/` of the state folder,
 `~/.local/state/coduck/gh-sync/`: one database, `sync.db`, for every sync config of this machine, the sync configs as
 they were registered, in `configs/`, the lock that one sync run holds at a time, and the folder of open items, `open/`.
-That folder is the machine's and no part of a state repository, so no backup takes it: not this script, not `coduck
-state backup`, and not the backup that `coduck upgrade` takes before it installs. Neither `coduck upgrade` nor `coduck
-state migrate` changes it either: the sync brings its own database to a newer format when one of its commands first
-opens it, and a database that a newer version wrote is refused by an older one and left as it is. Losing the folder is
-accepted, and costs four things:
+That folder is the machine's and no part of a state repository, so no backup takes it: not this script, not
+`coduck state backup`, and not the backup that `coduck upgrade` takes before it installs. Neither `coduck upgrade` nor
+`coduck state migrate` changes it either: the GitHub sync brings its own database to a newer format when one of its
+commands first opens it, and a database that a newer version wrote is refused by an older one and left as it is.
+Losing the folder is accepted, and costs four things:
 
 - the sync log, the record of what every sync run did;
 - the sync bases, the values that each pair of issues last had in common: the pairs come back from the `twin` fields

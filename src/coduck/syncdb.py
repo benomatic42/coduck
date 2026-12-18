@@ -357,7 +357,7 @@ class Db:
         with self.transaction() as connection:
             connection.execute("DELETE FROM pairs WHERE store_key = ? AND local = ?", (store_key, local))
 
-    # What the sync last read of GitHub.
+    # What the GitHub sync last read of GitHub.
 
     def remote(self, address: str) -> dict | None:
         """The issue on GitHub at the address as it was last read: address, repo, node_id, etag, values, author,

@@ -795,7 +795,7 @@ def test_a_pair_keeps_its_sync_base_with_both_halves(isolated):
     assert db.pairs(FILES) == [Cached("/home/ada/issues/13-add-y.md", "acme/work#58", {}, None)]
 
 
-# What the sync last read of GitHub.
+# What the GitHub sync last read of GitHub.
 
 
 def test_an_issue_read_on_github_is_kept_with_the_values_it_had(isolated, clock):
