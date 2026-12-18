@@ -370,12 +370,12 @@ def test_log_prints_the_entries_of_a_sync_config_as_text_and_as_json(sync, isola
         "",
         (
             f"{entries[0]['at']}  run 1  step 1  create-github  begun  1-fold-accents\n"
-        f"{entries[1]['at']}  run 1  step 1  create-github  answered  1-fold-accents  {twin}\n"
-        f"{entries[2]['at']}  run 1  step 1  create-github  done  1-fold-accents  {twin}\n"
-        f"{entries[3]['at']}  run 1  step 2  write-github  begun  1-fold-accents  {twin}  state: Backlog to Todo\n"
-        f"{entries[4]['at']}  run 1  step 2  write-github  done  1-fold-accents  {twin}  state: Backlog to Todo\n"
-        f'{entries[5]["at"]}  run 2  step 3  write-github  begun  1-fold-accents  {twin}  title: "Fold accents" to "Fold all accents"\n'
-        f'{entries[6]["at"]}  run 2  step 3  write-github  failed  1-fold-accents  {twin}  title: "Fold accents" to "Fold all accents"  GitHub answered 422: Validation Failed\n'
+            f"{entries[1]['at']}  run 1  step 1  create-github  answered  1-fold-accents  {twin}\n"
+            f"{entries[2]['at']}  run 1  step 1  create-github  done  1-fold-accents  {twin}\n"
+            f"{entries[3]['at']}  run 1  step 2  write-github  begun  1-fold-accents  {twin}  state: Backlog to Todo\n"
+            f"{entries[4]['at']}  run 1  step 2  write-github  done  1-fold-accents  {twin}  state: Backlog to Todo\n"
+            f'{entries[5]["at"]}  run 2  step 3  write-github  begun  1-fold-accents  {twin}  title: "Fold accents" to "Fold all accents"\n'
+            f'{entries[6]["at"]}  run 2  step 3  write-github  failed  1-fold-accents  {twin}  title: "Fold accents" to "Fold all accents"  GitHub answered 422: Validation Failed\n'
         ),
     )
     assert [entry["step_id"] for entry in json.loads(since.out)["entries"]] == [entry["step_id"] for entry in entries if entry["at"] >= entries[5]["at"]]

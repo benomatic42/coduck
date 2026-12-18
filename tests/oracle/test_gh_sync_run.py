@@ -516,13 +516,13 @@ def test_plan_writes_nothing_and_says_where_a_sync_run_would_create(sync, isolat
         0,
         (
             "sync config work: 1 issue on GitHub and 2 local issues in its sync sets, 0 pairs\n"
-        f"  create on GitHub  1-fold-accents  in {REPO}\n"
-        f"  create on GitHub  2-sort-by-date  in {REPO}\n"
-        f"  create locally  {arriving}  in {PRODUCT}\n"
-        "A sync run would create 2 issues on GitHub and 1 issue locally.\n"
-        "To look at them first:\n"
-        f"  on this machine  http://localhost:8090/issues?product={PRODUCT}&state=all\n"
-        "                   (also shows 1 issue that a sync run would not create)\n"
+            f"  create on GitHub  1-fold-accents  in {REPO}\n"
+            f"  create on GitHub  2-sort-by-date  in {REPO}\n"
+            f"  create locally  {arriving}  in {PRODUCT}\n"
+            "A sync run would create 2 issues on GitHub and 1 issue locally.\n"
+            "To look at them first:\n"
+            f"  on this machine  http://localhost:8090/issues?product={PRODUCT}&state=all\n"
+            "                   (also shows 1 issue that a sync run would not create)\n"
             f"  on GitHub        https://github.com/{REPO}/issues?q=is%3Aissue\n"
         ),
         "",
@@ -950,3 +950,79 @@ def test_a_pair_that_leaves_every_sync_set_is_named_once_and_merged_no_more(sync
     assert sorted((one["attribute"], one["to"]) for one in back["pushed"]) == [("labels", ["shared"]), ("title", "Fold all accents")]
     assert (sync.github.state_of(twin)["title"], sync.github.state_of(twin)["labels"]) == ("Fold all accents", ["shared"])
     assert [entry["step"] for entry in syncdb.Db().log(NAME) if entry["step"] in ("left", "back")] == ["left", "back"]
+
+
+# The values a sync run creates with and writes, by the attribute value mappings of its sync config.
+
+
+def test_in_a_repository_without_issue_statuses_a_state_is_open_or_closed_with_a_reason(sync, isolated, tmp_path):
+    """Where the repository has no issue statuses, a twin is created open, and one whose local issue is complete is
+    then closed as completed by an update of its state; an issue that was closed as not planned arrives as
+    cancelled, and an open one as inbox. A local state that changes among the open ones writes nothing, and one
+    that is reopened opens the twin."""
+    sync.github.repo(REPO, statuses=False)
+    closed = sync.github.issue(REPO, "Won't do", state="closed:not_planned")
+    waiting = sync.github.issue(REPO, "Search is slow")
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents"), "2-old-bug": issue("Old bug", "complete")})
+
+    report(sync, tmp_path, status=(0,))
+    first, second = f"{REPO}#3", f"{REPO}#4"
+    made = [(sync.github.state_of(one)["state"], sync.github.state_of(one)["state_reason"]) for one in (first, second)]
+    edited(store, "1-fold-accents", issue("Fold accents", "in progress", twin=first))
+    edited(store, "2-old-bug", issue("Old bug", "todo", twin=second))
+    before = len(sync.github.requests())
+    later = report(sync, tmp_path, status=(0,))
+
+    assert made == [("open", None), ("closed", "completed")]
+    assert [one.body for one in sync.github.requests() if one.op == "update"][:1] == [{"state": "closed", "state_reason": "completed"}]
+    assert ("state: cancelled\n" in text_of(store, "3-wont-do"), "state: inbox\n" in text_of(store, "4-search-is-slow")) == (True, True)
+    assert (text_of(store, "3-wont-do").count(f"twin: {closed}\n"), text_of(store, "4-search-is-slow").count(f"twin: {waiting}\n")) == (1, 1)
+    assert later["pushed"] == [{"local": "2-old-bug", "github": second, "attribute": "state", "from": "closed:completed", "to": "open"}]
+    assert (writes(sync.github, before), sync.github.state_of(second)["state"], sync.github.state_of(first)["state"]) == ([f"update {second}"], "open", "open")
+
+
+def test_a_row_of_labels_names_the_label_on_each_side(sync, isolated, tmp_path):
+    """A row of the attribute value mapping of labels says which label on GitHub a local label is: a twin is created
+    with the label of GitHub, a local issue with the local one, and a label that has no row keeps its name."""
+    sync.github.repo(REPO)
+    arriving = sync.github.issue(REPO, "Search is slow", labels=["defect", "search"])
+    rows = '[[sync.value_mappings.labels]]\nlocal = "bug"\ngithub = "defect"\n'
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents", labels=["bug", "export"])}, gs.coduck_config(more=rows))
+
+    found = report(sync, tmp_path, status=(0,))
+    twin = f"{REPO}#2"
+    edited(store, "1-fold-accents", issue("Fold accents", labels=["export"], twin=twin))
+    later = report(sync, tmp_path, status=(0,))
+
+    assert (found["created"]["github"], [one.body["labels"] for one in sync.github.requests() if one.op == "create" and isinstance(one.body, dict)]) == ([{"local": "1-fold-accents", "github": twin, "where": REPO}], [["defect", "export"]])
+    assert "labels:\n  - bug\n  - search\n" in text_of(store, "2-search-is-slow") and f"twin: {arriving}\n" in text_of(store, "2-search-is-slow")
+    assert later["pushed"] == [{"local": "1-fold-accents", "github": twin, "attribute": "labels", "from": ["defect", "export"], "to": ["export"]}]
+    assert sync.github.state_of(twin)["labels"] == ["export"]
+
+
+def test_the_pairs_cache_follows_a_file_that_was_renamed_and_drops_the_pair_of_one_that_is_gone(sync, isolated, tmp_path):
+    """Rule 737: once a sync run may write, it brings the pairs cache in line with the twin fields. A file that was
+    renamed keeps its pair and its sync base under its new path, so a title that changed since is written to its
+    twin and is no conflict. The pair of a file that is gone is dropped, and its twin, which is in the sync set
+    still, gets a new file. The report names both."""
+    folder = tmp_path / "issues"
+    folder.mkdir()
+    (folder / "1-fold.md").write_text(sf.thing([("state", "todo")], "Fold accents", None))
+    (folder / "2-sort.md").write_text(sf.thing([("state", "todo")], "Sort by date", None))
+    sync.github.repo(REPO)
+    sync.registered("files", gs.files_config(folder))
+    report(sync, tmp_path, name="files", status=(0,))
+    first, second = f"{REPO}#1", f"{REPO}#2"
+    old, new, gone = folder / "1-fold.md", folder / "1-fold-accents.md", folder / "2-sort.md"
+    old.rename(new)
+    new.write_text(sf.thing([("state", "todo"), ("twin", first)], "Fold all accents", None))
+    gone.unlink()
+
+    found = report(sync, tmp_path, name="files", status=(0,))
+
+    back = folder / "2-sort-by-date.md"
+    assert (found["renamed"], found["dropped"]) == ([{"from": str(old), "to": str(new), "github": first}], [{"local": str(gone), "github": second, "why": "gone"}])
+    assert (found["pushed"], found["conflicts"]) == ([{"local": str(new), "github": first, "attribute": "title", "from": "Fold accents", "to": "Fold all accents"}], [])
+    assert found["created"] == {"local": [{"local": str(back), "github": second, "where": str(back)}], "github": []}
+    assert (pairs(f"files:{folder}/*.md|"), back.read_text()) == ({str(new): first, str(back): second}, sf.thing([("state", "todo"), ("twin", second)], "Sort by date", None))
+    assert len([one for one in sync.github.requests() if one.op == "create"]) == 2

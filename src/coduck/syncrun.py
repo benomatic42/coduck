@@ -655,6 +655,7 @@ class Run:
         self.name, self.config, self.db, self.github, self.store = sides.name, sides.config, sides.db, sides.github, sides.store
         self.digest = str(sides.row["digest"])
         self.number: int | None = None
+        self.began = ""
         # The twin field of each local issue as the sync run read it when it started, or wrote it since.
         self.expected: dict[str, str | None] = {}
         self.skipped: set[str] = set()
@@ -671,8 +672,9 @@ class Run:
     def numbered(self) -> int:
         """The number of this sync run, which it takes with its first entry of the sync log."""
         if self.number is None:
+            self.began = common.now()
             with self.db.transaction() as connection:
-                self.number = connection.execute("INSERT INTO runs (config, started) VALUES (?, ?)", (self.name, common.now())).lastrowid
+                self.number = connection.execute("INSERT INTO runs (config, started) VALUES (?, ?)", (self.name, self.began)).lastrowid
         assert self.number is not None
         return self.number
 
@@ -1187,8 +1189,8 @@ class Run:
         entry of the step is committed before the write. The value read back, from GitHub's answer or from the local
         issue store, is compared with what was sent, and a step whose answer holds another value has failed. A
         failure that goes away is tried again, and then leaves the step open, for a later round of this sync run
-        or for the next sync run; one that stays is kept until a side changes. The sync base of the sync attribute moves once every write of it in this sync
-        run is done, in the transaction of the entry that says so."""
+        or for the next sync run; one that stays is kept until a side changes. The sync base of the sync attribute
+        moves once every write of it in this sync run is done, in the transaction of the entry that says so."""
         key, attribute = pair.local.key, str(step.attribute)
         to_github = step.step == "write-github"
         forms = (syncvalues.described(attribute, (pair.local.values or {}).get(attribute)), syncvalues.described(attribute, pair.remote.values.get(attribute)))
@@ -1252,7 +1254,7 @@ class Run:
         self.db.keep_open_items(self.name, items)
         # The GitHub sync: the folder of open items, written here.
         folder = str(syncdb.home() / "open" / self.name)
-        entries = [entry for entry in self.db.log(self.name) if entry["run"] == run]
+        entries = [entry for entry in self.db.log(self.name, self.began) if entry["run"] == run]
         left = replace(plan, open_items=tuple(self.db.open_items(self.name)))
         report = syncplan.report_json(self.name, run, 0, entries, left, folder)
         report["status"] = 3 if syncplan.left_over(report) else 0
@@ -1267,8 +1269,8 @@ class Run:
 def run(name: str, asked: Asked, json_out: bool, out: TextIO) -> int:
     """Rules 730 and 731: one sync run of the sync config NAME; answers 0 where nothing is left and 3 where
     something is. It is refused for a sync config for CoDuck while another state repository is current, before
-    anything else; while another sync run goes on this machine; where the product or the project that the sync
-    config names is gone, or the folder its pattern starts from; and where gh cannot reach GitHub or the repository."""
+    anything else; where the product or the project that the sync config names is gone, or the folder its pattern
+    starts from; while another sync run goes on this machine; and where gh cannot reach GitHub or the repository."""
     row, config = at_home(name)
     with syncdb.lock(False):
         return Run(sides_of(name, row, config), asked, json_out, out).go()
