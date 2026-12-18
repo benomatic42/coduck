@@ -519,8 +519,9 @@ def looked(sides: Sides) -> Look:
     repository, and one the database does not hold. The World it gives holds the choices of the user, the failures
     that stay while neither side changed, and what the open steps of other sync configs name, with the creates of
     this one that are open still, so that no issue of such a step gets a second counterpart; and for a sync config
-    that syncs the comments, the mirrored threads and the comments of the twins that changed, as `conversing` reads
-    them."""
+    that syncs the comments, the mirrored thread of each pair and the comments of the twins that changed. A post
+    that GitHub refused stays a failure while the message it was of is the first of its thread that holds no
+    address (rule 796)."""
     config, db, github, store = sides.config, sides.db, sides.github, sides.store
     sides.found.clear()
     locals_ = tuple(store.read())
@@ -562,14 +563,14 @@ def looked(sides: Sides) -> Look:
         elif twin not in remotes:
             failed[(local.key, "twin")] = f"GitHub answered {read.status}: {read.answer}" if read.kind == "unreadable" else f"the twin moved to {read.moved_to}, where it cannot be read"
     maps = {repo: sides.maps(repo) for repo in sorted({config.create_repo, *(syncplan.repository(remote.address) for remote in remotes.values())})}
+    threads = mirrored_threads(sides, replace(look.world, maps=maps, failed=cast(Mapping[tuple[str, str], str], failed)))
     for failure in db.failures(store.key):
         key, attribute = failure["local"], failure["attribute"]
-        if attribute == "comments":
-            # A post that GitHub refused is judged with the mirrored thread it is of, which is read below.
-            continue
         local = by_key.get(key)
         stays = False
-        if local is not None and local.values is not None and attribute is None:
+        if attribute == "comments":
+            stays = key in threads and failure["local_form"] == next((message.id for message in threads[key].messages if message.comment is None), None)
+        elif local is not None and local.values is not None and attribute is None:
             stays = local.twin is None and same_shape(attribute, failure["local_form"], shapes(sending(config, local.values, maps[config.create_repo])))
         elif local is not None and local.values is not None and local.twin in remotes and attribute in local.values:
             remote = remotes[local.twin]
@@ -581,7 +582,7 @@ def looked(sides: Sides) -> Look:
     taken = {(choice["local"], choice["attribute"]): Taken(choice["side"], choice["text"]) for choice in db.waiting(store.key) if choice["kind"] == "take"}
     held = frozenset(one for step in db.open_steps(None) if step[0]["config"] != sides.name or step[0]["step"] in CREATES for one in (step[0]["local"], step[-1]["github"]) if one is not None)
     look.world = replace(look.world, maps=maps, taken=taken, failed=cast(Mapping[tuple[str, str], str], failed), held=held, creates_allowed=creates_allowed(db, look.world.now))
-    look.world = conversing(sides, look)
+    look.world = conversing(sides, replace(look.world, threads=threads))
     return look
 
 
@@ -591,38 +592,42 @@ def comments_of(address: str) -> str:
     return f"comments of {address}"
 
 
-def conversing(sides: Sides, look: Look) -> World:
-    """Rules 698, 796 and 800: the World of a look with what the comments of a sync config for CoDuck that syncs
-    them are planned from: the mirrored thread of each pair that a sync run merges, and the comments of each such
-    twin whose update time is another than the one its comments were last read at, so that the comments of a twin
-    are read only where a look found it changed. It writes nothing. A twin whose comments cannot be read is a
-    failure of this look, with which nothing of its thread is planned. A post that GitHub refused stays a failure
-    while the message it was of is the first of its thread that holds no address; any other is mended."""
-    store, db, world = sides.store, sides.db, look.world
-    if not isinstance(store, CoduckStore) or "comments" not in sides.config.fields:
-        return world
+def merged_pairs(world: World) -> list[syncplan.Pair]:
+    """The pairs that a sync run of the World merges, in the order of their local issues."""
     reading = syncplan.read_pairs(world.locals, world.cached)
-    pairs = syncplan.pairs_of(world, reading, sorted(syncplan.sets(world, reading).paired, key=syncplan.order))
-    threads = store.threads([pair.local.key for pair in pairs])
+    return syncplan.pairs_of(world, reading, sorted(syncplan.sets(world, reading).paired, key=syncplan.order))
+
+
+def synced_comments(sides: Sides) -> CoduckStore | None:
+    """Rule 800: the store whose comments a sync config syncs: that of CoDuck, where the sync config syncs the
+    comments; None for any other, and for files, which have no threads."""
+    return sides.store if isinstance(sides.store, CoduckStore) and "comments" in sides.config.fields else None
+
+
+def mirrored_threads(sides: Sides, world: World) -> dict[str, Thread]:
+    """Rule 792: the mirrored thread of each pair that a sync run merges, by its local issue, where the sync config
+    syncs the comments."""
+    store = synced_comments(sides)
+    return {} if store is None else store.threads([pair.local.key for pair in merged_pairs(world)])
+
+
+def conversing(sides: Sides, world: World) -> World:
+    """Rules 698 and 800: the World of a look with the comments of each twin of a pair that a sync run merges whose
+    update time is another than the one its comments were last read at, so that the comments of a twin are read
+    only where a look found it changed. It writes nothing. A twin whose comments cannot be read is a failure of
+    this look, with which nothing of its thread is planned."""
+    if synced_comments(sides) is None:
+        return world
     comments: dict[str, Sequence[syncplan.Comment]] = {}
     failed = dict(world.failed)
-    for pair in pairs:
+    for pair in merged_pairs(world):
         key, address = pair.local.key, pair.remote.address
-        if db.read_of(sides.name, comments_of(address))[0] != pair.remote.updated:
+        if sides.db.read_of(sides.name, comments_of(address))[0] != pair.remote.updated:
             try:
                 comments[str(pair.local.twin)] = attempt(lambda address=address: sides.github.comments(address))
             except (Passing, Refusal) as unread:
                 failed[(key, "comments")] = f"the comments of {address} cannot be read: {unread}"
-    for failure in db.failures(store.key):
-        key = failure["local"]
-        if failure["attribute"] != "comments":
-            continue
-        waits = next((message.id for message in threads[key].messages if message.comment is None), None) if key in threads else None
-        if waits is not None and waits == failure["local_form"]:
-            failed.setdefault((key, "comments"), failure["answer"])
-        else:
-            look.mended.append((key, "comments"))
-    return replace(world, threads=threads, comments=comments, failed=failed)
+    return replace(world, comments=comments, failed=failed)
 
 
 def links_of(config: Config, plan: Plan) -> dict[str, object]:
