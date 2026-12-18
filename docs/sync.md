@@ -856,6 +856,8 @@ of the repository, which the sync knows by its title. The same title means the s
 under `sync.value_mappings.milestone` maps a local milestone to another title. A milestone that one side changed
 is changed on the other, and one that one side took away is taken away there. No command of CoDuck sets the
 milestone of an issue: it is written by hand, in the file, or by the sync.
+[Writing a milestone by hand](issue.md#twin-assignees-and-milestone) says where: for an issue in CoDuck in its
+file, in a clone of the state repository, and for a folder of files in the header of the file.
 
 **What stays local.** GitHub refuses a whole request that names a login it cannot assign or a milestone the
 repository does not have: the issue is not created, and nothing of the update is written. So the sync sends

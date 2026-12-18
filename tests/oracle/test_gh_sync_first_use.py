@@ -2,7 +2,13 @@
 
 Rule 840: in CoDuck the reviewer's name stands for one login, so a local assignee written as that login, in any
 case, is the reviewer: it reaches the twin as that login, and where GitHub holds the login, a local issue that
-names the login or the reviewer's name holds it already.
+names the login or the reviewer's name holds it already. Rule 841: GitHub answers whether a login can be assigned
+exactly in case and assigns a login written in any case, so a login that it says no to is looked up in the list
+of the logins that can be assigned, and sent as the list spells it. Rule 842: an interrupt at the question of a
+sync run ends it with 130 and one line. Rule 843: where gh lacks the scope for GitHub Projects, setup says so in
+the sentence of new and asks again. Rule 844: setup shows at its questions what a first user needs to answer
+them. Rule 845: the page on the sync shows a whole sync config with each of the three filters. Rule 846: the
+pages say where the milestone of an issue is written by hand.
 
 GitHub is the stand-in of tests/ghapi.py behind the stand-in for gh of tests/ghfixtures.py, and no test reaches
 GitHub."""
@@ -494,3 +500,29 @@ def test_the_page_on_the_sync_shows_a_whole_sync_config_with_each_of_the_three_f
         syncconfig.Filter(author=("ada", "octocat")),
     )
     assert [table in shown for table in ("[sync.filters]", "[product.coduck.filters]", "[product.github.filters]")] == [True] * 3
+
+
+# Rule 846: where a milestone is written by hand.
+
+DOCS = SYNC_PAGE.parent
+BY_HAND = "**Writing a milestone by hand.**"
+SAID_THERE = "issue.md#twin-assignees-and-milestone"
+
+
+def test_the_pages_say_where_the_milestone_of_an_issue_is_written_by_hand(isolated, tmp_path):
+    """Rule 846: no command sets the milestone of an issue, so the page on an issue says where it is written by
+    hand: in the file of the issue, in a clone of the state repository, as the reference describes a change by
+    hand, and for a folder of files in the header of the file. The page on the sync and the reference say that no
+    command sets it and point there. What the page says holds: the line it names, written into the file of an
+    issue by a commit on main, is the milestone that coduck issue show prints."""
+    page, sync_page, reference = ((DOCS / name).read_text() for name in ("issue.md", "sync.md", "reference.md"))
+    said = " ".join(page.partition(BY_HAND)[2].partition("\n\n")[0].split())
+    store = gs.seeded(isolated)
+    text = sf.file_at(store, "issues/1-fold-accents.md")
+    sf.hand_commit(store, {"issues/1-fold-accents.md": text.replace("state: todo\n", "state: todo\nmilestone: 1.8.0\n")}, when=None)
+    shown = subprocess.run(gh.syncing("issue", "show", "1"), cwd=tmp_path, env=environment({}), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, check=False)
+
+    assert [words in said for words in ("`issues/NAME.md`", "`milestone: 1.8.0`", "clone the state repository", "commit and push", "(reference.md#the-state-repository)", "in the header of the file")] == [True] * 6
+    assert "No command sets it" in page.partition(BY_HAND)[0]
+    assert [(SAID_THERE in text, "No command" in text) for text in (sync_page, reference)] == [(True, True)] * 2
+    assert (shown.returncode, "milestone: 1.8.0\n" in shown.stdout, "state: todo\n" in text) == (0, True, True)

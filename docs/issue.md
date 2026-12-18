@@ -137,6 +137,13 @@ The header of an issue's file can hold three more fields, each of which may be l
 - **`assignees`**: the people the issue is assigned to, a list of names as text.
 - **`milestone`**: its milestone, one value. No command sets it: it is written by hand or by the GitHub sync.
 
+**Writing a milestone by hand.** An issue of CoDuck is a file of the state repository, `issues/NAME.md` on its
+`main`, and the milestone is the line `milestone: 1.8.0` in the header of that file. To write it, clone the state
+repository, add or change that line in the file of the issue, commit and push, as the reference describes a change
+by hand under [The state repository](reference.md#the-state-repository); leave the other fields as they are. To
+take the milestone away, take the line out. For an issue in a folder of your own files, which the GitHub sync can
+keep equal to GitHub too, write the same line in the header of the file.
+
 The page shows them under "The header of the file, as written", as they stand in the file; they have no control of
 their own yet. `coduck issue show` prints each on a line of its own, as `assignees: ada, grace hopper`,
 `milestone: 1.8.0` and `twin: owner/repo#12`, and the command writes two of them:

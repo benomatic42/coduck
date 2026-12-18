@@ -2180,7 +2180,8 @@ repository](#the-commands-of-the-state-repository).
   on GitHub that the issue is paired with, as `OWNER/NAME#N` with N of 1 or more, and prints the value, as
   `twin of issue 448-keep-the-anchor: owner/repo#12`; `coduck issue unset ISSUE twin` empties the twin, and prints
   `twin of issue 448-keep-the-anchor: none`. No command sets the `milestone`, which is written by hand or by the
-  GitHub sync, and `unset` takes no other field than the twin.
+  GitHub sync, and `unset` takes no other field than the twin; the page on an issue says where it is written by
+  hand, under [Twin, assignees and milestone](issue.md#twin-assignees-and-milestone).
 - `coduck issue add [-b ITEM] ISSUE FIELD ITEM ...` adds `labels`, `assignees`, `children`, `blocked-by`,
   `pull-requests` or `reviews`, with `-b` among `children` or `reviews`; `coduck issue remove ISSUE FIELD ITEM ...`
   takes them out, and `coduck issue move [-b ITEM] ISSUE FIELD ITEM` moves a child or a review. Each prints the
@@ -4094,7 +4095,10 @@ text; a file without a title line is text throughout.
 and shows them with the fields it does not name, and a file that held a field of one of these names before is read
 by the rules above from 1.8.0 on. They are what the GitHub sync keeps equal to an issue on GitHub, and it writes the
 `twin` itself. `coduck issue set` and `unset` write the twin and `coduck issue add` and `remove` the assignees; the
-milestone has no command, and is written by hand or by the GitHub sync.
+milestone has no command, and is written by hand or by the GitHub sync. By hand it is the line `milestone: VALUE`
+in the header of the file of the issue, changed in a clone of the state repository as
+[The state repository](#the-state-repository) says, or in the header of a file of a folder that the GitHub sync
+syncs; [Twin, assignees and milestone](issue.md#twin-assignees-and-milestone) says it step by step.
 
 The seven states are the same for every product. Five are open: `inbox`, reported and not triaged yet; `proposed`,
 written as a part of planned work and not accepted yet; `todo`, accepted, with work not started; `in progress`; and

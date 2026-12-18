@@ -879,7 +879,10 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   an address. The modules of the GitHub sync read them through the catalog (`Thing.value`, `Thing.items`) and write
   them through the makers of `issues.py` alone, `set_value_change`, where None empties the twin or the milestone,
   `add_items_change` and `remove_items_change`, each over what it read. An issue whose twin cannot be read is
-  unusable, so the GitHub sync never meets a twin in another form than `owner/repo#N`.
+  unusable, so the GitHub sync never meets a twin in another form than `owner/repo#N`. No command sets the
+  milestone of an issue, so where it is written by hand is said once, in `docs/issue.md` under "Twin, assignees
+  and milestone": in the file of the issue, in a clone of the state repository, and for a folder of files in the
+  header of the file; `docs/sync.md` and `docs/reference.md` point there (rule 846).
 - The form of a header is a specification of its own, the Issue File Header Specification, version 1 (rules 590 to
   593), since the files of a user's own that the GitHub sync takes follow it: the page `docs/headers.md`, which
   `coduck docs headers` prints, and two files of data that the package ships under `stored/issuefile/1/`.
