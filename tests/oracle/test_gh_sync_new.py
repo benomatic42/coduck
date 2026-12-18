@@ -37,9 +37,9 @@ OTHER_REPO = "acme/notes"
 NO_GH = "coduck: coduck gh sync new runs gh, GitHub's command line program, which is not on the PATH; install it from https://cli.github.com and log in with gh auth login\n"
 BLOCKED = '[[sync.value_mappings.state]]\nlocal = "paused"\ngithub = "Blocked"\n'
 IN_REVIEW = '[[sync.value_mappings.state]]\nlocal = "paused"\ngithub = "In review"\n'
-# Fields that name a sync attribute which this version does not sync yet, so that it reads no sync config that holds
-# them: every sync attribute that takes a row is synced by now.
-NEXT = '[sync]\nfields = ["title", "projects"]\n'
+# The format of a sync config that a later version registers and this one does not read: every sync attribute is
+# synced by now, so no field tells such a sync config from one of this version.
+LATER_FORMAT = 2
 # What the stand-in takes the queries of GraphQL for, which read alone.
 QUERIES = ("statuses", "project", "items", "items-of")
 # The eight issue statuses of a repository of the stand-in, each with its id.
@@ -611,13 +611,14 @@ def test_list_prints_every_sync_config_as_text_and_as_json(sync, isolated, tmp_p
     assert common.seconds(rows["work"]["registered"]) <= common.seconds(rows["work2"]["registered"])
 
 
-def test_a_sync_config_whose_file_is_gone_or_changed_is_listed_with_what_is_wrong(sync, every_attribute, isolated, tmp_path):
+def test_a_sync_config_whose_file_is_gone_or_changed_is_listed_with_what_is_wrong(sync, every_attribute, isolated, tmp_path, monkeypatch):
     """A sync config whose file beside the database is gone, or changed since it was registered, is a problem of
     that sync config alone: list prints it with what is wrong in the place of its two sides, as JSON with both
     null, and every other sync config as ever, and ends with 0; with ISSUE such a sync config has no sets. show
     refuses it with the file it was kept as, and names new -r as the way on unless it is retired. A retired sync
-    config whose file is gone is told as retired to what plans or makes a sync run. One that a version which syncs
-    more registered is listed so too by a version that does not read it, and shown as it was registered."""
+    config whose file is gone is told as retired to what plans or makes a sync run. One that a later version
+    registered, in a format of its own, is listed so too by a version that does not read it, and shown as it was
+    registered."""
     gs.seeded(isolated)
     sync.github.repo(REPO)
     sync.github.repo(OTHER_REPO)
@@ -628,7 +629,9 @@ def test_a_sync_config_whose_file_is_gone_or_changed_is_listed_with_what_is_wron
     sync.registered("work", gs.coduck_config())
     sync.registered("gone", gs.files_config(folder))
     sync.run(tmp_path, "gh", "sync", "retire", "gone")
-    newer = every_attribute("gh", "sync", "new", "newer", sync.written("newer", gs.files_config(tmp_path / "more", more=NEXT)))
+    with monkeypatch.context() as later:
+        later.setattr(syncconfig, "FORMAT", LATER_FORMAT)
+        newer = every_attribute("gh", "sync", "new", "newer", sync.written("newer", gs.files_config(tmp_path / "more").replace("format = 1\n", f"format = {LATER_FORMAT}\n")))
     kept_issue(f"{REPO}#1", "Search is slow")
     configs = syncdb.home() / "configs"
     with open(configs / "work.toml", "a") as file:
