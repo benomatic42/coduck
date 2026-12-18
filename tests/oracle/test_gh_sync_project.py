@@ -1383,11 +1383,12 @@ def test_an_open_step_of_the_project_is_not_taken_once_its_issue_names_the_twin_
 
 @pytest.mark.parametrize("answered", [True, False], ids=["the plan's step gets an answer", "no request of the sync run gets an answer"])
 def test_an_open_step_of_the_project_that_cannot_be_finished_is_under_the_sync_run_that_took_it_up(sync, isolated, tmp_path, answered):
-    """Rules 776 and 742: a sync run that finds an open step of the project and gets no answer where it reads the
-    items of the twin leaves the step open, with an entry of its own, and its plan takes the step up under the same
-    number. Where that request is answered, the step is done and the sync run reports the write as its own; where
-    it is not, the step stays open, and the sync run names it as a failure and ends with 3. The next sync run
-    finishes it, and the request that archives the item reaches GitHub once."""
+    """Rules 776, 742 and 824: a sync run that finds an open step of the project and gets no answer where it reads
+    the items of the twin leaves the step open, with an entry of its own, and its plan takes the step up under the
+    same number. Where that request is answered, the step is done and the sync run reports the write as its own;
+    where it is not, the step stays open, and the sync run names it as a failure and ends with 1, as for every step
+    of an earlier sync run that it could not finish. The next sync run finishes it, and the request that archives
+    the item reaches GitHub once."""
     hub(sync)
     twin = sync.github.issue(WORK, "Fold accents", status="Todo")
     sync.github.item(SPEC, twin)
@@ -1397,7 +1398,7 @@ def test_an_open_step_of_the_project_that_cannot_be_finished_is_under_the_sync_r
     cut_off(sync, tmp_path, "archive-item", "before")
     sync.github.refuse("items-of", 0, "error connecting to api.github.com", times=syncrun.TRIES * (1 if answered else 2))
 
-    found = report(sync, tmp_path, status=(0,) if answered else (3,))
+    found = report(sync, tmp_path, status=(0,) if answered else (1,))
     said = [(entry["run"], entry["result"]) for entry in syncdb.Db().log(NAME) if entry["step"] == "take-out"]
     later = report(sync, tmp_path)
 

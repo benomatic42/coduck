@@ -531,7 +531,10 @@ since its lookup on GitHub failed: as a create without an answer, where gh canno
 created, to see whether GitHub made the twin. The report names that step among the steps that failed, with what
 GitHub answered, and its last line says so; it never says that nothing is left. Over such a create the sync run
 plans nothing, and the next sync run looks the step up again. The sync log gets one entry for each cause: a sync
-run that fails as the one before it did names the step in its report and adds no entry.
+run that fails as the one before it did names the step in its report and adds no entry. The same holds for the
+post of a message without an answer, where gh cannot read the comments of the twin to see whether GitHub made the
+comment, and for a step of the project of a project sync whose lookup gets no answer: the sync run carries out its
+plan, which leaves the thread of that post alone, and ends with 1 while the step is open still.
 
 **The sync log.** Every step of every sync run of a sync config is in the sync log, in the database of the sync,
 and no entry of it is ever changed or removed. `coduck gh sync log NAME` prints it, a line for each entry, in the
@@ -844,7 +847,8 @@ board or moves a file, it writes into the sync log what it is about to do. The n
 reads whether the twin is an item, whether the issue stands on the board, or whether the file is still at its old
 path, and takes the step only where that is not yet as the log says. Each entry that finishes the step holds the
 sync run that wrote it: the report of that sync run lists the step under `pushed` or `pulled`, and names as a
-failure a step that got no answer again and so stays open. It takes no such step for a local issue that is gone or
+failure a step that got no answer again and so stays open, with which it ends with 1, as for every step that an
+earlier sync run left open and that it could not finish. It takes no such step for a local issue that is gone or
 whose `twin` field names the twin no more: that step ends as `failed`, which is no failure of that sync run, as a
 write that never happened is none. A new twin that was created and not yet put into the GitHub Project is put in
 by the next sync run, where the GitHub Project holds no item of it. An item that a colleague archived meanwhile is
@@ -1095,8 +1099,9 @@ of yet. The next sync run of the sync config that began the post, before it plan
 the step is 15 seconds old, as for a create in doubt, and reads the comments that its own login wrote on the twin
 since the step began. Where one of them has the text of the message and is the comment of no other message, that is
 its comment, and its address is written into the message; where none has, the message is posted as usual; and where
-the comments cannot be read, the post stays open. So no message is posted twice. A comment that was brought in and
-whose step was cut off is brought in again, which writes nothing where its message is there, and an edit whose step
+the comments cannot be read, the post stays open, and the sync run names it in its report and ends with 1, as for a
+create that it cannot look up, once it carried out its plan. So no message is posted twice. A comment that was
+brought in and whose step was cut off is brought in again, which writes nothing where its message is there, and an edit whose step
 was cut off is followed again where its message does not have the text of its comment.
 
 The answer of a post is compared with the text that was sent, as every answer is. Where GitHub keeps another text,

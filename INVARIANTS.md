@@ -1583,7 +1583,7 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   since a plan keeps nothing, and `syncplan.plan_lines` prints them after the steps, in the lines of the report.
   `coduck gh sync plan` ends with 0 all the same: only a sync run ends with 3 for an open item. A sync run that
   cannot finish an open step of an earlier one, since its lookup on GitHub failed, says so through `Run.unfinished`
-  (rule 824), whatever the step is, a create now and the post of a comment once those are synced: an entry of this
+  (rule 824), whatever the step is, a create, the post of a comment or a step of the project: an entry of this
   sync run repeats what the step says of itself, with why, once for each cause: where the last entry of the step
   says the same already, as that of a sync run before which failed alike, nothing is added, so that sync runs
   which fail alike do not fill the sync log while GitHub is away. The report, which is made from the entries of
@@ -1591,14 +1591,16 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   ends with 1, never with 0 and the words that nothing is left. What calls that function is the code that finishes
   an open step by a lookup
   which alone tells whether the step was made, where that lookup fails: the list of the issues the login created,
-  for a create in doubt, and for a later kind of step what it is looked up by, as the comments of a twin for the
-  post of a comment. It is not every request that fails over an open step. A create whose twin is known and cannot
-  be read stays open with the twin and what GitHub answered, and its sync run ends with 3 (`Run.adopt`); an open
+  for a create in doubt (`Run.finish_creates`), the comments of the twin for the post of a comment
+  (`Run.finish_comments`), and the items of the twin for a step of the project, where it gets no answer
+  (`Run.finish_memberships`). It is not every request that fails over an open step. A create whose twin is known
+  and cannot be read stays open with the twin and what GitHub answered, and its sync run ends with 3 (`Run.adopt`); an open
   write whose twin the look could not read is ended as one that never happened, since its pair is merged again
   (`Run.close_writes`). Over a create that it could not look up a sync run plans nothing
   (rule 743): its report then holds the open items as the sync run before left them. That is said by `Run.doubt`
   and not by `Run.stuck`, so a step of another kind that could not be finished, as the post of a comment, is named
-  and ends the sync run with 1 after its plan was carried out, wherever the code that finishes it stands. Only a
+  and ends the sync run with 1 after its plan was carried out, wherever the code that finishes it stands, while it
+  is open still at the end: a step of the project that the plan took up under its number and ended is none. Only a
   sync run of its own sync config finishes an open step (rule 742), and a retired sync config gets none, so what
   retires a sync config is refused while it has an open step that a sync run can finish (rule 825), in words that
   name the first and say that a sync run finishes it: the step would hold its issue back from every other sync

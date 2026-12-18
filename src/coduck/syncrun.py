@@ -1284,12 +1284,13 @@ class Run:
 
     def unfinished(self, step: Sequence[Mapping[str, Any]], why: str) -> None:
         """Rule 824: says of an open step of an earlier sync run that this one could not finish it, since its lookup
-        on GitHub failed, whatever the step is, a create or the post of a comment: an entry of this sync run
-        repeats what the step says of itself, with why. That entry is written once for each cause: where the last
-        entry of the step says the same already, as that of a sync run before which failed alike, nothing is
-        added, so that sync runs which fail alike do not fill the sync log while GitHub is away. The step stays
-        open, the report names it among its failures, by the entry that says why, and the sync run ends with 1: it
-        never says that nothing is left over a step it could not look up."""
+        on GitHub failed, whatever the step is, a create, the post of a comment or a step of the project: an entry
+        of this sync run repeats what the step says of itself, with why. That entry is written once for each cause:
+        where the last entry of the step says the same already, as that of a sync run before which failed alike,
+        nothing is added, so that sync runs which fail alike do not fill the sync log while GitHub is away. While
+        the step stays open, the report names it among its failures, by the entry that says why, and the sync run
+        ends with 1: it never says that nothing is left over a step it could not look up. A step that the plan of
+        this sync run takes up and ends, as a step of the project, is no such step any more (`report`)."""
         last = step[-1]
         if last["answer"] != why:
             self.db.note(int(last["step_id"]), str(last["result"]), why, run=self.numbered())
@@ -1418,8 +1419,9 @@ class Run:
         gave gets that address written into its message. A post in doubt is looked up among the comments that the
         login of gh wrote on the twin since the step began: where one has the text of the message, its address is
         written into the message, and where none has, the post never happened and is left to the plan. A post that
-        cannot be looked up stays open, so that its message is not posted a second time, and a look then holds its
-        thread back. A comment brought in is done where its message is there, and else left to the plan, which reads
+        cannot be looked up could not be finished (`unfinished`, rule 824): it stays open, so that its message is not
+        posted a second time, a look then holds its thread back, and the sync run ends with 1 once it carried out
+        its plan. A comment brought in is done where its message is there, and else left to the plan, which reads
         the comments of the twin again. An edit that was begun is ended once both sides are read (`close_edits`)."""
         store = self.store
         steps = [step for step in self.db.open_steps(self.name) if step[0]["step"] in ("post", "receive")]
@@ -1451,7 +1453,8 @@ class Run:
             if address is None:
                 try:
                     found = self.posted_as(common.seconds(first["at"]), str(last["github"]), thread, message)
-                except (Passing, Refusal):
+                except (Passing, Refusal) as unread:
+                    self.unfinished(step, f"it got no answer, and gh cannot read the comments of {last['github']} to see whether GitHub made the comment: {unread}")
                     continue
                 if found is None:
                     self.db.note(step_id, "failed", f"{CUT_OFF}, and GitHub holds no comment of the message", run=self.numbered())
@@ -2223,10 +2226,11 @@ class Run:
         hold, so that what changed since is carried by the plan that follows. The twin field is the truth here too:
         a step whose local issue is gone, or names another twin than the step by now, is not taken and has failed,
         as a create of such an issue has, and so has one whose twin cannot be read any more. A step whose request
-        gets no answer stays open. Each entry written for such a step holds this sync run, the one that says it got
-        no answer among them, so that the report of this sync run names a step it finished among what was written,
-        one that it left open as a failure, and one that it ended as failed not at all, since the plan takes up
-        anew what is left of that one (`syncplan.report_json`)."""
+        gets no answer could not be finished (`unfinished`, rule 824) and stays open, for the plan of this sync run,
+        which takes it up under its number, or for the next sync run. Each entry written for such a step holds this
+        sync run, the one that says it got no answer among them, so that the report of this sync run names a step it
+        finished among what was written, one that it left open as a failure, and one that it ended as failed not at
+        all, since the plan takes up anew what is left of that one (`syncplan.report_json`)."""
         steps = [step for step in self.db.open_steps(self.name) if step[0]["step"] in syncplan.MEMBERSHIP]
         if not steps:
             return
@@ -2261,7 +2265,7 @@ class Run:
                     else:
                         self.store.put(key, inside, moved)
             except Passing as passing:
-                self.db.note(step_id, "begun", passing.answer, run=run)
+                self.unfinished(step, passing.answer)
                 self.unanswered[(key, str(first["step"]), "projects")] = (step_id, first["before"], first["after"])
                 continue
             except (Refusal, Skipped, common.Refused) as failure:
@@ -2373,8 +2377,8 @@ class Run:
         and printed. The sync run ends with 0 where nothing is left, and with 3 where an open item remains, a step
         failed or stayed open, an issue was skipped, or creates are left for a later sync run, those among them
         that a watch held back (rule 785). Rule 824: it ends with 1 where it could not finish an open step of an
-        earlier sync run, which the report names among its failures, by the last entry of the step where this sync
-        run added none (`unfinished`)."""
+        earlier sync run and that step is open still, which the report names among its failures, by the last entry
+        of the step where this sync run added none (`unfinished`)."""
         run = self.numbered()
         had = {(item["kind"], item["local"], item["github"], item["attribute"]) for item in self.db.open_items(self.name)}
         items = [item for item in plan.open_items if item["local"] not in self.remerged or item["kind"] not in syncplan.OPEN]
@@ -2392,9 +2396,10 @@ class Run:
         left = replace(plan, open_items=tuple(self.db.open_items(self.name)))
         # Rule 824: a step that could not be finished for the cause its last entry names got no entry of this sync run.
         noted = {entry["step_id"] for entry in entries}
-        report = syncplan.report_json(self.name, run, 0, [*entries, *(dict(last) for step_id, last in self.stuck.items() if step_id not in noted)], left, folder)
+        still = {int(step[0]["step_id"]) for step in self.db.open_steps(self.name)}.intersection(self.stuck)
+        report = syncplan.report_json(self.name, run, 0, [*entries, *(dict(last) for step_id, last in self.stuck.items() if step_id in still and step_id not in noted)], left, folder)
         report = syncplan.in_names(report, names_by_repository(self.github))
-        report["status"] = 1 if self.stuck else 3 if syncplan.left_over(report) or self.held_back else 0
+        report["status"] = 1 if still else 3 if syncplan.left_over(report) or self.held_back else 0
         self.ended(report["status"])
         if self.json_out:
             self.out.write(printed(report))

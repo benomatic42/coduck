@@ -3344,7 +3344,9 @@ what GitHub answered, unless the last entry of the step says the same already, a
 alike; its report holds the step in `failures` and as a line `failed`, its `status` is 1, and its
 last line is `A step that an earlier sync run left open could not be finished: this sync run ends with 1.` Over a
 create that it could not look up it plans nothing, so that report holds the open items as the sync run before left
-them.
+them. A post in doubt whose comments gh cannot read, and a step of the project whose lookup gets no answer, are
+such steps too: the sync run carries out its plan over them, and ends with 1 while the step is open still, so not
+where its plan took a step of the project up again and finished it.
 
 #### `coduck gh sync watch`
 
@@ -3722,7 +3724,8 @@ what both sides then hold. A step whose local issue is gone, or whose `twin` fie
 step by then, is not taken and has failed, and so has one whose twin cannot be read any more; a step whose request
 gets no answer stays open. Each entry that finishes such a step holds that sync run, the one that says a request
 got no answer among them, so its report lists a step it finished under `pushed` or `pulled` and a step it left
-open under `failures`; one that it ended as `failed` is no failure of it, as a write that never happened is none.
+open under `failures`, with which it ends with 1; one that it ended as `failed` is no failure of it, as a write
+that never happened is none.
 A move that stopped once the file stood at both paths is finished: the file at the new path is then a second name
 of the file or, where the system links none, a copy of its bytes, which gets the mode and the times of the file.
 
@@ -3777,7 +3780,8 @@ config that began the post finishes it before its plan: where the step holds the
 writes that address into the message; else it waits until the first entry of the step is 15 seconds old, reads the
 comments that its login wrote on the twin since the step began, and takes the first that has the text of the
 message and is the comment of no message, or, where there is none, leaves the message to be posted; where it cannot
-read them, the post stays open. Each entry that finishes such a step holds that sync run, and a post that it
+read them, the post stays open, and the sync run names it in `failures` and ends with 1 once it carried out its
+plan. Each entry that finishes such a step holds that sync run, and a post that it
 finished is in `posted` of its report. A `receive` that was left open is done where a message holds the address of
 its comment, and the report names it; an `edit-message` that was left open is done where the message has the text
 of its comment, once the comments of the twin are read; and each is `failed` otherwise, and made again by the plan.
