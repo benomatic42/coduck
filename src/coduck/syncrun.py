@@ -29,3 +29,13 @@ class Asked:
     agreed beforehand; none, where its input is no terminal; or watch."""
 
     how: str
+
+
+# The parts of this module that are yet to come, each where it will stand.
+# The GitHub sync: the registration of a sync config.
+# The GitHub sync: the sync run and its plan.
+# The GitHub sync: the membership of the project of a project sync.
+# The GitHub sync: the checks of assignable logins and milestones.
+# The GitHub sync: the comments of a mirrored thread.
+# The GitHub sync: the loop of watch.
+# The GitHub sync: the open items, take and retry.

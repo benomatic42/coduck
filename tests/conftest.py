@@ -26,6 +26,7 @@ import pytest
 from jsonschema import Draft202012Validator
 from jsonschema.protocols import Validator
 
+import ghfixtures
 import gitfixtures
 import statefixtures
 import system
@@ -116,6 +117,15 @@ def isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Isolation:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("GH_CONFIG_DIR", str(home / ".config" / "gh"))
     return Isolation(home=home, state=state)
+
+
+@pytest.fixture(autouse=True)
+def github_requests() -> Iterator[None]:
+    """Rules 686, 687 and 697: after every test that made a stand-in for GitHub, each request that came to it is
+    one the GitHub sync may send: none deletes anything but a label or assignees of an issue, none transfers an
+    issue, and none is a request the stand-in does not know."""
+    yield
+    ghfixtures.checked()
 
 
 VERSION = metadata.version("coduck")

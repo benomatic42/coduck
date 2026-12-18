@@ -40,6 +40,8 @@ For the machine CoDuck runs on:
 
 For looking things up:
 
+- [Issue File Header Specification](headers.md): the form of the header that opens an issue's file, the fields it
+  holds with their schema, and the cases a reader of headers can be checked against.
 - [Reference](reference.md): the exact description of every part of the page, every command, every format and
   every route.
 

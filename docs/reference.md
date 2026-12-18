@@ -1765,8 +1765,9 @@ word, more than 0.8 alike by Python's `difflib`, the line names the likest betwe
 command that writes to a review says in its output which review, by its name, and every command that prints a thing
 or a list takes `-j`, for JSON. The commands of issues,
 projects and products need no repo and take no `-r`; see [The commands of the state
-repository](#the-commands-of-the-state-repository). Neither does `watch`, which prints the changes of issues and
-reviews as they happen; see [Watching issues and reviews](#watching-issues-and-reviews).
+repository](#the-commands-of-the-state-repository). Neither does `watch`, which prints the changes of issues,
+projects and reviews as they happen; see [Watching issues, projects and
+reviews](#watching-issues-projects-and-reviews).
 
 ### How a review is named
 
@@ -2396,45 +2397,45 @@ review of a pull request starts with `coduck gh pr checkout` in the same way, wi
 
 ### Across things
 
-#### Watching issues and reviews
+#### Watching issues, projects and reviews
 
 `coduck watch [-k KIND] [-p PRODUCT] [-i PROJECT] [-l LABEL] [-s TIME] [-a]` prints one line for each change of an
-issue or a review, as it happens, and runs until it is stopped: it exits 130 on an interrupt, as Ctrl-C, 0 once its
-standard output is closed, and 1, with the refusal on standard error, when it cannot read the state repository. It
-looks at the refs that moved, `main`, the comments refs of issues and the review refs, within a quarter of a second
+issue, a project or a review, as it happens, and runs until it is stopped: it exits 130 on an interrupt, as Ctrl-C, 0
+once its standard output is closed, and 1, with the refusal on standard error, when it cannot read the state repository.
+It looks at the refs that moved, `main`, the comments refs of issues and the review refs, within a quarter of a second
 of a change that CoDuck made, by the signal of a change (see [Where things are kept](#where-things-are-kept)), and
-within three seconds of one made by hand; it reads the state repository alone and writes nothing. A state
-repository that is not there yet is watched for. For a session that looks after a product's issues, run it as a
-background command whose lines you are told of:
+within three seconds of one made by hand; it reads the state repository alone and writes nothing. A state repository
+that is not there yet is watched for. For a session that looks after a product's issues, run it as a background command
+whose lines you are told of:
 
 ```sh
 coduck -n backlog-session watch -p 1-coduck -k issue
 ```
 
-**The filters.** `-k` is `issue` or `review`, the name of a thing, once or twice; without it both are watched. `-p`,
-`-i` and `-l` may each be given more than once. A thing is kept when its product is one of the products named, when
-one of its projects is one of the projects named, and when it carries every label named; a filter not given keeps
-everything. An issue's projects are those whose board holds it, also through the issues it is a part of, and a
-review's are those that name it or an issue on their board that names it. Products and projects are named in full,
-by their id or by their words, and a name that fits none or several is refused before the watch starts. The filters
-are judged on the thing as it is when the line is printed, also for an older change that `-s` prints. A change made
-under the caller's name, that of `-n` or else `coduck.cliuser`, read as `review wait` reads it, is not printed; `-a`
-prints those too.
+**The filters.** `-k` is `issue`, `project` or `review`, the name of a thing, once per kind; without it all three are
+watched. `-p`, `-i` and `-l` may each be given more than once. A thing is kept when its product is one of the products
+named, when one of its projects is one of the projects named, and when it carries every label named; a filter not given
+keeps everything. An issue's projects are those whose board holds it, also through the issues it is a part of, a
+review's are those that name it or an issue on their board that names it, and a project is in itself, so that `-i` keeps
+the changes of the project it names with those of what is in it. Products and projects are named in full, by their id or
+by their words, and a name that fits none or several is refused before the watch starts. The filters are judged on the
+thing as it is when the line is printed, also for an older change that `-s` prints. A change made under the caller's
+name, that of `-n` or else `coduck.cliuser`, read as `review wait` reads it, is not printed; `-a` prints those too.
 
 **A line** is one JSON object on one line, and standard output is flushed after each:
 
 - `at`, the time of the change's commit, as `2026-12-04T09:12:00+00:00`;
-- `kind`, `issue` or `review`, and `name`, the thing's full name;
+- `kind`, `issue`, `project` or `review`, and `name`, the thing's full name;
 - `event`, below, with `action` or `thread` where the event has one;
 - `by`, the name the change was made under: the name a message posted for the reviewer was posted through, else
   the commit's author; and `role`, the side the commit recorded, `reviewer` or `agent`, or null;
 - `commit`, the id of the commit, which the lines of one commit on `main` share, so that a line is known by its
-  `commit`, its `name`, its `event` and, for an `attach`, its `asset` together, and `subject`, the first line of its
-  message;
-- for an issue `state`, `product` and `labels`; for a review `status`, needs-input, approved or ready while it is
-  open and null once it is finished, as its ref records it with the branch head its newest commit names, `product`
-  and `labels`. Each is the thing as it is when the line is printed, also on a line that `-s` prints of an older
-  change, `product` by its full name, and null where the thing cannot be read or is gone.
+  `commit`, its `kind`, its `name`, its `event` and, for an `attach`, its `asset` together, and `subject`, the first
+  line of its message;
+- for an issue or a project `state`, `product` and `labels`; for a review `status`, needs-input, approved or ready while
+  it is open and null once it is finished, as its ref records it with the branch head its newest commit names, `product`
+  and `labels`. Each is the thing as it is when the line is printed, also on a line that `-s` prints of an older change,
+  `product` by its full name, and null where the thing cannot be read or is gone.
 
 **The events.** Of an issue:
 
@@ -2449,6 +2450,13 @@ prints those too.
   `asset`, its address, as `/assets/issues/12-split-the-parser/crash.png`; it comes after the `file` lines of its
   commit, one line for each file in the order of their paths. A change of an attached file prints nothing.
 
+Of a project, `file` alone: a commit on `main` that changed the project's file, its header or its brief, with
+`action` as for an issue. Naming an issue or a review in a project, taking one out and moving one each change its
+file, so the line tells that an issue was put onto the board or taken off it. A commit that changes several projects
+gives one line for each, in the order of their names, after the `file` lines of the issues it changed and before its
+`attach` lines: a new issue made in a project is one commit, which gives the issue's line and then the project's. The
+comments of a project print nothing.
+
 Of a review, the commits on its ref that `coduck review wait` counts as news, each named by the word of its action,
 the word the review keeps whatever command wrote it: `open` for a review opened, `thread` or `comment` for a new
 thread, `reply`, `resolve`, `reopen`, `apply`, `edit`, `withdraw`, `describe` for a new description, `base`, `post`,
@@ -2461,12 +2469,12 @@ nothing. A file a commit on `main` adds to the review's folder of attached files
 {"at": "2026-12-04T09:12:00+00:00", "kind": "issue", "name": "12-split-the-parser", "event": "comment", "thread": "4f004fae", "by": "ada", "role": "reviewer", "commit": "81fc0d966916370ef5e4f89e18a1cd2c89df41e2", "subject": "comment on issue 12-split-the-parser", "state": "todo", "product": "1-coduck", "labels": ["parser"]}
 ```
 
-**Starting again.** Without `-s` the watch starts from now and prints nothing first. With `-s TIME`, a time as a
-line's `at` gives it, it first prints every change whose commit is at TIME or later, oldest first, and then goes on.
-A session that starts again passes the `at` of the last line it read and drops the lines whose `commit`, `name`,
-`event` and `asset` it has seen.
-A thing that this version cannot read, an issue's file, a comments ref or a review ref, is watched as far as its refs
-and commits say: its line carries what can be read and null for the rest, and nothing ends the watch.
+**Starting again.** Without `-s` the watch starts from now and prints nothing first. With `-s TIME`, a time as a line's
+`at` gives it, it first prints every change whose commit is at TIME or later, oldest first, and then goes on. A session
+that starts again passes the `at` of the last line it read and drops the lines whose `commit`, `kind`, `name`, `event`
+and `asset` it has seen. A thing that this version cannot read, an issue's file, a project's file, a comments ref or a
+review ref, is watched as far as its refs and commits say: its line carries what can be read and null for the rest, and
+nothing ends the watch.
 
 #### Actions held back
 
@@ -3141,8 +3149,12 @@ It never changes, and a file never moves.
   is longer than 60 characters, gives a name of the id alone. `A diff of 1e5 lines (or more) hangs the page` gives
   `a-diff-of-1e5-lines-or-more-hangs-the-page`, and `CoDuck's page` gives `coducks-page`.
 
-**The header.** A file opens with a line of exactly three hyphens, the fields, and a second line of three hyphens,
-and a file that opens with anything else has no header:
+**The header.** The form of a header is a specification of its own, the
+[Issue File Header Specification](headers.md): it says exactly where a header is, what each of its lines reads as
+and what is an error, and the package ships the cases that both of CoDuck's readers are tested on, with the schema
+of the fields of an issue file, under `coduck/stored/issuefile/1/`. In short, a file opens with a line of exactly
+three hyphens, the fields, and a second line of three hyphens, and a file that opens with anything else has no
+header:
 
 - a field is `key: value`, or `key:` followed by one line per item of two spaces, a hyphen, a space and the item,
   or `key: [item, item]`;
@@ -3263,7 +3275,9 @@ the issues and projects that name it.
   `a list that opens with [ and never closes`, a header that is never closed, and Windows line endings;
 - a file of an issue or a project without a header;
 - no product or no state: `the header has no product`, `the header has no state`;
-- a list where one value goes: `state takes one value`, and so for the `twin` and the `milestone` of an issue;
+- a list where one value goes, two values or a value in brackets: `state takes one value`, and so for the `twin`
+  and the `milestone` of an issue. A list on lines of one item is no such list: it gives that item as the value. An
+  empty value, a pair of quotes with nothing between among them, is none, as a field left out is;
 - an unknown state: `"active" is no state; a project's state is open or closed`;
 - a twin in another form: `"owner/repo#0" is no twin in the form owner/repo#N, with N of 1 or more`, so that
   nothing takes an issue for paired by a twin it cannot read; and a milestone of blanks alone:
@@ -4397,9 +4411,10 @@ names no web user, 409.
   "name"}`, for an issue with its `state`. The title, and a project's product, are needed; the others may be left
   out. An issue takes the states and the product as `coduck issue new` does.
 - `PUT /api/KIND/NAME/FIELD` with `{"value"}` sets the `title` or the `text`, the `origin` of a product, null taking
-  it away, the `state` or the `product` of a project or an issue, and the `twin` or the `milestone` of an issue, a
-  milestone being one line that holds more than space, and answers `{"version", "value"}`. Only the origin is taken
-  away with null: the twin is emptied with `coduck issue unset`. A change
+  it away, the `state` or the `product` of a project or an issue, and the `twin` or the `milestone` of an issue, null
+  taking the twin away as `coduck issue unset` does and a milestone being one line that holds more than space, and
+  answers `{"version", "value"}`, the `value` null for one taken away. Null takes away the origin and the twin alone:
+  for every other value it answers 400. A change
   may also carry `"over"`, the value it was made over, as the view of the thing gave it; the server compares it with
   what the thing holds in the same write, and when the thing holds another value by then it writes nothing and
   answers 409, as "issue NAME has another state since it was read", with `value`, the value it holds. A `text` over
