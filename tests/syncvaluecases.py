@@ -62,7 +62,8 @@ Row = tuple[tuple[str, ...], tuple[str, ...]]
 
 class Map(NamedTuple):
     """One map of the table: the sync attribute, the rows of the sync config, the issue statuses of the twin's
-    repository, None where it has none, the ids the status names were bound to, None where nothing was bound, and the
+    repository, None or none of them where it has none, the ids the status names were bound to, None where nothing
+    was bound, and the
     reviewer's name with the login, None for files. `github_of` gives for a local value the value written to GitHub,
     `local_of` for a value on GitHub the value written locally, each None where the value has no counterpart; `same`
     holds pairs of a local value and a value on GitHub that mean the same, and `differ` pairs that do not."""
@@ -192,6 +193,19 @@ MAPS = [
         (("todo", "closed:completed"), ("complete", "open"), ("cancelled", "closed:completed"), ("complete", "closed:not_planned"), ("complete", "closed:duplicate")),
     ),
     Map("without issue statuses the ids that were bound are not read", 639, "state", (), None, BOUND, None, {"todo": "open", "complete": "closed:completed"}, PLAIN_LOCAL_OF, PLAIN_SAME),
+    Map(
+        "a list of issue statuses that holds none is a repository without them: a state is open, or closed with a reason",
+        639,
+        "state",
+        (),
+        (),
+        {},
+        None,
+        {"inbox": "open", "proposed": "open", "todo": "open", "in progress": "open", "paused": "open", "complete": "closed:completed", "cancelled": "closed:not_planned"},
+        PLAIN_LOCAL_OF,
+        PLAIN_SAME,
+        (("todo", "closed:completed"), ("complete", "open"), ("todo", "S_3")),
+    ),
     Map(
         "without issue statuses a row's status goes by its name: one that the owner made is open",
         639,
@@ -452,6 +466,8 @@ FORMS = [
     ("text", None, ""),
     ("title", "  Read   the\theader once ", "Read the header once"),
     ("title", "Read the header once", "Read the header once"),
+    ("title", "Run 10\u00a0km  a\u00a0 day", "Run 10\u00a0km a\u00a0 day"),
+    ("title", "\u3000Read\u3000the header\u3000", "\u3000Read\u3000the header\u3000"),
     ("title", None, ""),
     ("state", "in progress", "in progress"),
     ("state", "S_4", "S_4"),
