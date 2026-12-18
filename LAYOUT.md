@@ -99,10 +99,13 @@ page file or fixtures file an entry of its own.
   `stored/pins/1/pins.schema.json`, `stored/pins/2/pins.schema.json` and `stored/pins/3/pins.schema.json` for the
   three formats of `pins.json` in the pins ref, `stored/syncconfig/1/syncconfig.schema.json` for a sync config of the
   GitHub sync in format 1, and
-  `stored/comments/1/` and `stored/comments/2/`, each with `comments.schema.json` and
-  `event.schema.json`, for the `comments.json` of a comments ref and one event of a thread's log there in the two
-  formats of comments, 2 the current one. The package
+  `stored/comments/1/`, `stored/comments/2/` and `stored/comments/3/`, each with `comments.schema.json` and
+  `event.schema.json`, for the `comments.json` of a comments ref and one event of a thread's log there in the three
+  formats of comments, 3 the current one. The package
   ships them as it ships the review formats, and again only the tests validate with them.
+  `stored/issuefile/1/` holds the two files of data of the Issue File Header Specification: `header.schema.json`,
+  the schema of the fields of an issue file, and `cases.json`, the cases of a header as read, from which
+  `tests/statecases.py` reads `HEADERS`.
 - `src/coduck/tasks.py`: the header of a Markdown file, read and written, what is wrong with one, and why a file's
   bytes are no text, which the files of the state repository are read and written with.
 - `src/coduck/state.py`: the state repository: where it is, making it, its format, reading the commit on `main`
@@ -154,9 +157,9 @@ page file or fixtures file an entry of its own.
   and its star taken away, its commit (`built`), built again by the applier of the pins (`replayed`), and the
   watch's digest of the ref (`digest`).
 - `src/coduck/watch.py`: `coduck watch`: the refs it watches (`tips`), the commits of those that moved (`changes`)
-  or since a time (`since`), the line of a change (`line`) with the fields of its issue or review, the filters, and
-  the loop (`run`), whose pause between two reads of the signal, `PAUSE`, and the seconds after which it looks at
-  the refs though the signal held, `FALLBACK`, are read from the module at each turn.
+  or since a time (`since`), the line of a change (`line`) with the fields of its issue, project or review, the
+  filters, and the loop (`run`), whose pause between two reads of the signal, `PAUSE`, and the seconds after which it
+  looks at the refs though the signal held, `FALLBACK`, are read from the module at each turn.
 - `src/coduck/wrappers.py`: the two commands that run git as the user typed it and then open a review or register a
   clone, `worktree add` and `clone`: finding the new worktree or clone and the product a clone makes; and what an open
   after git or gh shares, which `gh.py` uses too. No module of the server imports it (rule 468).
@@ -175,17 +178,21 @@ page file or fixtures file an entry of its own.
   with `Row`, `Choice` and `Filter`), its digest, the check that two configs of one local issue store map no value
   differently (`clash`), the key of a local issue store (`store_key`), and the paths of a config for files
   (`glob_root`, `selects`, `in_archive`, `new_path`). `ATTRIBUTES` are the sync attributes, `MAPPED` those a config
-  can map the values of, and `BUILT` those this version syncs. It is pure (rule 582): it runs no git and reads no
-  file, no clock, no setting and no database, and of CoDuck's modules it imports `common`, without its names that
-  run git or read outside, `model` and `tasks` alone.
+  can map the values of, and `BUILT` those this version syncs. `folded` is what a value is compared by, a label and
+  a login without regard to case (`CASELESS`), for this module and the two after it. It is pure (rule 582): it
+  runs no git and reads no file, no clock, no setting and no database, and of CoDuck's modules it imports `common`,
+  without its names that run git or read outside, `model` and `tasks` alone.
 - `src/coduck/syncvalues.py`: the values of the sync attributes of the GitHub sync: the built-in table of states
   (`STATES`, which repeats `issues.ISSUE_STATES`, `STATUSES`, `BUILT_IN`, and `PLAIN` for a repository without issue
   statuses), the attribute value mapping of one sync attribute (`ValueMap`, made by `value_map`), the form in which
-  two values are compared (`form`) and printed (`described`), the sync base with its two halves (`Base`), and the
-  merge of one sync attribute of one pair (`merge`, which answers a `Merged`). A text is merged by lines through a
-  `Merger` passed in, so the module runs no git. It is pure as `syncconfig.py` is, which it may import.
+  two values are compared (`form`) and printed (`described`), whether an answer of GitHub to a write is the value
+  that was sent, a label and a login without regard to case (`as_sent`),
+  the sync base with its two halves (`Base`), and the merge of one sync attribute of one pair (`merge`, which
+  answers a `Merged`). A text is merged by lines through a `Merger` passed in, so the module runs no git. It is
+  pure as `syncconfig.py` is, which it may import.
 - `src/coduck/syncplan.py`: the plan of a sync run of the GitHub sync, as functions of values: the pairs read from
-  the twin fields and the pairs cache (`read_pairs`, a `Reading`), the five sets of a sync config (`sets`), the
+  the twin fields and the pairs cache (`read_pairs`, a `Reading`, and `read_world`, the reading of a World, in
+  which a twin that moved is the issue at the address it has now), the five sets of a sync config (`sets`), the
   steps of a sync run in their order with the cap on creates (`plan`, of a `World`, and `pair_steps` for one pair
   merged anew, with `merges`, the merge of each of its sync attributes), what finishing an open step of the sync log
   does (`recovery`), the membership of the project of a project sync, the sets of comments of a mirrored thread, and
@@ -205,7 +212,8 @@ page file or fixtures file an entry of its own.
 - `src/coduck/syncgithub.py`: the side of GitHub (`GitHub`): every request the GitHub sync sends, built and parsed
   here and run through `gh.api`, with what it reads (`Read`, `Listing`, `Comment`, `Item`, `Repository`) and how a
   request fails, for good (`Refusal`) or in a way that goes away (`Passing`); the issue statuses of each repository
-  it met (`known`, `listed`); and the call that waits after each write (`paced`).
+  it met (`known`, `listed`); how often a list whose pages moved while it was read is read again (`READS`); and
+  the call that waits after each write (`paced`).
 - `src/coduck/syncrun.py`: a sync run (`run`, a `Run`): the lock, finishing the open steps, the look at both sides
   (`looked`, a `Look`, through the `Sides` of a sync config), the plan (`plan_of`, with its links, `links_of`), the
   agreement (`Asked`), the rounds, the execution of the steps with their entries in the sync log, and the report;
@@ -475,20 +483,24 @@ What each fixtures file holds, and what a test must do so that it does not fail 
   test of the GitHub that file holds: it makes repositories, issues, comments and GitHub Projects, edits them as a
   colleague does, reads the requests that came, and refuses or cuts off a request a test names. After every test,
   `github_requests` in `tests/conftest.py` holds each request that came to a `GitHub` the test made to those the
-  GitHub sync may send (`ghfixtures.checked`, rules 686, 687 and 697); a test that sends another on purpose sets
+  GitHub sync may send (`ghfixtures.checked`, rules 686, 687 and 697), which a start of `gh api` that the stand-in
+  could not take and a request it failed on are not; a test that sends another on purpose sets
   `on_purpose` on its `GitHub`. A test of a command of the GitHub sync runs it in the child Python of
   `ghfixtures.syncing`, which sets the pauses of `coduck.syncrun` to 0 first.
 - `tests/ghapi.py` is the stand-in for GitHub behind `gh api`, the only GitHub a test of the GitHub sync reaches:
   GitHub as plain functions over one dict, kept in `github.json` beside the stand-in for gh under a lock, which
   answers the requests the GitHub sync sends and no other, in the form `gh api -i` prints, refuses what GitHub
-  refuses, and notes each request in `requests.jsonl`. It is run by its path and imports nothing of the tests.
+  refuses, knows a label and a login without regard to case as GitHub does (`spelled`, `labels_of`, `logins_of`),
+  and notes each request in `requests.jsonl`, with why under `failed` for a start that is no request as
+  the GitHub sync makes one and for a request it failed on. It is run by its path and imports nothing of the tests.
 - `tests/ghsyncfixtures.py` holds what the tests of the GitHub sync share: a state repository with a product and
   issues, a sync config written and registered, and a command run in a child Python that sets the pauses of
   `coduck.syncrun` to 0 first.
 - `tests/syncconfigcases.py`, `tests/syncvaluecases.py`, `tests/syncmergecases.py` and `tests/syncpaircases.py` are
   the tables of the pure modules of the GitHub sync, which their tests read with no repository, no database and no
   GitHub: sync configs that are taken and refused, with the words of each refusal; attribute value mappings and
-  the values they map; the merges of one sync attribute of one pair; and the readings of the pairs from twin
+  the values they map, with values sent to GitHub beside what it answered; the merges of one sync attribute of
+  one pair; and the readings of the pairs from twin
   fields and a pairs cache, beside which `tests/syncpaircases.py` holds what the tests of the plan share: a sync
   config, local issues, issues on GitHub and a World, each made by hand.
 - `tests/herdrfixtures.py` is the stand-in for herdr in the same form (rule 546), the only herdr a test runs: an

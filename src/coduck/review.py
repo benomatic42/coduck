@@ -3484,8 +3484,9 @@ def changes[K](git_dir: Path, tips: Mapping[K, str]) -> dict[K, list[Change]]:
 def words(events: list[dict]) -> list[dict]:
     """A thread's events without its project, product, labels and base events and the marks needs input, which are no
     one's word in it: a mark belongs to its message, which may stand in another thread. The last of them is the
-    thread's last word, which show -u reads."""
-    return [e for e in events if e["type"] not in ("project", PRODUCT, LABELS, "base", NEEDS_INPUT)]
+    thread's last word, which show -u reads. In the comments of an issue, rule 602, the mark of the mirrored thread
+    and an edit of a message are no one's word either: the word is the message."""
+    return [e for e in events if e["type"] not in ("project", PRODUCT, LABELS, "base", NEEDS_INPUT, "mirror", "edit")]
 
 
 def machine_reads(record: dict, chain: list[Change], conversation: list[dict]) -> list[str]:

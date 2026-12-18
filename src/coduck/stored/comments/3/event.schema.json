@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "One line of a thread's log in the comments on an issue or a project, in format 3",
+  "description": "An event of a thread on an issue or a project, a line of threads/ID.jsonl in its comments ref. Every event records the side that wrote it in role. A thread opens on the whole thing, or on lines of the thing's file with an anchor and a copy of those lines, and then perhaps the words the reader selected there; a message, and the opening of a thread, that a command posted for the reviewer also record in through the name the command ran under. A message written in format 3 has an id; one written before has none and is named by its place among the messages of its thread, #1 for the first. A message may hold the address of its comment, the comment that the twin of the issue holds of it. An edit changes the body of an earlier message of the thread, gives it the address of its comment, or both, and names the message by its id; the log only grows. A mirror marks the thread as the mirrored thread of its issue.",
+  "type": "object",
+  "required": ["type", "author", "role", "at"],
+  "oneOf": [
+    {
+      "properties": {
+        "type": { "const": "open" },
+        "author": { "$ref": "#/$defs/name" },
+        "role": { "$ref": "#/$defs/role" },
+        "through": { "$ref": "#/$defs/name" },
+        "at": { "$ref": "#/$defs/time" },
+        "anchor": { "$ref": "#/$defs/anchor" },
+        "lines": { "type": "array", "items": { "type": "string" } },
+        "quote": {
+          "description": "The words the reader selected in the lines, shown with the thread and read for nothing else.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^[^\\n\\r]*$"
+        }
+      },
+      "dependentRequired": { "anchor": ["lines"], "lines": ["anchor"], "quote": ["anchor"] },
+      "dependentSchemas": { "through": { "$ref": "#/$defs/posted" } },
+      "additionalProperties": false
+    },
+    {
+      "properties": {
+        "type": { "const": "message" },
+        "author": { "$ref": "#/$defs/name" },
+        "role": { "$ref": "#/$defs/role" },
+        "through": { "$ref": "#/$defs/name" },
+        "at": { "$ref": "#/$defs/time" },
+        "id": {
+          "description": "The id of the message, which an edit names it by. A message written before format 3 has none.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}$"
+        },
+        "body": { "$ref": "#/$defs/body" },
+        "comment": { "$ref": "#/$defs/address" }
+      },
+      "required": ["body"],
+      "dependentSchemas": { "through": { "$ref": "#/$defs/posted" } },
+      "additionalProperties": false
+    },
+    {
+      "properties": {
+        "type": { "enum": ["resolve", "reopen", "mirror"] },
+        "author": { "$ref": "#/$defs/name" },
+        "role": { "$ref": "#/$defs/role" },
+        "at": { "$ref": "#/$defs/time" }
+      },
+      "additionalProperties": false
+    },
+    {
+      "properties": {
+        "type": { "const": "edit" },
+        "author": { "$ref": "#/$defs/name" },
+        "role": { "$ref": "#/$defs/role" },
+        "at": { "$ref": "#/$defs/time" },
+        "message": {
+          "description": "The message the edit changes: its id, or for a message written before format 3 its place among the messages of the thread, counted from 1, after a #.",
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{8}|#[1-9][0-9]*)$"
+        },
+        "body": { "$ref": "#/$defs/body" },
+        "comment": { "$ref": "#/$defs/address" }
+      },
+      "required": ["message"],
+      "anyOf": [{ "required": ["body"] }, { "required": ["comment"] }],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "role": { "enum": ["reviewer", "agent"] },
+    "posted": {
+      "description": "What an event that a command posted for the reviewer is: the reviewer's write.",
+      "properties": { "role": { "const": "reviewer" } },
+      "required": ["role"]
+    },
+    "body": {
+      "description": "The text of a message: more than white space.",
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "address": {
+      "description": "The address of the comment a message is paired with: one run of characters without white space, kept as it was given and never taken apart.",
+      "type": "string",
+      "pattern": "^[^\\s\\u0000-\\u001f\\u007f]+$"
+    },
+    "name": {
+      "description": "A screen name: one line that git stores as a commit's author exactly as given.",
+      "type": "string",
+      "pattern": "^[^\\u0000-\\u0020,:;\"'\\\\<>](?:[^\\n\\r<>]*[^\\u0000-\\u0020,:;\"'\\\\<>])?$",
+      "not": { "pattern": "[\\n\\r]" }
+    },
+    "time": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:[+-][0-9]{2}:[0-9]{2}|Z)$"
+    },
+    "anchor": {
+      "description": "The lines of the thing's file a thread was written on, counted over the whole file with its header from 1, in the text of the file it was written on, by the id git gives that text as a blob; an anchor written before format 2 names a commit of main instead, and stays so.",
+      "type": "object",
+      "properties": {
+        "path": { "type": "string", "pattern": "^(?:issues|projects)/[a-z]*(?:0|[1-9][0-9]*)(?:-[a-z0-9]+)*\\.md$" },
+        "side": { "const": "new" },
+        "startLine": { "type": "integer", "minimum": 1 },
+        "endLine": { "type": "integer", "minimum": 1 },
+        "blob": { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" },
+        "commit": { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" }
+      },
+      "required": ["path", "side", "startLine", "endLine"],
+      "oneOf": [{ "required": ["blob"] }, { "required": ["commit"] }],
+      "additionalProperties": false
+    }
+  }
+}

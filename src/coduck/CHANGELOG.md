@@ -7,6 +7,18 @@ section of the version installed, and `coduck changes -s X.Y.Z` every section af
 
 `coduck gh sync` keeps a set of local issues, those of a product or of a project in CoDuck or those in a folder of
 Markdown files, equal to a set of issues on GitHub, those of a repository or of a GitHub Project, in both directions.
+It compares the names of labels and the logins of assignees without regard to case, as GitHub does: a local label
+`Kind-Docs` and a label `kind-docs` on GitHub are the same label, nothing is written for that difference, and each
+side keeps its own spelling. The filters and the checks of a sync config compare them so too: a filter that names
+the label `Bug` selects an issue labelled `bug`, and two rows of an attribute value mapping that name `bug` and
+`Bug` on one side are refused, as one value in two rows.
+
+The form of the header that opens an issue's file is a specification of its own now, the Issue File Header
+Specification, which `coduck docs headers` prints: where a header is, what each of its lines reads as, every error,
+the fields of an issue file and how CoDuck writes a header. The package ships two files of data with it, under
+`coduck/stored/issuefile/1/`: `header.schema.json`, the JSON Schema of those fields, and `cases.json`, the cases
+that both of CoDuck's readers are tested on, so that a program of your own can be checked against them. CoDuck
+reads and writes headers as it did.
 
 **An issue** can hold three more fields in its header, each of which may be left out: `twin`, the issue on GitHub it
 is paired with, as `OWNER/NAME#N`; `assignees`, the people it is assigned to; and `milestone`. The format of the
@@ -21,14 +33,51 @@ fields.
 - `coduck issue show` prints the three on lines of their own, where they hold a value, and its `-j` gives `twin`,
   `milestone` and `assignees` for an issue that holds them. An issue that holds none of the three prints what it
   printed before, with `-j` too. The page shows them under "The header of the file, as written".
-- A twin in another form than `OWNER/NAME#N`, and a list where the twin or the milestone goes, is a problem of the
-  issue's file, which `coduck state problems` lists: CoDuck uses none of the fields of such a file and refuses to
-  change it, as for a state it does not know, until the file is mended by hand. A file that held a field of one of
-  the three names before 1.8.0, for something of its own, is read by these rules too: run `coduck state problems`
-  after the upgrade.
+- A twin in another form than `OWNER/NAME#N`, two values or a value in brackets where the twin or the milestone
+  goes, and a milestone of blanks alone are problems of the issue's file, which `coduck state problems` lists: CoDuck
+  uses none of the fields of such a file and refuses to change it, as for a state it does not know, until the file is
+  mended by hand. A file that held a field of one of the three names before 1.8.0, for something of its own, is read
+  by these rules too: run `coduck state problems` after the upgrade.
 - The server takes them as it takes the other fields: `PUT /api/issues/NAME/twin` and
-  `PUT /api/issues/NAME/milestone` set a value, `POST /api/issues/NAME/assignees` adds and removes assignees, and
-  `POST /api/changes` takes all three.
+  `PUT /api/issues/NAME/milestone` set a value, a `value` of null taking the twin away as it takes the origin of a
+  product away, `POST /api/issues/NAME/assignees` adds and removes assignees, and `POST /api/changes` takes all
+  three.
+
+`coduck watch` prints a line for each change of a project's file, as it does for an issue's: `kind` is `project`,
+`event` is `file`, and the line holds `action` and the project's `state`, `product` and `labels`. Naming an issue or
+a review in a project, taking one out and moving one each change the project's file, so the watch tells at once that
+an issue was put onto a board or taken off it. `coduck watch -k project` prints these lines alone; `-p` and `-l`
+hold for them, `-i PROJECT` keeps the lines of that project, and the changes made under your own name are left out.
+A watch with no `-k` prints them too: where you read its output and know only issues and reviews, pass over the
+lines whose `kind` is `project`, or type `coduck watch -k issue -k review`. A line is now known by its `commit`,
+`kind`, `name`, `event` and `asset` together, since one commit can change an issue and a project of one name.
+
+**The comments on issues and projects** are kept in format 3, and `coduck state migrate`, which `coduck upgrade`
+runs, brings every ref of comments to it. A version before 1.8.0 reads none of them from then on, so upgrade every
+machine that shares the state repository through its remote, and run no server of a version before beside one of
+1.8.0. The migration adds one commit to each ref of comments, so the `version` that `coduck issue comments` and
+`coduck project comments` print is another one after the upgrade, and with `-j` the `digest` of the comments too.
+
+- An issue that has a twin can have one mirrored thread, whose messages are also the comments of the twin; every
+  other thread stays local. `coduck issue comments` and `coduck issue show -u` say which thread it is, as `thread
+  5be07d21 on the issue, mirrored, open`, and `"mirrored": true` with `-j`. Leave it alone unless you are told to
+  write in it: what is written there is posted to GitHub as it is.
+- No command starts a mirrored thread. The reviewer does, on the page: with "Mirror this thread" under the field of
+  a new comment, or with Mirror in the foot of an open thread on the whole issue. The page shows the mirrored thread
+  in a block of its own above the other threads, says "not synced" on a message that was not posted yet, and shows
+  the earlier versions of a message that was edited on the twin.
+- Refused now: `coduck issue resolve` of the mirrored thread, as `thread 5be07d21 of issue NAME is mirrored, and a
+  mirrored thread does not resolve`, and `coduck issue reply` in it while the issue has no twin, as `issue NAME has
+  no twin, so its mirrored thread 5be07d21 takes no message`.
+- With `-j`, and in what `GET /api/issues/NAME/comments` answers, every message has `id`, `number`, its place among
+  the messages of its thread, `comment`, the address of its comment on the twin or null, and `versions`, its earlier
+  texts; a thread has `mirrored`, and the view `twinned`. The mirrored thread gives its messages in the order of
+  their times, and waits on whoever did not write the message that came in last, whatever its time. `coduck watch`
+  names three more events of an issue: `mirror`, `receive` and `edit`, and `coduck issue wait` wakes on them, its
+  news headed `thread 5be07d21 on the issue, mirrored` where they are in the mirrored thread.
+- `coduck issue comments` prints an edit of a message where the log holds it, as `NAME edited the message of AUTHOR
+  at WRITTEN at TIME, which said:` with the text the edit replaced; the message's own line holds the text it has
+  now. `coduck issue wait` prints it as `..., which now says:` with the new text.
 
 **`coduck gh sync`**, which `coduck docs sync` explains:
 
@@ -39,10 +88,14 @@ fields.
   the repository, where a row names an issue status the repository lacks, where another sync config of the same
   local issues maps a value differently or has your name stand for another login, and without `-y` where the
   repository is public. A sync config never
-  changes: `-r OLD` registers one in the place of OLD, which is retired. `coduck gh sync list [-j]` prints every
-  sync config, `coduck gh sync show [-j] NAME` one as it was registered, and `coduck gh sync retire NAME` ends
-  one, keeping its pairs and its sync log. The three read no screen name and need no gh. What the sync keeps is in
-  `gh-sync/` of the state folder, in no state repository and no backup.
+  changes: `-r OLD` registers one in the place of OLD, which is retired. `coduck gh sync list [-j] [ISSUE]` prints
+  every sync config, and with ISSUE, a local issue or an issue on GitHub as `OWNER/NAME#N`, only those that have it
+  in one of their sets, with the names of those sets (`local`, `paired`, `missing_remote`, `gh`, `missing_local`),
+  from the local side as it is and GitHub as a sync run last read it, with no request.
+  `coduck gh sync show [-j] NAME` prints one as it was registered, its file byte for byte, and
+  `coduck gh sync retire NAME` ends one, keeping its pairs and its sync log. The three need no gh; `show` and
+  `retire` read no screen name, and `list` reads them only with ISSUE, for a sync config for CoDuck. What the sync
+  keeps is in `gh-sync/` of the state folder, in no state repository and no backup.
 - `coduck gh sync run [-j] [-y] NAME` makes one sync run of a sync config: it reads both sides, creates a twin for
   each local issue of the sync config that has none and a local issue for each issue of the repository that no
   local issue names, and for each pair writes what one side changed to the other. It syncs the title, the text,
@@ -57,7 +110,7 @@ fields.
   link to look at the issues it would create, and writes nothing. `coduck gh sync log [-j] [-s TIME] NAME` prints
   the sync log, every step of every sync run; a sync run that was cut off is finished from it by the next one, so
   that no issue is created twice. `coduck gh sync new` prints the plan of a first sync run after the line of the
-  registration.
+  registration, or, where that plan cannot be made just then, a line that says so, and ends with 0 either way.
 - An assignee is the same text on both sides, locally a name and on GitHub a login. In CoDuck your own name stands
   for a login: the one that `username` names under `github` in the sync config, or the login gh runs as, and rows
   under `sync.value_mappings.assignees` map other names; for files `username` does nothing. A milestone is known by

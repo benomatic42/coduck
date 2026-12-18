@@ -6,11 +6,12 @@ checks that need neither side (`checked`), of which the first is the schema
 `stored/syncconfig/1/syncconfig.schema.json` written by hand (`shaped`), the config as a sync run reads it
 (`Config`), its digest, the built-in table of states (`STATE_ROWS`), the check that two configs of one store map no
 value differently (`clash`), the key of a local issue store, and the paths of a config for files. `BUILT` is the set
-of sync attributes this version syncs, and a config that names another is refused. A refusal names its key
-(`Invalid`): the path of a value in the TOML, as product.github.repo, with a row of a mapping and a value of a list
-by its number from 1. The module is pure, rule 582: it runs no git and reads no file, no clock and no setting, so the
-home folder that a path is expanded against is passed in, and of CoDuck's modules it imports common, without its
-names that run git or read outside, model and tasks alone."""
+of sync attributes this version syncs, and a config that names another is refused. `folded` is what a value is
+compared by, the name of a label and a login without regard to case (rules 810 and 811), here and in the modules
+after this one. A refusal names its key (`Invalid`): the path of a value in the TOML, as product.github.repo, with a
+row of a mapping and a value of a list by its number from 1. The module is pure, rule 582: it runs no git and reads
+no file, no clock and no setting, so the home folder that a path is expanded against is passed in, and of CoDuck's
+modules it imports common, without its names that run git or read outside, model and tasks alone."""
 
 from __future__ import annotations
 
@@ -30,6 +31,9 @@ FORMAT = 1
 ATTRIBUTES = ("title", "text", "state", "labels", "assignees", "milestone", "projects", "comments")
 # The sync attributes a sync config can hold an attribute value mapping of.
 MAPPED = ("state", "labels", "assignees", "milestone")
+# What holds names that GitHub knows without regard to the case of their letters: the names of labels, and logins,
+# which the assignees of an issue and the author that a filter names are.
+CASELESS = ("labels", "assignees", "author")
 BUILT: frozenset[str] = frozenset({"title", "text", "state", "labels", "assignees", "milestone"})
 POLL_INTERVAL = 300
 LEAST_POLL_INTERVAL = 60
@@ -38,6 +42,10 @@ DATE = re.compile(r"\d{4}-\d{2}-\d{2}", re.ASCII)
 WILDCARD = re.compile(r"[*?\[]")
 AT_LINE = re.compile(r" \(at line (\d+), column \d+\)$")
 AT_END = " (at end of document)"
+# What a path of create_in is checked with: the number of an issue on GitHub, of one digit and of several, and the
+# words of a title in the three forms a caller makes them in, each with the words for the title that gives it.
+NUMBERS = (1, 1234567)
+SLUGS = {"words": "", "": " for a title with no letter of a to z and no digit", "2026": " for a title of digits alone"}
 
 
 @dataclass(frozen=True)
@@ -113,6 +121,13 @@ STATE_ROWS = (
     Row(("complete",), ("Done",)),
     Row(("cancelled",), ("Not planned", "Duplicate")),
 )
+
+
+def folded(attribute: str, value: str) -> str:
+    """Rules 810 and 811: what a value of a sync attribute, or the author that a filter names, is compared by: the
+    name of a label and a login without regard to the case of their letters, as GitHub knows them, and every other
+    value as it is written, a milestone and a state among them."""
+    return value.casefold() if attribute in CASELESS else value
 
 
 class Invalid(common.Refused):
@@ -327,16 +342,19 @@ def sided(value: str | list[str]) -> tuple[str, ...]:
 
 
 def once_on_each_side(found: Mapping[str, tuple[Row, ...]]) -> None:
-    """Rule 621: within one attribute value mapping, a value stands in one row only, on each side."""
+    """Rule 621: within one attribute value mapping, a value stands in one row only, on each side. Rules 810 and
+    811: a label and an assignee that two rows name in two cases are one value in two rows, and the refusal names
+    the other spelling."""
     for attribute, mapping in found.items():
         for where in ("local", "github"):
-            seen: dict[str, int] = {}
+            seen: dict[str, tuple[int, str]] = {}
             for number, row in enumerate(mapping, start=1):
                 for value in getattr(row, where):
-                    if value in seen:
+                    if (held := seen.get(folded(attribute, value))) is not None:
                         key = f"sync.value_mappings.{attribute}.{number}.{where}"
-                        raise Invalid(f"{key}: {shown(value)} stands in row {seen[value]} as well, and a value stands in one row only on each side", key)
-                seen.update(dict.fromkeys(getattr(row, where), number))
+                        other = "" if held[1] == value else f", as {shown(held[1])}, which is the same value without regard to case"
+                        raise Invalid(f"{key}: {shown(value)} stands in row {held[0]} as well{other}, and a value stands in one row only on each side", key)
+                seen.update({folded(attribute, value): (number, value) for value in getattr(row, where)})
 
 
 def states_of_coduck(mapping: tuple[Row, ...]) -> None:
@@ -351,10 +369,19 @@ def states_of_coduck(mapping: tuple[Row, ...]) -> None:
 
 
 def expanded(path: str, home: Path) -> str:
-    """A path of a sync config for files in one form, so that one folder is one local issue store however it is
-    written: a `~` that starts it is the home folder, and a slash written twice, a slash at its end and a folder
-    written as one dot are left out."""
+    """A path of a sync config for files in the one form its text gives it: a `~` that starts it is the home folder,
+    and a slash written twice, a slash at its end and a folder written as one dot are left out, so that two sync
+    configs that write one folder in those ways name one local issue store. A folder written as two dots and a link
+    stay as written, since only the file system tells what they name."""
     return str(home / path[2:].lstrip("/") if path.startswith("~/") else home if path == "~" else Path(path))
+
+
+def rooted(key: str, written: str, path: str) -> None:
+    """A path of a sync config for files starts at the root folder once its `~` is the home folder. A registered
+    sync config is read wherever a command runs, so a path from the folder a command runs in would name another
+    local issue store there, under one key."""
+    if not Path(path).is_absolute():
+        raise Invalid(f"{key} must start with / or with ~/, so that it names one folder wherever a command runs: {shown(written)}", key)
 
 
 def made(create_path: str, number: int, slug: str) -> Path:
@@ -370,13 +397,21 @@ def matches(glob: str, path: Path) -> bool:
 
 
 def new_files_are_selected(files: str, paths: Mapping[str, str]) -> None:
-    """Rule 623: a path that create_in makes, with a number for {number} and a word for {slug}, matches glob and
-    lies outside archive. `files` is the key of the table of the files, and the paths have their `~` expanded."""
-    key, path = f"{files}.create_in", made(paths["create_in"], 1, "words")
-    if not matches(paths["glob"], path):
-        raise Invalid(f"{key} makes a path as {path}, which {files}.glob does not match", key)
-    if "archive" in paths and Path(paths["archive"]) in path.parents:
-        raise Invalid(f"{key} makes a path as {path}, which lies in {files}.archive", key)
+    """Rule 623: create_in holds {number}, since the words of a title can be empty and two titles can give the same
+    words, and every path that create_in makes matches glob and lies outside archive. The number of an issue on
+    GitHub has one digit or several, and the words of a title are letters, nothing or digits alone, so a path is
+    made of each such number with each such words, and the first that does not fit is named. `files` is the key of
+    the table of the files, and the paths have their `~` expanded."""
+    key = f"{files}.create_in"
+    if "{number}" not in paths["create_in"]:
+        raise Invalid(f"{key} must hold {{number}}, the number of the issue on GitHub, since without it two issues can get one path", key)
+    for number in NUMBERS:
+        for slug, title in SLUGS.items():
+            path = made(paths["create_in"], number, slug)
+            if not matches(paths["glob"], path):
+                raise Invalid(f"{key} makes a path as {path}{title}, which {files}.glob does not match", key)
+            if "archive" in paths and Path(paths["archive"]) in path.parents:
+                raise Invalid(f"{key} makes a path as {path}{title}, which lies in {files}.archive", key)
 
 
 def names_what_is_synced(store: str, fields: list[str], filters: Mapping[str, dict], mappings: dict) -> None:
@@ -404,9 +439,10 @@ def checked(data: dict, home: Path) -> Config:
     """Rules 620 to 625: the sync config of the data of its TOML, with each `~` that starts a path of a sync config
     for files as the home folder given. It is refused where it does not fit the schema (620); where a value stands
     in two rows of one side of an attribute value mapping (621); for CoDuck, where a local value of a state row is
-    none of the seven states (622); for files, where a path that create_in makes does not match glob or lies in
-    archive (623), or where fields names comments (624); and where fields, a filter or an attribute value mapping
-    names a sync attribute that this version does not build (625), in that order. What is synced is fields without
+    none of the seven states (622); for files, where a path does not start at the root folder once its `~` is
+    expanded, where create_in holds no {number} or a path that it makes does not match glob or lies in archive
+    (623), or where fields names comments (624); and where fields, a filter or an attribute value mapping names a
+    sync attribute that this version does not build (625), in that order. What is synced is fields without
     excluded_fields; fields left out are what this version builds, without comments for files, and a product sync
     never syncs projects."""
     shaped(data)
@@ -420,6 +456,8 @@ def checked(data: dict, home: Path) -> Config:
         states_of_coduck(found["state"])
     paths = {name: expanded(local[name], home) for name in ("glob", "create_in", "archive") if name in local} if store == "files" else {}
     if store == "files":
+        for name, path in paths.items():
+            rooted(f"{root}.files.{name}", local[name], path)
         new_files_are_selected(f"{root}.files", paths)
     filters = {"sync.filters": sync.get("filters", {}), f"{root}.{store}.filters": local.get("filters", {}), f"{root}.github.filters": github.get("filters", {})}
     names_what_is_synced(store, sync.get("fields", []), filters, mappings)
@@ -460,14 +498,14 @@ def counterpart(mapping: tuple[Row, ...], attribute: str, where: str, value: str
     config, None where the value has no counterpart: the first value of the other side of the row that names it;
     else, for state, the first value that the rows have left on the other side of the built-in row that names it;
     else the value itself, unless a row names that string on the other side, since the default counts as a built-in
-    row for each value."""
+    row for each value. Rules 810 and 811: a row names a label and an assignee in any case."""
     other = "github" if where == "local" else "local"
     for row in mapping:
-        if value in getattr(row, where):
+        if folded(attribute, value) in {folded(attribute, name) for name in getattr(row, where)}:
             return getattr(row, other)[0]
-    taken = {name for row in mapping for name in getattr(row, other)}
+    taken = {folded(attribute, name) for row in mapping for name in getattr(row, other)}
     if attribute != "state":
-        return None if value in taken else value
+        return None if folded(attribute, value) in taken else value
     for row in STATE_ROWS:
         if value in getattr(row, where):
             return next((name for name in getattr(row, other) if name not in taken), None)
@@ -478,15 +516,19 @@ def clash(new: Config, other: Config) -> str | None:
     """Rule 626: the words of the first value that two sync configs of one local issue store map differently, None
     where they map every value alike. For each sync attribute that can have an attribute value mapping, in their
     order, it compares every local value and then every value of GitHub that a row of either names, and for state
-    the built-in table names, each side in sorted order, by what a sync run writes to the other side for it."""
+    the built-in table names, each side in sorted order, by what a sync run writes to the other side for it. Rules
+    810 and 811: a label and an assignee are one value in every case, and the two sync configs map one alike where
+    what they write for it differs in case alone, which a sync run writes nowhere. The login that the reviewer's
+    name stands for in CoDuck, username or the login that gh runs as, is no row and is not compared here, since
+    gh's login is known to the caller alone."""
     for attribute in MAPPED:
         both = (new.rows.get(attribute, ()), other.rows.get(attribute, ()))
         for where, written in (("local", "the local value {} maps to {} on GitHub"), ("github", "the value {} on GitHub maps to {} locally")):
             built_in = STATE_ROWS if attribute == "state" else ()
             for value in sorted({name for mapping in (*both, built_in) for row in mapping for name in getattr(row, where)}):
-                ours, theirs = (counterpart(mapping, attribute, where, value) for mapping in both)
-                if ours != theirs:
-                    mapped = ["no value" if found is None else shown(found) for found in (ours, theirs)]
+                found = [counterpart(mapping, attribute, where, value) for mapping in both]
+                if len({None if one is None else folded(attribute, one) for one in found}) > 1:
+                    mapped = ["no value" if one is None else shown(one) for one in found]
                     return f"{attribute}: {written.format(shown(value), mapped[0])}, and to {mapped[1]} in the other sync config"
     return None
 

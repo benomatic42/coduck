@@ -1921,8 +1921,9 @@ def moved_in(map_file: Path | None, cwd: Path | None, lines: list[str]) -> Repor
 # remote, each into INCOMING under the rest of its name, where nothing else reads it and nothing prunes it, and of
 # which it keeps the copy of main and of every ref of the state repository under FETCHED.
 NINE = 9
-COMMENTS_BEFORE = 1
-COMMENTS_NOW = 2
+# Rule 600: the formats of comments the step brings on, and the one it brings them to.
+COMMENTS_BEFORE = (1, 2)
+COMMENTS_NOW = 3
 INCOMING = "refs/incoming/"
 FETCHED = "refs/fetched/"
 PINS = "refs/coduck/pins/"
@@ -1941,9 +1942,9 @@ PINS_IN = "the pins are in the state repository already, so the pins file {path}
 
 @dataclass(frozen=True)
 class Older:
-    """A ref of the state repository that the step to format 9 brings on, rule 361: the ref, the commit the plan read
-    there, the path of the record it changes there, review.json of a review of format 8 or comments.json of comments
-    of format 1, and that record."""
+    """A ref of the state repository that the step to format 9 brings on, rules 361 and 600: the ref, the commit the
+    plan read there, the path of the record it changes there, review.json of a review of format 8 or comments.json of
+    comments of format 1 or 2, and that record."""
 
     ref: str
     tip: str
@@ -1952,9 +1953,9 @@ class Older:
 
 
 def older_in(where: Path) -> list[Older]:
-    """Step 2 of rule 361, reading alone: every review ref, of either family, whose record is in format 8, and every
-    comments ref whose comments.json is in format 1; a ref in any other format, or with no record to read, stays as
-    it is."""
+    """Step 2 of rule 361, reading alone: every review ref, of either family, whose record is in format 8, and, rule
+    600, every comments ref whose comments.json is in format 1 or 2; a ref in any other format, or with no record to
+    read, stays as it is."""
     reviews, comments = git.refs(where, *store.REVIEW_PREFIXES), git.refs(where, issues.COMMENTS)
     wanted = [(ref, tip, "review.json") for ref, tip in reviews.items()] + [(ref, tip, "comments.json") for ref, tip in comments.items()]
     found = git.read_blobs(where, [f"{tip}:{path}" for _, tip, path in wanted])
@@ -1964,7 +1965,7 @@ def older_in(where: Path) -> list[Older]:
         if record is None:
             continue
         reviewed = path == "review.json" and issues.stated_format(record) == EIGHT
-        if reviewed or (path == "comments.json" and type(record.get("format")) is int and record["format"] == COMMENTS_BEFORE):
+        if reviewed or (path == "comments.json" and type(record.get("format")) is int and record["format"] in COMMENTS_BEFORE):
             older.append(Older(ref, tip, path, record))
     return older
 
@@ -2039,7 +2040,7 @@ def to_9(record: dict, span: review.Span) -> dict:
 
 def raised(where: Path, older: Older, dates: tuple[str, str]) -> tuple[str, dict]:
     """Step 3 of rule 361, objects alone: the commit migrate by coduck on the ref's tip, for neither side, which
-    changes its record alone, review.json in format 9 or comments.json in format 2, and is a function of the state
+    changes its record alone, review.json in format 9 or comments.json in format 3, and is a function of the state
     repository alone, so that two copies of one state that migrate make the same commit: coduck its author and its
     committer, both its dates its parent's, its action id made of its parent's id, no Coduck trailer, and for a review
     the Head and Merge-Base trailers of the span its record now holds. Answers the commit and the record it holds."""
@@ -2182,8 +2183,9 @@ def pinned(where: Path, lines: list[str]) -> Report:
 
 
 def in_store(lines: list[str]) -> Report:
-    """Rule 361: the step to format 9 inside the state repository, with every server of it stopped. Plans by reading
-    alone the reviews of format 8 and the comments refs of format 1, and with none says so and rewrites none. Where a
+    """Rules 361 and 600: the step to format 9 inside the state repository, with every server of it stopped. Plans by
+    reading alone the reviews of format 8 and the comments refs of formats 1 and 2, which it brings to format 3, a
+    log of a thread staying as it is, and with none says so and rewrites none. Where a
     remote is set, fetches it and refuses, writing nothing more, while the remote holds one of those refs at another
     commit, and else sets the copy of each ref the remote holds to it. Builds the commit of each ref, objects alone,
     puts the clone of each record into the registry, writes the

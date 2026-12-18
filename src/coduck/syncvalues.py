@@ -20,19 +20,31 @@ status name had when the list was first read (rule 640).
 
 `merge` compares each side with its own half of the sync base (rule 652). What one side changed reaches the other
 (rule 643), what both changed to different values is a conflict (rule 644), what neither changed writes nothing
-(rule 645), and what both changed to the same value writes nothing and moves the base (rule 648). A conflict and a
-merged text that waits are written nowhere until the user's choice settles them (rule 646). Labels and assignees
-merge as sets (rule 649), a text by lines (rule 650), each value in its form (rule 651), and a pair with no base is
-equal where its two values mean the same and a conflict otherwise (rule 653). A merge reads the values of its own
-sync attribute alone, so a sync run merges exactly the sync attributes its sync config holds (rule 647)."""
+(rule 645), and what both changed to the same value writes nothing and moves the base (rule 648). What one side
+changed while the other holds a value with no counterpart is written nowhere and stays a change: its half of the
+base stays, and the half of the other side alone takes the value with no counterpart (rules 638 and 644). A conflict
+and a merged text that waits are written nowhere until the user's choice settles them (rule 646). Labels and
+assignees merge as sets (rule 649), a text by lines (rule 650), each value in its form (rule 651), and a pair with no
+base is equal where its two values mean the same and a conflict otherwise (rule 653). A merge reads the values of its
+own sync attribute alone, so a sync run merges exactly the sync attributes its sync config holds (rule 647).
+
+GitHub knows a label and a login without regard to the case of their letters, so the names of labels and the logins
+of assignees are compared that way, by `syncconfig.folded` alone, and every other value as it is written, a
+milestone and a state among them (rules 810 and 811). A local label and a label on GitHub that differ in case alone
+are the same label: a map counts them as the same, a row holds for every spelling of the values it names, the merge
+writes nothing for that difference, each side keeps its own spelling, which the half of its side of the base takes,
+and what one side removes is removed on the other in the spelling it has there. Two local labels that differ in
+case alone are one label for GitHub, which is written there once, in the spelling that sorts first. `as_sent` says
+whether what GitHub answered to a write is the value that was sent (rule 812)."""
 
 from __future__ import annotations
 
 import hashlib
+import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
-from coduck.syncconfig import Row
+from coduck.syncconfig import Row, folded
 
 # The states of an issue in CoDuck, as issues.ISSUE_STATES holds them, which a pure module cannot import.
 STATES = ("inbox", "proposed", "todo", "in progress", "paused", "complete", "cancelled")
@@ -49,19 +61,32 @@ BUILT_IN = (
 # The state of an issue on GitHub in a repository without issue statuses: open, or closed with its reason.
 PLAIN = ("open", "closed:completed", "closed:not_planned", "closed:duplicate")
 OPEN, COMPLETED, NOT_PLANNED, DUPLICATE = PLAIN
-# Rule 639: the word of PLAIN that an issue status stands for by its name; every other name stands for open.
-CLOSED = {"Done": COMPLETED, "Not planned": NOT_PLANNED, "Duplicate": NOT_PLANNED}
+# Rule 639: the words of PLAIN that an issue status stands for by its name, the first being the one written; every
+# other name stands for open.
+CLOSED = {"Done": (COMPLETED,), "Not planned": (NOT_PLANNED, DUPLICATE), "Duplicate": (NOT_PLANNED, DUPLICATE)}
 # The sync attributes whose value is a set.
 SETS = ("labels", "assignees")
 BLANKS = " \t"
+BLANK_RUN = re.compile(f"[{BLANKS}]+")
 # What a value is written as on the other side where it has no counterpart there.
 ABSENT = object()
 
 
+def beside(attribute: str, values: Iterable[str], others: Iterable[str]) -> set[str]:
+    """Rules 810 and 811: the labels or assignees that the others hold in no case."""
+    held = {folded(attribute, other) for other in others}
+    return {value for value in values if folded(attribute, value) not in held}
+
+
+def once(attribute: str, values: Iterable[str]) -> set[str]:
+    """Rules 810 and 811: each label or assignee once without regard to case, in the spelling that sorts first."""
+    return set({folded(attribute, value): value for value in sorted(values, reverse=True)}.values())
+
+
 @dataclass(frozen=True)
 class Status:
-    """An issue status of a repository on GitHub: its node id in GraphQL, its id in REST, its name and the key of
-    its category."""
+    """An issue status of a repository on GitHub: its node id in GraphQL, its id in REST, None where it is not
+    known, as for every one that GitHub's GraphQL API lists, its name and the key of its category."""
 
     id: str
     number: int | None
@@ -72,12 +97,17 @@ class Status:
 @dataclass(frozen=True)
 class ValueMap:
     """The attribute value mapping of one sync attribute as a sync run uses it: its rows, and whether a value that
-    no row names maps to itself. A value stands in one row at most on each side, and a row with values on one side
-    alone names no counterpart for them. For `state` the values on GitHub are ids of issue statuses or words of
-    `PLAIN`: where the repository has issue statuses, the rows of the ids come first, and after them rows of the
-    words of `PLAIN`, by which an issue with no issue status means the same as a local state. Several rows hold one
-    word of `PLAIN`, so `reads` says which local value each word is written as locally, in rows of that one local
-    value, which then means the same as the word too."""
+    no row names maps to itself. Of the rows of a sync config and the built-in rows, a value stands in one row at
+    most on each side, and a row with values on one side alone names no counterpart for them. For `state` the values
+    on GitHub are ids of issue statuses or words of `PLAIN`. Where the repository has issue statuses, each of those
+    rows stands twice: with the ids of its issue statuses, and after all the rows of ids with the words of `PLAIN`
+    that its issue statuses stand for, by which an issue with no issue status means the same as a local state. So
+    `github_of` finds a local state in its row of ids first, and never writes it as a word of `PLAIN` there. Several
+    rows hold one word of `PLAIN`, so `reads` says which local value each word is written as locally, in rows of
+    that one local value, which then means the same as the word too. `reads` is read for that alone, and a map made
+    without it answers by its rows. Rules 810 and 811: the map of `labels` and that of `assignees` compare a value
+    with those of a row, and two values with each other, without regard to case, and answer a value that no row
+    names in the spelling it was given in."""
 
     attribute: str
     rows: tuple[Row, ...]
@@ -88,7 +118,7 @@ class ValueMap:
         """Rule 652: the value that a local value is written as on GitHub, the first value on GitHub of its row, or
         the value itself where no row names it and the map has that default; None where it has no counterpart."""
         for row in self.rows:
-            if local in row.local:
+            if self.holds(row.local, local):
                 return row.github[0] if row.github else None
         return None if self.named(local) else local
 
@@ -96,29 +126,37 @@ class ValueMap:
         """Rule 652: the value that a value on GitHub is written as locally, the first local value of its row, or
         the value itself where no row names it and the map has that default; None where it has no counterpart."""
         for row in (*self.reads, *self.rows):
-            if github in row.github:
+            if self.holds(row.github, github):
                 return row.local[0] if row.local else None
         return None if self.named(github) else github
 
     def same(self, local: str, github: str) -> bool:
         """Rule 636: whether a local value and a value on GitHub mean the same: a row holds both, or no row names
-        either and the two are one string of a map with that default."""
-        return any(local in row.local and github in row.github for row in (*self.rows, *self.reads)) or (local == github and not self.named(local))
+        either and the two are one string of a map with that default, a label and an assignee without regard to
+        case (rules 810 and 811)."""
+        if any(self.holds(row.local, local) and self.holds(row.github, github) for row in (*self.rows, *self.reads)):
+            return True
+        return folded(self.attribute, local) == folded(self.attribute, github) and not self.named(local)
 
     def named(self, value: str) -> bool:
         """Rule 641: whether a value does not map to itself: the map has no such default, or a row names the value
         on either side, since the default counts as a built-in row for each value, which a row takes the value out
         of."""
-        return not self.identity or any(value in row.local or value in row.github for row in self.rows)
+        return not self.identity or any(self.holds(row.local, value) or self.holds(row.github, value) for row in self.rows)
+
+    def holds(self, values: Sequence[str], value: str) -> bool:
+        """Whether one side of a row names a value, a label and an assignee without regard to case (rules 810 and
+        811)."""
+        return folded(self.attribute, value) in {folded(self.attribute, one) for one in values}
 
 
-def taken_over(rows: Sequence[Row], built_in: Sequence[Row]) -> tuple[Row, ...]:
+def taken_over(attribute: str, rows: Sequence[Row], built_in: Sequence[Row]) -> tuple[Row, ...]:
     """Rule 637: the rows of a sync config before the built-in rows, each built-in row without the values that a row
-    of the sync config names on that side. A built-in row left with values on one side alone names no counterpart for
-    them, and one left with none is gone."""
-    local = {value for row in rows for value in row.local}
-    github = {value for row in rows for value in row.github}
-    rest = (Row(tuple(value for value in row.local if value not in local), tuple(value for value in row.github if value not in github)) for row in built_in)
+    of the sync config names on that side, an assignee in any case (rule 811). A built-in row left with values on
+    one side alone names no counterpart for them, and one left with none is gone."""
+    local = {folded(attribute, value) for row in rows for value in row.local}
+    github = {folded(attribute, value) for row in rows for value in row.github}
+    rest = (Row(tuple(value for value in row.local if folded(attribute, value) not in local), tuple(value for value in row.github if folded(attribute, value) not in github)) for row in built_in)
     return (*rows, *(row for row in rest if row.local or row.github))
 
 
@@ -126,8 +164,7 @@ def plain_of(names: Sequence[str]) -> tuple[str, ...]:
     """Rule 639: the words of `PLAIN` that the issue statuses of one row stand for by their names, the first being
     the one written: Done is closed as completed, Not planned and Duplicate are closed as not planned, which an
     issue closed as a duplicate means too, and every other name is open."""
-    words = (CLOSED.get(name, OPEN) for name in names)
-    return tuple(dict.fromkeys(word for found in words for word in ((NOT_PLANNED, DUPLICATE) if found == NOT_PLANNED else (found,))))
+    return tuple(dict.fromkeys(word for name in names for word in CLOSED.get(name, (OPEN,))))
 
 
 def read_as(rows: Sequence[Row], status: str, state: str) -> str:
@@ -143,15 +180,16 @@ def value_map(attribute: str, rows: Sequence[Row], *, statuses: Sequence[Status]
     and the built-in table. Rule 640: `statuses` is the list of the twin's repository, and `registered` the id each
     status name was bound to when that list was first read; a name that was not bound, and one whose id the list
     holds no more, has no counterpart, and where nothing was bound, None, a name goes by the list as it is. Rule
-    639: where the repository has no issue statuses, `statuses` None, a state is written as a word of `PLAIN`; and
-    read back, open is `inbox`, closed as completed the first local value of the row of Done, else `complete`, and
-    closed as not planned or as a duplicate the first local value of the row of Not planned, else `cancelled`."""
+    639: where the repository has no issue statuses, `statuses` None or a list that holds none, a state is written
+    as a word of `PLAIN`; and read back, open is `inbox`, closed as completed the first local value of the row of
+    Done, else `complete`, and closed as not planned or as a duplicate the first local value of the row of Not
+    planned, else `cancelled`."""
     if attribute != "state":
-        return ValueMap(attribute, taken_over(rows, () if attribute != "assignees" or me is None else (Row(me[:1], me[1:]),)), True)
-    named = taken_over(rows, BUILT_IN)
+        return ValueMap(attribute, taken_over(attribute, rows, () if attribute != "assignees" or me is None else (Row(me[:1], me[1:]),)), True)
+    named = taken_over(attribute, rows, BUILT_IN)
     plain = tuple(Row(row.local, plain_of(row.github)) for row in named)
     reads = (Row(("inbox",), (OPEN,)), Row((read_as(named, "Done", "complete"),), (COMPLETED,)), Row((read_as(named, "Not planned", "cancelled"),), (NOT_PLANNED, DUPLICATE)))
-    if statuses is None:
+    if not statuses:
         return ValueMap(attribute, plain, False, reads)
     held = {status.id for status in statuses}
     bound = {status.name: status.id for status in statuses} if registered is None else registered
@@ -180,7 +218,7 @@ def form(attribute: str, value: object) -> object:
     if attribute == "text":
         return text_form(value)
     if attribute == "title":
-        return " ".join(("" if value is None else str(value)).split())
+        return " ".join(word for word in BLANK_RUN.split("" if value is None else str(value)) if word)
     if attribute in SETS:
         return set_form(value)
     if attribute == "milestone":
@@ -199,9 +237,21 @@ def described(attribute: str, value: object) -> object:
     return sorted(set_form(value)) if attribute in SETS else form(attribute, value)
 
 
+def as_sent(attribute: str, sent: object, answer: object) -> bool:
+    """Rule 812: whether what GitHub answered to a write of a sync attribute is the value that was sent, each in
+    its form. Labels and assignees are the same where the two hold the same names without regard to case, since
+    GitHub attaches the label of the repository whose name differs from the one sent in case alone and names a
+    login in its own spelling; every other value is compared as it is written. A sync run calls this where it
+    compares an answer of GitHub with what it sent, and fails the step where it says no."""
+    if attribute in SETS:
+        return {folded(attribute, name) for name in set_form(sent)} == {folded(attribute, name) for name in set_form(answer)}
+    return form(attribute, sent) == form(attribute, answer)
+
+
 @dataclass(frozen=True)
 class Base:
-    """The sync base of one sync attribute of a pair: the value each side held when the two were last equal."""
+    """The sync base of one sync attribute of a pair: the value each side held when the two were last equal, and
+    for a side that has come to hold a value with no counterpart since, that value, which was named then."""
 
     local: object
     github: object
@@ -218,15 +268,20 @@ class Taken:
 
 @dataclass(frozen=True)
 class Merged:
-    """The merge of one sync attribute of one pair. The outcome says what happens: `equal`, nothing differs; `push`,
-    `github` is written to GitHub; `pull`, `local` is written locally; `merged`, both are written, as a text merged
-    by lines and a set that each side changed; `both`, the two sides changed to values that mean the same; `moved`,
-    one side changed and nothing is written, since the other holds a value that means the same or a value has no
-    counterpart; `conflict` and `waits`, the open items, which write nothing. A side the outcome does not write has
-    None, and a milestone taken away is a None that the outcome writes. `base` is the sync base once the writes read
-    back as sent, None to keep the one there is. `merged_text` is the merge by lines of a text, with the marks of its
-    conflicts where `clashes` holds, or the text the user made of the two, and `unmapped` the values with no
-    counterpart that this merge took into the base, local ones first, which are reported."""
+    """The merge of one sync attribute of one pair. The outcome says which sides are written and what the base
+    does. `push`: `github` is written to GitHub. `pull`: `local` is written locally. `merged`: both are written, as
+    for a set that each side changed and a text made of the two. `both` and `moved`: nothing is written and the base
+    moves, both its halves or one, since the two sides hold values that mean the same or a side came to hold a value
+    with no counterpart. `equal`: nothing is written and the base stays, since nothing differs or what a side changed
+    waits behind a value with no counterpart on the other. A pair that had no base gets one with `equal`, where its
+    values mean the same, and with `moved`, where a value with no counterpart keeps them apart. `conflict` and
+    `waits`: the open items, which write nothing and keep the base. A side the outcome does not write has None, and
+    a milestone taken away is a None that the outcome writes. `base` is the sync base once the writes read back as
+    sent, None to keep the one there is; each half is the value of its side, but the half of a side whose change
+    waits, which stays. `merged_text` is the merge by lines of a text and nothing else, with the marks of its
+    conflicts where `clashes` holds: a text was merged by lines and written exactly where an outcome that writes has
+    it. `unmapped` holds the values with no counterpart that this merge took into the base, local ones first, which
+    are reported."""
 
     outcome: str
     github: object | None
@@ -258,21 +313,35 @@ def across(vmap: ValueMap | None, value: object, to_github: bool) -> object:
     return ABSENT if found is None else found
 
 
+def unwritten(was: tuple[object, object] | None, halves: tuple[object, object], unmapped: tuple[str, ...] = ()) -> Merged:
+    """A merge that writes nothing, named by the halves of the base that move: `both`, `moved` for one, and `equal`
+    for none, which keeps the base. A pair with no base gets these halves as its base: with `equal`, or with `moved`
+    where they hold a value with no counterpart."""
+    if was is None:
+        return Merged("moved" if unmapped else "equal", None, None, Base(*halves), unmapped=unmapped)
+    moves = sum(half != before for half, before in zip(halves, was, strict=True))
+    return Merged(("equal", "moved", "both")[moves], None, None, Base(*halves) if moves else None, unmapped=unmapped)
+
+
 def merged_value(local: object, github: object, was: tuple[object, object] | None, vmap: ValueMap | None, taken: Taken | None) -> Merged:
     """The merge of a sync attribute with one value. Rule 652: each side is compared with its own half of the base,
     and a write takes the first value of its row. Two values that mean the same write nothing, whichever side
-    changed (rules 636 and 648). Rule 638: while either value has no counterpart nothing is written over it, and the
-    base takes both as they are. Rule 653: without a base two values that do not mean the same are a conflict, as
-    two that both sides changed are (rule 644), which the side the user took settles (rule 646)."""
+    changed (rules 636 and 648). Rule 638: while either value has no counterpart nothing is written over it; the
+    half of its side takes it, which names it once, and the half of the other side stays, so that what that side
+    changed meanwhile was written nowhere and stays a change (rule 643), a conflict with what comes after the value
+    with no counterpart unless the two mean the same (rule 644). A pair with no base has no half to keep, and its
+    base takes both values. Rule 653: without a base two values that do not mean the same are a conflict, as two
+    that both sides changed are, which the side the user took settles (rule 646)."""
     changed = (True, True) if was is None else (local != was[0], github != was[1])
     if not any(changed):
         return Merged("equal", None, None, None)
     if means_same(vmap, local, github):
-        return Merged("equal" if was is None else "both" if all(changed) else "moved", None, None, Base(local, github))
+        return unwritten(was, (local, github))
     there, here = across(vmap, local, True), across(vmap, github, False)
     if there is ABSENT or here is ABSENT:
         lost = tuple(str(value) for value, written, new in ((local, there, changed[0]), (github, here, changed[1])) if written is ABSENT and new)
-        return Merged("moved", None, None, Base(local, github), unmapped=lost)
+        kept = (local, github) if was is None else was
+        return unwritten(was, (local if there is ABSENT else kept[0], github if here is ABSENT else kept[1]), lost)
     side = taken.side if taken is not None and all(changed) else None
     if changed == (True, False) or side == "local":
         return Merged("push", there, None, Base(local, there))
@@ -281,13 +350,18 @@ def merged_value(local: object, github: object, was: tuple[object, object] | Non
     return Merged("conflict", None, None, None)
 
 
-def merged_set(local: frozenset[str], github: frozenset[str], was: tuple[frozenset[str], frozenset[str]] | None, vmap: ValueMap | None, taken: Taken | None) -> Merged:
+def merged_set(local: frozenset[str], github: frozenset[str], was: tuple[frozenset[str], frozenset[str]] | None, vmap: ValueMap, taken: Taken | None) -> Merged:
     """The merge of labels or assignees, one value at a time. Rule 649: with a base, what either side added is added
     to the other, as the first value of its row (rule 652), and what either side removed is removed there, unless
     another value of the side that removed means the same; an addition comes before a removal, and nothing
     conflicts. Rule 638: a value with no counterpart stays on its own side alone and is named once, when the base
     takes it. Rule 653: without a base the two sets are equal where each value that has a counterpart means the same
-    as a value of the other side, and a conflict otherwise, which the side the user took settles (rule 646)."""
+    as a value of the other side, and a conflict otherwise, which the side the user took settles (rule 646). Rules
+    810 and 811: a side added a name where its half of the base holds that name in no case, and removed one where
+    it holds the name in no case itself, so a name spelled anew is no change, and what is removed on the other
+    side is the spelling that side holds; names that differ in case alone are written to GitHub once, since they
+    are one name there, while the local side holds each spelling it is given."""
+    attribute = vmap.attribute
 
     def on_github(value: str) -> bool:
         return any(means_same(vmap, value, other) for other in github)
@@ -300,9 +374,9 @@ def merged_set(local: frozenset[str], github: frozenset[str], was: tuple[frozens
         lost = ({value for value in alone[0] if across(vmap, value, True) is ABSENT}, {value for value in alone[1] if across(vmap, value, False) is ABSENT})
         unmapped = (*sorted(lost[0]), *sorted(lost[1]))
         if alone == lost:
-            return Merged("moved" if unmapped else "equal", None, None, Base(local, github), unmapped=unmapped)
+            return unwritten(None, (local, github), unmapped)
         if taken is not None and taken.side == "local":
-            new = frozenset((github - alone[1]) | lost[1] | {str(across(vmap, value, True)) for value in alone[0] - lost[0]})
+            new = frozenset((github - alone[1]) | lost[1] | once(attribute, (str(across(vmap, value, True)) for value in alone[0] - lost[0])))
             return Merged("push", new, None, Base(local, new), unmapped=unmapped)
         if taken is not None and taken.side == "github":
             new = frozenset((local - alone[0]) | lost[0] | {str(across(vmap, value, False)) for value in alone[1] - lost[1]})
@@ -310,22 +384,23 @@ def merged_set(local: frozenset[str], github: frozenset[str], was: tuple[frozens
         return Merged("conflict", None, None, None)
     if (local, github) == was:
         return Merged("equal", None, None, None)
-    added = {value: across(vmap, value, True) for value in local - was[0] if not on_github(value)}
-    arrived = {value: across(vmap, value, False) for value in github - was[1] if not on_local(value)}
-    gone_there = {other for value in was[0] - local for other in github & was[1] if means_same(vmap, value, other) and not on_local(other)}
-    gone_here = {other for value in was[1] - github for other in local & was[0] if means_same(vmap, other, value) and not on_github(other)}
-    new_github = frozenset(github - gone_there | {str(there) for there in added.values() if there is not ABSENT})
+    added = {value: across(vmap, value, True) for value in beside(attribute, local, was[0]) if not on_github(value)}
+    arrived = {value: across(vmap, value, False) for value in beside(attribute, github, was[1]) if not on_local(value)}
+    gone_there = {other for value in beside(attribute, was[0], local) for other in github - beside(attribute, github, was[1]) if means_same(vmap, value, other) and not on_local(other)}
+    gone_here = {other for value in beside(attribute, was[1], github) for other in local - beside(attribute, local, was[0]) if means_same(vmap, other, value) and not on_github(other)}
+    new_github = frozenset(github - gone_there | once(attribute, (str(there) for there in added.values() if there is not ABSENT)))
     new_local = frozenset(local - gone_here | {str(here) for here in arrived.values() if here is not ABSENT})
     unmapped = (*sorted(value for value, there in added.items() if there is ABSENT), *sorted(value for value, here in arrived.items() if here is ABSENT))
     to_github, to_local = (None if new_github == github else new_github), (None if new_local == local else new_local)
-    nothing = "both" if local != was[0] and github != was[1] else "moved"
-    outcome = "merged" if to_github is not None and to_local is not None else "push" if to_github is not None else "pull" if to_local is not None else nothing
+    if to_github is None and to_local is None:
+        return unwritten(was, (local, github), unmapped)
+    outcome = "merged" if to_github is not None and to_local is not None else "push" if to_local is None else "pull"
     return Merged(outcome, to_github, to_local, Base(new_local, new_github), unmapped=unmapped)
 
 
 def written_text(text: str, local: str, github: str, lines: str | None) -> Merged:
-    """A text written to each side that holds another, which is then the base of both; `lines` is the merge by lines
-    or the text the user made, where the text written is one of them."""
+    """A text written to each side that holds another, which is then the base of both; `lines` is the merge by
+    lines, where the text written is that merge."""
     to_github, to_local = (None if text == github else text), (None if text == local else text)
     outcome = "merged" if to_github is not None and to_local is not None else "pull" if to_github is None else "push"
     return Merged(outcome, to_github, to_local, Base(text, text), merged_text=lines)
@@ -342,7 +417,7 @@ def merged_text(local: str, github: str, was: tuple[str, str] | None, confirm: b
     if not any(changed):
         return Merged("equal", None, None, None)
     if local == github:
-        return Merged("equal" if was is None else "both" if all(changed) else "moved", None, None, Base(local, github))
+        return unwritten(was, (local, github))
     if not all(changed):
         return written_text(local if changed[0] else github, local, github, None)
     lines, clashes = None, False
@@ -357,19 +432,20 @@ def merged_text(local: str, github: str, was: tuple[str, str] | None, confirm: b
     if side == "merged" and lines is not None and not clashes:
         return written_text(lines, local, github, lines)
     if taken is not None and side == "file" and taken.text is not None:
-        made = text_form(taken.text)
-        return written_text(made, local, github, None if made in (local, github) else made)
+        return written_text(text_form(taken.text), local, github, None)
     return Merged("conflict" if lines is None or clashes else "waits", None, None, None, merged_text=lines, clashes=clashes)
 
 
 def merge(attribute: str, local: object, github: object, base: Base | None, vmap: ValueMap | None, *, confirm: bool, merger: Merger, taken: Taken | None = None) -> Merged:
     """The merge of one sync attribute of one pair, rules 643 to 653: of the local value, the value on GitHub and
     the sync base, None for a pair that has none, each read in its form, what to write to each side and what the
-    base becomes. `vmap` is the attribute value mapping, None for a sync attribute that has none. `confirm` makes a
-    text that merged by lines wait, `merger` merges a text by lines, and `taken` is what the user chose for this
-    sync attribute of this pair, which is read only where the merge would leave an open item."""
+    base becomes. `vmap` is the attribute value mapping, None for a sync attribute that has none; labels and
+    assignees given none are merged by the map of no rows, so that their names are compared without regard to case
+    all the same (rules 810 and 811). `confirm` makes a text that merged by lines wait, `merger` merges a text by
+    lines, and `taken` is what the user chose for this sync attribute of this pair, which is read only where the
+    merge would leave an open item."""
     if attribute == "text":
         return merged_text(text_form(local), text_form(github), None if base is None else (text_form(base.local), text_form(base.github)), confirm, merger, taken)
     if attribute in SETS:
-        return merged_set(set_form(local), set_form(github), None if base is None else (set_form(base.local), set_form(base.github)), vmap, taken)
+        return merged_set(set_form(local), set_form(github), None if base is None else (set_form(base.local), set_form(base.github)), vmap or ValueMap(attribute, (), True), taken)
     return merged_value(form(attribute, local), form(attribute, github), None if base is None else (form(attribute, base.local), form(attribute, base.github)), vmap, taken)

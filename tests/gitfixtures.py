@@ -1186,11 +1186,26 @@ def moved_before(store: Path, name: str, old: str | None, record: Callable[[dict
     return old
 
 
+def messages_without_ids(events: list[dict], described: Mapping[str, str]) -> list[dict]:
+    """A thread's log of comments as the formats before 3 hold it: no message with an id."""
+    return [{key: value for key, value in event.items() if not (key == "id" and event["type"] == "message")} for event in events]
+
+
 def comments_as_format_1(store: Path, ref: str) -> str:
     """The comments ref as 1.4.1 kept it: every commit's comments.json in format 1 and its message as before format 9
-    (message_before_9), each thread's log as it was. Answers the new tip."""
+    (message_before_9), each thread's log as it was but for the ids of its messages, which format 3 brought. Answers
+    the new tip."""
     tip = commit_of(store, ref)
-    made = remade(store, ref, lambda record: record | {"format": 1}, lambda events, described: events, message_before_9, "comments.json")
+    made = remade(store, ref, lambda record: record | {"format": 1}, messages_without_ids, message_before_9, "comments.json")
+    update_ref(store, ref, made, tip)
+    return made
+
+
+def comments_as_format_2(store: Path, ref: str) -> str:
+    """The comments ref as 1.7.2 kept it: every commit's comments.json in format 2 and each thread's log without the
+    ids of its messages, which format 3 brought; every commit's message as it was. Answers the new tip."""
+    tip = commit_of(store, ref)
+    made = remade(store, ref, lambda record: record | {"format": 2}, messages_without_ids, lambda text: text, "comments.json")
     update_ref(store, ref, made, tip)
     return made
 
