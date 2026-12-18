@@ -342,16 +342,19 @@ def sided(value: str | list[str]) -> tuple[str, ...]:
 
 
 def once_on_each_side(found: Mapping[str, tuple[Row, ...]]) -> None:
-    """Rule 621: within one attribute value mapping, a value stands in one row only, on each side."""
+    """Rule 621: within one attribute value mapping, a value stands in one row only, on each side. Rules 810 and
+    811: a label and an assignee that two rows name in two cases are one value in two rows, and the refusal names
+    the other spelling."""
     for attribute, mapping in found.items():
         for where in ("local", "github"):
-            seen: dict[str, int] = {}
+            seen: dict[str, tuple[int, str]] = {}
             for number, row in enumerate(mapping, start=1):
                 for value in getattr(row, where):
-                    if value in seen:
+                    if (held := seen.get(folded(attribute, value))) is not None:
                         key = f"sync.value_mappings.{attribute}.{number}.{where}"
-                        raise Invalid(f"{key}: {shown(value)} stands in row {seen[value]} as well, and a value stands in one row only on each side", key)
-                seen.update(dict.fromkeys(getattr(row, where), number))
+                        other = "" if held[1] == value else f", as {shown(held[1])}, which is the same value without regard to case"
+                        raise Invalid(f"{key}: {shown(value)} stands in row {held[0]} as well{other}, and a value stands in one row only on each side", key)
+                seen.update({folded(attribute, value): (number, value) for value in getattr(row, where)})
 
 
 def states_of_coduck(mapping: tuple[Row, ...]) -> None:
@@ -495,14 +498,14 @@ def counterpart(mapping: tuple[Row, ...], attribute: str, where: str, value: str
     config, None where the value has no counterpart: the first value of the other side of the row that names it;
     else, for state, the first value that the rows have left on the other side of the built-in row that names it;
     else the value itself, unless a row names that string on the other side, since the default counts as a built-in
-    row for each value."""
+    row for each value. Rules 810 and 811: a row names a label and an assignee in any case."""
     other = "github" if where == "local" else "local"
     for row in mapping:
-        if value in getattr(row, where):
+        if folded(attribute, value) in {folded(attribute, name) for name in getattr(row, where)}:
             return getattr(row, other)[0]
-    taken = {name for row in mapping for name in getattr(row, other)}
+    taken = {folded(attribute, name) for row in mapping for name in getattr(row, other)}
     if attribute != "state":
-        return None if value in taken else value
+        return None if folded(attribute, value) in taken else value
     for row in STATE_ROWS:
         if value in getattr(row, where):
             return next((name for name in getattr(row, other) if name not in taken), None)
@@ -513,17 +516,19 @@ def clash(new: Config, other: Config) -> str | None:
     """Rule 626: the words of the first value that two sync configs of one local issue store map differently, None
     where they map every value alike. For each sync attribute that can have an attribute value mapping, in their
     order, it compares every local value and then every value of GitHub that a row of either names, and for state
-    the built-in table names, each side in sorted order, by what a sync run writes to the other side for it. The
-    login that the reviewer's name stands for in CoDuck, username or the login that gh runs as, is no row and is not
-    compared here, since gh's login is known to the caller alone."""
+    the built-in table names, each side in sorted order, by what a sync run writes to the other side for it. Rules
+    810 and 811: a label and an assignee are one value in every case, and the two sync configs map one alike where
+    what they write for it differs in case alone, which a sync run writes nowhere. The login that the reviewer's
+    name stands for in CoDuck, username or the login that gh runs as, is no row and is not compared here, since
+    gh's login is known to the caller alone."""
     for attribute in MAPPED:
         both = (new.rows.get(attribute, ()), other.rows.get(attribute, ()))
         for where, written in (("local", "the local value {} maps to {} on GitHub"), ("github", "the value {} on GitHub maps to {} locally")):
             built_in = STATE_ROWS if attribute == "state" else ()
             for value in sorted({name for mapping in (*both, built_in) for row in mapping for name in getattr(row, where)}):
-                ours, theirs = (counterpart(mapping, attribute, where, value) for mapping in both)
-                if ours != theirs:
-                    mapped = ["no value" if found is None else shown(found) for found in (ours, theirs)]
+                found = [counterpart(mapping, attribute, where, value) for mapping in both]
+                if len({None if one is None else folded(attribute, one) for one in found}) > 1:
+                    mapped = ["no value" if one is None else shown(one) for one in found]
                     return f"{attribute}: {written.format(shown(value), mapped[0])}, and to {mapped[1]} in the other sync config"
     return None
 

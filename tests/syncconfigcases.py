@@ -8,7 +8,9 @@ texts that are no TOML, each with the line its refusal names. `BEYOND` are the s
 that the checks beyond it judge, rules 621 to 625 and where a path starts, each with the sync attributes this version
 is taken to build.
 `MEANINGS` give what a sync config reads as, `CLASHES` two sync configs of one local issue store with the words of
-the first value they map differently, rule 626, and `PATHS` patterns with the paths they select.
+the first value they map differently, rule 626, and `PATHS` patterns with the paths they select. In `BEYOND` and in
+`CLASHES` a label and an assignee are one value in every case, rules 810 and 811, and a milestone and a state are
+not.
 
 A key is the path of a value in the TOML, as product.github.repo, with a row of a mapping and a value of a list by
 its number from 1; the empty key is the sync config as a whole. The names of accounts, repositories, products and
@@ -35,6 +37,7 @@ NO_FORMAT = "format must be 1, the one format this version reads"
 NO_FIELD = "must be a sync attribute, one of title, text, state, labels, assignees, milestone, projects and comments"
 NOT_YET = "this version of CoDuck does not sync"
 ONE_ROW = "and a value stands in one row only on each side"
+SAME_VALUE = "which is the same value without regard to case"
 NO_STATE = "is no state of an issue in CoDuck, whose states are inbox, proposed, todo, paused, in progress, complete and cancelled"
 NO_ROOT = "must start with / or with ~/, so that it names one folder wherever a command runs"
 NO_NUMBER = "must hold {number}, the number of the issue on GitHub, since without it two issues can get one path"
@@ -458,6 +461,36 @@ BEYOND = (
     Beyond("one word on both sides of a row", PRODUCT + '\n[[sync.value_mappings.labels]]\nlocal = "bug"\ngithub = "bug"\n'),
     Beyond("one word on the two sides of two rows", PRODUCT + '\n[[sync.value_mappings.labels]]\nlocal = "bug"\ngithub = "defect"\n\n[[sync.value_mappings.labels]]\nlocal = "defect"\ngithub = "flaw"\n'),
     Beyond("one word in the rows of two sync attributes", PRODUCT + '\n[[sync.value_mappings.labels]]\nlocal = "ada"\ngithub = "defect"\n\n[[sync.value_mappings.assignees]]\nlocal = "ada"\ngithub = "alovelace"\n'),
+    # Rule 621 with rules 810 and 811: a label and an assignee are one value in every case.
+    Beyond(
+        "a local label in two rows, in two cases",
+        PRODUCT + '\n[[sync.value_mappings.labels]]\nlocal = "bug"\ngithub = "defect"\n\n[[sync.value_mappings.labels]]\nlocal = "Bug"\ngithub = "flaw"\n',
+        "sync.value_mappings.labels.2.local",
+        f'sync.value_mappings.labels.2.local: "Bug" stands in row 1 as well, as "bug", {SAME_VALUE}, {ONE_ROW}',
+    ),
+    Beyond(
+        "a label of GitHub in two rows, in two cases",
+        PRODUCT + '\n[[sync.value_mappings.labels]]\nlocal = "bug"\ngithub = ["defect", "Kind/Bug"]\n\n[[sync.value_mappings.labels]]\nlocal = "flaw"\ngithub = "kind/bug"\n',
+        "sync.value_mappings.labels.2.github",
+        f'sync.value_mappings.labels.2.github: "kind/bug" stands in row 1 as well, as "Kind/Bug", {SAME_VALUE}, {ONE_ROW}',
+    ),
+    Beyond(
+        "a local assignee in two rows, in two cases",
+        PRODUCT + '\n[[sync.value_mappings.assignees]]\nlocal = "Grace"\ngithub = "ghopper"\n\n[[sync.value_mappings.assignees]]\nlocal = ["hopper", "grace"]\ngithub = "grace-h"\n',
+        "sync.value_mappings.assignees.2.local",
+        f'sync.value_mappings.assignees.2.local: "grace" stands in row 1 as well, as "Grace", {SAME_VALUE}, {ONE_ROW}',
+    ),
+    Beyond(
+        "a login in two rows, in two cases",
+        PRODUCT + '\n[[sync.value_mappings.assignees]]\nlocal = "grace"\ngithub = "ghopper"\n\n[[sync.value_mappings.assignees]]\nlocal = "hopper"\ngithub = "GHopper"\n',
+        "sync.value_mappings.assignees.2.github",
+        f'sync.value_mappings.assignees.2.github: "GHopper" stands in row 1 as well, as "ghopper", {SAME_VALUE}, {ONE_ROW}',
+    ),
+    Beyond("a label in two cases on one side of one row, which names one value twice", PRODUCT + '\n[[sync.value_mappings.labels]]\nlocal = ["bug", "Bug"]\ngithub = "defect"\n'),
+    Beyond("a label in two cases on the two sides of a row", PRODUCT + '\n[[sync.value_mappings.labels]]\nlocal = "Bug"\ngithub = "bug"\n'),
+    Beyond("a milestone in two rows, in two cases, is two milestones", PRODUCT + '\n[[sync.value_mappings.milestone]]\nlocal = "next"\ngithub = "1.8.0"\n\n[[sync.value_mappings.milestone]]\nlocal = "Next"\ngithub = "2.0.0-RC"\n\n[[sync.value_mappings.milestone]]\nlocal = "later"\ngithub = "2.0.0-rc"\n'),
+    Beyond("an issue status in two rows, in two cases, is two issue statuses", PRODUCT + '\n[[sync.value_mappings.state]]\nlocal = "todo"\ngithub = "Blocked"\n\n[[sync.value_mappings.state]]\nlocal = "paused"\ngithub = "blocked"\n'),
+    Beyond("a state of files in two rows, in two cases, is two states", PRODUCT_FILES + '\n[[sync.value_mappings.state]]\nlocal = "doing"\ngithub = "In progress"\n\n[[sync.value_mappings.state]]\nlocal = "Doing"\ngithub = "In review"\n'),
     # Rule 622.
     Beyond("a state of a row that is none of CoDuck's, for CoDuck", PRODUCT + STATE_ROW, "sync.value_mappings.state.1.local", f'sync.value_mappings.state.1.local: "doing" {NO_STATE}'),
     Beyond(
@@ -843,6 +876,51 @@ CLASHES = (
         'milestone: the local value "next" maps to "1.8.0" on GitHub, and to "2.0.0" in the other sync config',
     ),
     Clash("fields and text_merge that differ, which is no clash", PRODUCT + '\n[sync]\nfields = ["title"]\ntext_merge = "confirm"\n', PRODUCT + '\n[sync]\nfields = ["text", "state"]\n', None),
+    # Rule 626 with rules 810 and 811: a label and a login are one value in every case.
+    Clash("label rows that differ in case alone map alike", PRODUCT + BUG_ROW, PRODUCT + '\n[[sync.value_mappings.labels]]\nlocal = "Bug"\ngithub = "Defect"\n', None),
+    Clash("a label row whose two sides differ in case alone says what no row says", PRODUCT + '\n[[sync.value_mappings.labels]]\nlocal = "Bug"\ngithub = "bug"\n', PRODUCT, None),
+    Clash(
+        "a label that the two map differently, each naming it in a case of its own",
+        PRODUCT + BUG_ROW,
+        PRODUCT + '\n[[sync.value_mappings.labels]]\nlocal = "Bug"\ngithub = "flaw"\n',
+        'labels: the local value "Bug" maps to "defect" on GitHub, and to "flaw" in the other sync config',
+    ),
+    Clash(
+        "a label of GitHub that the two map differently, each naming it in a case of its own",
+        PRODUCT + '\n[[sync.value_mappings.labels]]\nlocal = ["bug", "flaw"]\ngithub = "defect"\n',
+        PRODUCT + '\n[[sync.value_mappings.labels]]\nlocal = ["flaw", "bug"]\ngithub = "Defect"\n',
+        'labels: the value "Defect" on GitHub maps to "bug" locally, and to "flaw" in the other sync config',
+    ),
+    Clash(
+        "a label that a row takes over in another case, which leaves the local label of that name without a counterpart",
+        PRODUCT + '\n[[sync.value_mappings.labels]]\nlocal = "bug"\ngithub = "defect"\n\n[[sync.value_mappings.labels]]\nlocal = "Defect"\ngithub = "defect found"\n',
+        PRODUCT + '\n[[sync.value_mappings.labels]]\nlocal = "bug"\ngithub = "DEFECT"\n',
+        'labels: the local value "Defect" maps to "defect found" on GitHub, and to no value in the other sync config',
+    ),
+    Clash(
+        "assignee rows whose names and logins differ in case alone map alike",
+        PRODUCT + '\n[[sync.value_mappings.assignees]]\nlocal = "grace"\ngithub = "GHopper"\n',
+        PRODUCT + '\n[[sync.value_mappings.assignees]]\nlocal = "Grace"\ngithub = "ghopper"\n',
+        None,
+    ),
+    Clash(
+        "a login that the two map differently, each naming it in a case of its own",
+        PRODUCT + '\n[[sync.value_mappings.assignees]]\nlocal = ["grace", "hopper"]\ngithub = "ghopper"\n',
+        PRODUCT + '\n[[sync.value_mappings.assignees]]\nlocal = ["hopper", "grace"]\ngithub = "GHopper"\n',
+        'assignees: the value "GHopper" on GitHub maps to "grace" locally, and to "hopper" in the other sync config',
+    ),
+    Clash(
+        "milestone rows that differ in case alone name two milestones",
+        PRODUCT + '\n[[sync.value_mappings.milestone]]\nlocal = "next"\ngithub = "1.8.0"\n',
+        PRODUCT + '\n[[sync.value_mappings.milestone]]\nlocal = "Next"\ngithub = "1.8.0"\n',
+        'milestone: the local value "Next" maps to "Next" on GitHub, and to "1.8.0" in the other sync config',
+    ),
+    Clash(
+        "state words of files that differ in case alone are two states",
+        PROJECT_FILES + STATE_ROW,
+        PRODUCT_FILES + '\n[[sync.value_mappings.state]]\nlocal = "Doing"\ngithub = "In progress"\n',
+        'state: the local value "Doing" maps to no value on GitHub, and to "In progress" in the other sync config',
+    ),
 )
 
 PATHS = (

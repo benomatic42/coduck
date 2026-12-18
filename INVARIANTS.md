@@ -866,8 +866,11 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   for every case of `tests/syncconfigcases.py`. Change the schema, the checks and the table together. A pattern of
   the schema is read as JSON Schema reads it, the whole string, so a repository with a line ending after it fits
   none, where Python's own reading of the pattern's end lets it pass. Beyond the schema, a sync config is refused
-  where a value stands in two rows of one side of an attribute value mapping, where for CoDuck a local value of a
-  state row is none of the seven states, where a path of a sync config for files starts with neither a slash nor
+  where a value stands in two rows of one side of an attribute value mapping, a label and an assignee in any case,
+  so that two rows that name `bug` and `Bug` on one side name one value twice and the refusal names both
+  spellings, while a milestone and a state are compared as written and one row may name a label in two cases
+  (rules 810 and 811), where for CoDuck a local value of a state row is none of the seven states, where a path of
+  a sync config for files starts with neither a slash nor
   `~/`, where `create_in` holds no `{number}`, the number of the issue on GitHub, without which two issues can get
   one path, since the words of a title can be empty and two titles can give the same words (`{slug}` it may leave
   out), where a path that `create_in` makes is not matched by `glob` or lies in `archive`, where `fields` names
@@ -887,9 +890,11 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   what keeps a registered sync config keeps those bytes and reads no others under that name. Two sync configs of
   one local issue store, which `syncconfig.store_key` names, map no value of a sync attribute differently (rule
   626): `syncconfig.clash` gives the first value they do, by what a sync run writes to the other side for it under
-  each. It compares the rows and the built-in table of states alone: the login that the reviewer's name stands for
-  in CoDuck, `username` or the login that gh runs as, is no row, and gh's login is known to the caller of `clash`
-  alone, so `clash` does not compare it.
+  each. A label and an assignee are one value there in every case, and the two sync configs map it alike where what
+  they write for it differs in case alone, which a sync run writes nowhere; a milestone and a state are compared as
+  written (rules 810 and 811). It compares the rows and the built-in table of states alone: the login that the
+  reviewer's name stands for in CoDuck, `username` or the login that gh runs as, is no row, and gh's login is known
+  to the caller of `clash` alone, so `clash` does not compare it.
 - One sync attribute of one pair is merged by `syncvalues.merge`, a function of its own values alone (rules 643 to
   653): the local value, the value on GitHub and the sync base. The base keeps both halves (`Base`), the value each
   side held when the two were last equal, and each side is compared with its own half, so nothing is ever translated

@@ -9,7 +9,9 @@ section of the version installed, and `coduck changes -s X.Y.Z` every section af
 Markdown files, equal to a set of issues on GitHub, those of a repository or of a GitHub Project, in both directions.
 It compares the names of labels and the logins of assignees without regard to case, as GitHub does: a local label
 `Kind-Docs` and a label `kind-docs` on GitHub are the same label, nothing is written for that difference, and each
-side keeps its own spelling.
+side keeps its own spelling. The filters and the checks of a sync config compare them so too: a filter that names
+the label `Bug` selects an issue labelled `bug`, and two rows of an attribute value mapping that name `bug` and
+`Bug` on one side are refused, as one value in two rows.
 
 The form of the header that opens an issue's file is a specification of its own now, the Issue File Header
 Specification, which `coduck docs headers` prints: where a header is, what each of its lines reads as, every error,
