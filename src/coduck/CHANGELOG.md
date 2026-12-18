@@ -55,10 +55,14 @@ lines whose `kind` is `project`, or type `coduck watch -k issue -k review`. A li
   the product, the folder of the files or the repository is missing, where the login of gh may not write issues in
   the repository, where a row names an issue status the repository lacks, where another sync config of the same
   local issues maps a value differently, and without `-y` where the repository is public. A sync config never
-  changes: `-r OLD` registers one in the place of OLD, which is retired. `coduck gh sync list [-j]` prints every
-  sync config, `coduck gh sync show [-j] NAME` one as it was registered, and `coduck gh sync retire NAME` ends
-  one, keeping its pairs and its sync log. The three read no screen name and need no gh. What the sync keeps is in
-  `gh-sync/` of the state folder, in no state repository and no backup.
+  changes: `-r OLD` registers one in the place of OLD, which is retired. `coduck gh sync list [-j] [ISSUE]` prints
+  every sync config, and with ISSUE, a local issue or an issue on GitHub as `OWNER/NAME#N`, only those that have it
+  in one of their sets, with the names of those sets (`local`, `paired`, `missing_remote`, `gh`, `missing_local`),
+  from the local side as it is and GitHub as a sync run last read it, with no request.
+  `coduck gh sync show [-j] NAME` prints one as it was registered, its file byte for byte, and
+  `coduck gh sync retire NAME` ends one, keeping its pairs and its sync log. The three need no gh; `show` and
+  `retire` read no screen name, and `list` reads them only with ISSUE, for a sync config for CoDuck. What the sync
+  keeps is in `gh-sync/` of the state folder, in no state repository and no backup.
 - `coduck gh sync run [-j] [-y] NAME` makes one sync run of a sync config: it reads both sides, creates a twin for
   each local issue of the sync config that has none and a local issue for each issue of the repository that no
   local issue names, and for each pair writes what one side changed to the other. It syncs the title, the text,

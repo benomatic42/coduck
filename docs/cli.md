@@ -229,10 +229,11 @@ without the program, a command that runs it says so, and everything else works a
   own, equal to the issues of a repository on GitHub, in both directions. A sync config, a TOML file, says which
   issues and how. `coduck gh sync new NAME FILE` checks it against both sides and registers it under a name,
   writing nothing to either side; `coduck gh sync list` and `coduck gh sync show NAME` print what is registered,
-  and `coduck gh sync retire NAME` ends one. `coduck gh sync run NAME` makes one sync run: it prints its plan and
-  asks before it writes, or with `-y` writes without asking, and ends with 3 where something is left, as a conflict.
-  `coduck gh sync plan NAME` prints what a sync run would do and writes nothing, and `coduck gh sync log NAME`
-  prints what the sync runs did. `new`, `plan` and `run` run gh. [The GitHub sync](sync.md) explains it.
+  `coduck gh sync list ISSUE` says which sync configs select an issue, and `coduck gh sync retire NAME` ends one.
+  `coduck gh sync run NAME` makes one sync run: it prints its plan and asks before it writes, or with `-y` writes
+  without asking, and ends with 3 where something is left, as a conflict. `coduck gh sync plan NAME` prints what a
+  sync run would do and writes nothing, and `coduck gh sync log NAME` prints what the sync runs did. `new`, `plan`
+  and `run` run gh. [The GitHub sync](sync.md) explains it.
 - **herdr.** `coduck herdr marks watch`, run as a service, shows in herdr's sidebar which sessions have open
   reviews and which of those wait on you, and `coduck herdr marks line` gives a session's status line the links
   to its reviews. `coduck herdr discuss ADDRESS` takes one thread of a review into a discussion with you in a new

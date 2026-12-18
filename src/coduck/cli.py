@@ -2490,7 +2490,7 @@ COMMANDS = (
     # state repository of a sync config for CoDuck runs that recovery itself.
     # The GitHub sync: setup.
     Command(("gh", "sync", "new"), "register a sync config", synccommands.new_arguments, synccommands.new_command, recovers=False, first=gh.gh_on_path),
-    Command(("gh", "sync", "list"), "list the sync configs", synccommands.list_arguments, synccommands.list_command, names=False, recovers=False),
+    Command(("gh", "sync", "list"), "list the sync configs", synccommands.list_arguments, synccommands.list_command, recovers=False),
     Command(("gh", "sync", "show"), "show a sync config as it was registered", synccommands.show_arguments, synccommands.show_command, names=False, recovers=False),
     Command(("gh", "sync", "plan"), "print what a sync run would do, and write nothing", synccommands.plan_arguments, synccommands.plan_command, recovers=False, first=gh.gh_on_path),
     Command(("gh", "sync", "run"), "make one sync run of a sync config", synccommands.run_arguments, synccommands.run_command, loop=True, recovers=False, first=gh.gh_on_path),

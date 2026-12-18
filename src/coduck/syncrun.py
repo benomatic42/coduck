@@ -8,7 +8,7 @@ each use."""
 from __future__ import annotations
 
 import json
-import re
+import os
 import sys
 import time
 import urllib.parse
@@ -35,7 +35,7 @@ from coduck import (
 from coduck.syncconfig import Config
 from coduck.syncdb import Db
 from coduck.syncgithub import GitHub, Passing, Read, Refusal, paced
-from coduck.syncplan import Cached, Local, Plan, Remote, Step, World
+from coduck.syncplan import Cached, Local, Plan, Remote, Sets, Step, World
 from coduck.syncstores import Skipped, Store
 from coduck.syncvalues import Base, Status, Taken, ValueMap
 
@@ -51,9 +51,6 @@ DOUBT_SECONDS = 15
 MARGIN_SECONDS = 60
 # Where CoDuck's page is served, for the link to the local issues that a plan prints.
 ORIGIN = "http://localhost:8090"
-# The name of a sync config, which is also the name of its file beside the database: the form of the name of a state
-# repository.
-NAME = re.compile(r"(?=[a-z0-9-]{1,40}\Z)[a-z0-9]+(?:-[a-z0-9]+)*")
 
 
 @dataclass(frozen=True)
@@ -64,13 +61,24 @@ class Asked:
     how: str
 
 
+def registered(db: syncdb.Db, name: str) -> dict:
+    """The row of the sync config NAME as the database holds it, read without its file; refused for a name that is
+    not registered."""
+    row = next((row for row in db.configs() if row["name"] == name), None)
+    if row is None:
+        raise common.Refused(syncdb.unknown(name))
+    return row
+
+
 def active(name: str) -> tuple[dict, Config]:
     """Rule 724: the sync config NAME for a command that plans or makes a sync run, its row of the database and the
-    config its file gives; refused for a name that is not registered and for a sync config that is retired."""
-    row, config = syncdb.Db().config(name)
-    if row["retired"] is not None:
+    config its file gives; refused for a name that is not registered and for a sync config that is retired, which
+    is told before its file is read, since a file that is gone is nothing to mend for a sync config that is
+    retired."""
+    db = syncdb.Db()
+    if registered(db, name)["retired"] is not None:
         raise common.Refused(f"the sync config {name} is retired, and no sync run is made for it any more; coduck gh sync list lists the sync configs")
-    return row, config
+    return db.config(name)
 
 
 def local_side(config: Config, repository: str | None) -> str:
@@ -169,7 +177,7 @@ def registration(name: str, raw: bytes, replaces: str | None) -> Registration:
     config of the name, the sync config it replaces, the local side, and no other sync config of the same local
     issue store that maps a value differently. Then gh reads the repository and the one twins are created in, each
     with a login that may write issues there, and the issue statuses that the rows name."""
-    if NAME.fullmatch(name) is None:
+    if common.REPOSITORY_NAME.fullmatch(name) is None:
         raise common.Refused(f"{name} is no name of a sync config: a to z, digits and single hyphens, at most 40 characters")
     try:
         text = raw.decode("utf-8")
@@ -245,11 +253,113 @@ def last_run(db: syncdb.Db, name: str) -> dict | None:
     return None if found is None else {"at": found["ended"], "status": found["status"]}
 
 
+def last_read(db: syncdb.Db) -> dict[str, Remote]:
+    """Every issue on GitHub as the database holds it since a sync run last read it, by its address."""
+    found = {}
+    for row in db.connection.execute("SELECT address FROM github_issues ORDER BY address").fetchall():
+        held = db.remote(row["address"])
+        if held is not None:
+            found[held["address"]] = Remote(held["address"], held["values"], held["node_id"], held["author"], held["updated"], held["projects"])
+    return found
+
+
+def maps_of(config: Config, statuses: Sequence[Status] | None, ids: Mapping[str, str] | None, me: tuple[str, str] | None) -> dict[str, ValueMap]:
+    """The attribute value mappings of a sync config for the issues of one repository, by sync attribute, of those
+    it syncs: with the issue statuses of that repository, the ids its status names were bound to, and for CoDuck the
+    reviewer's name with the login it stands for."""
+    return {attribute: syncvalues.value_map(attribute, config.rows.get(attribute, ()), statuses=statuses, registered=ids, me=me) for attribute in syncconfig.MAPPED if attribute in config.fields}
+
+
+def as_github_holds(config: Config, statuses: Sequence[Status] | None, ids: Mapping[str, str] | None) -> Config:
+    """Rule 667: the sync config with the state of its GitHub filter in the values an issue read on GitHub holds,
+    since a plan knows no issue status by its name: the id each name was bound to, or has in the list where none was
+    bound, and in a repository without issue statuses the words of syncvalues.PLAIN that the names stand for. A name
+    that the repository lacks passes no issue."""
+    named = config.github.state
+    if named is None:
+        return config
+    if statuses is None:
+        return replace(config, github=replace(config.github, state=syncvalues.plain_of(named)))
+    held = {status.id for status in statuses}
+    bound = {status.name: status.id for status in statuses} if ids is None else ids
+    return replace(config, github=replace(config.github, state=tuple(dict.fromkeys(bound[name] for name in named if bound.get(name) in held))))
+
+
+def sets_as_last_read(db: syncdb.Db, row: Mapping[str, object], config: Config, locals_: Sequence[Local], kept: Mapping[str, Remote], lists: Mapping[str, tuple[Status, ...] | None], me: tuple[str, str] | None) -> Sets:
+    """Rule 722: the five sets of a sync config, worked out with no request: of its local issues as they are, the
+    pairs of the pairs cache, and GitHub as the database holds it since a sync run last read it, which is every
+    issue it holds of the repository or the GitHub Project of the sync config and every twin that a local issue
+    names."""
+    name, key = str(row["name"]), str(row["store_key"])
+    twins = {local.twin for local in locals_ if local.twin is not None}
+    remotes = {address: remote for address, remote in kept.items() if address in twins or (config.github_project in remote.projects if config.root == "project" else syncplan.repository(address) == config.repo)}
+    maps = {repo: maps_of(config, lists.get(repo), db.bound(name, repo), me) for repo in sorted({config.create_repo, *map(syncplan.repository, remotes)})}
+    named = config.repo or config.create_repo
+    world = World(as_github_holds(config, lists.get(named), db.bound(name, named)), name, key, tuple(locals_), remotes, tuple(db.pairs(key)), maps, {}, {}, frozenset(), time.time(), 0, syncstores.merge_texts)
+    return syncplan.sets(world, syncplan.read_world(world))
+
+
 def holding(issue: str) -> dict[str, list[str]]:
     """Rule 722: for each sync config that has ISSUE in one of its sets, by its name, the names of those sets in
-    lower case, read from the local side as it is and from GitHub as the database last read it, with no request."""
-    # The GitHub sync: the sets of each sync config that hold an issue, worked out here with no request.
-    raise common.Refused(f"this version of the GitHub sync does not work out the sets of a sync config yet, so it cannot say which hold {issue}; without ISSUE, coduck gh sync list lists every sync config")
+    lower case, in the order gh, local, paired, missing_remote and missing_local, worked out with no request. ISSUE
+    is an issue on GitHub where it is written as OWNER/NAME#N, and else a local issue, which each sync config reads
+    in the words of its own local issue store: a path for files, and for CoDuck the name, the id or the words of an
+    issue of the current state repository. An ISSUE that is none of them is refused.
+
+    A sync config that is retired, and one whose file cannot be read as it was registered, has no sets, since no
+    sync run is made for it. A sync config for CoDuck is worked out where it belongs to the current state
+    repository, the one a command reads, after the screen names were read and the log of actions recovered, as for
+    every command that reads it; so nothing of a state repository is read where no such sync config is registered,
+    as on a machine that syncs files alone. The reviewer's name stands for the login that the sync config names as
+    username; the login gh runs as, for which it stands where username is left out, is known to a request alone."""
+    db = syncdb.Db()
+    rows = [row for row in db.configs() if row["retired"] is None]
+    address = issue if issues.TWIN.fullmatch(issue) else None
+    path = os.path.abspath(issue)
+    file = path if address is None and os.path.isfile(path) else None
+    current = None
+    if any(row["store"] == "coduck" for row in rows):
+        try:
+            current = common.current()
+        except common.Refused:
+            current = None
+    ours = [row["name"] for row in rows if row["store"] == "coduck" and row["repository"] == current]
+    name, reviewer = None, None
+    if ours:
+        reviewer = common.screen_names().web
+        actions.started()
+        if address is None:
+            try:
+                name = issues.lookup(issues.catalog(state.read(), stamps=False), "issue", issue)
+            except common.NotFound:
+                name = None
+    if address is None and file is None and name is None:
+        if ours:
+            raise common.Refused(f"{issue} names no issue: it is no file, no issue on GitHub as OWNER/NAME#N, and no issue of the state repository {current} by its name, its id or its words")
+        raise common.Refused(f"{issue} names no issue that a sync config could hold: it is no file and no issue on GitHub as OWNER/NAME#N, and no sync config is for the issues of the current state repository of CoDuck")
+    kept, lists = last_read(db), db.status_lists()
+    read: dict[str, list[Local]] = {}
+    found: dict[str, list[str]] = {}
+    for row in rows:
+        of_coduck = row["store"] == "coduck"
+        asked = address or (name if of_coduck else file)
+        if asked is None or (of_coduck and row["name"] not in ours):
+            continue
+        try:
+            config = db.config(row["name"])[1]
+        except common.Refused:
+            continue
+        # A store of files reads a file by the state words of its sync config, so only the issues of CoDuck are shared.
+        reading = row["store_key"] if of_coduck else row["name"]
+        if reading not in read:
+            read[reading] = syncstores.store_of(config, row["repository"]).read()
+        me = (reviewer, config.username) if of_coduck and reviewer is not None and config.username is not None else None
+        sets = sets_as_last_read(db, row, config, read[reading], kept, lists, me)
+        members = {"gh": sets.gh, "local": sets.local, "paired": sets.paired, "missing_remote": sets.missing_remote, "missing_local": sets.missing_local}
+        names = [word for word, held in members.items() if asked in held]
+        if names:
+            found[row["name"]] = names
+    return found
 
 
 # The sync run and its plan.
