@@ -797,6 +797,25 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   and it names no `open`. What a path that such a module is given would read, no search tells. Since none of the
   three may import `issues`, `syncvalues.STATES` repeats `issues.ISSUE_STATES`, and `tests/test_seam.py` holds the
   two equal.
+- A sync config is plain data: the TOML of its file as `syncconfig.parsed` reads it, which `syncconfig.checked`
+  checks with no repository, no database and no GitHub and reads into a `Config` (rules 620 to 625). The command
+  validates nothing with a schema, so the first of those checks, `syncconfig.shaped`, is the schema
+  `stored/syncconfig/1/syncconfig.schema.json` written by hand: the two take and refuse the same sync configs, and a
+  refusal names the key of the first error that jsonschema finds, which `tests/oracle/test_gh_sync_config.py` holds
+  for every case of `tests/syncconfigcases.py`. Change the schema, the checks and the table together. A pattern of
+  the schema is read as JSON Schema reads it, the whole string, so a repository with a line ending after it fits
+  none, where Python's own reading of the pattern's end lets it pass. Beyond the schema, a sync config is refused
+  where a value stands in two rows of one side of an attribute value mapping, where for CoDuck a local value of a
+  state row is none of the seven states, where a path that `create_in` makes is not matched by `glob` or lies in
+  `archive`, where `fields` names `comments` for files, and where `fields`, a filter or a mapping names a sync
+  attribute outside `syncconfig.BUILT`, the sync attributes this version syncs; `BUILT` is read from the module at
+  each check, and a sync attribute enters it with the change that builds it. `syncconfig.STATE_ROWS` is the built-in
+  table of states, held there because `syncconfig.py` stands before `syncvalues.py` in the order of the modules, and
+  `syncvalues.BUILT_IN` is the same table, which the test holds. A registered sync config never changes (rule 627):
+  it is known by its name and by `syncconfig.digest`, the SHA-256 of the bytes of its file, so what keeps a
+  registered sync config keeps those bytes and reads no others under that name. Two sync configs of one local issue
+  store, which `syncconfig.store_key` names, map no value of a sync attribute differently (rule 626):
+  `syncconfig.clash` gives the first value they do, by what a sync run writes to the other side for it under each.
 - One sync attribute of one pair is merged by `syncvalues.merge`, a function of its own values alone (rules 643 to
   653): the local value, the value on GitHub and the sync base. The base keeps both halves (`Base`), the value each
   side held when the two were last equal, and each side is compared with its own half, so nothing is ever translated
@@ -819,6 +838,29 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   labels and assignees merge as sets, one value at a time, and never conflict in a pair that has a base. The module
   runs no git: a text is merged by lines through the `Merger` passed in, asked only where both sides changed the
   text of a pair that has a base.
+- The plan of a sync run is a function of its World alone (`syncplan.plan`, rules 655 to 669): the local issues of
+  one local issue store, the issues on GitHub that a look read, the pairs of that store in the pairs cache, the
+  attribute value mappings of each repository, the choices of the user, the failures that stay and what the open
+  steps of other sync configs name. It reads nothing and writes nothing, so that `plan` shows what `run` would do,
+  and the sync run that builds the World takes the steps in the order the plan gives them (rule 668): the edits of
+  the pairs cache, the creates on GitHub, the creates of local issues, then each pair by itself, then the project
+  of a project sync, then the comments. The twin fields are the truth (rule 657): a local issue and an issue on
+  GitHub are a pair exactly when the field of the local issue names the issue on GitHub, which `syncplan.read_pairs`
+  reads by the seven rows of the design, the first that fits holding, as the table of `tests/syncpaircases.py`
+  gives them. The pairs cache makes no pair and keeps none that no field names, but for a file that is there, is no
+  issue file and has no twin field that can be read; it adds the sync base and where each local issue was, by which
+  a renamed file keeps its pair. A sync run plans for its own local issue store alone (rule 655). Local issues
+  that name one twin are in no set, with that twin, and nothing of the pairs cache changes for them (rule 656). An
+  issue gets a counterpart only while it has none (rule 662), a pair is merged where one of its two issues is in a
+  sync set (rule 663), and a pair without a sync base writes nothing where its issues differ (rule 661). An issue
+  on GitHub is in the sync set by the address it has now and by the attribute value mappings of the repository it
+  is in: the filter of both sides passes it where it holds a value that the mapping counts as the same as a local
+  value the filter names (rule 667), while the GitHub filter is compared with the values an issue read on GitHub
+  holds, so the sync run that builds the World gives that filter's `state` in those values. A step of a create
+  holds where it creates and no values, which the sync run takes from the side it reads just before it creates.
+  Each kind of step is a part of its own that `plan` calls, as `membership_steps` and `comment_steps` are, and the
+  words `conflict`, `waits` and `merged` stand in the sync log alone: a plan holds the first two as open items, and
+  what moves a sync base without a write is no step either, which `syncplan.merges` gives.
 
 ## `coduck upgrade`
 
