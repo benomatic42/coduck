@@ -591,6 +591,13 @@ program, where that is installed, and the rest of CoDuck works without it.
   and writes nothing to either side.
 - `coduck gh sync list` prints the sync configs of the machine, and `coduck gh sync show NAME` one as it was
   registered. A sync config never changes: to change one, write a new file and register it with `-r OLD`.
+- `coduck gh sync plan NAME` prints what a sync run would do, and writes nothing. `coduck gh sync run NAME` makes
+  one sync run. Run by you, whose input is no terminal, it asks nothing: it prints its plan, writes nothing, and
+  ends with 3 where the plan holds a write. Show the user that plan. Only `coduck gh sync run -y NAME` writes
+  without a question, to GitHub and to the local issues, so give `-y` only where the user told you to sync. Exit 3
+  from a sync run means that something is left, as a conflict or a write that failed, and its report says what;
+  exit 1 means that it was refused. `-j` gives the plan or the report as JSON, and `coduck gh sync log NAME` prints
+  every step the sync runs took.
 - An issue names its twin on GitHub in the field `twin` of its header, and the sync pairs issues by that field
   alone, so leave it as it is unless the user asks.
 
@@ -655,8 +662,9 @@ one thread. These rules stand for as long as the discussion runs:
 - Run `coduck state join` or `coduck state switch`, which add or change the state repository this machine works on,
   unless the user asks you to.
 - Drop or try again an action held back that you did not make, unless the user asks you to.
-- Give `coduck gh sync new` its `-y`, which agrees to a public repository, where anyone can read what is synced, or
-  run `coduck gh sync retire`, which ends a sync config, unless the user asks you to.
+- Give `coduck gh sync new` its `-y`, which agrees to a public repository, where anyone can read what is synced,
+  give `coduck gh sync run` its `-y`, which writes to GitHub and to the local issues without asking, or run
+  `coduck gh sync retire`, which ends a sync config, unless the user asks you to.
 - Run `coduck server key`, or start, read or stop a run of a code block. The key it prints lets whoever holds it run
   code as the user, and it is the reviewer's, for the page alone. A run happens only when the reviewer presses Run
   in the page.

@@ -30,19 +30,6 @@ fields.
   `PUT /api/issues/NAME/milestone` set a value, `POST /api/issues/NAME/assignees` adds and removes assignees, and
   `POST /api/changes` takes all three.
 
-**`coduck gh sync`**, which `coduck docs sync` explains:
-
-- A sync config is a TOML file that says which local issues are synced with which issues on GitHub, and how.
-  `coduck gh sync new [-r OLD] [-y] NAME FILE` checks it against both sides and registers it under NAME, writing
-  nothing to either side; it needs gh. It is refused where the file is no sync config, where the name is taken, where
-  the product, the folder of the files or the repository is missing, where the login of gh may not write issues in
-  the repository, where a row names an issue status the repository lacks, where another sync config of the same
-  local issues maps a value differently, and without `-y` where the repository is public. A sync config never
-  changes: `-r OLD` registers one in the place of OLD, which is retired. `coduck gh sync list [-j]` prints every
-  sync config, `coduck gh sync show [-j] NAME` one as it was registered, and `coduck gh sync retire NAME` ends
-  one, keeping its pairs and its sync log. The three read no screen name and need no gh. What the sync keeps is in
-  `gh-sync/` of the state folder, in no state repository and no backup.
-
 **The comments on issues and projects** are kept in format 3, and `coduck state migrate`, which `coduck upgrade`
 runs, brings every ref of comments to it. A version before 1.8.0 reads none of them from then on, so upgrade every
 machine that shares the state repository through its remote, and run no server of a version before beside one of
@@ -64,6 +51,33 @@ machine that shares the state repository through its remote, and run no server o
   its comment on the twin or null, and `versions`, its earlier texts; a thread has `mirrored`, and the view
   `twinned`. `coduck watch` names three more events of an issue: `mirror`, `receive` and `edit`, and `coduck issue
   wait` wakes on them.
+
+**`coduck gh sync`**, which `coduck docs sync` explains:
+
+- A sync config is a TOML file that says which local issues are synced with which issues on GitHub, and how.
+  `coduck gh sync new [-r OLD] [-y] NAME FILE` checks it against both sides and registers it under NAME, writing
+  nothing to either side; it needs gh. It is refused where the file is no sync config, where the name is taken, where
+  the product, the folder of the files or the repository is missing, where the login of gh may not write issues in
+  the repository, where a row names an issue status the repository lacks, where another sync config of the same
+  local issues maps a value differently, and without `-y` where the repository is public. A sync config never
+  changes: `-r OLD` registers one in the place of OLD, which is retired. `coduck gh sync list [-j]` prints every
+  sync config, `coduck gh sync show [-j] NAME` one as it was registered, and `coduck gh sync retire NAME` ends
+  one, keeping its pairs and its sync log. The three read no screen name and need no gh. What the sync keeps is in
+  `gh-sync/` of the state folder, in no state repository and no backup.
+- `coduck gh sync run [-j] [-y] NAME` makes one sync run of a sync config: it reads both sides, creates a twin for
+  each local issue of the sync config that has none and a local issue for each issue of the repository that no
+  local issue names, and for each pair writes what one side changed to the other. It syncs the title, the text,
+  the state and the labels of an issue. At a terminal it prints its plan and asks `Write this? [y/N]` before it
+  writes; where standard input is no terminal, as for an agent or a script, it prints the plan, writes nothing and
+  ends with 3; with `-y` it writes without asking and goes round until nothing is left to write. It then prints
+  its report. It ends with 0 where nothing is left and with 3 where something is, as a conflict, a write that
+  failed or creates beyond the 400 of an hour, and is refused, with 1, while another sync run goes on the machine,
+  where gh cannot reach the repository, where the product or the folder of the files is gone, and while another
+  state repository is the current one. `coduck gh sync plan [-j] NAME` prints what a sync run would do, with a
+  link to look at the issues it would create, and writes nothing. `coduck gh sync log [-j] [-s TIME] NAME` prints
+  the sync log, every step of every sync run; a sync run that was cut off is finished from it by the next one, so
+  that no issue is created twice. `coduck gh sync new` prints the plan of a first sync run after the line of the
+  registration.
 
 ## 1.7.2, 2026-12-17
 
