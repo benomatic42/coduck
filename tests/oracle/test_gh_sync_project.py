@@ -645,8 +645,8 @@ def cut_at_put(sync: gs.Sync, cwd: Path, when: str) -> None:
     assert done.returncode == KILLED, (done.returncode, done.stdout, done.stderr)
 
 
-def edited(store: Path, files: dict[str, str]) -> None:
-    """Changes files of the state repository as a person does, by a commit on main."""
+def edited(store: Path, files: dict[str, str | None]) -> None:
+    """Changes files of the state repository as a person does, by a commit on main; None takes a file away."""
     sf.hand_commit(store, files, when=None)
 
 
