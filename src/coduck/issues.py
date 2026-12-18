@@ -49,6 +49,9 @@ SET = {"product": ("title", "origin"), "project": ("title", "state", "product"),
 SETS = {kind: (*fields, "text") for kind, fields in SET.items()}
 # The values a change may take away, where every other one only takes another value.
 EMPTIED = {"product": ("origin",), "project": (), "issue": ("twin", "milestone")}
+# The values of EMPTIED that a user takes away, with unset and with null in a route: the GitHub sync alone takes a
+# milestone away.
+EMPTIED_BY_USERS = {"product": ("origin",), "project": (), "issue": ("twin",)}
 LISTS = {"product": ("labels",), "project": ("issues", "labels", "reviews"), "issue": ("labels", "assignees", "children", "blocked-by", "pull-requests", "reviews")}
 ORDERED = ("issues", "children", "reviews")
 # The fields each kind gives a meaning; show lists any other as it is written.
