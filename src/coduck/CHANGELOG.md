@@ -111,6 +111,14 @@ machine that shares the state repository through its remote, and run no server o
   the sync log, every step of every sync run; a sync run that was cut off is finished from it by the next one, so
   that no issue is created twice. `coduck gh sync new` prints the plan of a first sync run after the line of the
   registration, or, where that plan cannot be made just then, a line that says so, and ends with 0 either way.
+- `coduck gh sync setup` builds a sync config by questions, for a person at a terminal: where you start, GitHub or
+  this machine, what on each side, where a new issue is made, which issues, what is synced, which values mean the
+  same, more settings, the name and the file. It shows what both sides hold before each question, and both ways in
+  give the same sync config. It then prints the sync config, runs the checks of `new`, prints how many issues a
+  first sync run would create on each side with the links of `plan`, asks once more for a public repository, and
+  writes nothing before the yes to `Register it?`: after it, it makes a local project you asked for, writes the
+  file and registers the sync config. It is refused where its input is no terminal, so a script or an
+  agent writes the file and uses `new`.
 - An assignee is the same text on both sides, locally a name and on GitHub a login. In CoDuck your own name stands
   for a login: the one that `username` names under `github` in the sync config, or the login gh runs as, and rows
   under `sync.value_mappings.assignees` map other names; for files `username` does nothing. A milestone is known by

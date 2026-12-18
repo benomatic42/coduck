@@ -592,7 +592,8 @@ program, where that is installed, and the rest of CoDuck works without it.
 
 - When the user asks you to set a sync up, write the sync config, a TOML file, as that page shows, and register it
   with `coduck gh sync new NAME FILE`. The command checks the file against both sides, says why where it refuses,
-  and writes nothing to either side.
+  and writes nothing to either side. Never run `coduck gh sync setup`: it asks its questions of a person at a
+  terminal and is refused without one.
 - `coduck gh sync list` prints the sync configs of the machine, and `coduck gh sync show NAME` one as it was
   registered. A sync config never changes: to change one, write a new file and register it with `-r OLD`.
 - Before you change an issue that may be synced, or its `twin`, `coduck gh sync list ISSUE` says which sync configs

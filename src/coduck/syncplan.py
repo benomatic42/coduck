@@ -1051,14 +1051,23 @@ def plan_lines(document: Mapping, names: Mapping[str, str]) -> list[str]:
     """Rule 733: the document of a plan as the lines coduck gh sync plan prints: the sets by their sizes, every step,
     where a sync run would create, how many messages it would post and how many comments it would bring in, the
     links to look at the issues it would create first, and the files that are no issue files."""
-    sets, steps, links = document["sets"], document["steps"], document["links"]
+    sets, steps = document["sets"], document["steps"]
+    return [
+        f"sync config {document['config']}: {counted(len(sets['gh']), 'issue')} on GitHub and {counted(len(sets['local']), 'local issue')} in its sync sets, {counted(len(sets['paired']), 'pair')}",
+        *(f"  {step_words(step, names)}" for step in steps),
+        *summary_lines(document),
+    ]
+
+
+def summary_lines(document: Mapping) -> list[str]:
+    """Rule 733: the lines the plan of a sync run ends with: how many issues a sync run would create on each side,
+    how many messages it would post and how many comments it would bring in, the links to look at the issues it
+    would create first, the files that are no issue files, and the creates that are left for a later sync run."""
+    steps, links = document["steps"], document["links"]
     twins = [step for step in steps if step["step"] == "create-github"]
     arriving = [step for step in steps if step["step"] == "create-local"]
     posts, comments = ([step for step in steps if step["step"] == word] for word in ("post", "receive"))
-    lines = [
-        f"sync config {document['config']}: {counted(len(sets['gh']), 'issue')} on GitHub and {counted(len(sets['local']), 'local issue')} in its sync sets, {counted(len(sets['paired']), 'pair')}",
-        *(f"  {step_words(step, names)}" for step in steps),
-    ]
+    lines = []
     if not any(step["step"] in WRITES for step in steps):
         lines.append("A sync run would write nothing to either side.")
     else:
