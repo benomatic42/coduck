@@ -533,3 +533,57 @@ def pair_steps(world: World, local: str) -> tuple[Step, ...]:
     World holds for the pair of the local issue, whatever the sets say."""
     found = pairs_of(world, read_pairs(world.locals, world.cached), [local])
     return steps_of(found[0], merged(world, found[0])) if found else ()
+
+
+# The open items: the lines of the file STATUS, the texts of a pair whose text is open, and the document of status.
+
+# The format of the document of coduck gh sync status -j.
+STATUS_FORMAT = 1
+# The mark of each kind of open item, as the file STATUS of the folder of open items holds it.
+MARKS = {"conflict": "C", "waits": "W", "failure": "F", "gone": "G", "not-issue-file": "H", "named-twice": "T"}
+# The mark of what a sync run did, by the step of the sync log that says so: a text that merged by lines and was
+# written to both sides, a sync attribute written to GitHub, one written locally, and an issue created.
+DID = {"merged": "M", "write-github": ">", "write-local": "<", "create-github": "+", "create-local": "+"}
+MARK_ORDER = (*MARKS.values(), "M", ">", "<", "+")
+# What an open item holds, in the order the document of status gives it.
+ITEM = ("kind", "local", "github", "attribute", "since")
+
+
+def status_line(mark: str, local: str | None, github: str | None, attribute: str | None) -> str:
+    """Rule 756: one line of the file STATUS: the mark, the local issue, its twin and the sync attribute, each
+    after a blank, with a hyphen where there is none."""
+    return " ".join((mark, local or "-", github or "-", attribute or "-"))
+
+
+def status_lines(items: Sequence[Mapping], entries: Sequence[Mapping]) -> list[str]:
+    """Rule 756: the lines of the file STATUS after a sync run: one for each open item it left, with the mark of its
+    kind, and one for each thing it did, read from the entries of the sync log that it wrote, a step by its last
+    entry and only where that says done: M for a text that merged by lines and was written to both sides, which has
+    no line of its two writes, > for a sync attribute written to GitHub, < for one written locally, and + for an
+    issue created. The lines stand pair by pair in the order of the local issues, and those of one pair by sync
+    attribute and then by mark."""
+    last = {entry["step_id"]: entry for entry in entries}
+    did = [(DID[entry["step"]], entry["local"], entry["github"], entry["attribute"]) for entry in last.values() if entry["step"] in DID and entry["result"] == "done"]
+    merged = {(local, attribute) for mark, local, _, attribute in did if mark == "M"}
+    found = {(MARKS[item["kind"]], item["local"], item["github"], item["attribute"]) for item in items}
+    found |= {one for one in did if one[0] == "M" or (one[1], one[3]) not in merged}
+    places = {attribute: at for at, attribute in enumerate((None, *ATTRIBUTES))}
+    return [status_line(*one) for one in sorted(found, key=lambda one: (order(one[1] or ""), places.get(one[3], len(places)), MARK_ORDER.index(one[0]), one[2] or ""))]
+
+
+def text_sides(local: object, github: object, base: Base | None, merger: Merger) -> tuple[dict[str, str], bool]:
+    """Rules 756 and 758: the four texts of a pair whose text is open, each in its form, and whether the two sides
+    clash: the local text, the text on GitHub, the text of the sync base, and the merge by lines of the two over
+    that base, with git's markers around each clash. A pair that has no sync base has an empty one, over which two
+    texts that differ clash as a whole."""
+    ours, theirs = syncvalues.text_form(local), syncvalues.text_form(github)
+    was = "" if base is None else syncvalues.text_form(base.local)
+    lines, clashes = merger(was, ours, theirs)
+    return {"local": ours, "github": theirs, "base": was, "merged": syncvalues.text_form(lines)}, clashes > 0
+
+
+def status_json(name: str, folder: str, items: Sequence[Mapping]) -> dict:
+    """Rule 757: the document of coduck gh sync status -j: the sync config, its folder of open items, and the open
+    items that its last sync run left, each with its kind, its local issue, its twin, its sync attribute and since
+    when it waits."""
+    return {"format": STATUS_FORMAT, "config": name, "folder": folder, "open_items": [{key: item[key] for key in ITEM} for item in items]}

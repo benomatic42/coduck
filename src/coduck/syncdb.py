@@ -13,9 +13,11 @@ that common.now gives."""
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import json
 import os
 import secrets
+import shutil
 import sqlite3
 import threading
 from collections.abc import Generator, Mapping, Sequence
@@ -520,3 +522,50 @@ class Db:
     def open_items(self, config: str) -> list[dict]:
         """The open items that the last sync run of the sync config left, in the order it gave them."""
         return [dict(row) for row in self.connection.execute("SELECT kind, local, github, attribute, since FROM open_items WHERE config = ? ORDER BY rowid", (config,))]
+
+
+# The folder of open items.
+
+OPEN = "open"
+STATUS = "STATUS"
+# The four texts of a pair whose text is open, each a file of its name and .md in the folder of the pair.
+TEXTS = ("local", "github", "base", "merged")
+
+
+def open_folder(name: str) -> Path:
+    """Rule 756: the folder of open items of the sync config NAME, open/NAME in the folder of the GitHub sync."""
+    return home() / OPEN / name
+
+
+def pair_folder(local: str) -> str:
+    """Rule 756: the name of the folder that holds the texts of a pair: the name of its issue in CoDuck, and for a
+    file its stem, a hyphen and the first 8 hex digits of the SHA-256 of its path, since two files of one stem can
+    stand in two folders."""
+    path = Path(local)
+    return f"{path.stem}-{hashlib.sha256(local.encode()).hexdigest()[:8]}" if path.is_absolute() else local
+
+
+def write_open_folder(name: str, lines: Sequence[str], texts: Mapping[str, Mapping[str, str]]) -> Path:
+    """Rule 756: writes the folder of open items of the sync config NAME anew, whole, and answers it: the file
+    STATUS, a line for each line given, and for each local issue given the folder of its pair with its four texts,
+    each ending in a line end. The folder is built beside its place and then renamed into it, the old one moved
+    away first, so that a stop leaves the old folder whole or none and never a part of the new one; what a writer
+    that was stopped left beside it is taken away first. One sync run goes at a time, so one writer does."""
+    target = open_folder(name)
+    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for left in target.parent.glob(f".{name}.*"):
+        shutil.rmtree(left, ignore_errors=True)
+    token = secrets.token_hex(8)
+    new, old = target.with_name(f".{name}.{token}.new"), target.with_name(f".{name}.{token}.old")
+    new.mkdir(mode=0o700)
+    (new / STATUS).write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
+    for local, found in texts.items():
+        folder = new / pair_folder(local)
+        folder.mkdir(mode=0o700)
+        for part in TEXTS:
+            (folder / f"{part}.md").write_text(f"{found[part]}\n" if found[part] else "", encoding="utf-8")
+    if target.exists():
+        os.rename(target, old)
+    os.rename(new, target)
+    shutil.rmtree(old, ignore_errors=True)
+    return target

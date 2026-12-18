@@ -64,7 +64,10 @@ ONE_LINES = {
         "show": "show a sync config as it was registered",
         # The GitHub sync: plan and run.
         # The GitHub sync: watch.
-        # The GitHub sync: status, diff, take and retry.
+        "status": "list what waits for you",
+        "diff": "show both values and the sync base of a pair",
+        "take": "choose a side for an open item",
+        "retry": "try again what failed for a pair",
         # The GitHub sync: log.
         "retire": "end a sync config",
     },

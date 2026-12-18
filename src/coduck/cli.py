@@ -2494,7 +2494,10 @@ COMMANDS = (
     Command(("gh", "sync", "show"), "show a sync config as it was registered", synccommands.show_arguments, synccommands.show_command, names=False, recovers=False),
     # The GitHub sync: plan and run.
     # The GitHub sync: watch.
-    # The GitHub sync: status, diff, take and retry.
+    Command(("gh", "sync", "status"), "list what waits for you", synccommands.status_arguments, synccommands.status_command, names=False, recovers=False),
+    Command(("gh", "sync", "diff"), "show both values and the sync base of a pair", synccommands.diff_arguments, synccommands.diff_command, names=False, recovers=False),
+    Command(("gh", "sync", "take"), "choose a side for an open item", synccommands.take_arguments, synccommands.take_command, names=False, recovers=False),
+    Command(("gh", "sync", "retry"), "try again what failed for a pair", synccommands.retry_arguments, synccommands.retry_command, names=False, recovers=False),
     # The GitHub sync: log.
     Command(("gh", "sync", "retire"), "end a sync config", synccommands.retire_arguments, synccommands.retire_command, names=False, recovers=False),
     Command(("herdr", "marks", "watch"), "keep the marks of the reviews in herdr current", partial(herdr_marks_arguments, True), herdr_watch_command, names=False, loop=True, recovers=False, first=herdr.herdr_on_path),
