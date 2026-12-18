@@ -178,14 +178,15 @@ page file or fixtures file an entry of its own.
   with `Row`, `Choice` and `Filter`), its digest, the check that two configs of one local issue store map no value
   differently (`clash`), the key of a local issue store (`store_key`), and the paths of a config for files
   (`glob_root`, `selects`, `in_archive`, `new_path`). `ATTRIBUTES` are the sync attributes, `MAPPED` those a config
-  can map the values of, and `BUILT` those this version syncs. It is pure (rule 582): it runs no git and reads no
-  file, no clock, no setting and no database, and of CoDuck's modules it imports `common`, without its names that
-  run git or read outside, `model` and `tasks` alone.
+  can map the values of, and `BUILT` those this version syncs. `folded` is what a value is compared by, a label and
+  a login without regard to case (`CASELESS`), for this module and the two after it. It is pure (rule 582): it
+  runs no git and reads no file, no clock, no setting and no database, and of CoDuck's modules it imports `common`,
+  without its names that run git or read outside, `model` and `tasks` alone.
 - `src/coduck/syncvalues.py`: the values of the sync attributes of the GitHub sync: the built-in table of states
   (`STATES`, which repeats `issues.ISSUE_STATES`, `STATUSES`, `BUILT_IN`, and `PLAIN` for a repository without issue
   statuses), the attribute value mapping of one sync attribute (`ValueMap`, made by `value_map`), the form in which
-  two values are compared (`form`) and printed (`described`), what a label and a login are compared by, which is
-  without regard to case (`folded`), whether an answer of GitHub to a write is the value that was sent (`as_sent`),
+  two values are compared (`form`) and printed (`described`), whether an answer of GitHub to a write is the value
+  that was sent, a label and a login without regard to case (`as_sent`),
   the sync base with its two halves (`Base`), and the merge of one sync attribute of one pair (`merge`, which
   answers a `Merged`). A text is merged by lines through a `Merger` passed in, so the module runs no git. It is
   pure as `syncconfig.py` is, which it may import.

@@ -29,13 +29,13 @@ base is equal where its two values mean the same and a conflict otherwise (rule 
 own sync attribute alone, so a sync run merges exactly the sync attributes its sync config holds (rule 647).
 
 GitHub knows a label and a login without regard to the case of their letters, so the names of labels and the logins
-of assignees are compared that way, by `folded`, and every other value as it is written, a milestone and a state
-among them (rules 810 and 811). A local label and a label on GitHub that differ in case alone are the same label: a
-map counts them as the same, a row holds for every spelling of the values it names, the merge writes nothing for
-that difference, each side keeps its own spelling, which the half of its side of the base takes, and what one side
-removes is removed on the other in the spelling it has there. Two local labels that differ in case alone are one
-label for GitHub, which is written there once, in the spelling that sorts first. `as_sent` says whether what GitHub
-answered to a write is the value that was sent (rule 812)."""
+of assignees are compared that way, by `syncconfig.folded` alone, and every other value as it is written, a
+milestone and a state among them (rules 810 and 811). A local label and a label on GitHub that differ in case alone
+are the same label: a map counts them as the same, a row holds for every spelling of the values it names, the merge
+writes nothing for that difference, each side keeps its own spelling, which the half of its side of the base takes,
+and what one side removes is removed on the other in the spelling it has there. Two local labels that differ in
+case alone are one label for GitHub, which is written there once, in the spelling that sorts first. `as_sent` says
+whether what GitHub answered to a write is the value that was sent (rule 812)."""
 
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
-from coduck.syncconfig import Row
+from coduck.syncconfig import Row, folded
 
 # The states of an issue in CoDuck, as issues.ISSUE_STATES holds them, which a pure module cannot import.
 STATES = ("inbox", "proposed", "todo", "in progress", "paused", "complete", "cancelled")
@@ -72,21 +72,15 @@ BLANK_RUN = re.compile(f"[{BLANKS}]+")
 ABSENT = object()
 
 
-def folded(attribute: str, value: str) -> str:
-    """Rules 810 and 811: what a value of a sync attribute is compared by: a label and an assignee without regard
-    to the case of their letters, as GitHub knows a label and a login, and every other value as it is written."""
-    return value.casefold() if attribute in SETS else value
+def beside(attribute: str, values: Iterable[str], others: Iterable[str]) -> set[str]:
+    """Rules 810 and 811: the labels or assignees that the others hold in no case."""
+    held = {folded(attribute, other) for other in others}
+    return {value for value in values if folded(attribute, value) not in held}
 
 
-def beside(values: Iterable[str], others: Iterable[str]) -> set[str]:
-    """Rules 810 and 811: the names that the others hold in no case."""
-    held = {other.casefold() for other in others}
-    return {value for value in values if value.casefold() not in held}
-
-
-def once(values: Iterable[str]) -> set[str]:
-    """Rules 810 and 811: each name once without regard to case, in the spelling that sorts first."""
-    return set({value.casefold(): value for value in sorted(values, reverse=True)}.values())
+def once(attribute: str, values: Iterable[str]) -> set[str]:
+    """Rules 810 and 811: each label or assignee once without regard to case, in the spelling that sorts first."""
+    return set({folded(attribute, value): value for value in sorted(values, reverse=True)}.values())
 
 
 @dataclass(frozen=True)
@@ -365,7 +359,9 @@ def merged_set(local: frozenset[str], github: frozenset[str], was: tuple[frozens
     as a value of the other side, and a conflict otherwise, which the side the user took settles (rule 646). Rules
     810 and 811: a side added a name where its half of the base holds that name in no case, and removed one where
     it holds the name in no case itself, so a name spelled anew is no change, and what is removed on the other
-    side is the spelling that side holds; names that differ in case alone are added to a side once."""
+    side is the spelling that side holds; names that differ in case alone are written to GitHub once, since they
+    are one name there, while the local side holds each spelling it is given."""
+    attribute = vmap.attribute
 
     def on_github(value: str) -> bool:
         return any(means_same(vmap, value, other) for other in github)
@@ -380,20 +376,20 @@ def merged_set(local: frozenset[str], github: frozenset[str], was: tuple[frozens
         if alone == lost:
             return unwritten(None, (local, github), unmapped)
         if taken is not None and taken.side == "local":
-            new = frozenset((github - alone[1]) | lost[1] | once(str(across(vmap, value, True)) for value in alone[0] - lost[0]))
+            new = frozenset((github - alone[1]) | lost[1] | once(attribute, (str(across(vmap, value, True)) for value in alone[0] - lost[0])))
             return Merged("push", new, None, Base(local, new), unmapped=unmapped)
         if taken is not None and taken.side == "github":
-            new = frozenset((local - alone[0]) | lost[0] | once(str(across(vmap, value, False)) for value in alone[1] - lost[1]))
+            new = frozenset((local - alone[0]) | lost[0] | {str(across(vmap, value, False)) for value in alone[1] - lost[1]})
             return Merged("pull", None, new, Base(new, github), unmapped=unmapped)
         return Merged("conflict", None, None, None)
     if (local, github) == was:
         return Merged("equal", None, None, None)
-    added = {value: across(vmap, value, True) for value in beside(local, was[0]) if not on_github(value)}
-    arrived = {value: across(vmap, value, False) for value in beside(github, was[1]) if not on_local(value)}
-    gone_there = {other for value in beside(was[0], local) for other in github - beside(github, was[1]) if means_same(vmap, value, other) and not on_local(other)}
-    gone_here = {other for value in beside(was[1], github) for other in local - beside(local, was[0]) if means_same(vmap, other, value) and not on_github(other)}
-    new_github = frozenset(github - gone_there | once(str(there) for there in added.values() if there is not ABSENT))
-    new_local = frozenset(local - gone_here | once(str(here) for here in arrived.values() if here is not ABSENT))
+    added = {value: across(vmap, value, True) for value in beside(attribute, local, was[0]) if not on_github(value)}
+    arrived = {value: across(vmap, value, False) for value in beside(attribute, github, was[1]) if not on_local(value)}
+    gone_there = {other for value in beside(attribute, was[0], local) for other in github - beside(attribute, github, was[1]) if means_same(vmap, value, other) and not on_local(other)}
+    gone_here = {other for value in beside(attribute, was[1], github) for other in local - beside(attribute, local, was[0]) if means_same(vmap, other, value) and not on_github(other)}
+    new_github = frozenset(github - gone_there | once(attribute, (str(there) for there in added.values() if there is not ABSENT)))
+    new_local = frozenset(local - gone_here | {str(here) for here in arrived.values() if here is not ABSENT})
     unmapped = (*sorted(value for value, there in added.items() if there is ABSENT), *sorted(value for value, here in arrived.items() if here is ABSENT))
     to_github, to_local = (None if new_github == github else new_github), (None if new_local == local else new_local)
     if to_github is None and to_local is None:

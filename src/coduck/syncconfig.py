@@ -6,11 +6,12 @@ checks that need neither side (`checked`), of which the first is the schema
 `stored/syncconfig/1/syncconfig.schema.json` written by hand (`shaped`), the config as a sync run reads it
 (`Config`), its digest, the built-in table of states (`STATE_ROWS`), the check that two configs of one store map no
 value differently (`clash`), the key of a local issue store, and the paths of a config for files. `BUILT` is the set
-of sync attributes this version syncs, and a config that names another is refused. A refusal names its key
-(`Invalid`): the path of a value in the TOML, as product.github.repo, with a row of a mapping and a value of a list
-by its number from 1. The module is pure, rule 582: it runs no git and reads no file, no clock and no setting, so the
-home folder that a path is expanded against is passed in, and of CoDuck's modules it imports common, without its
-names that run git or read outside, model and tasks alone."""
+of sync attributes this version syncs, and a config that names another is refused. `folded` is what a value is
+compared by, the name of a label and a login without regard to case (rules 810 and 811), here and in the modules
+after this one. A refusal names its key (`Invalid`): the path of a value in the TOML, as product.github.repo, with a
+row of a mapping and a value of a list by its number from 1. The module is pure, rule 582: it runs no git and reads
+no file, no clock and no setting, so the home folder that a path is expanded against is passed in, and of CoDuck's
+modules it imports common, without its names that run git or read outside, model and tasks alone."""
 
 from __future__ import annotations
 
@@ -30,6 +31,9 @@ FORMAT = 1
 ATTRIBUTES = ("title", "text", "state", "labels", "assignees", "milestone", "projects", "comments")
 # The sync attributes a sync config can hold an attribute value mapping of.
 MAPPED = ("state", "labels", "assignees", "milestone")
+# What holds names that GitHub knows without regard to the case of their letters: the names of labels, and logins,
+# which the assignees of an issue and the author that a filter names are.
+CASELESS = ("labels", "assignees", "author")
 BUILT: frozenset[str] = frozenset()
 POLL_INTERVAL = 300
 LEAST_POLL_INTERVAL = 60
@@ -117,6 +121,13 @@ STATE_ROWS = (
     Row(("complete",), ("Done",)),
     Row(("cancelled",), ("Not planned", "Duplicate")),
 )
+
+
+def folded(attribute: str, value: str) -> str:
+    """Rules 810 and 811: what a value of a sync attribute, or the author that a filter names, is compared by: the
+    name of a label and a login without regard to the case of their letters, as GitHub knows them, and every other
+    value as it is written, a milestone and a state among them."""
+    return value.casefold() if attribute in CASELESS else value
 
 
 class Invalid(common.Refused):

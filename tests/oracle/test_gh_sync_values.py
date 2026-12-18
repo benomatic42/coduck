@@ -4,10 +4,12 @@ rows of the sync config, the issue statuses of the twin's repository, the ids th
 reviewer's name with the login; the map answers what a value is written as on the other side and whether two values
 mean the same; `syncvalues.form` gives the form in which a value is compared, kept and written, and
 `syncvalues.described` the form in which it is printed. Rules 810 and 811: a map compares the names of labels and
-the logins of assignees without regard to case, and every other value as it is written. Rule 812:
-`syncvalues.as_sent` says whether what GitHub answered to a write is the value that was sent. The cases are the
-tables of `tests/syncvaluecases.py`; no test here needs a repository, a database or GitHub."""
+the logins of assignees without regard to case, and every other value as it is written, and the three pure
+modules of the GitHub sync compare them so in one place, `syncconfig.folded`. Rule 812: `syncvalues.as_sent` says
+whether what GitHub answered to a write is the value that was sent. The cases are the tables of
+`tests/syncvaluecases.py`; no test here needs a repository, a database or GitHub."""
 
+import ast
 import copy
 import dataclasses
 import inspect
@@ -15,10 +17,12 @@ import inspect
 import pytest
 
 import syncvaluecases as vc
-from coduck import issues, syncconfig, syncvalues
+from coduck import issues, syncconfig, syncplan, syncvalues
 from coduck.syncconfig import Row
 
 IDS = [f"{case.rule} {case.name}" for case in vc.MAPS]
+# The methods of a string that change the case of its letters.
+CASE_CHANGES = ("casefold", "lower", "upper")
 
 
 def rows_of(rows) -> tuple[Row, ...]:
@@ -124,6 +128,28 @@ def test_the_built_in_table_is_the_one_the_check_of_two_sync_configs_reads():
     """Rule 635: syncconfig holds the built-in table too, as `STATE_ROWS`, for the check that two sync configs of one
     local issue store map no value differently, and the two tables are the same."""
     assert vars(syncconfig)["STATE_ROWS"] == syncvalues.BUILT_IN
+
+
+def test_a_label_and_a_login_are_compared_without_regard_to_case_in_one_place():
+    """Rules 810 and 811: `syncconfig.folded` gives what a value is compared by, the name of a label and a login, of
+    an assignee or of the author that a filter names, without regard to the case of its letters, and every other
+    value as it is written. It is the one place of the three pure modules of the GitHub sync that changes the case
+    of a letter, so the checks of a sync config, an attribute value mapping, the merge and the filters compare a
+    name in one way: `syncvalues` holds that very function, and no other function of the three, and nothing
+    outside their functions, names a method of a string that changes case."""
+    changing = {}
+    for module in (syncconfig, syncvalues, syncplan):
+        tree = ast.parse(inspect.getsource(module))
+        named = [node for node in ast.walk(tree) if isinstance(node, ast.Attribute) and node.attr in CASE_CHANGES]
+        inside = sorted({function.name for function in ast.walk(tree) if isinstance(function, ast.FunctionDef) and any(node in named for node in ast.walk(function))})
+        changing[module.__name__] = (len(named), inside)
+
+    assert {attribute: syncconfig.folded(attribute, "Kind-Docs \u00c4") for attribute in (*syncconfig.ATTRIBUTES, "author")} == {
+        **dict.fromkeys(syncconfig.ATTRIBUTES, "Kind-Docs \u00c4"),
+        **dict.fromkeys(("labels", "assignees", "author"), "kind-docs \u00e4"),
+    }
+    assert syncvalues.folded is syncconfig.folded
+    assert changing == {"coduck.syncconfig": (1, ["folded"]), "coduck.syncvalues": (0, []), "coduck.syncplan": (0, [])}
 
 
 def test_a_state_has_no_default_and_every_other_mapped_attribute_has_one():

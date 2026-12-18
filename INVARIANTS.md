@@ -921,9 +921,13 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   has a base. The module runs no git: a text is merged by lines through the `Merger` passed in, asked only where both
   sides changed the text of a pair that has a base.
 - GitHub knows a label and a login without regard to the case of their letters, so the names of labels and the
-  logins of assignees are compared that way, by `str.casefold`, in one place, `syncvalues.folded`, and every other
+  logins of assignees are compared that way, by `str.casefold`, in one place, `syncconfig.folded`, and every other
   value as it is written, a milestone and a state among them, since nothing is known of how GitHub compares the
-  title of a milestone (rules 810 and 811). A local label and a label on GitHub that differ in case alone are the
+  title of a milestone (rules 810 and 811). `syncconfig.CASELESS` names what is compared so: `labels`, `assignees`
+  and the `author` of a filter, a login too. The function stands in the first of the three pure modules, so the
+  checks of a sync config, the attribute value mappings, the merge and the filters all call it, and no other
+  function of the three changes the case of a letter, which the test holds: a change of how a name is compared is
+  made there alone. A local label and a label on GitHub that differ in case alone are the
   same label, and so are an assignee and a login, the reviewer's name among them. A `ValueMap` of `labels` or of
   `assignees` counts them as the same, a row holds for every spelling of the values it names, and a value that no
   row names is written to the other side in the spelling it has. The merge of a set writes nothing for a
@@ -932,8 +936,10 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   side takes, and what one side removes is removed on the other in the spelling it has there. So the label that
   GitHub attached in its own spelling after a write is no change made on GitHub. Two local labels that differ in
   case alone are one label for GitHub: it is written there once, in the spelling that sorts first, taking one of
-  them away locally removes nothing while the other stands, and removing the label on GitHub takes both away. A
-  merge given no map for labels or assignees compares them so all the same. An answer of GitHub to a write is
+  them away locally removes nothing while the other stands, and removing the label on GitHub takes both away. The
+  local side holds each spelling it is given, so nothing is made one there. A merge given no map for labels or
+  assignees compares them so all the same, by the map of no rows, as for a twin in a repository of which the World
+  holds no attribute value mapping. An answer of GitHub to a write is
   compared with what was sent by `syncvalues.as_sent` (rule 812): each in its form, labels and assignees as the
   same names without regard to case, every other value as it is written. A sync run compares an answer with what
   it sent through that function alone, so that the label GitHub attached in its own spelling fails no step.
