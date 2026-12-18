@@ -6,9 +6,10 @@ on from the time up to which OLD read GitHub. A public repository needs -y. The 
 exist, and gh must read the repository with a login that may write issues there; for files, the folder that the
 pattern starts from must exist. A sync config for CoDuck belongs to the state repository that is current when it is
 registered, and one for files touches no state repository. The ids of the issue statuses are found at registration,
-and a row that names an issue status the repository lacks is refused. list prints the sync configs, show one as it
-was registered, and retire ends one, whose pairs and sync log stay. The commands that only read work while a sync
-run goes, and each of these commands ends with 0, 1 or 2.
+and a row that names an issue status the repository lacks is refused. list prints the sync configs, and with an
+issue those that have it in one of their sets, from the local side as it is and GitHub as the database last read it;
+show prints one as it was registered, and retire ends one, whose pairs and sync log stay. The commands that only
+read work while a sync run goes, and each of these commands ends with 0, 1 or 2.
 
 GitHub is the stand-in of tests/ghapi.py behind the stand-in for gh of tests/ghfixtures.py, and no test reaches
 GitHub."""
@@ -17,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -28,7 +30,7 @@ import statefixtures as sf
 from coduck import cli, common, syncconfig, syncdb, syncrun
 from coduck.syncplan import Cached, Remote, Step
 from coduck.syncvalues import Base
-from conftest import CLIUSER, WEBUSER, Result, git_config
+from conftest import CLIUSER, REVIEWER, WEBUSER, Result, environment, git_config
 
 PRODUCT, REPO = gs.PRODUCT, gs.REPO
 OTHER_REPO = "acme/notes"
@@ -295,8 +297,9 @@ def test_new_refuses_a_repository_whose_login_may_not_write_issues(sync, isolate
 
 
 def test_a_public_repository_is_refused_without_y_and_taken_with_it(sync, isolated, tmp_path):
-    """Where the repository in which the sync config creates twins is public, new is refused until -y agrees to it;
-    a public repository whose issues are only read, with twins created in a private one, needs no -y."""
+    """Where the repository in which the sync config creates twins is public, new is refused until -y agrees to it,
+    and the refusal keeps nothing of what it read of GitHub, the issue statuses of the repository among it; a public
+    repository whose issues are only read, with twins created in a private one, needs no -y."""
     gs.seeded(isolated)
     sync.github.repo(REPO, private=False)
     sync.github.repo(OTHER_REPO)
@@ -304,12 +307,12 @@ def test_a_public_repository_is_refused_without_y_and_taken_with_it(sync, isolat
     reading = sync.written("reading", f'format = 1\n\n[product.coduck]\nproduct = "{PRODUCT}"\n\n[product.github]\nrepo = "{REPO}"\ncreate_in = "{OTHER_REPO}"\n')
 
     refused = sync.run(tmp_path, "gh", "sync", "new", "work", file)
-    nothing = registered()
+    nothing = (registered(), kept_files(), syncdb.Db().statuses(REPO))
     agreed = sync.run(tmp_path, "gh", "sync", "new", "-y", "work", file)
     read_only = sync.run(tmp_path, "gh", "sync", "new", "reading", reading)
 
     assert sf.outcome(refused) == (1, "", f"coduck: the repository {REPO}, in which the sync config creates twins, is public, so anyone can read everything that is synced there; agree to that with -y\n")
-    assert nothing == {}
+    assert nothing == ({}, [], None)
     assert (agreed.status, agreed.err, read_only.status, read_only.err) == (0, "", 0, "")
     assert (sorted(registered()), writes(sync.github)) == (["reading", "work"], [])
 
@@ -337,6 +340,29 @@ def test_new_with_r_retires_the_old_sync_config_and_goes_on_from_its_read_time(s
     rows = registered()
     assert {name: (bool(row["retired"]), row["replaces"]) for name, row in rows.items()} == {"work": (True, None), "work2": (False, "work")}
     assert syncdb.Db().read_of("work2", REPO) == ("2026-12-01T09:00:00+00:00", 'W/"tag"')
+
+
+def test_new_with_r_that_is_refused_after_github_was_read_leaves_the_old_sync_config_as_it_was(sync, isolated, tmp_path):
+    """OLD is retired, and hands over the time up to which it read the repository, only once NAME is registered: a
+    registration that GitHub refuses, by a repository gh cannot read or a public one that was not agreed to, leaves
+    OLD not retired with its read time, and registers nothing."""
+    gs.seeded(isolated)
+    sync.github.repo(REPO)
+    sync.github.repo(OTHER_REPO, private=False)
+    sync.registered("work", gs.coduck_config())
+    syncdb.Db().keep_read("work", REPO, "2026-12-01T09:00:00+00:00", 'W/"tag"')
+    before = registered()
+    absent = sync.written("absent", gs.coduck_config(repo="acme/absent"))
+    public = sync.written("public", f'format = 1\n\n[product.coduck]\nproduct = "{PRODUCT}"\n\n[product.github]\nrepo = "{REPO}"\ncreate_in = "{OTHER_REPO}"\n')
+
+    refused = [sync.run(tmp_path, "gh", "sync", "new", "-r", "work", "work2", file) for file in (absent, public)]
+
+    db = syncdb.Db()
+    assert [(ran.status, ran.out) for ran in refused] == [(1, ""), (1, "")]
+    assert ["GitHub answered 404" in refused[0].err, "agree to that with -y" in refused[1].err] == [True, True]
+    assert registered() == before and before["work"]["retired"] is None and kept_files() == ["work.toml"]
+    assert (db.read_of("work", REPO), db.read_of("work2", REPO), db.statuses(OTHER_REPO)) == (("2026-12-01T09:00:00+00:00", 'W/"tag"'), (None, None), None)
+    assert writes(sync.github) == []
 
 
 # Rule 719: for files, the folder that the pattern starts from.
@@ -387,7 +413,8 @@ def test_a_sync_config_for_files_touches_no_state_repository(sync, coduck, isola
     """A sync config for files is registered on a machine with no state repository at all, and makes none: the state
     folder then holds the folder of the GitHub sync alone. With a state repository there, every file of it is as it
     was after, also where current names a state repository that is not there and the screen names are equal, which
-    a command that reads the state repository refuses."""
+    a command that reads the state repository refuses. list with a file as ISSUE reads no more of it: it names the
+    sets of the sync configs for files that hold the file."""
     sync.github.repo(REPO)
     sync.github.repo(OTHER_REPO)
     folder = tmp_path / "issues"
@@ -400,11 +427,16 @@ def test_a_sync_config_for_files_touches_no_state_repository(sync, coduck, isola
     (rp.state_folder(isolated) / rp.CURRENT).write_text("gone\n")
     before = rp.kept(rp.state_folder(isolated), leave_out=(syncdb.FOLDER,))
     second = sync.run(tmp_path, "gh", "sync", "new", "more", sync.written("more", gs.files_config(folder, repo=OTHER_REPO)), env=equal)
+    file = folder / "7-export.md"
+    file.write_text(sf.thing([("state", "todo")], "Export to PDF", None))
+    selecting = sync.run(tmp_path, "gh", "sync", "list", "-j", file, env=equal)
     reading = coduck(tmp_path, "issue", "list")
 
     assert sf.outcome(first) == (0, f"registered sync config notes: files {folder}/*.md with {REPO}\n", "")
     assert alone == [syncdb.FOLDER]
     assert sf.outcome(second) == (0, f"registered sync config more: files {folder}/*.md with {OTHER_REPO}\n", "")
+    assert (selecting.status, selecting.err) == (0, "")
+    assert [(config["name"], config["sets"]) for config in json.loads(selecting.out)["configs"]] == [("more", ["local", "missing_remote"]), ("notes", ["local", "missing_remote"])]
     assert rp.kept(rp.state_folder(isolated), leave_out=(syncdb.FOLDER,)) == before
     assert {name: (row["store"], row["repository"]) for name, row in registered().items()} == {"notes": ("files", None), "more": ("files", None)}
     assert (reading.status, "gone" in reading.err) == (1, True)
@@ -448,6 +480,24 @@ def test_the_ids_of_the_issue_statuses_are_bound_at_registration(sync, every_att
     assert (db.statuses(OTHER_REPO), db.bound("plain", OTHER_REPO)) == (None, None)
     assert [request.op for request in sync.github.requests() if request.op == "statuses"] == ["statuses", "statuses"]
     assert writes(sync.github) == []
+
+
+def test_an_issue_status_of_the_built_in_table_that_the_repository_lacks_is_not_bound_and_refuses_nothing(sync, every_attribute, isolated, tmp_path):
+    """Only a row of the sync config must name issue statuses that the repository has. Of the built-in table of
+    states the repository may lack some, as one whose owner removed three of them: the sync config is registered,
+    and the ids of the issue statuses the repository has are bound, those a row names among them, and no other."""
+    gs.seeded(isolated)
+    having = ("Backlog", "Todo", "In progress", "Done", "Not planned")
+    sync.github.repo(REPO, statuses=having)
+    todo = '[[sync.value_mappings.state]]\nlocal = ["todo", "paused"]\ngithub = "Todo"\n'
+
+    taken = every_attribute("gh", "sync", "new", "work", sync.written("work", gs.coduck_config(more=todo)))
+
+    db = syncdb.Db()
+    assert sf.outcome(taken) == (0, f"registered sync config work: product {PRODUCT} in default with {REPO}\n", "")
+    assert [status.name for status in db.statuses(REPO) or ()] == list(having)
+    assert db.bound("work", REPO) == {status.name: status.id for status in db.statuses(REPO) or ()}
+    assert sorted(db.bound("work", REPO) or ()) == sorted(having) and writes(sync.github) == []
 
 
 def test_a_row_naming_an_issue_status_the_repository_lacks_is_refused(sync, every_attribute, isolated, tmp_path):
@@ -546,13 +596,92 @@ def test_list_prints_every_sync_config_as_text_and_as_json(sync, isolated, tmp_p
     assert common.seconds(rows["work"]["registered"]) <= common.seconds(rows["work2"]["registered"])
 
 
-@pytest.mark.xfail(strict=True, reason="list ISSUE names the sets of each sync config that hold the issue once the sets of a sync config are worked out, as the plan of a sync run does")
+def test_a_sync_config_whose_file_is_gone_or_changed_is_listed_with_what_is_wrong(sync, every_attribute, isolated, tmp_path):
+    """A sync config whose file beside the database is gone, or changed since it was registered, is a problem of
+    that sync config alone: list prints it with what is wrong in the place of its two sides, as JSON with both
+    null, and every other sync config as ever, and ends with 0; with ISSUE such a sync config has no sets. show
+    refuses it with the file it was kept as, and names new -r as the way on unless it is retired. A retired sync
+    config whose file is gone is told as retired to what plans or makes a sync run. One that a version which syncs
+    more registered is listed so too by a version that does not read it, and shown as it was registered."""
+    gs.seeded(isolated)
+    sync.github.repo(REPO)
+    sync.github.repo(OTHER_REPO)
+    folder = tmp_path / "issues"
+    folder.mkdir()
+    (tmp_path / "more").mkdir()
+    sync.registered("notes", gs.files_config(folder, repo=OTHER_REPO))
+    sync.registered("work", gs.coduck_config())
+    sync.registered("gone", gs.files_config(folder))
+    sync.run(tmp_path, "gh", "sync", "retire", "gone")
+    newer = every_attribute("gh", "sync", "new", "newer", sync.written("newer", gs.files_config(tmp_path / "more", more=IN_REVIEW)))
+    kept_issue(f"{REPO}#1", "Search is slow")
+    configs = syncdb.home() / "configs"
+    with open(configs / "work.toml", "a") as file:
+        file.write("# a note\n")
+    (configs / "gone.toml").unlink()
+
+    text = sync.run(tmp_path, "gh", "sync", "list")
+    as_json = sync.run(tmp_path, "gh", "sync", "list", "-j")
+    selecting = sync.run(tmp_path, "gh", "sync", "list", f"{REPO}#1")
+    shown = {name: sync.run(tmp_path, "gh", "sync", "show", *options, name) for name, options in (("work", ()), ("gone", ("-j",)), ("notes", ()), ("newer", ()))}
+
+    rows = registered()
+    assert (newer.status, newer.err) == (0, "")
+    assert sf.outcome(text) == (
+        0,
+        listed(
+            line("gone", "its file is gone", "", retired=True),
+            line("newer", "its file is no sync config that this version reads", ""),
+            line("notes", f"files {folder}/*.md", OTHER_REPO),
+            line("work", "its file changed since it was registered", ""),
+        ),
+        "",
+    )
+    assert (as_json.status, as_json.err) == (0, "")
+    assert json.loads(as_json.out) == {
+        "format": 1,
+        "configs": [
+            {"name": "gone", "kind": "product", "store": "files", "local": None, "github": None, "retired": True, "registered": rows["gone"]["registered"], "last_run": None, "open_items": 0},
+            {"name": "newer", "kind": "product", "store": "files", "local": None, "github": None, "retired": False, "registered": rows["newer"]["registered"], "last_run": None, "open_items": 0},
+            {"name": "notes", "kind": "product", "store": "files", "local": f"{folder}/*.md", "github": OTHER_REPO, "retired": False, "registered": rows["notes"]["registered"], "last_run": None, "open_items": 0},
+            {"name": "work", "kind": "product", "store": "coduck", "local": None, "github": None, "retired": False, "registered": rows["work"]["registered"], "last_run": None, "open_items": 0},
+        ],
+    }
+    assert sf.outcome(selecting) == (0, "", "")
+    assert sf.outcome(shown["work"]) == (
+        1,
+        "",
+        f"coduck: the sync config work cannot be shown as it was registered: its file changed since it was registered ({configs / 'work.toml'}); coduck gh sync new -r work NAME FILE registers its file again, under a new name in its place\n",
+    )
+    assert sf.outcome(shown["gone"]) == (1, "", f"coduck: the sync config gone cannot be shown as it was registered: its file is gone ({configs / 'gone.toml'})\n")
+    assert [(shown[name].status, shown[name].err) for name in ("notes", "newer")] == [(0, ""), (0, "")]
+    assert shown["newer"].out.endswith(f"\n\n{(configs / 'newer.toml').read_text()}")
+    with pytest.raises(common.Refused, match="the sync config gone is retired, and no sync run is made for it any more"):
+        syncrun.active("gone")
+    with pytest.raises(common.Refused, match="the sync config work is no longer as it was registered"):
+        syncrun.active("work")
+
+
+def kept_issue(address: str, title: str, state: str = "S_2", labels: tuple[str, ...] = (), assignees: tuple[str, ...] = ()) -> None:
+    """Keeps an issue on GitHub in the database as a sync run keeps one it read, its state the id of an issue
+    status."""
+    values = {"title": title, "text": "", "state": state, "labels": frozenset(labels), "assignees": frozenset(assignees), "milestone": None}
+    syncdb.Db().keep_remote(Remote(address, values, f"I_{address.rpartition('#')[2]}", gh.LOGIN, "2026-12-16T08:00:00Z", frozenset()), None)
+
+
+def held(name: str, local: str, sets: str, github: str = REPO) -> str:
+    """The line of coduck gh sync list ISSUE for the one sync config that holds the issue, in the sets named."""
+    return listed((*line(name, local, github)[:-1], f"in {sets}", ""))
+
+
 def test_list_with_an_issue_prints_the_sync_configs_that_hold_it_and_asks_github_nothing(sync, isolated, tmp_path):
     """With ISSUE, list prints only the sync configs that have the issue in one of their sets, each with those sets:
     a local issue, in CoDuck by its name, its id or its words and for files by its path, in LOCAL, PAIRED or
     MISSING_REMOTE, and an issue on GitHub, as OWNER/NAME#N, in GH or MISSING_LOCAL, as the database last read it.
+    An issue that the default filter keeps local is in PAIRED alone once its twin is in the sync set, and that twin
+    gets no local issue. An issue in no set prints nothing, and so does an issue on GitHub that no sync run read.
     It sends no request."""
-    gs.seeded(isolated)
+    gs.seeded(isolated, gs.ISSUES | {"5-export-to-pdf": sf.issue("Export to PDF", product=PRODUCT, state="inbox", twin=f"{REPO}#2")})
     sync.github.repo(REPO)
     sync.github.repo(OTHER_REPO)
     folder = tmp_path / "issues"
@@ -561,40 +690,118 @@ def test_list_with_an_issue_prints_the_sync_configs_that_hold_it_and_asks_github
     file.write_text(sf.thing([("state", "todo")], "Export to PDF", None))
     sync.registered("work", gs.coduck_config())
     sync.registered("notes", gs.files_config(folder, repo=OTHER_REPO))
-    syncdb.Db().keep_remote(Remote(f"{REPO}#1", {"title": "Search is slow", "text": "", "state": "S_2", "labels": frozenset()}, "I_1", gh.LOGIN, "2026-12-16T08:00:00Z", frozenset()), None)
+    kept_issue(f"{REPO}#1", "Search is slow")
+    kept_issue(f"{REPO}#2", "Export to PDF")
     asked = len(sync.github.requests())
 
-    found = {issue: sync.run(tmp_path, "gh", "sync", "list", issue) for issue in ("1-fold-accents", "2", "crash-on-paste", str(file), f"{REPO}#1", f"{REPO}#99")}
+    issues = ("1-fold-accents", "2", "crash-on-paste", "5", str(file), f"{REPO}#1", f"{REPO}#2", f"{REPO}#99")
+    found = {issue: sync.run(tmp_path, "gh", "sync", "list", issue) for issue in issues}
+    by_path = sync.run(folder, "gh", "sync", "list", "7-export.md")
     as_json = sync.run(tmp_path, "gh", "sync", "list", "-j", "1")
 
-    work, notes = (line("work", f"product {PRODUCT} in default"), line("notes", f"files {folder}/*.md", OTHER_REPO))
+    work, notes = f"product {PRODUCT} in default", f"files {folder}/*.md"
     assert {issue: sf.outcome(ran) for issue, ran in found.items()} == {
-        "1-fold-accents": (0, listed((*work[:-1], "in local, missing_remote", "")), ""),
-        "2": (0, listed((*work[:-1], "in local, missing_remote", "")), ""),
+        "1-fold-accents": (0, held("work", work, "local, missing_remote"), ""),
+        "2": (0, held("work", work, "local, missing_remote"), ""),
         "crash-on-paste": (0, "", ""),
-        str(file): (0, listed((*notes[:-1], "in local, missing_remote", "")), ""),
-        f"{REPO}#1": (0, listed((*work[:-1], "in gh, missing_local", "")), ""),
+        "5": (0, held("work", work, "paired"), ""),
+        str(file): (0, held("notes", notes, "local, missing_remote", OTHER_REPO), ""),
+        f"{REPO}#1": (0, held("work", work, "gh, missing_local"), ""),
+        f"{REPO}#2": (0, held("work", work, "gh"), ""),
         f"{REPO}#99": (0, "", ""),
     }
-    assert [(config["name"], config["sets"]) for config in json.loads(as_json.out)["configs"]] == [("work", ["local", "missing_remote"])]
+    assert sf.outcome(by_path) == sf.outcome(found[str(file)])
+    assert (as_json.status, as_json.err) == (0, "")
+    rows = registered()
+    assert json.loads(as_json.out) == {
+        "format": 1,
+        "configs": [
+            {"name": "work", "kind": "product", "store": "coduck", "local": PRODUCT, "github": REPO, "retired": False, "registered": rows["work"]["registered"], "last_run": None, "open_items": 0, "sets": ["local", "missing_remote"]},
+        ],
+    }
     assert len(sync.github.requests()) == asked
 
 
-def test_list_refuses_an_issue_in_this_version(sync, isolated, tmp_path):
-    """Until the sets of a sync config are worked out, list ISSUE is refused in words that say so, and sends no
-    request."""
-    gs.seeded(isolated)
+def test_list_with_an_issue_refuses_what_names_no_issue_and_leaves_out_a_retired_sync_config(sync, isolated, tmp_path):
+    """An ISSUE that is no issue on GitHub as OWNER/NAME#N, no file, and no issue of the current state repository by
+    its name, its id or its words is refused, and so is an id that several issues have. A sync config that is
+    retired makes no sync run, so it has no sets."""
+    gs.seeded(isolated, gs.ISSUES | {"1-other": sf.issue("Other", product=PRODUCT, state="todo")})
     sync.github.repo(REPO)
     sync.registered("work", gs.coduck_config())
+    kept_issue(f"{REPO}#1", "Search is slow")
+
+    nowhere = sync.run(tmp_path, "gh", "sync", "list", "nowhere")
+    twice = sync.run(tmp_path, "gh", "sync", "list", "1")
+    before = sync.run(tmp_path, "gh", "sync", "list", f"{REPO}#1")
+    sync.run(tmp_path, "gh", "sync", "retire", "work")
+    after = {issue: sync.run(tmp_path, "gh", "sync", "list", issue) for issue in (f"{REPO}#1", "2-sort-by-date")}
+
+    assert sf.outcome(nowhere) == (1, "", "coduck: nowhere names no issue: it is no file, no issue on GitHub as OWNER/NAME#N, and no issue of the state repository default by its name, its id or its words\n")
+    assert (twice.status, twice.out, twice.err.startswith("coduck: issue 1 is the id of ")) == (1, "", True)
+    assert sf.outcome(before) == (0, held("work", f"product {PRODUCT} in default", "gh, missing_local"), "")
+    assert {issue: sf.outcome(ran) for issue, ran in after.items()} == {
+        f"{REPO}#1": (0, "", ""),
+        "2-sort-by-date": (1, "", "coduck: 2-sort-by-date names no issue that a sync config could hold: it is no file and no issue on GitHub as OWNER/NAME#N, and no sync config is for the issues of the current state repository of CoDuck\n"),
+    }
+
+
+def test_list_with_an_issue_asks_the_sync_configs_for_coduck_of_the_current_state_repository(sync, coduck, isolated, tmp_path):
+    """With ISSUE, a sync config for CoDuck is asked where it belongs to the current state repository, whose issues
+    the command reads: after a switch to another one it is left out, and a name of an issue is looked up in no state
+    repository. Where such a sync config is asked, the command reads the screen names, and is refused while the two
+    are equal, as every command that reads them."""
+    gs.seeded(isolated)
+    rp.made(isolated, "team", {"products/3-pond.md": sf.product("Pond")})
+    sync.github.repo(REPO)
+    sync.registered("work", gs.coduck_config())
+    kept_issue(f"{REPO}#1", "Search is slow")
+    equal = git_config({CLIUSER: "Eva", WEBUSER: "eva"})
+
+    here = sync.run(tmp_path, "gh", "sync", "list", f"{REPO}#1")
+    named_alike = sync.run(tmp_path, "gh", "sync", "list", f"{REPO}#1", env=equal)
+    coduck.ok(tmp_path, "state", "switch", "team")
+    elsewhere = {issue: sync.run(tmp_path, "gh", "sync", "list", issue, env=equal) for issue in (f"{REPO}#1", "1-fold-accents")}
+
+    assert sf.outcome(here) == (0, held("work", f"product {PRODUCT} in default", "gh, missing_local"), "")
+    assert (named_alike.status, named_alike.out, "the same name as coduck.webuser" in named_alike.err) == (1, "", True)
+    assert {issue: (ran.status, ran.out) for issue, ran in elsewhere.items()} == {f"{REPO}#1": (0, ""), "1-fold-accents": (1, "")}
+    assert elsewhere[f"{REPO}#1"].err == "" and "no sync config is for the issues of the current state repository of CoDuck" in elsewhere["1-fold-accents"].err
+
+
+def test_list_with_an_issue_reads_github_through_the_mappings_and_the_filters_of_each_sync_config(sync, every_attribute, isolated, tmp_path):
+    """The sets that list ISSUE names are those a sync run works out. The filter of both sides names local values
+    and passes an issue on GitHub that holds a value which the attribute value mapping counts as the same, for an
+    assignee the login that the reviewer's name stands for, which the sync config names as username. The GitHub
+    filter names an issue status by its name, and passes an issue that holds the id that name was bound to."""
+    gs.seeded(isolated, gs.ISSUES | {"5-a-defect": sf.issue("A defect", product=PRODUCT, state="todo", labels=["bug"])})
+    sync.github.repo(REPO)
+    labels = '[[sync.value_mappings.labels]]\nlocal = "bug"\ngithub = "defect"\n'
+    github = f'[product.github]\nrepo = "{REPO}"\nusername = "octo"\n\n[product.github.filters]\nstate = ["Todo"]\n'
+    root = f'format = 1\n\n[product.coduck]\nproduct = "{PRODUCT}"\n\n{github}\n'
+    by_label = sync.written("defects", f'{root}[sync.filters]\nlabels = {{ any = ["bug"] }}\n\n{labels}')
+    by_reviewer = sync.written("mine", f'{root}[sync.filters]\nassignees = {{ any = ["{REVIEWER}"] }}\n\n{labels}')
+    registering = [every_attribute("gh", "sync", "new", name, file) for name, file in (("defects", by_label), ("mine", by_reviewer))]
+    kept_issue(f"{REPO}#1", "Mapped label, in Todo", "S_3", labels=("defect",))
+    kept_issue(f"{REPO}#2", "Mapped label, in Backlog", "S_2", labels=("defect",))
+    kept_issue(f"{REPO}#3", "The local label, in Todo", "S_3", labels=("bug",))
+    kept_issue(f"{REPO}#4", "Of the login, in Todo", "S_3", assignees=("octo",))
+    kept_issue(f"{REPO}#5", "Of the reviewer's name, in Todo", "S_3", assignees=(REVIEWER,))
     asked = len(sync.github.requests())
 
-    refused = sync.run(tmp_path, "gh", "sync", "list", "1-fold-accents")
+    found = {issue: every_attribute("gh", "sync", "list", "-j", issue) for issue in (*(f"{REPO}#{number}" for number in range(1, 6)), "5-a-defect", "1-fold-accents")}
 
-    assert sf.outcome(refused) == (
-        1,
-        "",
-        "coduck: this version of the GitHub sync does not work out the sets of a sync config yet, so it cannot say which hold 1-fold-accents; without ISSUE, coduck gh sync list lists every sync config\n",
-    )
+    assert [(ran.status, ran.err) for ran in registering] == [(0, ""), (0, "")]
+    assert {issue: (ran.status, ran.err) for issue, ran in found.items()} == dict.fromkeys(found, (0, ""))
+    assert {issue: {config["name"]: config["sets"] for config in json.loads(ran.out)["configs"]} for issue, ran in found.items()} == {
+        f"{REPO}#1": {"defects": ["gh", "missing_local"]},
+        f"{REPO}#2": {},
+        f"{REPO}#3": {},
+        f"{REPO}#4": {"mine": ["gh", "missing_local"]},
+        f"{REPO}#5": {},
+        "5-a-defect": {"defects": ["local", "missing_remote"]},
+        "1-fold-accents": {},
+    }
     assert len(sync.github.requests()) == asked
 
 
@@ -638,6 +845,26 @@ def test_show_prints_a_sync_config_as_it_was_registered_as_text_and_as_json(sync
     assert len(sync.github.requests()) == asked
 
 
+def test_show_prints_the_file_of_a_sync_config_byte_for_byte(sync, isolated, tmp_path):
+    """The file that show prints after the empty line is the bytes that were registered, whose digest stands above
+    them: line endings of a carriage return and a line feed, and letters beyond ASCII, come out as they went in."""
+    gs.seeded(isolated)
+    sync.github.repo(REPO)
+    raw = (gs.coduck_config() + "# gehört zu Wörk\n").replace("\n", "\r\n").encode()
+    file = tmp_path / "crlf.toml"
+    file.write_bytes(raw)
+    registering = sync.run(tmp_path, "gh", "sync", "new", "crlf", file)
+
+    shown = subprocess.run(gh.syncing("gh", "sync", "show", "crlf"), cwd=tmp_path, env=environment(sync.stand_in.env()), stdin=subprocess.DEVNULL, capture_output=True, check=False)
+
+    digest = hashlib.sha256(raw).hexdigest()
+    assert (registering.status, registering.err) == (0, "")
+    assert (shown.returncode, shown.stderr) == (0, b"")
+    head, _, printed = shown.stdout.partition(b"\n\n")
+    assert head.decode().splitlines() == ["sync config crlf", f"digest: {digest}", f"registered: {registered()['crlf']['registered']}", "state repository: default", "last run: never"]
+    assert printed == raw and b"\r\n" in printed and hashlib.sha256(printed).hexdigest() == digest
+
+
 # Rule 724: retire.
 
 
@@ -677,11 +904,11 @@ def test_retire_ends_a_sync_config_and_keeps_its_pairs_and_its_log(sync, isolate
 
 def test_list_and_show_work_while_the_lock_of_a_sync_run_is_held(sync, isolated, tmp_path):
     """While another process holds the lock that a sync run holds, and holds a transaction of the database open,
-    list and show print what they print without either, as text and as JSON."""
+    list, also with an issue, and show print what they print without either, as text and as JSON."""
     gs.seeded(isolated)
     sync.github.repo(REPO)
     sync.registered("work", gs.coduck_config())
-    asked = (("list",), ("show", "work"), ("list", "-j"), ("show", "-j", "work"))
+    asked = (("list",), ("show", "work"), ("list", "-j"), ("show", "-j", "work"), ("list", "1-fold-accents"))
     free = [sync.run(tmp_path, "gh", "sync", *words) for words in asked]
 
     with syncdb.lock(False), syncdb.Db().transaction() as connection:
@@ -692,12 +919,36 @@ def test_list_and_show_work_while_the_lock_of_a_sync_run_is_held(sync, isolated,
     assert [(ran.status, ran.err, ran.out != "") for ran in free] == [(0, "", True)] * len(asked)
 
 
+def test_retire_and_new_are_refused_in_words_while_another_process_holds_a_write_of_the_database_open(sync, every_attribute, isolated, tmp_path, monkeypatch):
+    """retire and new write the database, so they are no commands that only read: where another writer holds a
+    transaction of it open for longer than the database waits, each is refused with exit 1 and its reason on standard
+    error, and nothing is written; once that transaction ended each does what it was asked."""
+    gs.seeded(isolated)
+    sync.github.repo(REPO)
+    sync.registered("work", gs.coduck_config())
+    file = sync.written("work2", gs.coduck_config())
+    monkeypatch.setattr(syncdb, "TIMEOUT", 0.2)
+    said = "coduck: another process is writing the database of the GitHub sync, as a sync run does, and did not end its write within 0.2 seconds; nothing was written, so run this command again\n"
+
+    with syncdb.Db().transaction() as connection:
+        connection.execute("INSERT INTO runs (config, started) VALUES (?, ?)", ("work", common.now()))
+        waiting = [every_attribute("gh", "sync", "retire", "work"), every_attribute("gh", "sync", "new", "-r", "work", "work2", file)]
+        meanwhile = (registered(), kept_files())
+    after = [every_attribute("gh", "sync", "new", "-r", "work", "work2", file), every_attribute("gh", "sync", "retire", "work2")]
+
+    assert [sf.outcome(ran) for ran in waiting] == [(1, "", said), (1, "", said)]
+    assert (sorted(meanwhile[0]), bool(meanwhile[0]["work"]["retired"]), meanwhile[1]) == (["work"], False, ["work.toml"])
+    assert [(ran.status, ran.err) for ran in after] == [(0, ""), (0, "")]
+    assert {name: bool(row["retired"]) for name, row in registered().items()} == {"work": True, "work2": True}
+
+
 # Rule 726: every command ends with 0, 1 or 2.
 
 
 def test_each_command_ends_with_0_1_or_2(sync, isolated, tmp_path):
-    """Each of new, list, show and retire ends with 0 when it did what was asked, with 1 and its reason on standard
-    error when it was refused, and with 2 when it was not typed as a command."""
+    """Each of new, list, show and retire ends with 0 when it did what was asked, also list with an issue that no
+    sync config has in a set, with 1 and its reason on standard error when it was refused, as list with an ISSUE that
+    names no issue, and with 2 when it was not typed as a command."""
     gs.seeded(isolated)
     sync.github.repo(REPO)
     file = sync.written("work", gs.coduck_config())
@@ -705,12 +956,13 @@ def test_each_command_ends_with_0_1_or_2(sync, isolated, tmp_path):
     done = {
         "new": sync.run(tmp_path, "gh", "sync", "new", "work", file),
         "list": sync.run(tmp_path, "gh", "sync", "list"),
+        "list ISSUE": sync.run(tmp_path, "gh", "sync", "list", "3-crash-on-paste"),
         "show": sync.run(tmp_path, "gh", "sync", "show", "work"),
         "retire": sync.run(tmp_path, "gh", "sync", "retire", "work"),
     }
     refused = {
         "new": sync.run(tmp_path, "gh", "sync", "new", "work", file),
-        "list": sync.run(tmp_path, "gh", "sync", "list", "1-fold-accents"),
+        "list": sync.run(tmp_path, "gh", "sync", "list", "nowhere"),
         "show": sync.run(tmp_path, "gh", "sync", "show", "wrok"),
         "retire": sync.run(tmp_path, "gh", "sync", "retire", "work"),
     }

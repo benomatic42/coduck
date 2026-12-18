@@ -2701,8 +2701,8 @@ these commands, and the server never reaches them. `gh pr link`, `gh pr watch` a
 `herdr marks` read no state repository and no name, and never take the lock of the log of actions, so that a status
 line can run `herdr marks line` at every refresh; `gh pr checkout` and `herdr discuss` read the state repository as
 every other command does. The commands of `coduck gh sync` finish nothing of the log of actions as they start,
-since a sync config for files reads no state repository; `gh sync new` does so before it reads the state repository
-of a sync config for CoDuck.
+since a sync config for files reads no state repository; `gh sync new`, and `gh sync list` with ISSUE, do so before
+they read the state repository of a sync config for CoDuck.
 
 #### gh
 
@@ -2879,6 +2879,12 @@ standard error, and 2 when it was not typed as a command. Each command that prin
 then prints one JSON document in the place of its text, whose `format` is 1; a time in it is written as
 `2026-12-15T16:03:35+00:00`.
 
+`gh sync list` and `gh sync show` only read, and work while a sync run goes. `gh sync new` and `gh sync retire`
+write the database, each in one transaction: while another process holds a write of the database open, as a sync
+run does at each of its steps, the command waits, and where that write does not end within 30 seconds it is refused
+with nothing written, in the words `another process is writing the database of the GitHub sync, ...; nothing was
+written, so run this command again`.
+
 #### `coduck gh sync new`
 
 `coduck gh sync new [-r OLD] [-y] NAME FILE` registers the sync config in FILE under NAME, a name of the letters a
@@ -2930,17 +2936,47 @@ With `-j`: `format`, and `configs`, a list with for each sync config its `name`,
 repository or the GitHub Project), `retired`, true or false, `registered`, the time it was registered, `last_run`,
 the time its last sync run ended or null, and `open_items`, a number.
 
-ISSUE is refused in this version, with exit 1: it does not work out the sets of a sync config yet. The command is
-refused as well where the file of a sync config in `configs/` is gone or no longer has the digest it was registered
-with. It asks GitHub nothing, needs no gh, reads no screen name, and works while a sync run goes.
+A sync config whose file in `configs/` is gone, cannot be read or no longer has the digest it was registered with
+is a problem of that sync config alone. It is listed with what is wrong in the place of its local side, `its file
+is gone`, `its file cannot be read: REASON` or `its file changed since it was registered`, and with nothing for its
+repository; with `-j` its `local` and its `github` are null. Every other sync config is listed as ever, and the
+command exits 0. One whose file this version cannot read as a sync config, as after a move to an older version,
+says `its file is no sync config that this version reads`.
+
+With ISSUE, the command prints only the sync configs that have that issue in one of their sets, each with the
+names of those sets in a cell `in SET, SET` before `retired`, and with `-j` as `sets`, a list of those names. The
+sets are the five that a sync run works with: `gh` and `local`, the two sync sets, the issues on GitHub and the
+local issues that pass the filters of the sync config; `paired`, the local issues that have a twin of which one of
+the two is in a sync set, which a sync run merges; `missing_remote`, the issues of `local` without a twin, which
+get one; and `missing_local`, the issues of `gh` that no local issue of the local issue store names as its twin,
+which get a local issue. They are named in that order.
+
+- ISSUE written as `OWNER/NAME#N` is an issue on GitHub, which can be in `gh` and in `missing_local`. Anything else
+  is a local issue, which can be in `local`, `paired` and `missing_remote`, and which each sync config reads in the
+  words of its own local issue store: for files a path, and for CoDuck the name, the id or the words of an issue,
+  as `coduck issue` takes one. An ISSUE that is none of them is refused, with exit 1, and so is an id or words
+  that several issues have.
+- The command sends no request. It reads the local side as it is, the pairs as the database holds them, and
+  GitHub as a sync run last read it, through the attribute value mappings and the filters of each sync config. An
+  issue on GitHub that no sync run has read is in no set.
+- A sync config that is retired has no sets, since no sync run is made for it, and neither has one whose file
+  cannot be read.
+- A sync config for CoDuck is asked only where it belongs to the current state repository, whose issues the
+  command reads. Where one is, the command also reads the screen names, and is refused while the two are equal: the
+  reviewer's name stands for the login that the sync config names as `username`. Where none is, it reads no state
+  repository and no name, as on a machine that syncs files alone, and looks a name of an issue up nowhere.
+
+The command asks GitHub nothing, needs no gh, and works while a sync run goes.
 
 #### `coduck gh sync show`
 
 `coduck gh sync show [-j] NAME` prints one sync config as it was registered: the line `sync config NAME`, then
 `digest: DIGEST`, `registered: TIME`, for CoDuck `state repository: REPOSITORY`, `replaces: OLD` where it took the
 place of another, `retired` where it is, and `last run: never` or `last run: TIME, exit STATUS`; then an empty
-line and the file it was registered from, byte for byte. A name that is not registered is refused, and so is a sync
-config whose file in `configs/` no longer has the digest it was registered with.
+line and the file it was registered from, byte for byte: the bytes whose SHA-256 is the digest above them, read
+once. A name that is not registered is refused, and so is a sync config whose file in `configs/` is gone, cannot be
+read or no longer has that digest, in words that name the file and, unless the sync config is retired, `coduck gh
+sync new -r` as the way to register its file again, under a new name in its place.
 
 With `-j`: `format`, `name`, `digest`, `registered`, `retired`, true or false, `replaces`, the sync config it took
 the place of or null, `config`, the sync config as data, as its schema describes it, and `last_run`, null or its
@@ -2953,7 +2989,7 @@ gh, reads no screen name, and works while a sync run goes.
 for it any more. Its pairs stay in the database, each `twin` field stays in its issue, and its sync log stays;
 nothing is closed or deleted on either side, and the name stays taken. It is refused for a name that is not
 registered and for a sync config that is retired already. It asks GitHub nothing, needs no gh and reads no screen
-name.
+name. It writes the database, so it waits for the write of another process, as said above.
 
 ## Runnable blocks and their outputs
 
@@ -3870,11 +3906,12 @@ command but `review list`, `issue list`, `issue inbox`, `issue show`, `issue com
 `project comments`, `product list`, `product show`, `server key`, `state list`, `state switch`, `state join`, `state
 remote show`, `state remote set`, `state remote remove`, `state backup`, `state migrate`, `state problems`, `held list`,
 `held retry`, `held drop`, `link`, `changes`, `skill`, `docs`, `version`, `upgrade`, `gh pr link`, `gh pr watch`,
-`gh sync list`, `gh sync show`, `gh sync retire`, `herdr marks watch`, `herdr marks once` and `herdr marks line`,
+`gh sync show`, `gh sync retire`, `herdr marks watch`, `herdr marks once` and `herdr marks line`,
 which read no names (`issue show` and `project
 show` read them with `-u`, and `state migrate` for a review in format 1 alone), refuse to run when they are equal, since
 one thread could then show the same name on both sides. For the same reason a command refuses a name from `-n` that is
-the reviewer's (see [Names](#names)).
+the reviewer's (see [Names](#names)). `gh sync new` and `gh sync list` read the names only for a sync config for
+CoDuck, `list` only with ISSUE, so a machine that syncs files alone runs them whatever the names are.
 
 The remote of the state repository is no setting of CoDuck's: it is git's own key `remote.origin.url` in the state
 repository's own configuration, read from that file alone; see [The remote of the state

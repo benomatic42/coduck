@@ -980,10 +980,24 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   and a sync config for files without reading or writing a state repository, its screen names among them (rule
   720), so that a machine with no state repository, or with a `current` that names none, syncs files. The name of
   a sync config is the name of its file in `configs/`, so `register` holds it to the form of the name of a state
-  repository before anything else. A command that plans or makes a sync run takes its sync config from
-  `syncrun.active`, which refuses a name that is not registered and a sync config that is retired (rule 724);
-  retiring keeps the pairs and the sync log. `gh sync list`, `gh sync show` and `gh sync retire` run no gh, read no
-  screen name and take no lock, so that they work while a sync run goes (rule 725), and every command of
+  repository, `common.REPOSITORY_NAME`, before anything else. A command that plans or makes a sync run takes its
+  sync config from `syncrun.active`, which refuses a name that is not registered and a sync config that is retired
+  (rule 724), the retired one before its file is read; retiring keeps the pairs and the sync log.
+- `gh sync list` and `gh sync show` only read: they run no gh and take no lock, so that they work while a sync run
+  goes (rule 725). A sync config whose file in `configs/` is gone or no longer has its digest is a problem of that
+  sync config alone, as a file of the state repository that CoDuck cannot read is: `list` names it with what is
+  wrong and goes on with the rest, and `show`, which reads the bytes of the file once, holds them to the digest and
+  prints those bytes, refuses that one. `list` with ISSUE names the sets of each sync config that hold the issue
+  (`syncrun.holding`, rule 722), and sends no request: it builds the World of each sync config from its local
+  issue store as it is, the pairs cache, and what the database holds of GitHub since a sync run last read it, with
+  the attribute value mappings of each repository and the state of the GitHub filter in the values an issue holds,
+  and reads the sets from `syncplan.sets`, so that it names what a sync run would work out from the same reads. A
+  sync config for which no sync run is made, a retired one and one whose file cannot be read, has no sets. A sync
+  config for CoDuck is asked only where it belongs to the current state repository, after the screen names were
+  read and the log of actions recovered; where none does, the command reads no state repository and no name, so a
+  machine that syncs files alone runs it. `gh sync new` and `gh sync retire` write the database, each in one
+  transaction that waits `syncdb.TIMEOUT` seconds for the transaction of another process: a command turns a
+  database that stayed busy into a refusal (`synccommands.writing`), with nothing written, and every command of
   `coduck gh sync` but `run`, `status` and `watch` ends with 0, 1 or 2 (rule 726).
 
 ## `coduck upgrade`

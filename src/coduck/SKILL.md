@@ -579,6 +579,9 @@ program, where that is installed, and the rest of CoDuck works without it.
   and writes nothing to either side.
 - `coduck gh sync list` prints the sync configs of the machine, and `coduck gh sync show NAME` one as it was
   registered. A sync config never changes: to change one, write a new file and register it with `-r OLD`.
+- Before you change an issue that may be synced, or its `twin`, `coduck gh sync list ISSUE` says which sync configs
+  have it in one of their sets, and in which: ISSUE is an issue as `coduck issue` names one, the path of an issue
+  file, or an issue on GitHub as `OWNER/NAME#N`. It sends no request.
 - An issue names its twin on GitHub in the field `twin` of its header, and the sync pairs issues by that field
   alone, so leave it as it is unless the user asks.
 

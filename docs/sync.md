@@ -174,7 +174,41 @@ work2  product sync  product 5-work in default         acme/work   never run  no
 With `-j` it prints one JSON document: `format`, 1, and `configs`, a list with for each sync config its `name`, its
 `kind` (`product` or `project`), its `store` (`coduck` or `files`), `local` (the product, the project or the
 pattern), `github` (the repository or the GitHub Project), `retired`, `registered`, `last_run`, a time or null, and
-`open_items`, a number. ISSUE is refused in this version, which does not work out the sets of a sync config yet.
+`open_items`, a number.
+
+A sync config whose file in `configs/` is gone, or changed since it was registered, is listed all the same, with
+what is wrong in the place of its two sides, as `its file changed since it was registered`, and with `-j` with
+`local` and `github` null. The other sync configs are listed as ever. `coduck gh sync show NAME` names the file, and
+no sync run is made for such a sync config until you register its file again, with `-r NAME`.
+
+**Which sync configs hold an issue.** With ISSUE, the command prints only the sync configs that have that issue in
+one of their sets, each with the names of those sets, so that you can ask which sync configs select an issue before
+you change it or its `twin`. A sync config has five sets, which a sync run works with:
+
+- `local` and `gh`, its two sync sets: the local issues and the issues on GitHub that pass its filters;
+- `paired`, the local issues that a sync run merges with their twins: those that name a twin, where the local
+  issue or the twin is in a sync set;
+- `missing_remote`, the issues of `local` that have no twin, which get one;
+- `missing_local`, the issues of `gh` that no local issue names as its twin, which get a local issue.
+
+ISSUE is an issue on GitHub where it is written as `OWNER/NAME#N`, which can be in `gh` and `missing_local`.
+Anything else is a local issue, which can be in `local`, `paired` and `missing_remote`: for CoDuck its name, its id
+or its words, as `coduck issue` takes one, and for files its path.
+
+```
+$ coduck gh sync list 12-fold-accents
+work2  product sync  product 5-work in default  acme/work  never run  no open items  in local, missing_remote
+$ coduck gh sync list acme/work#7
+work2  product sync  product 5-work in default  acme/work  never run  no open items  in gh, missing_local
+```
+
+With `-j` each sync config also has `sets`, the names of its sets that hold the issue. The command sends no
+request: it reads the local side as it is, and takes GitHub as a sync run last read it, so an issue on GitHub that
+no sync run has read yet is in no set. A sync config that is retired has no sets, since no sync run is made for it,
+and neither has one whose file cannot be read. A sync config for CoDuck is asked where it belongs to the current
+state repository, whose issues the command reads; the command then reads the two screen names too, since your name
+in CoDuck stands for the login that `username` names. An ISSUE that names no issue is refused: one that is no
+`OWNER/NAME#N`, no file, and no issue of the current state repository.
 
 `coduck gh sync show [-j] NAME` prints one sync config as it was registered: its digest, the time it was
 registered, for CoDuck the state repository it belongs to, the sync config it took the place of, whether it is
@@ -200,7 +234,8 @@ repo = "acme/work"
 ```
 
 With `-j`: `format`, `name`, `digest`, `registered`, `retired`, `replaces` (the sync config it took the place of,
-or null), `config` (the sync config as data), and `last_run`, null or its `at` and its `status`.
+or null), `config` (the sync config as data), and `last_run`, null or its `at` and its `status`. Where the file in
+`configs/` is gone or is no longer the bytes of that digest, the command is refused and names the file.
 
 Both ask GitHub nothing and need no gh, and both work while a sync run goes.
 
@@ -210,6 +245,10 @@ Both ask GitHub nothing and need no gh, and both work while a sync run goes.
 field stays in its issue, and its sync log stays. Nothing is closed or deleted on either side, and the name stays
 taken. It prints `retired sync config NAME`, and is refused for a name that is not registered and for a sync config
 that is retired already.
+
+`retire` and `new` write the database of the sync. While another process holds a write of it open, as a sync run
+does at each of its steps, they wait, and where that write does not end within 30 seconds they are refused, with
+nothing written: run the command again.
 
 ## What the sync keeps on this machine
 
