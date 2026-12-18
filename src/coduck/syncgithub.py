@@ -416,9 +416,9 @@ class GitHub:
 
         The oldest change comes first, so a change puts its issue at the end of the list. A first page that is
         full therefore stays as it is whatever changes after it, and its tag would be answered 304 for a list that
-        changed: the listing then has no tag. And an issue of a page already read that changes moves every issue
-        after it one place forward, the first of the next page into a page that is not read again: it comes twice
-        then, and the list is read again from its first page, READS times at most."""
+        changed: the listing then has no tag. And an issue of a page already read that changes before the last
+        page is read goes to the end of the list, after the cursor of that page: it comes twice then, and the list
+        is read again from its first page, READS times at most."""
         query = {"state": "all", "per_page": str(PER_PAGE), "sort": "updated", "direction": "asc"} | ({} if since is None else {"since": since})
         for _ in range(READS):
             found: list[dict] = []
