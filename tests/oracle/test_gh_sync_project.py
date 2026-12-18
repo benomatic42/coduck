@@ -878,6 +878,23 @@ def test_an_issue_taken_off_the_board_has_the_item_of_its_twin_archived_and_one_
     assert (taken["status"], back["status"], sync.github.unsent()) == (0, 0, [])
 
 
+def test_the_folder_of_open_items_marks_a_step_of_the_project_as_a_write_of_projects(sync, isolated, tmp_path):
+    """Rules 756 and 765: the file STATUS that a sync run writes holds a line for each thing it did. A step that
+    takes a twin out of the GitHub Project is a write of the sync attribute projects to GitHub, with the mark of
+    one, and a step that takes an issue off the board is a local one, as the report lists the two under pushed and
+    pulled."""
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents"), "2-sort-by-date": issue("Sort by date")}, ("1-fold-accents", "2-sort-by-date"))
+    report(sync, tmp_path)
+    first, second = f"{WORK}#1", f"{WORK}#2"
+    edited(store, {BOARD_FILE: board("2-sort-by-date")})
+    archived(sync, second, True)
+
+    found = report(sync, tmp_path)
+
+    assert membership(found) == ([{"local": "1-fold-accents", "github": first, "attribute": "projects", "from": True, "to": False}], [{"local": "2-sort-by-date", "github": second, "attribute": "projects", "from": True, "to": False}])
+    assert (Path(found["folder"]) / "STATUS").read_text() == f"> 1-fold-accents {first} projects\n< 2-sort-by-date {second} projects\n"
+
+
 def test_a_twin_taken_out_of_the_github_project_takes_its_issue_off_the_board_and_one_put_back_puts_it_back(sync, isolated, tmp_path):
     """Rules 765 and 773: a twin whose item a colleague archives in the GitHub Project, or deletes there, has its
     issue taken off the board, and one that is put back has its issue put back, at the end of the board. The issue

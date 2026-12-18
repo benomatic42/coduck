@@ -3263,8 +3263,9 @@ so it never holds a part of one. It holds the file `STATUS`, a line for each ope
 run did, as the mark, a blank, the local issue, a blank, the twin, a blank, and the sync attribute, with a hyphen
 where there is none: the six marks above, and `M` for a text that merged by lines and was written, to both sides or
 to the one that held another text, which has no line of its writes, `>` for a sync attribute written to GitHub, `<`
-for one written locally, and `+` for an issue created. The lines stand pair by pair in the order of the local
-issues. For each pair with a `C`, a `W` or an `M` on its text the folder holds a folder with `local.md`,
+for one written locally, and `+` for an issue created. An issue that a project sync put into its project or took
+out is a write of `projects`, with `>` for the GitHub Project and `<` for the board or the move of a file. The
+lines stand pair by pair in the order of the local issues. For each pair with a `C`, a `W` or an `M` on its text the folder holds a folder with `local.md`,
 `github.md`, `base.md` and `merged.md`: the local text, the text on GitHub, the text of the sync base, empty for a
 pair that has none, and the merge by lines of the two over that base, with git's markers around each clash. That
 folder is named by the name of an issue in CoDuck, and for a file by its stem, a hyphen and the first 8 hex digits

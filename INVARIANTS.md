@@ -1338,8 +1338,9 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   write. The failure of a step of the project of a project sync is tried again under the sync attribute `projects`,
   whichever two projects the database keeps it under (`syncrun.failed_as`), and by a sync run of its own sync
   config alone: a look of another sync config reads that try only where no sync config of the store keeps such a
-  failure for the issue any more, so that it does not wait for good. The ISSUE of `diff`, `take` and `retry` is read in one place, `syncrun.located`: a path that a sync config
-  for files selects, and else an issue of the current state repository. A pattern names its files under the path it
+  failure for the issue any more, so that it does not wait for good. The ISSUE of `diff`, `take` and `retry` is read
+  in one place, `syncrun.located`: a path that a sync config for files selects, and else an issue of the current
+  state repository. A pattern names its files under the path it
   was written with, symbolic links and all, and a folder that was reached through a symbolic link has two names, so
   a path from the folder the command runs in is read under both (`syncrun.spelled`): first under the folder as the
   user reached it (`syncrun.here`), then under the folder as the system names it, and the one that a pattern selects

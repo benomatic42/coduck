@@ -1137,15 +1137,25 @@ def status_line(mark: str, local: str | None, github: str | None, attribute: str
     return " ".join((mark, local or "-", github or "-", attribute or "-"))
 
 
+def did_mark(entry: Mapping) -> str | None:
+    """Rules 756 and 765: the mark of what a step of the sync log did, None for a step that has none: that of `DID`,
+    and for a step of the project of a project sync that of a write of `projects`, to GitHub where its entry holds
+    the login it was made under and else locally, as the report lists such a step (`report_json`)."""
+    if entry["step"] in MEMBERSHIP:
+        return ">" if entry["login"] is not None else "<"
+    return DID.get(entry["step"])
+
+
 def status_lines(items: Sequence[Mapping], entries: Sequence[Mapping]) -> list[str]:
     """Rule 756: the lines of the file STATUS after a sync run: one for each open item it left, with the mark of its
     kind, and one for each thing it did, read from the entries of the sync log that it wrote, a step by its last
     entry and only where that says done: M for a text that merged by lines and was written, to both sides or to the
     one that held another text, which has no line of its writes, > for a sync attribute written to GitHub, < for one
-    written locally, and + for an issue created. The lines stand pair by pair in the order of the local issues, and
-    those of one pair by sync attribute and then by mark."""
+    written locally, a step of the project of a project sync among them (`did_mark`), and + for an issue created.
+    The lines stand pair by pair in the order of the local issues, and those of one pair by sync attribute and then
+    by mark."""
     last = {entry["step_id"]: entry for entry in entries}
-    did = [(DID[entry["step"]], entry["local"], entry["github"], entry["attribute"]) for entry in last.values() if entry["step"] in DID and entry["result"] == "done"]
+    did = [(mark, entry["local"], entry["github"], entry["attribute"]) for entry in last.values() if entry["result"] == "done" and (mark := did_mark(entry)) is not None]
     merged = {(local, attribute) for mark, local, _, attribute in did if mark == "M"}
     found = {(MARKS[item["kind"]], item["local"], item["github"], item["attribute"]) for item in items}
     found |= {one for one in did if one[0] == "M" or (one[1], one[3]) not in merged}
