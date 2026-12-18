@@ -245,7 +245,8 @@ def test_a_label_is_known_without_regard_to_case_and_a_new_one_is_created_as_it_
     """Rule 814: GitHub knows a label by its name without regard to the case of its letters. Adding Kind-Docs to an
     issue of a repository that has kind-docs attaches kind-docs, in an add and in a create alike; a label whose
     name no label of the repository has in any case is created with the spelling given; and a label is taken off
-    an issue by its name in any case."""
+    an issue by its name in any case, which the stand-in takes from GitHub's read of a label by its name in another
+    case, the removal itself not having been seen on GitHub."""
     hub.issue(REPO, "Told long ago", labels=["kind-docs"])
     twin = hub.issue(REPO, "Keep the split")
 

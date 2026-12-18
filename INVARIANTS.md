@@ -1047,8 +1047,12 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   issue, in an add or a create, in another case than the repository has it in is the repository's label, one
   that the repository has in no case is created with the spelling given, a label is taken off an issue by its
   name in any case, and a login is checked, assigned, taken away and listed in any case and answered as its
-  account spells it. What a test makes or changes there as a colleague would goes by the same rule, so the
-  stand-in never holds a label in two cases.
+  account spells it. Of these the trial on GitHub saw two: an add of `Kind-Docs` attached the repository's
+  `kind-docs`, and a read of the label by the name `Kind-Docs` answered `kind-docs`. That a label is taken off an
+  issue by its name in another case follows from that read and was not seen; the GitHub sync does not rest on it,
+  since the merge removes a label in the spelling that GitHub holds. Nothing of a login in another case was seen
+  in that trial, and the stand-in follows rule 811 there. What a test makes or changes there as a colleague would
+  goes by the same rule, so the stand-in never holds a label in two cases.
 - A request that fails is `Passing` where the failure goes away by itself, a gh that got no answer, a status of
   500 or more, 429, and a 403 or an error of GraphQL that names a rate limit, and a `Refusal` with the status and
   GitHub's words for any other. An answer that a method reads is neither: the 304 of a tag (`changed`, `issue`),

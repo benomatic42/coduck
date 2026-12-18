@@ -16,7 +16,10 @@ milestone that does not exist, the issue status Duplicate, and a query of the is
 number, a field that GitHub's GraphQL type of an issue status does not have. It knows a label and a login without
 regard to case, as GitHub does, rule 814: a label added to an issue in another case than the repository has it in
 is the repository's label, one that the repository has in no case is created with the spelling given, and a login
-is answered as its account spells it. A read with the tag of what it would answer is answered 304 with no body and
+is answered as its account spells it. Of that, GitHub was seen to attach the repository's label for a name in
+another case and to answer a read of a label by its name in another case; that a label is taken off an issue by
+its name in another case follows from that read and was not seen, and nothing of a login in another case was seen.
+A read with the tag of what it would answer is answered 304 with no body and
 is not counted against the requests left. The clock moves a second with every request and every change, and never
 runs behind the machine's.
 
@@ -510,6 +513,8 @@ def labelled(hub: dict, address: str, names: list[str]) -> tuple[int, object, di
 
 
 def unlabelled(hub: dict, address: str, name: str) -> tuple[int, object, dict]:
+    """Takes a label off an issue by its name in any case, as GitHub reads a label by its name; the removal itself
+    was not seen on GitHub in another case."""
     issue = hub["issues"][address]
     label = spelled(issue["labels"], name)
     if label is None:
