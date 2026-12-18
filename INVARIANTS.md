@@ -1407,7 +1407,8 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   which no twin field names: where a field names an address that is no item, and the node id the database keeps for that
   address is the node id of an item, the look gives that item under the address of the field too, as a twin that a read
   by its number found moved, with no request, so that the plan follows it and creates no local issue for it (rule 662),
-  also where its local issue is in no sync set and no read by number asks for its twin. The address a twin left is taken
+  also where its local issue is in no sync set and no read by number asks for its twin: one function does that for the
+  items of a GitHub Project and for the issues of a repository (`syncrun.known_again`). The address a twin left is taken
   out of the database once its field followed (`Run.follow`), and not by the look, which could not know the twin again
   at a later look without it. That an issue keeps its node id and its item when it is transferred is the stand-in's, and
   no more than that was run. A project sync for CoDuck names no product for a new local issue, so `at_home` gives it the
@@ -1613,7 +1614,8 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   since retiring is the one way on from such a sync config, and the step stays open and holds its issue back. A look
   reads by its number only the twin of a local issue it selected, so a twin that was transferred into the
   repository of the sync config while its local issue is in no sync set would read as an issue with no pair and
-  get a second local issue. `syncrun.known_again` knows it again with no request (rule 826): where a twin field
+  get a second local issue. `syncrun.known_again` knows it again with no request (rule 826), as it knows an item of
+  the GitHub Project of a project sync again (rule 662): where a twin field
   names an address the look did not read, and the node id that the database keeps for that address is that of an
   issue the look read which no field names, the look holds that issue under the address the field names too, as
   it holds a twin that a read by its number found moved, and the plan follows it. The address it left stays in

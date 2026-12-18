@@ -843,7 +843,8 @@ def creates_allowed(db: Db, now: float) -> int:
 
 
 def known_again(db: Db, locals_: Sequence[Local], remotes: dict[str, Remote]) -> None:
-    """Rule 826: a twin that was transferred into what the look read, known again with no request. An issue that
+    """Rules 662 and 826: a twin that was transferred into what the look read, the issues of the repository of a
+    product sync or the items of the GitHub Project of a project sync, known again with no request. An issue that
     was transferred keeps its node id and gets a new address, which no twin field names yet. Where a twin field
     names an address that the look did not read, and the node id that the database keeps for that address is the
     node id of an issue the look read which no twin field names, that issue is the twin at its new place: the
@@ -976,11 +977,8 @@ def read_items(sides: Sides, look: Look, remotes: dict[str, Remote]) -> dict[str
     last read it with, and else read by its number. A GitHub Project that gh cannot read refuses the look.
 
     Rule 662: an issue that was transferred to another repository is an item still, by the address it has now, which
-    no twin field names yet. Where a twin field names an address that is no item, and the node id that the database
-    keeps for that address is the node id of an item, that item is the twin at its new place: the look holds it
-    under the address its field names too, as it holds a twin that a read by its number found moved, so that the
-    plan follows it and gives it no second local issue, also where no read by number asks for the twin because its
-    local issue is in no sync set. That costs no request."""
+    no twin field names yet. The look knows such an item again as the twin it is, by its node id, as it knows an
+    issue that was transferred into the repository of a product sync (`known_again`)."""
     config, db, github = sides.config, sides.db, sides.github
     members: dict[str, frozenset[str]] = {}
     for spec in named_projects(config):
@@ -1001,12 +999,6 @@ def read_items(sides: Sides, look: Look, remotes: dict[str, Remote]) -> dict[str
             read = attempt(lambda address=address: github.issue(address, None))
             if read.kind == "ok" and read.issue is not None:
                 remotes[address], look.read[address], look.tags[address] = read.issue, (read.issue, read.etag), read.etag
-        named = {local.twin for local in look.world.locals if local.twin is not None}
-        unnamed = {item.node_id: str(item.address) for item in found if str(item.address) in remotes and str(item.address) not in named}
-        for twin in sorted(named - set(remotes)) if unnamed else ():
-            held = db.remote(twin)
-            if held is not None and held["node_id"] in unnamed:
-                remotes[twin] = remotes[unnamed[held["node_id"]]]
     return members
 
 
