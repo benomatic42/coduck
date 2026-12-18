@@ -398,7 +398,7 @@ def test_the_first_look_reads_the_whole_list_page_by_page_and_leaves_pull_reques
     listing = github.changed(REPO, None, None)
 
     asked = {"state": "all", "per_page": "100", "sort": "updated", "direction": "asc"}
-    assert [one.query for one in sent(hub, "issues")] == [asked, asked | {"after": ghapi.cursor(100), "page": "2"}]
+    assert [one.query for one in sent(hub, "issues")] == [asked, asked | {"after": ghapi.cursor(hub.state_of(made[99])["updated_at"], 100), "page": "2"}]
     assert [one.address for one in listing.issues] == made
     assert pull not in [one.address for one in listing.issues]
     assert listing.newest == hub.state_of(pull)["updated_at"]
@@ -408,8 +408,9 @@ def test_a_list_of_more_than_two_pages_is_read_whole_by_the_cursor_that_each_ans
     """Rule 691: GitHub names the next page of the list of a repository's issues by a cursor, in the address that
     the header of an answer marks as the next one, and refuses a page number deep into a long list. So the first
     request names no page, and each one after it carries the query of that address, as GitHub gave it, with the
-    path of the first: a cursor with the page number 2 beside it after the first answer, and a cursor alone from
-    then on. The side of GitHub counts no pages, and every issue is read, each once."""
+    path of the first: the cursor of the last issue of the page before, and beside it the page number that GitHub
+    writes there, which it counts on from the request before. The side of GitHub counts no pages, and every issue
+    is read, each once."""
     made = [hub.issue(REPO, f"Issue {number}") for number in range(1, 231)]
     since = hub.state_of(made[0])["updated_at"]
 
@@ -419,8 +420,8 @@ def test_a_list_of_more_than_two_pages_is_read_whole_by_the_cursor_that_each_ans
     assert [one.address for one in listing.issues] == made
     assert [(one.path, one.query, one.status) for one in sent(hub, "issues")] == [
         (f"repos/{REPO}/issues", asked, 200),
-        (f"repos/{REPO}/issues", asked | {"after": ghapi.cursor(100), "page": "2"}, 200),
-        (f"repos/{REPO}/issues", asked | {"after": ghapi.cursor(200)}, 200),
+        (f"repos/{REPO}/issues", asked | {"after": ghapi.cursor(hub.state_of(made[99])["updated_at"], 100), "page": "2"}, 200),
+        (f"repos/{REPO}/issues", asked | {"after": ghapi.cursor(hub.state_of(made[199])["updated_at"], 200), "page": "3"}, 200),
     ]
     assert hub.unsent() == []
 

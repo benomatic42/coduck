@@ -21,6 +21,10 @@ GitHub reads the owner and the name of a repository without regard to case, so t
 alone are one issue. An answer that holds an issue at another place than the one asked for is a twin that moved
 for a read, and a refusal for a write, which wrote nothing then.
 
+A list comes in pages, and GitHub says where the next one is, rule 691: the first request of a list names no
+page, and each one after it carries the query of the address that the answer before it named as the next page.
+For the list of a repository's issues that is a cursor, and a page number deep into a long list is refused there.
+
 A request that fails raises Passing where the failure goes away by itself and Refusal where it stays; a request
 whose answer is one its method reads, as a 304 or the 404 of a login that cannot be assigned, raises neither."""
 
@@ -381,12 +385,17 @@ class GitHub:
         request carries the query and the headers given and names no page. Each one after it carries the query of
         the address that the answer before it named as the next page, with the same path: GitHub names the next
         page of some lists by a cursor and refuses a page number deep into a long one, so no page is counted
-        here."""
+        here. An answer that names as the next page a request already sent for this list is refused, since nothing
+        else would end the read."""
         asked: str | None = urllib.parse.urlencode(query)
+        before: set[str] = set()
         while asked is not None:
             answer = self.sent("GET", f"{path}?{asked}", None, headers, taken)
             yield answer
+            before.add(asked)
             asked, headers = next_page(answer), None
+            if asked in before:
+                raise Refusal(answer.status, "the answer of GitHub cannot be read: it names as the next page one that was asked for already")
 
     def pages(self, path: str, query: Mapping[str, str]) -> list:
         """Every entry of a list, page by page."""
@@ -531,9 +540,9 @@ class GitHub:
 
         The oldest change comes first, so a change puts its issue at the end of the list. A first page that is
         full therefore stays as it is whatever changes after it, and its tag would be answered 304 for a list that
-        changed: the listing then has no tag. And an issue of a page already read that changes moves every issue
-        after it one place forward, the first of the next page into a page that is not read again: it comes twice
-        then, and the list is read again from its first page, READS times at most."""
+        changed: the listing then has no tag. And an issue of a page already read that changes before the last
+        page is read goes to the end of the list, after the cursor of that page: it comes twice then, and the list
+        is read again from its first page, READS times at most."""
         query = selection.query() | {"per_page": str(PER_PAGE), "sort": "updated", "direction": "asc"} | ({} if since is None else {"since": since})
         for _ in range(READS):
             found: list[dict] = []

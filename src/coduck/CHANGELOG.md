@@ -3,6 +3,45 @@
 What changed in each version for someone who runs the `coduck` command, newest first. `coduck changes` prints the
 section of the version installed, and `coduck changes -s X.Y.Z` every section after version X.Y.Z.
 
+## 1.8.2, 2026-12-18
+
+1.8.2 mends two things in the GitHub sync: a product sync of a repository with many issues and pull requests no
+longer fails, and it asks GitHub only for the issues that the filters of its sync config can pass, so that what a
+look costs follows the sync set and not the size of the repository. No command changed, and 1.8.1 and 1.8.2 read
+and write the same state.
+
+**`coduck gh sync`**:
+
+- A product sync of a large repository failed at its first look. `coduck gh sync plan` and `run` printed `gh cannot
+  read OWNER/NAME on GitHub, which answered 422: Pagination with the page parameter is not supported for large
+  datasets, please use cursor based pagination (after/before)`, and `setup` failed with the same answer of GitHub
+  where it counts the issues of such a repository. The sync asked for the pages of a list by their number, which
+  GitHub refuses deep into a long list of issues. It now asks for each page after the first at the address that
+  GitHub's answer before it names as the next one, in every list it reads, and such a sync goes through.
+- A product sync reads from GitHub what its filters can pass, at every look, the first and every later one. Until
+  now a look read every issue and every pull request of the repository and applied the filters afterwards: 265
+  requests on a repository of 26,000, for a sync config that selects ten issues by a label, made again by every
+  `coduck gh sync plan` until a sync run had ended. A look now sends the GitHub filter and the filter of both sides
+  to GitHub as far as its list of issues takes them: labels, a milestone, an assignee, an author, open or closed
+  issues, and the day `since`. The sync applies the filters itself to what comes back, as before, and `plan`,
+  `run`, `new` and `watch` print what they printed. `coduck docs sync` says under "What a look of a product sync
+  costs" what is sent for each filter.
+- A twin that loses the label a filter asks for, or is closed under a filter on open issues, is seen all the same:
+  such a look also asks GitHub when the issues it knows last changed, a hundred of them in one request, and reads
+  each one that changed, was deleted or was transferred.
+- A sync config whose filters give GitHub nothing to select by, as one with no filter, with a local filter alone
+  or with a filter on `projects`, still reads the whole repository at its first look, a hundred issues and pull
+  requests at a request, and what changed since at each later one. On a large repository, give it a filter that
+  GitHub can take.
+- With `coduck gh sync new -r OLD NAME FILE`, NAME goes on from the time up to which OLD had read GitHub where
+  its filters ask GitHub for the same issues as those of OLD. Where they ask for others, its first look reads all
+  that they can pass, so that an issue which OLD never listed arrives.
+- `coduck gh sync setup` shows a repository as fast whatever its size. The number of its issues comes from one
+  search, and it prints the labels of the repository by their names, the first ten and how many more there are,
+  as `Labels: bug, docs, search.`, where it printed the labels that the issues carry with the number of issues of
+  each, as `Labels in use: bug (31), docs (12).`. The numbers after the questions of the filters, as `2 of the 143
+  issues of acme/work are in the sync set`, come from asking GitHub for what the filters so far can pass.
+
 ## 1.8.1, 2026-12-18
 
 1.8.0 was never published, so 1.8.1 is the first release with the GitHub sync and with comments in format 3. The

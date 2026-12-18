@@ -1,5 +1,6 @@
 """A sync run of the GitHub sync, rules 715 to 800: the lock that one sync run holds at a time, finishing the steps
-that an earlier sync run of the sync config left open, the look at both sides, the plan, the agreement of the user,
+that an earlier sync run of the sync config left open, the look at both sides, with what a look of a product sync
+asks GitHub for (rules 850 to 852), the plan, the agreement of the user,
 the rounds, the execution of each step with its entries in the sync log, and the report. It also holds the
 registration of a sync config with its checks against both sides, the loop of coduck gh sync watch, and the
 recording of what the user chose for an open item or asked to try again. Its constants are read from the module at
@@ -1119,15 +1120,18 @@ def looked(sides: Sides) -> Look:
     where the issue is in another repository now, and gives it as an item of the GitHub Project exactly where that
     answer holds an item of it that is not archived. A twin that the database does not hold is read by its number
     first and asked about by the node id that read gave. A look that reads the whole list asks for none. Rule 851: the
-    lists of a look are united, an issue once; the time they were read up to is the newest change that any of them
-    held, less `MARGIN_SECONDS`, kept under what they were asked with (`source_of`), and the tag of rule 692 is
-    kept only where the look read one list. Rule 852: a list that is asked with more than a time lacks an issue
-    that passes it no more, as a twin that lost its label or was closed. So such a look asks GitHub for the update
-    time of every issue of the repository that the database holds and that its lists lack
+    lists of a look are united, an issue once, and read one after another, so the newest change of a later list
+    can be later than the moment an earlier one was read, which that earlier list then holds nothing of. The time
+    several lists were read up to is therefore the newest change that any of them held, less the seconds that
+    reading them all took, rounded up, which is no later than the moment the first was asked for, and less
+    `MARGIN_SECONDS` as for one list; it is kept under what they were asked with (`source_of`), and the tag of
+    rule 692 is kept only where the look read one list. Rule 852: a list that is asked with more than a time lacks
+    an issue that passes it no more, as a twin that lost its label or was closed. So such a look asks GitHub for
+    the update time of every issue of the repository that the database holds and that its lists lack
     (`GitHub.update_times`), and reads by its number each one whose update time is another, that GitHub cannot
-    resolve, or that is in another repository now, as it reads a twin: with the tag of its last read, and with
-    what that read does for an issue that moved, was deleted or cannot be read. A look that reads the whole list
-    asks for none. Each issue is given with the GitHub Projects it is an item of, of those the sync config names.
+    resolve, or that is in another repository now, as it reads a twin: with the tag of its last read, and with what
+    that read does for an issue that moved, was deleted or cannot be read. A look that reads the whole list asks
+    for none. Each issue is given with the GitHub Projects it is an item of, of those the sync config names.
     The World it gives holds the sync config with the state of its GitHub filter in the values an issue read on
     GitHub holds (rule 667), the choices of the user, the failures that stay while neither side changed and the user
     did not ask to try them again (rule 760), and what the open steps of other sync configs name, with the creates
@@ -1164,7 +1168,9 @@ def looked(sides: Sides) -> Look:
         source = source_of(repo, asked)
         since, tag = db.read_of(sides.name, source)
         sent, tagged = sent_since(config, since), tag if len(asked) == 1 else None
+        began = time.monotonic()
         listings = [attempt(lambda one=one: github.changed(repo, sent, tagged, one)) for one in asked]
+        took = int(time.monotonic() - began) + 1 if len(asked) > 1 else 0
         kept_before = kept_issues(db, repo)
         for address, (issue, etag) in kept_before.items():
             remotes[address], look.tags[address] = issue, etag
@@ -1174,7 +1180,7 @@ def looked(sides: Sides) -> Look:
             look.tags.pop(issue.address, None)
         if not all(listing.same for listing in listings):
             times = [common.seconds(listing.newest) for listing in listings if listing.newest is not None]
-            newest, etag = stamp(max(times) - MARGIN_SECONDS) if times else since, listings[0].etag if len(asked) == 1 else None
+            newest, etag = stamp(max(times) - took - MARGIN_SECONDS) if times else since, listings[0].etag if len(asked) == 1 else None
             if newest is not None and (newest, etag) != (since, tag):
                 look.since[source] = (newest, etag if newest == since else None)
         unlisted = [(address, issue) for address, (issue, _) in kept_before.items() if address not in listed] if tuple(asked) != (WHOLE,) else []

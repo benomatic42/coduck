@@ -211,8 +211,9 @@ file and nothing on GitHub. It is refused, with exit 1 and nothing registered, w
 Neither the command nor the sync creates a product, a project, a repository or a GitHub Project.
 
 With `-r OLD`, NAME takes the place of the sync config OLD: OLD is retired, and NAME goes on from the time up to
-which OLD had read GitHub. It is refused while OLD has an open step, as `coduck gh sync retire OLD` is, and for
-the same reason.
+which OLD had read GitHub, where its filters ask GitHub for the same issues as those of OLD; where they ask for
+others, its first look reads all that they can pass. It is refused while OLD has an open step, as `coduck gh sync
+retire OLD` is, and for the same reason.
 
 A sync config for CoDuck belongs to the state repository that is current when it is registered (`coduck state
 list` shows which). A sync config for files reads and writes no state repository, whichever one is current, and can
@@ -380,8 +381,10 @@ below explains.
    refused while the first goes.
 2. It finishes what an earlier sync run of NAME began and did not complete (see "A sync run that was cut off").
 3. It reads both sides: the local issues with their `twin` fields, and of GitHub the issues of the repository that
-   changed since its last look. Its first look reads every issue of the repository, open and closed. A twin that
-   this list cannot hold, as one in another repository, is read by its number. An issue that was transferred into
+   the filters of the sync config can pass and that changed since its last look. Its first look reads all that
+   they can pass, open and closed, which for a sync config without a filter is every issue of the repository (see
+   "What a look of a product sync costs"). A twin that these lists cannot hold, as one in another repository or
+   one that the GitHub filter does not pass, is read by its number. An issue that was transferred into
    the repository is in that list under a new address, and the sync knows it again as the twin it is, by the id
    GitHub gave the issue, which a transfer keeps: the `twin` field follows it, and it gets no second local issue,
    also where its local issue is in no sync set. A project sync reads the items of its GitHub Project in the place
@@ -396,6 +399,37 @@ below explains.
    the writes to GitHub and the local ones, then, for a project sync, what puts an issue into the project or takes
    it out, and last the comments.
 7. It prints its report, and ends with 0 where nothing is left and with 3 where something is.
+
+**What a look of a product sync costs.** The cost of a look follows the sync set, not the size of the repository
+and not how much changes in it. Every look, the first and every later one, asks GitHub for the issues of the
+repository with what the GitHub filter and the filter of both sides can pass, as far as GitHub's list of issues
+takes it: labels, a milestone, an assignee, an author, open or closed issues, and a time, which is the later of
+the time up to which the sync config read the repository and the start of the day `since` in UTC. The sync applies
+the filters itself to what comes back, so what it asks for may pass more than the filters do, and never less.
+
+- GitHub gives the issues that hold every label it is asked for. So `{ all = [...] }` of labels is one list, and
+  `{ any = [...] }` a list for each label. A label of the filter of both sides, which is a local value, goes as
+  the one label on GitHub that means the same; where its attribute value mapping names several for it, or none,
+  the labels of that filter are not sent.
+- GitHub takes one milestone, one assignee and one author with a list. Several milestones, several authors and
+  `any` of several assignees are a list for each, and of `all` of several assignees one is sent. A milestone that
+  the repository lacks passes no issue, and the reviewer's name goes as the login it stands for.
+- Where every state that the filters pass is one of an open issue, the lists hold open issues alone, and where
+  every one is one of a closed issue, closed ones alone.
+- Only one of labels, milestone, assignees and author is split into several lists: the first of them, in that
+  order, that names several values, and ten at most. Another one that would need several lists is not sent, and
+  the sync filters by it after it read.
+- The local filter, a filter on `projects`, and a state that the filters pass for open and for closed issues
+  alike ask GitHub for nothing.
+
+An issue that passes what the sync asked for no more, as a twin that lost its label or was closed, is in none of
+these lists. So every such look also asks GitHub when the issues it knows of the repository last changed, a
+hundred of them in one request, and reads by its number each one that changed, was deleted or was transferred
+since, and that its lists lack.
+
+A sync config whose filters ask GitHub for nothing but a time reads the whole repository at its first look, a
+hundred issues and pull requests at a request, and what changed since at each later one. On a repository of tens
+of thousands of issues, give the sync config a filter that GitHub can take.
 
 **The plan and the question.** A sync run writes nothing before you agreed, but for what an earlier sync run
 began.
@@ -1237,7 +1271,8 @@ again.
    and the labels in use. A repository or a GitHub Project is typed, as `acme/work` or `orgs/acme/projects/7`, and
    it shows the login that gh runs as and what is there: for a repository whether it is private or public, how many
    issues it holds, the closed ones among them, since they are synced too, what that login may do in it, its issue
-   statuses and the labels that its issues carry; for a
+   statuses and its labels, ten of them and how many more there are; it asks GitHub for that number and for the
+   labels, and reads no issue for either, so a repository of any size is shown as fast; for a
    GitHub Project its issues by repository, and the pull requests, the drafts and the items that login may not see,
    which a sync leaves out. Where gh lacks the scope `project`, it says so in one sentence, which names
    `gh auth refresh -s project`, and asks again.
@@ -1251,8 +1286,8 @@ again.
    issues in `inbox` or `proposed` the default filter keeps local, also for a part, where these are the issues
    that your filters pass; a local filter that names a state sets the default filter aside, and then it says
    nothing of it. After the filters it says how many issues of each side are in the sync set: the local ones, and
-   those of the repository. The state of the GitHub filter holds issue statuses, which it names, and it takes no
-   other name there.
+   those of the repository, for which it asks GitHub for the issues that your filters can pass, as a look does. The
+   state of the GitHub filter holds issue statuses, which it names, and it takes no other name there.
 6. What is synced: everything this version syncs by default, or a choice of the sync attributes that are synced
    and of those that are left out.
 7. Which values mean the same. It asks nothing where the built-in table of states fits. For an issue status that the
@@ -1303,6 +1338,7 @@ Which repository on GitHub? gh runs as octocat.
 > acme/python-client-work
   private, no issues yet. octocat may write issues and create labels there.
   The repository has the issue statuses Draft, Backlog, Todo, In progress, In review, Done, Not planned and Duplicate.
+  Labels: bug, documentation, duplicate, enhancement, good first issue, help wanted, invalid, question, wontfix.
 Which issues of 2-python-client?
   1. all of them                                     default
   2. a part of them

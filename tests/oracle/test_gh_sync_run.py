@@ -1699,24 +1699,64 @@ def test_a_sync_config_that_sends_nothing_but_a_time_asks_what_it_asked_before_a
 
 
 def test_the_lists_of_a_split_field_carry_no_tag_and_the_time_is_that_of_the_newest_change_of_any(sync, isolated, tmp_path):
-    """Rule 851: where a look reads several lists, the time it keeps is one minute before the newest change that
-    any of them held, each list of the next look carries it, and none carries a tag, which belongs to one list."""
+    """Rule 851: where a look reads several lists, the time it keeps is the newest change that any of them held,
+    less the seconds that reading them took, rounded up, and less one minute; each list of the next look carries
+    it, and none carries a tag, which belongs to one list."""
     sync.github.repo(REPO)
     bug = sync.github.issue(REPO, "Search is slow", labels=["bug"])
     search = sync.github.issue(REPO, "Export to PDF", labels=["search"])
     started(sync, isolated, {}, gs.coduck_config(more=GITHUB_FILTER + 'labels = { any = ["bug", "search"] }\n'))
     for _ in range(3):
         report(sync, tmp_path, status=(0,))
-    before = len(sync.github.requests())
+    before, source = len(sync.github.requests()), f"{REPO} labels=bug&state=all labels=search&state=all"
+    since, tag = syncdb.Db().read_of(NAME, source)
 
     report(sync, tmp_path, status=(0,))
 
     lists = [one for one in sync.github.requests()[before:] if one.op == "issues"]
-    since = ghapi.stamp(int(ghapi.seconds(sync.github.state_of(search)["updated_at"])) - 60)
+    newest = int(ghapi.seconds(sync.github.state_of(search)["updated_at"]))
     assert sync.github.state_of(bug)["updated_at"] < sync.github.state_of(search)["updated_at"]
     assert [(one.query["labels"], one.query["since"], one.headers, one.status) for one in lists] == [("bug", since, {}, 200), ("search", since, {}, 200)]
-    assert syncdb.Db().read_of(NAME, f"{REPO} labels=bug&state=all labels=search&state=all") == (since, None)
+    again, tag_again = syncdb.Db().read_of(NAME, source)
+    assert (tag, tag_again) == (None, None) and since is not None and again is not None
+    # Reading two lists takes a second at least as the look counts it, and a sync run of these tests two minutes at most.
+    assert all(1 <= newest - 60 - int(ghapi.seconds(kept)) <= 120 for kept in (since, again))
     assert syncdb.Db().read_of(NAME, REPO) == (None, None)
+
+
+def test_an_issue_that_enters_the_first_list_while_a_later_one_is_read_is_listed_by_the_next_look(sync, isolated, tmp_path, monkeypatch, capsys):
+    """Rule 851: the lists of a look are read one after another. After the first list was read, a colleague makes
+    an issue with its label, and five minutes later changes an issue of the second list, which is read after that.
+    The new issue is in no list of the look, and the newest change that the look listed is later than it by more
+    than a minute. The time the look keeps is earlier by what reading its lists took, so the next look lists the
+    new issue, in this sync run where it looks again after it wrote and else in the next one, and brings it in."""
+    sync.github.repo(REPO)
+    sync.github.issue(REPO, "Search is slow", labels=["bug"])
+    search = sync.github.issue(REPO, "Export to PDF", labels=["search"])
+    started(sync, isolated, {}, gs.coduck_config(more=GITHUB_FILTER + 'labels = { any = ["bug", "search"] }\n'))
+    report(sync, tmp_path, status=(0,))
+    in_process(sync, monkeypatch)
+    monkeypatch.setattr(syncrun, "WRITE_PAUSE", 0)
+    changed, monotonic, passed, entered = syncgithub.GitHub.changed, time.monotonic, [0], []
+
+    def slow(self, repo, since, etag, selection=syncgithub.WHOLE):
+        if selection.labels == ("search",) and not entered:
+            entered.append(sync.github.issue(REPO, "Dark mode", labels=["bug"]))
+            later = ghapi.stamp(int(ghapi.seconds(sync.github.state_of(entered[0])["updated_at"])) + 300)
+            sync.github.edit(search, body="As a vector drawing too.", updated_at=later)
+            passed[0] = 300
+        return changed(self, repo, since, etag, selection)
+
+    monkeypatch.setattr(syncgithub.GitHub, "changed", slow)
+    monkeypatch.setattr(time, "monotonic", lambda: monotonic() + passed[0])
+
+    reports = []
+    for _ in range(2):
+        assert cli.main(["gh", "sync", "run", "-j", "-y", NAME]) == 0
+        reports.append(json.loads(capsys.readouterr().out))
+
+    assert [one["github"] for found in reports for one in found["created"]["local"]] == entered
+    assert search in [one["github"] for one in reports[0]["pulled"]]
 
 
 def test_a_sync_config_that_takes_the_place_of_another_goes_on_from_its_time_only_where_it_asks_the_same(sync, isolated, tmp_path):
