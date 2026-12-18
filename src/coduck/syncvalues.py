@@ -324,8 +324,8 @@ def merged_set(local: frozenset[str], github: frozenset[str], was: tuple[frozens
 
 
 def written_text(text: str, local: str, github: str, lines: str | None) -> Merged:
-    """A text written to each side that holds another, which is then the base of both; `lines` is the merge by lines
-    or the text the user made, where the text written is one of them."""
+    """A text written to each side that holds another, which is then the base of both; `lines` is the merge by
+    lines, where the text written is that merge."""
     to_github, to_local = (None if text == github else text), (None if text == local else text)
     outcome = "merged" if to_github is not None and to_local is not None else "pull" if to_github is None else "push"
     return Merged(outcome, to_github, to_local, Base(text, text), merged_text=lines)
@@ -357,8 +357,7 @@ def merged_text(local: str, github: str, was: tuple[str, str] | None, confirm: b
     if side == "merged" and lines is not None and not clashes:
         return written_text(lines, local, github, lines)
     if taken is not None and side == "file" and taken.text is not None:
-        made = text_form(taken.text)
-        return written_text(made, local, github, None if made in (local, github) else made)
+        return written_text(text_form(taken.text), local, github, None)
     return Merged("conflict" if lines is None or clashes else "waits", None, None, None, merged_text=lines, clashes=clashes)
 
 

@@ -252,11 +252,11 @@ CASES = [
     Case("the merge taken for a text that waits is written to both sides", 646, "text", LOCAL, GITHUB, both(TEXT), None, Merged("merged", github=BOTH, local=BOTH, base=both(BOTH), merged_text=BOTH), confirm=True, taken=("merged", None), asks=(TEXT, LOCAL, GITHUB)),
     Case("the local text taken for a text that waits is written to GitHub", 646, "text", LOCAL, GITHUB, both(TEXT), None, Merged("push", github=LOCAL, base=both(LOCAL)), confirm=True, taken=("local", None), asks=(TEXT, LOCAL, GITHUB)),
     Case("the text of GitHub taken for a text that clashes is written locally", 646, "text", LOCAL, RIVAL, both(TEXT), None, Merged("pull", local=RIVAL, base=both(RIVAL)), taken=("github", None), asks=(TEXT, LOCAL, RIVAL)),
-    Case("a file taken for a text that clashes is written to both sides in its form", 646, "text", LOCAL, RIVAL, both(TEXT), None, Merged("merged", github=SETTLED, local=SETTLED, base=both(SETTLED), merged_text=SETTLED), taken=("file", SETTLED_FILE), asks=(TEXT, LOCAL, RIVAL)),
+    Case("a file taken for a text that clashes is written to both sides in its form", 646, "text", LOCAL, RIVAL, both(TEXT), None, Merged("merged", github=SETTLED, local=SETTLED, base=both(SETTLED)), taken=("file", SETTLED_FILE), asks=(TEXT, LOCAL, RIVAL)),
     Case("a file that holds the local text is written to GitHub alone", 646, "text", LOCAL, RIVAL, both(TEXT), None, Merged("push", github=LOCAL, base=both(LOCAL)), taken=("file", LOCAL + "\n"), asks=(TEXT, LOCAL, RIVAL)),
     Case("a merge that clashes cannot be taken", 646, "text", LOCAL, RIVAL, both(TEXT), None, Merged("conflict", merged_text=CLASH, clashes=True), taken=("merged", None), asks=(TEXT, LOCAL, RIVAL)),
     Case("the local text taken in a pair with no base", 646, "text", LOCAL, GITHUB, None, None, Merged("push", github=LOCAL, base=both(LOCAL)), taken=("local", None)),
-    Case("a file taken in a pair with no base", 646, "text", LOCAL, RIVAL, None, None, Merged("merged", github=SETTLED, local=SETTLED, base=both(SETTLED), merged_text=SETTLED), taken=("file", SETTLED_FILE)),
+    Case("a file taken in a pair with no base", 646, "text", LOCAL, RIVAL, None, None, Merged("merged", github=SETTLED, local=SETTLED, base=both(SETTLED)), taken=("file", SETTLED_FILE)),
     Case("a merge taken in a pair with no base settles nothing, since nothing was merged", 646, "text", LOCAL, GITHUB, None, None, Merged("conflict"), taken=("merged", None)),
     Case("with auto a choice for a text that merged by lines changes nothing", 646, "text", LOCAL, GITHUB, both(TEXT), None, Merged("merged", github=BOTH, local=BOTH, base=both(BOTH), merged_text=BOTH), taken=("local", None), asks=(TEXT, LOCAL, GITHUB)),
 ]
