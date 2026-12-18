@@ -16,7 +16,7 @@ import glob
 import os
 import secrets
 import stat
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from functools import cached_property
@@ -252,20 +252,28 @@ class CoduckStore:
     def put(self, local: str, inside: bool) -> None:
         raise NotImplementedError
 
-    def thread(self, local: str) -> Thread | None:
-        """Rule 792: the mirrored thread of an issue as the view of its comments gives it now, None where the issue
-        has none: its id and its messages in the order of the thread, each with its id, the text it has now, the
-        address of its comment or None, the name it was written under and its time. Every other thread of the issue
-        is local, and the store gives none of them."""
-        self.here()
+    def threads(self, locals: Collection[str]) -> dict[str, Thread]:
+        """Rule 792: the mirrored thread of each of the issues named that has one, by its issue, as the view of its
+        comments gives it now: its id and its messages in the order of the thread, each with its id, the text it
+        has now, the address of its comment or None, the name it was written under and its time. Every other thread
+        of an issue is local, and the store gives none of them. The issues are read over one catalog of main, and
+        only an issue that has comments costs a view."""
+        cat = self.catalog()
         where = state.repository()
         if where is not None and git.current() is not None:
-            git.read_anew(where, [state.MAIN, comments.ref("issue", local)])
-        view = comments.view("issue", local, issues.catalog(state.read(), stamps=False))
-        found = next((thread for thread in view["threads"] if thread["mirrored"]), None)
-        if found is None:
-            return None
-        return Thread(found["id"], tuple(Message(event["id"], event["body"], event["comment"], event["author"], event["at"]) for event in found["events"] if event["type"] == "message"))
+            git.read_anew(where, [comments.ref("issue", local) for local in locals])
+        commented = comments.summary(cat)[issues.FOLDERS["issue"]]
+        found: dict[str, Thread] = {}
+        for local in locals:
+            view = comments.view("issue", local, cat) if local in commented else {"threads": []}
+            for thread in view["threads"]:
+                if thread["mirrored"]:
+                    found[local] = Thread(thread["id"], tuple(Message(event["id"], event["body"], event["comment"], event["author"], event["at"]) for event in thread["events"] if event["type"] == "message"))
+        return found
+
+    def thread(self, local: str) -> Thread | None:
+        """The mirrored thread of one issue, None where it has none."""
+        return self.threads([local]).get(local)
 
     def receive(self, local: str, comment: Comment) -> str:
         """Rule 793: a comment of the twin written as a message of the mirrored thread of the issue, by the action

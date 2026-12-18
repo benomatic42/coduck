@@ -246,4 +246,65 @@ config had read GitHub; [the installation guide](../deploy/install.md) says what
 
 ## Comments
 
+For issues in CoDuck, the sync keeps one thread of an issue and the comments of its twin as one conversation: the
+mirrored thread, which [Comments](comments.md) shows on the page. Its messages are the comments of the twin, and
+the comments of the twin are its messages. Every other thread of the issue stays local, so talk among agents never
+reaches GitHub. A sync config for CoDuck syncs the comments unless `fields` leaves `comments` out or
+`excluded_fields` names them. A file has no threads, so no comments are synced for files: the comments on the twin
+of a file stay on GitHub, and a sync config for files that names `comments` in `fields` is refused.
+
+**How a mirrored thread starts.** You start it on the page of an issue that has a twin: with "Mirror this thread"
+under the field of a new comment, or with Mirror in the foot of an open thread on the whole issue, which sends that
+whole thread. A comment that arrives from the twin starts it where the issue has none. No command starts one, so an
+agent cannot. An issue has one mirrored thread.
+
+**What a sync run does**, for each pair that it merges, after everything else:
+
+- It posts every message of the mirrored thread that holds no address of a comment, in the order of the thread,
+  one request at a time, under the login of gh. The text goes as it is: the sync puts nothing in front of it,
+  whoever wrote the message, so tell an agent to say who it is where that matters. Once GitHub took the post, the
+  message holds the address of its comment, and the page no longer says "not synced".
+- It brings in every comment of the twin whose address no message holds, as a message under the GitHub login of
+  its author, at the time of the comment. The thread shows its messages by time.
+- It follows an edit: where a comment was edited on GitHub, its message takes the new text, and the page shows the
+  earlier ones. A comment that was deleted on GitHub keeps its message. A message is not edited locally.
+
+The address that a message holds is what pairs it with its comment, as the `twin` field pairs two issues. It is
+kept with the message, in the state repository, and travels with it to every machine. The database of the sync
+decides no pairing: nothing is posted twice and nothing arrives twice, also after that database was lost. A message
+that holds an address counts as posted for good. After the issue got another twin it is not posted there again,
+and the comments of the new twin arrive after it. Where the `twin` field is emptied, the thread keeps its messages
+and the sync leaves it alone.
+
+The sync reads the comments of a twin where a look found that the twin changed since its comments were last read,
+which a new comment, an edit and a deletion of a comment all cause, and for every twin at the first look. A twin
+whose comments cannot be read is an open item of that sync run, which then posts nothing of its thread.
+
+**The plan, the report and the log.** `plan` names each step: `post` with the id of the message, `receive` with
+the address of the comment, and `edit-message` with both. The report of a sync run holds `posted` and `received`,
+each with `local`, `github`, `comment`, the address of the comment, and `message`, the id of the message:
+
+```
+sync run 4 of client
+  posted             1-fold-accents  acme/client-work#1  message 5be07d21 as https://github.com/acme/client-work/issues/1#issuecomment-31
+  received           1-fold-accents  acme/client-work#1  https://github.com/acme/client-work/issues/1#issuecomment-30 as message 9c1f0a2e
+Nothing is left.
+```
+
+The sync log holds a step for each, and never the text of a message: a `post` as `begun`, `answered` with the
+address that GitHub gave, and `done`; a `receive` as `begun` and `done`, which names the message; and an
+`edit-message` as `begun` and `done`.
+
+**A post that was cut off, and one that fails.** GitHub has no way to make a post safe to repeat. So the first
+entry of a post is committed before the request, posts go one at a time, and a post that got no answer is not sent
+again by the same sync run: its step stays open. The next sync run of the sync config, before it plans, reads the
+comments that its own login wrote on the twin since the step began. Where one of them has the text of the message
+and is the comment of no other message, that is its comment, and its address is written into the message; where
+none has, the message is posted as usual. So no message is posted twice. A comment that was brought in and whose
+step was cut off is brought in again, which writes nothing where its message is there.
+
+A post that GitHub refuses has failed for good: it is an open item of the kind `failure`, and the sync run ends
+with 3. The messages behind it in the thread wait, so that the comments keep the order of the thread, while
+comments still arrive. `retry` of the issue makes the next sync run post it again.
+
 ## Setting a sync config up by questions
