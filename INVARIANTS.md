@@ -1204,7 +1204,10 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   keeps its place by the issue it holds, so a change, a deletion or a transfer between two pages puts no other
   issue out of reach, as it did under a page number, where it moved the first issue of the next page into a page
   that was not read again. The time a look read up to is one minute before the newest change
-  that it listed (rule 693), kept for what its lists were asked with (rule 851).
+  that it listed (rule 693), kept for what its lists were asked with (rule 851). Where a look read several lists,
+  which it reads one after another, the seconds that reading them all took, rounded up, come off that time too
+  (`looked`): the newest change of a later list can be later than the moment an earlier list was read, and an
+  issue that entered that earlier list in between is in no list of the look.
 - The cost of a look of a product sync follows its sync set, never the size of the repository or how much changes
   in it (rules 850 to 853). Every look, the first and every later one, asks the list of the repository's issues
   with what the sync config can select (rule 850): `syncrun.selections` builds a `syncgithub.Selection` for each

@@ -3244,7 +3244,10 @@ hold more.
   one of a closed issue, and else `all`; also `all` until the sync holds the issue statuses of the repository,
   which it does once the sync config is registered.
 - `since`: the later of the time up to which the sync config read these lists, one minute before the newest
-  change that its last look listed, and the start of the day `since` of the sync config, in UTC.
+  change that its last look listed, and the start of the day `since` of the sync config, in UTC. A look that
+  read several lists takes the seconds that reading them all took off that time as well, since it reads them one
+  after another: an issue that got the label of the first list while a later one was read is then listed by the
+  next look.
 - Only one of labels, milestone, assignees and author is split into several lists: the first of them, in that
   order, that names several values, and ten at most. Any other that names several is not sent. The lists are
   united, an issue once.
