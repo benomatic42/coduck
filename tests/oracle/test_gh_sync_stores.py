@@ -178,7 +178,7 @@ def test_the_store_of_files_gives_each_file_of_the_pattern_with_its_sync_attribu
 
 
 NO_HEADER = "line 1: an issue file opens with a header: its fields between two lines of three hyphens"
-NO_NUMBER = 'is no issue on GitHub in the form owner/repo#N'
+NO_NUMBER = "is no twin in the form owner/repo#N, with N of 1 or more"
 STATES_KNOWN = "its states are cancelled, complete, in progress, inbox, paused, proposed, todo"
 # name, the file, why it is no issue file, and the twin that can still be read.
 NOT_ISSUE_FILES: list[tuple[str, str | bytes, str, str | None]] = [
@@ -625,12 +625,11 @@ def test_each_write_to_coduck_is_the_change_of_a_maker_by_gh_sync_on_the_agents_
         store.write("1-a", "labels", frozenset({"bug", "ui"}), frozenset({"ui", "core"})),
         store.write("1-a", "assignees", frozenset({"eva"}), frozenset({"eva", "adam"})),
         store.write("1-a", "milestone", "1.8.0", "1.9.0"),
-        store.write("1-a", "milestone", "1.9.0", None),
         store.write("1-a", "state", "in progress", "in progress"),
     ]
     made = ef.after(where, MAIN, first)
 
-    assert answers == ["A, renamed", "One.\nTwo, changed.\nThree.", "in progress", frozenset({"ui", "core"}), frozenset({"eva", "adam"}), "1.9.0", None, "in progress"]
+    assert answers == ["A, renamed", "One.\nTwo, changed.\nThree.", "in progress", frozenset({"ui", "core"}), frozenset({"eva", "adam"}), "1.9.0", "in progress"]
     assert [ef.subject(where, sha) for sha in made] == [
         "set title of issue 1-a",
         "set text of issue 1-a",
@@ -638,12 +637,11 @@ def test_each_write_to_coduck_is_the_change_of_a_maker_by_gh_sync_on_the_agents_
         "add core to labels of issue 1-a; remove bug from labels of issue 1-a",
         "add adam to assignees of issue 1-a",
         "set milestone of issue 1-a to 1.9.0",
-        "remove milestone of issue 1-a",
     ]
     assert {written_by(where, sha) for sha in made} == {BY_THE_SYNC}
     assert syncstores.WRITER == "gh-sync"
-    assert [[change["maker"] for change in entry["parts"][0]["inputs"]["changes"]] for entry in lf.entries()] == [["set_value"], ["set_text"], ["set_value"], ["add_items", "remove_items"], ["add_items"], ["set_value"], ["set_value"]]
-    assert sf.file_at(where, "issues/1-a.md") == sf.issue("A, renamed", state="in progress", text="One.\nTwo, changed.\nThree.", labels=["ui", "core"], assignees=["eva", "adam"], twin="acme/work#3", children=["3-c"])
+    assert [[change["maker"] for change in entry["parts"][0]["inputs"]["changes"]] for entry in lf.entries()] == [["set_value"], ["set_text"], ["set_value"], ["add_items", "remove_items"], ["add_items"], ["set_value"]]
+    assert sf.file_at(where, "issues/1-a.md") == sf.issue("A, renamed", state="in progress", text="One.\nTwo, changed.\nThree.", labels=["ui", "core"], assignees=["eva", "adam"], milestone="1.9.0", twin="acme/work#3", children=["3-c"])
 
 
 # The sync attribute, the value the sync read, the value it writes, and what a hand changed in the file meanwhile.
@@ -742,6 +740,37 @@ def test_the_entry_of_a_new_issue_holds_its_twin_and_is_made_again_as_the_same_c
     assert part["inputs"]["changes"] == [{"maker": "create_issue", "args": {"title": "Read the record once", "text": "First.\n\nSecond.", "product": "1-coduck", "state": "todo", "labels": ["bug", "ui"], "projects": [], "parents": [], "source": "the text", "name": name, "fields": {"assignees": ["eva"], "milestone": "1.8.0", "twin": "acme/work#7"}}}]
     assert again == made
     assert sorted(theirs["parts"][0]["inputs"]["changes"][0]["args"]) == ["labels", "name", "parents", "product", "projects", "source", "state", "text", "title"]
+
+
+# name, the fields a new issue is given, and the words it is refused with.
+NO_FIELDS = [
+    ("a field of another name", {"labels": ["bug"]}, "a new issue may be given its assignees, milestone and twin, the assignees as a list"),
+    ("assignees as one text", {"assignees": "eva"}, "a new issue may be given its assignees, milestone and twin, the assignees as a list"),
+    ("an assignee of blanks", {"assignees": ["eva", " "]}, "an assignee is one line without control characters that holds more than space"),
+    ("a milestone of blanks", {"milestone": "  "}, "a milestone is one line without control characters that holds more than space"),
+    ("a twin in another form", {"twin": "acme/work"}, '"acme/work" is no twin in the form owner/repo#N, with N of 1 or more'),
+]
+
+
+def test_a_new_issue_takes_its_assignees_its_milestone_and_its_twin_alone_each_checked_as_a_change_of_it(isolated):
+    """Rule 711: the maker of a new issue takes three fields beside the product, the state and the labels: the
+    assignees, each once, the milestone and the twin, each checked as a change of it is. A field that is None is
+    left out, and what does not fit is refused before anything is made."""
+    where = sf.state_path(isolated)
+    first = sf.seed(isolated, FILES)
+    someone = common.Writer("someone", common.AGENT)
+    refused = {}
+    for name, fields, _ in NO_FIELDS:
+        with pytest.raises(common.Malformed) as refusal:
+            issues.create_issue(someone, "With fields", "", "1-coduck", fields=fields)
+        refused[name] = str(refusal.value)
+    before = sf.head(where)
+
+    made = issues.create_issue(someone, "With fields", "", "1-coduck", fields={"twin": "acme/work#7", "assignees": ["eva", " bo ", "eva"], "milestone": None})["name"]
+
+    assert {name: words in refused[name] for name, _, words in NO_FIELDS} == {name: True for name, _, _ in NO_FIELDS}
+    assert before == first
+    assert sf.file_at(where, f"issues/{made}.md") == sf.issue("With fields", assignees=["eva", "bo"], twin="acme/work#7")
 
 
 def test_the_twin_of_an_issue_in_coduck_is_read_anew_and_written_over_what_was_read(isolated):

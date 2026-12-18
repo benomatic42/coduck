@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import glob
 import os
-import re
 import secrets
 import stat
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -36,7 +35,6 @@ SIDES = ("local", "sync base", "GitHub")
 # The sync attributes a store gives and writes, and those among them that are sets.
 VALUES = ("title", "text", "state", "labels", "assignees", "milestone")
 SETS = ("labels", "assignees")
-TWIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+#[1-9][0-9]*")
 
 
 class Skipped(Exception):
@@ -90,7 +88,7 @@ def text_of(raw: str, header: tasks.Header) -> str:
 def twin_of(found: tasks.Field | None) -> str | None:
     """The twin that the field twin of a header names: its one value, where that is an issue on GitHub as
     OWNER/NAME#N; None for a field that is not there or holds anything else."""
-    return found.value if found is not None and found.value is not None and TWIN.fullmatch(found.value) else None
+    return found.value if found is not None and found.value is not None and issues.TWIN.fullmatch(found.value) else None
 
 
 def said(line: int | None, words: str) -> str:
@@ -358,7 +356,7 @@ def field_problems(header: tasks.Header, known: frozenset[str]) -> Iterator[tupl
         elif found is not None and key == "milestone" and not found.value:
             yield found.line, "milestone holds no value"
         elif found is not None and key == "twin" and twin_of(found) is None:
-            yield found.line, f'"{found.value}" is no issue on GitHub in the form owner/repo#N'
+            yield found.line, issues.no_twin(found.value)
 
 
 def looked(path: str | Path) -> tuple[bytes, os.stat_result]:

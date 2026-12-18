@@ -1881,10 +1881,33 @@ def create_issue(
     projects: Iterable[str] = (),
     parents: Iterable[str] = (),
     source: str = DEFAULT_SOURCE,
+    fields: Mapping[str, object] | None = None,
 ) -> dict:
     """Rules 91 and 92: the change of create_issue_change in a commit of its own, by the writer. Answers its name and
     state."""
-    return store.write(by, create_issue_change(title, text, product, state, labels, projects, parents, source))
+    return store.write(by, create_issue_change(title, text, product, state, labels, projects, parents, source, fields=fields))
+
+
+# Rule 711: the fields a new issue may be given beside its product, its state and its labels, in the order its header
+# holds them.
+NEW_ISSUE_FIELDS = ("assignees", "milestone", "twin")
+
+
+def new_issue_fields(fields: Mapping[str, object] | None) -> dict[str, str | list[str]]:
+    """Rule 711: the fields a new issue is given beside its product, its state and its labels: its assignees, each
+    once, its milestone and its twin, each checked as a change of it checks it, in the order of NEW_ISSUE_FIELDS. One
+    that is None, and assignees that are none, are left out."""
+    given = dict(fields or {})
+    unknown = [key for key in given if key not in NEW_ISSUE_FIELDS]
+    assignees = given.get("assignees") or []
+    if unknown or not isinstance(assignees, (list, tuple)):
+        raise common.Malformed(f"a new issue may be given its {joined(NEW_ISSUE_FIELDS)}, the assignees as a list: {given!r}")
+    checked: dict[str, str | list[str] | None] = {
+        "assignees": unique(map(assignee_value, assignees)) or None,
+        "milestone": None if given.get("milestone") is None else milestone_value(given["milestone"]),
+        "twin": None if given.get("twin") is None else twin_value(given["twin"]),
+    }
+    return {key: value for key, value in checked.items() if value is not None}
 
 
 def create_issue_change(
@@ -1897,13 +1920,17 @@ def create_issue_change(
     parents: Iterable[str] = (),
     source: str = DEFAULT_SOURCE,
     name: str | None = None,
+    fields: Mapping[str, object] | None = None,
 ) -> store.Change:
-    """Rules 91, 92 and 391: the change that makes a new issue, in the state given, else proposed when it is made in a
-    project or as a part of an issue and in the inbox when not; of the product given, else of the first project or
-    parent whose product exists; named as fresh_name names it. The new name goes at the end of the issues of each
-    project and the children of each parent, in the same commit. Its result is its name and state."""
+    """Rules 91, 92, 391 and 711: the change that makes a new issue, in the state given, else proposed when it is made
+    in a project or as a part of an issue and in the inbox when not; of the product given, else of the first project
+    or parent whose product exists; named as fresh_name names it. The new name goes at the end of the issues of each
+    project and the children of each parent, in the same commit. The fields given, as new_issue_fields takes them,
+    stand in its header after its labels, and its data holds them only where there are any, so that the data of an
+    issue made without them is what it was before they came. Its result is its name and state."""
     text = text_value(text, source)
     given, named = made_title(title, text, source)
+    extra = new_issue_fields(fields)
     labels = unique(map(label_value, labels))
     projects = unique(map(name_value, projects))
     parents = unique(map(name_value, parents))
@@ -1921,14 +1948,14 @@ def create_issue_change(
             if chosen is None:
                 raise Unfit("a new issue needs a product, and no project or issue it is made a part of has one", "no product", source)
         made = fresh_name(cat, "issue", named, name)
-        files = {f"issues/{made}.md": new_file([("product", chosen), ("state", made_state), ("labels", labels)], given, text)}
+        files = {f"issues/{made}.md": new_file([("product", chosen), ("state", made_state), ("labels", labels), *extra.items()], given, text)}
         for holder in holders:
             key = "issues" if holder.kind == "project" else "children"
             if made not in holder.items(key):
                 files |= rewritten(holder, key, [*holder.items(key), made])
         subject = f"create issue {made}" + "".join(f" in project {p}" for p in projects) + "".join(f" as a part of issue {p}" for p in parents)
         args = {"title": title, "text": text, "product": product, "state": state, "labels": labels, "projects": projects, "parents": parents, "source": source, "name": made}
-        return store.Made(subject, files, {"name": made, "state": made_state}, data={"maker": "create_issue", "args": args})
+        return store.Made(subject, files, {"name": made, "state": made_state}, data={"maker": "create_issue", "args": args | ({"fields": extra} if extra else {})})
 
     return change
 
