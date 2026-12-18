@@ -71,8 +71,9 @@ machine that shares the state repository through its remote, and run no server o
   no twin, so its mirrored thread 5be07d21 takes no message`.
 - Refused too: a message of more than 65536 characters in the mirrored thread, by `coduck issue reply` and on the
   page alike, as `thread 5be07d21 of issue NAME is mirrored, and a mirrored thread takes no message of more than
-  65536 characters, since GitHub takes no longer comment: this one holds 70000`, and the mark on a thread that holds
-  such a message. Write a shorter message, or write it in another thread, which takes a message of any length.
+  65536 characters, since GitHub says that a comment holds no more: this one holds 70000`, and the mark on a thread
+  that holds such a message. Write a shorter message, or write it in another thread, which takes a message of any
+  length.
 - With `-j`, and in what `GET /api/issues/NAME/comments` answers, every message has `id`, `number`, its place among
   the messages of its thread, `comment`, the address of its comment on the twin or null, and `versions`, its earlier
   texts; a thread has `mirrored`, and the view `twinned`. The mirrored thread gives its messages in the order of

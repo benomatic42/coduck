@@ -1,7 +1,8 @@
 """Rules 830 to 834: what the sync of comments does not leave behind, what it says of an edit and of a post that
-failed, and the form of the times it writes. What GitHub cannot take is refused where
-it is written: what is written into the mirrored thread of an issue is posted to its twin as it is, and GitHub takes
-no comment of more than 65536 characters, so a longer message is refused in the mirrored thread, by the command and
+failed, and the form of the times it writes. A message over the limit that GitHub names for a comment is refused where
+it is written: what is written into the mirrored thread of an issue is posted to its twin as it is, and GitHub says
+that a comment holds no more than 65536 characters, so a longer message is refused in the mirrored thread, by the
+command and
 by the route of the page alike, and so is the mark on a thread that holds one; every other thread takes a message of
 any length, and a comment that arrives is never refused for its length (830). And the failures of a pair go with
 the pair: a sync run that drops a pair from the pairs cache takes out the failures kept for it, in the same
@@ -32,13 +33,13 @@ from coduck import comments, common, syncdb, syncplan
 
 LIMIT = 65536
 TOO_LONG = "a" * (LIMIT + 1)
-NO_LONGER = "a mirrored thread takes no message of more than 65536 characters, since GitHub takes no longer comment"
+NO_LONGER = "a mirrored thread takes no message of more than 65536 characters, since GitHub says that a comment holds no more"
 
 
-# ==== rule 830: a message that GitHub cannot take
+# ==== rule 830: a message over the limit that GitHub names
 
 
-def test_a_message_that_github_cannot_take_is_refused_in_the_mirrored_thread(coduck, server, isolated, note, tmp_path):
+def test_a_message_over_the_limit_that_github_names_is_refused_in_the_mirrored_thread(coduck, server, isolated, note, tmp_path):
     """Rule 830: a reply of more than 65536 characters in the mirrored thread is refused by the route of the page
     and by coduck issue reply, in words that name the limit and say that the thread is mirrored, and nothing is
     written. One of 65536 characters is taken, and so is the longer one in a thread that is not mirrored."""
@@ -63,7 +64,7 @@ def test_a_message_that_github_cannot_take_is_refused_in_the_mirrored_thread(cod
     assert {thread: [len(event["body"]) for event in mt.messages(events)][1:] for thread, events in mt.threads_of(path).items()} == {tid: [LIMIT], other: [LIMIT + 1]}
 
 
-def test_no_thread_becomes_the_mirrored_one_with_a_message_that_github_cannot_take(server, isolated):
+def test_no_thread_becomes_the_mirrored_one_with_a_message_over_the_limit_that_github_names(server, isolated):
     """Rule 830: a new thread does not start as the mirrored one with a message of more than 65536 characters, and a
     thread that holds such a message is not marked as mirrored, since the next sync run would post it. The thread
     itself is written where it is not to be mirrored."""

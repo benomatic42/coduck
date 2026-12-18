@@ -339,9 +339,12 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   came in last, read from the log. The mark and an edit are no one's word in a thread. The news of `wait`
   (`comments.news`) says of each thread whether it is the mirrored one, read from its whole log at the commit of
   the news, so that its heading says so as that of a listing does (rule 610).
-- What GitHub cannot take is refused where it is written, since what stands in the mirrored thread is posted to
-  the twin as it is and GitHub takes no comment of more than 65536 characters, `comments.COMMENT_LENGTH`, the one
-  place that names the limit. A write that is made now (`comments.judged`, which the command and the route both
+- A message over the limit that GitHub names for a comment is refused where it is written, since what stands in
+  the mirrored thread is posted to the twin as it is and GitHub says that a comment holds no more than 65536
+  characters, `comments.COMMENT_LENGTH`, the one place that names the limit. It is what GitHub says where it
+  refuses a comment, `Body is too long (maximum is 65536 characters)`, and not what it holds: it took a comment
+  of 66,040 plain letters the one time that was measured.
+  A write that is made now (`comments.judged`, which the command and the route both
   go through) refuses a reply in the mirrored thread and the message of a new thread that starts as the mirrored
   one where it holds more, in words that name the limit and say that the thread is mirrored, and the mark on a
   thread that holds such a message without the address of a comment (`comments.unpostable`). It is no landing

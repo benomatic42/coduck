@@ -60,9 +60,9 @@ MESSAGE = re.compile(r"[0-9a-f]{8}|#[1-9][0-9]*")
 ADDRESS = re.compile(r"[^\s\x00-\x1f\x7f]+")
 # The verbs whose commit adds a message, which gets an id, rule 601.
 SAID = ("comment", "reply", "receive")
-# Rule 830: the most characters GitHub takes in a comment, so the most a message written into a mirrored thread holds.
+# Rule 830: the most characters GitHub says a comment holds, so the most a message written into a mirrored thread holds.
 COMMENT_LENGTH = 65536
-NO_LONGER = f"a mirrored thread takes no message of more than {COMMENT_LENGTH} characters, since GitHub takes no longer comment"
+NO_LONGER = f"a mirrored thread takes no message of more than {COMMENT_LENGTH} characters, since GitHub says that a comment holds no more"
 
 
 def ref(kind: str, name: str) -> str:
@@ -588,7 +588,7 @@ def judged(kind: str, name: str, verb: str, inputs: dict, current: review.Snapsh
     thread is mirrored, made fresh, and a new thread's lines checked against main; the id of the message it adds, one
     no message of the comments has; a resolve's and a reopen's number of messages; refused where the thread or the
     message it names is missing or its landing rule does not hold, and None where it lands as nothing. Rule 830: it
-    is also refused where it would leave in the mirrored thread a message that GitHub cannot take (`unpostable`)."""
+    is also refused where it would leave in the mirrored thread a message over the limit that GitHub names (`unpostable`)."""
     now = now_of(kind, name, current, True, has_twin(store.path(), main, kind, name))
     made: dict = {}
     over: dict = {}
@@ -616,8 +616,8 @@ def judged(kind: str, name: str, verb: str, inputs: dict, current: review.Snapsh
 
 
 def unpostable(verb: str, inputs: Mapping[str, Any], now: model.Comments) -> str | None:
-    """Rule 830: why a write that is made now would leave in the mirrored thread a message that GitHub cannot take
-    as a comment, None where it leaves none: a reply in the mirrored thread, or the message of a new thread that
+    """Rule 830: why a write that is made now would leave in the mirrored thread a message over the limit that
+    GitHub names for a comment, None where it leaves none: a reply in the mirrored thread, or the message of a new thread that
     starts as the mirrored one, of more than COMMENT_LENGTH characters, or the mark on a thread that holds such a
     message without the address of a comment. A comment that arrives and an edit hold what the twin holds and are
     never refused for their length, every other thread takes a message of any length, and a replay judges no

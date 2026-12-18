@@ -501,7 +501,8 @@ is posted to GitHub as a comment, with its text as it is and under the login the
 comments of the twin arrive in it as messages under the GitHub logins of their authors. Leave that thread alone
 unless you are told to write in it: read it, and answer in another thread or start one, which stays local. When you
 are told to write there, reply as in any thread, and say who you are in the text where the user wants that. A
-reply of more than 65536 characters is refused there, since GitHub takes no longer comment: write a shorter one. You
+reply of more than 65536 characters is refused there, since GitHub says that a comment holds no more: write a
+shorter one. You
 cannot start a mirrored thread, since only the reviewer marks one, on the page, and you cannot resolve it: a
 mirrored thread does not resolve.
 

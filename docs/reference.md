@@ -1462,7 +1462,7 @@ thing's latest activity.
   project has no twin and no mirrored thread. While the issue has no twin, as after `twin` was emptied, the thread
   keeps its place, its mark and its messages, and a reply sent to it is refused in the server's words, which its
   field shows with what you wrote. So is a message of more than 65536 characters, in the mirrored thread or as the
-  first message of one, and Mirror on a thread that holds such a message: GitHub takes no longer comment.
+  first message of one, and Mirror on a thread that holds such a message: GitHub says that a comment holds no more.
 - **A long text** of an issue, of more than 2,400 characters, is folded, so that its comments stay in reach: "Show
   the whole text, N lines" shows it, and "Fold the text" folds it again. A text that holds an open composer, of a
   passage or of a reply to a thread under a block, is shown whole and offers no fold.
@@ -2222,9 +2222,10 @@ kept](#how-comments-are-kept) for what they write.
 - `coduck issue reply [-w] ISSUE THREAD FILE` adds a message to a thread and prints
   `reply in thread 5be07d21 of issue NAME`. A reply in the mirrored thread is posted to the twin by the GitHub
   sync, as it is; while the issue has no twin it is refused, as `issue NAME has no twin, so its mirrored thread
-  5be07d21 takes no message`. A reply of more than 65536 characters is refused there as well, since GitHub takes no
-  longer comment, as `thread 5be07d21 of issue NAME is mirrored, and a mirrored thread takes no message of more than
-  65536 characters, since GitHub takes no longer comment: this one holds 70000`; every other thread takes a message
+  5be07d21 takes no message`. A reply of more than 65536 characters is refused there as well, since GitHub says
+  that a comment holds no more, as `thread 5be07d21 of issue NAME is mirrored, and a mirrored thread takes no
+  message of more than 65536 characters, since GitHub says that a comment holds no more: this one holds 70000`;
+  every other thread takes a message
   of any length. No verb, and no `-w`, marks a thread as mirrored.
 - `coduck issue resolve ISSUE THREAD` and `coduck issue reopen ISSUE THREAD` print
   `thread 5be07d21 of issue NAME: resolved`, or `: open`. Resolving a resolved thread, or reopening an open one,
@@ -3386,8 +3387,8 @@ For each pair that a sync run merges, after every other step, in this order:
 - `post`: each message of the mirrored thread that holds no address of a comment is posted to the twin, in the
   order of the thread, one request at a time, with its text as it is and nothing in front of it, under the login of
   gh. The message then gets the address of its comment by an `edit` event, written as `gh-sync` on the agent's side.
-  GitHub takes no comment of more than 65536 characters, so a longer message is refused where it is written into
-  the mirrored thread, and none waits there to be posted.
+  GitHub says that a comment holds no more than 65536 characters, so a longer message is refused where it is
+  written into the mirrored thread.
 - `receive`: each comment of the twin whose address no message of the thread holds is written as a message, under
   the GitHub login of its author, at the time of the comment, on the agent's side, with the address of the comment.
   The sync writes that time in the form every other message has, as `2026-12-18T06:19:48+00:00`, whatever form
@@ -3929,10 +3930,12 @@ thing's latest activity.
   issue has one mirrored thread`); a mark on a thread of an issue that has no twin (`issue NAME has no twin, so no
   thread of it is mirrored`), which is what a project always answers; and a message in the mirrored thread of an
   issue that has no twin (`issue NAME has no twin, so its mirrored thread ID takes no message`). Where `twin` is
-  emptied, the thread keeps its mark and its messages. What GitHub cannot take is refused where it is written:
-  GitHub takes no comment of more than 65536 characters, so a longer message is refused as a reply in the mirrored
+  emptied, the thread keeps its mark and its messages. A message over the limit that GitHub names for a comment
+  is refused where it is written: GitHub says that a comment holds no more than 65536 characters, so a longer
+  message is refused as a reply in the mirrored
   thread (`thread ID of issue NAME is mirrored, and a mirrored thread takes no message of more than 65536
-  characters, since GitHub takes no longer comment: this one holds N`) and as the first message of a thread that
+  characters, since GitHub says that a comment holds no more: this one holds N`) and as the first message of a
+  thread that
   starts as the mirrored one, and the mark is refused on a thread that holds such a message without the address of
   a comment (`thread ID of issue NAME holds a message of N characters, and a mirrored thread takes ...`). That is
   checked when the message or the mark is written and by no replay, every other thread takes a message of any

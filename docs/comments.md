@@ -105,8 +105,8 @@ reply and Resolve.](pictures/comments-on-passages.png)
   GitHub login of its author at the time it was written, so the thread shows its messages by time, and a message
   that was edited on the twin shows "Edited", which unfolds its earlier versions. The thread waits for you when the
   message that came in last is an agent's or a comment from the twin, also where its time puts it above your own
-  reply. A message of more than 65536 characters is refused in the mirrored thread, since GitHub takes no longer
-  comment, and so is Mirror on a thread that holds one. A mirrored thread has no Resolve:
+  reply. A message of more than 65536 characters is refused in the mirrored thread, since GitHub says that a
+  comment holds no more, and so is Mirror on a thread that holds one. A mirrored thread has no Resolve:
   it does not resolve. A thread on a passage cannot be mirrored, and a resolved one only once it is open again.
   When the issue loses its twin, the thread keeps its mark and its messages and takes no new message until the
   issue has a twin again. [The GitHub sync](sync.md#comments) says what a sync run posts and brings in, and what
@@ -172,8 +172,8 @@ file, and the thread followed its line. The agent answers with `coduck issue rep
 `thread 5be07d21 on the issue, mirrored, open`, and with `-j` as `"mirrored": true`; `coduck issue wait` heads its
 news there `thread 5be07d21 on the issue, mirrored`. What an agent writes there is posted to GitHub as it is, under
 the login the GitHub sync runs as, so an agent leaves the mirrored thread alone unless it is told to write in it,
-and `coduck issue reply` refuses a message of more than 65536 characters there, since GitHub takes no longer
-comment. A
+and `coduck issue reply` refuses a message of more than 65536 characters there, since GitHub says that a comment
+holds no more. A
 message that was edited on the twin shows the text it has now, and the edit stands below as `pond-sync edited the
 message of octocat at 2026-03-01T08:30:00+00:00 at 2026-12-18T01:03:04+00:00, which said:` with the text before.
 

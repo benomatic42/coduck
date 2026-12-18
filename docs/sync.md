@@ -745,10 +745,12 @@ agent cannot. An issue has one mirrored thread.
 - It posts every message of the mirrored thread that holds no address of a comment, in the order of the thread,
   one request at a time, under the login of gh. The text goes as it is: the sync puts nothing in front of it,
   whoever wrote the message, so tell an agent to say who it is where that matters. Once GitHub took the post, the
-  message holds the address of its comment, and the page no longer says "not synced". GitHub takes no comment of
-  more than 65536 characters, so CoDuck refuses a longer message where it is written into a mirrored thread, by
-  `coduck issue reply` and on the page alike, and Mirror on a thread that holds one; every other thread takes a
-  message of any length.
+  message holds the address of its comment, and the page no longer says "not synced". GitHub says that a comment
+  holds no more than 65536 characters, so CoDuck refuses a longer message where it is written into a mirrored
+  thread, by `coduck issue reply` and on the page alike, and Mirror on a thread that holds one; every other thread
+  takes a message of any length. On GitHub a comment of 66,040 plain letters was taken and one of 270,044 was
+  refused, as `Body is too long (maximum is 65536 characters)`, each seen once: the limit that GitHub holds is not
+  the one it names, and CoDuck holds to the one it names.
 - It brings in every comment of the twin whose address no message holds, as a message under the GitHub login of
   its author, at the time of the comment. The thread shows its messages by time. A comment that arrives is never
   refused for its length. Its time is written in the form that every other message has, as
