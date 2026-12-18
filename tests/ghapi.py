@@ -22,6 +22,14 @@ its name in another case follows from that read and was not seen. Of a login in 
 seen to assign the account in an add of assignees and to answer the question whether the login can be assigned
 with 404: that question alone is answered exactly in case, 204 for the login as its account spells it, and the
 list of the logins that can be assigned names each as its account spells it.
+A list comes in pages of 100, and the header of an answer names the page after it. For the list of a repository's
+issues GitHub was seen to name it by a cursor, at an address that names the repository by its number: `after` with
+`page=2` beside it in the first answer, `after` alone in an answer to a request with a cursor, beside the page
+before under `before`; a request with the cursor gave the same page with the page number and without, and page 250
+of a list of 26,000 was answered 422. So the stand-in pages that list by cursors and answers every page number
+above 1 that comes with no cursor with that 422, whatever the length of the list; its other lists name the next
+page by its number. What a cursor of GitHub stands for was not seen: the stand-in's stands for how many entries
+come before the page, so a list that moves between two requests moves under it as under a page number.
 A read with the tag of what it would answer is answered 304 with no body and
 is not counted against the requests left. The clock moves a second with every request and every change, and never
 runs behind the machine's.
@@ -30,6 +38,7 @@ The side of the test, ghfixtures.GitHub, makes and changes what the hub holds th
 
 from __future__ import annotations
 
+import base64
 import datetime
 import fcntl
 import hashlib
@@ -61,12 +70,14 @@ CLOSES = {"completed": "completed", "not_planned": "not_planned", "duplicate": "
 CONDITIONS = ("if-match", "if-unmodified-since", "if-none-match")
 CONDITIONAL = {"message": "Bad Request", "errors": ["Conditional request headers are not allowed in unsafe requests unless supported by the endpoint"], "status": "400"}
 UNKNOWN = {"message": "The stand-in for GitHub does not know this request", "status": "400"}
+# What GitHub answers a page number deep into the list of a repository's issues.
+NUMBERED = {"message": "Pagination with the page parameter is not supported for large datasets, please use cursor based pagination (after/before)", "documentation_url": DOCS, "status": "422"}
 # The field of the number of an issue status, which GitHub's GraphQL type of one does not have, and the error that
 # answers a query that names it.
 NUMBER = "databaseId"
 NO_NUMBER = {"path": ["query SyncStatuses", "repository", "planningStatuses", "nodes", NUMBER], "extensions": {"code": "undefinedField", "typeName": "PlanningStatus", "fieldName": NUMBER}, "message": f"Field '{NUMBER}' doesn't exist on type 'PlanningStatus'"}
 REASONS = {200: "OK", 201: "Created", 204: "No Content", 301: "Moved Permanently", 304: "Not Modified", 400: "Bad Request", 403: "Forbidden", 404: "Not Found", 410: "Gone", 422: "Unprocessable Entity", 429: "Too Many Requests", 500: "Internal Server Error", 502: "Bad Gateway", 503: "Service Unavailable"}
-# The query of each list the GitHub sync asks for, but its page, its time and its creator.
+# The query of each list the GitHub sync asks for, but its page, its cursor, its time and its creator.
 CHANGED = {"state": "all", "per_page": str(PAGE), "sort": "updated", "direction": "asc"}
 CREATED = {"state": "all", "per_page": str(PAGE), "sort": "created", "direction": "desc"}
 MILESTONES = {"state": "all", "per_page": str(PAGE)}
@@ -449,16 +460,36 @@ def place(hub: dict, repo: str, number: str, safe: bool) -> tuple[str | None, tu
 
 
 def paged(entries: list, query: Mapping[str, str], path: str) -> tuple[int, object, dict]:
-    """One page of a list, with the header that names the next one where there is one."""
+    """One page of a list that is paged by number, the first for a request that names none, with the header that
+    names the next one where there is one."""
     page = int(query.get("page", "1"))
     last = max(1, -(-len(entries) // PAGE))
     link = {"Link": f'<{API}/{path}?{urllib.parse.urlencode(dict(query) | {"page": str(page + 1)})}>; rel="next"'} if page < last else {}
     return 200, entries[(page - 1) * PAGE : page * PAGE], link
 
 
+def cursor(start: int) -> str:
+    """The cursor of the page that starts after as many entries of a list."""
+    return base64.urlsafe_b64encode(f"cursor:{start}".encode()).decode()
+
+
+def cursored(entries: list, query: Mapping[str, str], address: str) -> tuple[int, object, dict]:
+    """One page of a list that is paged by cursors, the first for a request that names none, with the header as
+    GitHub writes it: the next page by a cursor, with the page number 2 beside it after the first page and alone
+    after any other, which also names the page before it."""
+    start = int(base64.urlsafe_b64decode(query["after"]).decode().removeprefix("cursor:")) if "after" in query else 0
+    asked = {key: value for key, value in query.items() if key not in ("after", "page")}
+    before = [f'<{address}?{urllib.parse.urlencode(asked | {"before": cursor(start)})}>; rel="prev"'] if start else []
+    after = [f'<{address}?{urllib.parse.urlencode(asked | {"after": cursor(start + PAGE)} | ({} if start else {"page": "2"}))}>; rel="next"'] if start + PAGE < len(entries) else []
+    return 200, entries[start : start + PAGE], {"Link": ", ".join(before + after)} if before + after else {}
+
+
 def listed(hub: dict, repo: str, query: Mapping[str, str]) -> tuple[int, object, dict]:
-    """The issues and pull requests of a repository, which lack each new issue for as many lists as the lag says;
-    a list of page 1, or of the creator, counts as one. A time that is none is refused."""
+    """The issues and pull requests of a repository, paged by cursors, which lack each new issue for as many lists
+    as the lag says; the first page of a list counts as one. A page number with no cursor is refused as GitHub
+    refuses one deep into a long list, and so is a time that is none."""
+    if "page" in query and "after" not in query:
+        return 422, NUMBERED, {}
     try:
         since = seconds(query["since"]) if "since" in query else None
     except ValueError:
@@ -469,14 +500,14 @@ def listed(hub: dict, repo: str, query: Mapping[str, str]) -> tuple[int, object,
         for address, issue in hub["issues"].items()
         if issue["repo"] == repo and not issue["deleted"] and issue["moved_to"] is None and address not in late and (since is None or seconds(issue["updated_at"]) >= since) and query.get("creator", issue["user"]).casefold() == issue["user"].casefold()
     ]
-    if query.get("page", "1") == "1":
+    if "after" not in query:
         for address in late:
             hub["unlisted"][address] -= 1
             if not hub["unlisted"][address]:
                 del hub["unlisted"][address]
     key, back = ("created_at", True) if query["sort"] == "created" else ("updated_at", False)
     found.sort(key=lambda one: (one[1][key], one[1]["number"]), reverse=back)
-    return paged([issue_json(hub, address) for address, _ in found], query, f"repos/{repo}/issues")
+    return cursored([issue_json(hub, address) for address, _ in found], query, f"{API}/repositories/{hub['repos'][repo]['node'].removeprefix('R_')}/issues")
 
 
 def created(hub: dict, repo: str, body: dict) -> tuple[int, object, dict]:
@@ -639,8 +670,10 @@ def routed(hub: dict, request: Mapping) -> tuple[str, str | None, list[str]]:
     bare = not query and body is None
 
     def lists(expected: Mapping[str, str], more: Sequence[str] = ()) -> bool:
+        """Whether the request asks for a list as the GitHub sync does: the first page, by no page number, or the
+        page that an answer named as the next, by a number above 1 or by what else `more` names."""
         rest = {key: value for key, value in query.items() if key not in ("page", *more)}
-        return body is None and rest == expected and query.get("page", "1").isdigit() and int(query.get("page", "1")) >= 1
+        return body is None and rest == expected and query.get("page", "2").isdigit() and int(query.get("page", "2")) > 1
 
     def op_of() -> str:
         if parts == ["user"] and method == "GET" and bare:
@@ -658,16 +691,16 @@ def routed(hub: dict, request: Mapping) -> tuple[str, str | None, list[str]]:
         if rest == []:
             return "repository" if method == "GET" and bare else "unknown"
         if rest == ["milestones"]:
-            return "milestones" if method == "GET" and lists(MILESTONES) and "page" in query else "unknown"
+            return "milestones" if method == "GET" and lists(MILESTONES) else "unknown"
         if rest == ["assignees"]:
-            return "assignees" if method == "GET" and lists(ASSIGNEES) and "page" in query else "unknown"
+            return "assignees" if method == "GET" and lists(ASSIGNEES) else "unknown"
         if len(rest) == 2 and rest[0] == "assignees":
             return "assignable" if method == "GET" and bare else "unknown"
         if rest == ["issues"]:
             if method == "GET" and "creator" in query:
-                return "created" if lists(CREATED, ("creator", "since")) and "since" in query and "page" not in query else "unknown"
+                return "created" if lists(CREATED, ("creator", "since", "after")) and "since" in query else "unknown"
             if method == "GET":
-                return "issues" if lists(CHANGED, ("since",)) and "page" in query else "unknown"
+                return "issues" if lists(CHANGED, ("since", "after")) else "unknown"
             return "create" if method == "POST" and not query and has is not None and CREATE[1] <= has <= CREATE[0] else "unknown"
         if len(rest) < 2 or rest[0] != "issues" or not rest[1].isdigit():
             return "unknown"
@@ -683,7 +716,7 @@ def routed(hub: dict, request: Mapping) -> tuple[str, str | None, list[str]]:
             return {"POST": "add-assignees", "DELETE": "remove-assignees"}.get(method, "unknown")
         if rest[2:] == ["comments"]:
             if method == "GET":
-                return "comments" if lists(COMMENTS) and "page" in query else "unknown"
+                return "comments" if lists(COMMENTS) else "unknown"
             return "post" if method == "POST" and not query and has == {"body"} else "unknown"
         return "unknown"
 
