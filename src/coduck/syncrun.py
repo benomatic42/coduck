@@ -1709,7 +1709,10 @@ class Run:
         hold, so that what changed since is carried by the plan that follows. The twin field is the truth here too:
         a step whose local issue is gone, or names another twin than the step by now, is not taken and has failed,
         as a create of such an issue has, and so has one whose twin cannot be read any more. A step whose request
-        gets no answer stays open."""
+        gets no answer stays open. Each entry written for such a step holds this sync run, the one that says it got
+        no answer among them, so that the report of this sync run names a step it finished among what was written,
+        one that it left open as a failure, and one that it ended as failed not at all, since the plan takes up
+        anew what is left of that one (`syncplan.report_json`)."""
         steps = [step for step in self.db.open_steps(self.name) if step[0]["step"] in syncplan.MEMBERSHIP]
         if not steps:
             return
@@ -1743,7 +1746,8 @@ class Run:
                         attempt(lambda node=node, inside=inside: self.set_member(node, inside))
                     else:
                         self.store.put(key, inside, moved)
-            except Passing:
+            except Passing as passing:
+                self.db.note(step_id, "begun", passing.answer, run=run)
                 self.unanswered[(key, str(first["step"]), "projects")] = (step_id, first["before"], first["after"])
                 continue
             except (Refusal, Skipped, common.Refused) as failure:

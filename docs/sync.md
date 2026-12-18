@@ -639,13 +639,16 @@ whose boards hold the issue.
 **A sync run that was cut off.** Before a sync run puts a twin into the GitHub Project or takes it out, changes a
 board or moves a file, it writes into the sync log what it is about to do. The next sync run of the sync config
 reads whether the twin is an item, whether the issue stands on the board, or whether the file is still at its old
-path, and takes the step only where that is not yet as the log says. It takes no such step for a local issue that
-is gone or whose `twin` field names the twin no more: that step has failed, and the report names it. A new twin
-that was created and not yet put into the GitHub Project is put in by the next sync run, where the GitHub Project
-holds no item of it. An item that a colleague archived meanwhile is left archived, also that of an issue on GitHub
-whose new local issue was not committed yet: the sync run then takes the local issue off the board, as for any
-twin that was taken out. A move that stopped once the file stood at its new path and before it left the old one is
-finished, whether the file there is a second name of the file or a copy of it.
+path, and takes the step only where that is not yet as the log says. Each entry that finishes the step holds the
+sync run that wrote it: the report of that sync run lists the step under `pushed` or `pulled`, and names as a
+failure a step that got no answer again and so stays open. It takes no such step for a local issue that is gone or
+whose `twin` field names the twin no more: that step ends as `failed`, which is no failure of that sync run, as a
+write that never happened is none. A new twin that was created and not yet put into the GitHub Project is put in
+by the next sync run, where the GitHub Project holds no item of it. An item that a colleague archived meanwhile is
+left archived, also that of an issue on GitHub whose new local issue was not committed yet: the sync run then takes
+the local issue off the board, as for any twin that was taken out. A move that stopped once the file stood at its
+new path and before it left the old one is finished, whether the file there is a second name of the file or a copy
+of it.
 
 ## Assignees and milestone
 

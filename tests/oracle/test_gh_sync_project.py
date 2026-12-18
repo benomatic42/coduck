@@ -1311,8 +1311,9 @@ def test_a_write_to_the_github_project_that_was_cut_off_is_made_once(sync, isola
 def test_an_open_step_of_the_project_is_not_taken_once_its_issue_names_the_twin_no_more(sync, isolated, tmp_path):
     """Rules 776 and 657: the twin field is the truth, also for a step of the project that an earlier sync run began
     and did not complete. Where the user emptied the twin field of its local issue since, the next sync run does
-    not take the step: the item of the issue on GitHub stays as it is, the step has failed, which the report names,
-    and the pairs cache keeps no pair that no field names."""
+    not take the step: the item of the issue on GitHub stays as it is, the step is ended as failed by an entry of
+    that sync run, which is no failure of it, as for every step that an earlier sync run began and that never
+    happened, and the pairs cache keeps no pair that no field names."""
     hub(sync)
     twin = sync.github.issue(WORK, "Fold accents", status="Todo")
     sync.github.item(SPEC, twin)
@@ -1324,14 +1325,48 @@ def test_an_open_step_of_the_project_is_not_taken_once_its_issue_names_the_twin_
     edited(store, {"issues/1-fold-accents.md": issue("Fold accents")})
     asked = len(sync.github.requests())
 
-    found = report(sync, tmp_path, status=(3,))
+    found = report(sync, tmp_path)
 
     assert left == ("take-out", "1-fold-accents", twin, SPEC, ["begun"])
     assert (ops(sync, asked, "items-of", *ITEM_WRITES), held(sync)) == ([], {twin: False})
     assert next(one for one in steps() if one[0] == "take-out") == ("take-out", "1-fold-accents", twin, SPEC, ["begun", "failed"])
-    assert [(one["local"], one["github"], one["attribute"], one["step"]) for one in found["failures"]] == [("1-fold-accents", twin, "projects", "take-out")]
-    assert "its local issue is gone or names another twin by now" in found["failures"][0]["answer"]
+    ended = [entry for entry in syncdb.Db().log(NAME) if entry["step"] == "take-out"][-1]
+    assert (ended["run"], found["failures"]) == (found["run"], [])
+    assert "its local issue is gone or names another twin by now" in ended["answer"]
     assert (found["dropped"], pair_of("1-fold-accents")) == ([{"local": "1-fold-accents", "github": twin, "why": "unpaired"}], None)
+
+
+@pytest.mark.parametrize("answered", [True, False], ids=["the plan's step gets an answer", "no request of the sync run gets an answer"])
+def test_an_open_step_of_the_project_that_cannot_be_finished_is_under_the_sync_run_that_took_it_up(sync, isolated, tmp_path, answered):
+    """Rules 776 and 742: a sync run that finds an open step of the project and gets no answer where it reads the
+    items of the twin leaves the step open, with an entry of its own, and its plan takes the step up under the same
+    number. Where that request is answered, the step is done and the sync run reports the write as its own; where
+    it is not, the step stays open, and the sync run names it as a failure and ends with 3. The next sync run
+    finishes it, and the request that archives the item reaches GitHub once."""
+    hub(sync)
+    twin = sync.github.issue(WORK, "Fold accents", status="Todo")
+    sync.github.item(SPEC, twin)
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents", twin=twin)}, ("1-fold-accents",))
+    report(sync, tmp_path)
+    edited(store, {BOARD_FILE: board()})
+    cut_off(sync, tmp_path, "archive-item", "before")
+    sync.github.refuse("items-of", 0, "error connecting to api.github.com", times=syncrun.TRIES * (1 if answered else 2))
+
+    found = report(sync, tmp_path, status=(0,) if answered else (3,))
+    said = [(entry["run"], entry["result"]) for entry in syncdb.Db().log(NAME) if entry["step"] == "take-out"]
+    later = report(sync, tmp_path)
+
+    took, cut = found["run"], found["run"] - 1
+    written = ([{"local": "1-fold-accents", "github": twin, "attribute": "projects", "from": True, "to": False}], [])
+    named = [(one["local"], one["github"], one["attribute"], one["step"]) for one in found["failures"]]
+    assert said == [(cut, "begun"), (took, "begun"), (took, "done" if answered else "begun")]
+    assert (membership(found), named) == ((written, []) if answered else (([], []), [("1-fold-accents", twin, "projects", "take-out")]))
+    assert answered or "error connecting to api.github.com" in found["failures"][0]["answer"]
+    assert (membership(later), later["failures"]) == ((([], []), []) if answered else (written, []))
+    assert (len(ops(sync, 0, "archive-item")), held(sync)) == (1, {twin: True})
+    assert [results[-1] for word, _, _, _, results in steps() if word == "take-out"] == ["done"]
+    held_pair = pair_of("1-fold-accents")
+    assert held_pair is not None and held_pair.base[SLOT] == Base(False, False)
 
 
 @pytest.mark.parametrize("when", ["before", "after"])

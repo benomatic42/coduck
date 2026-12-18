@@ -1329,7 +1329,13 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   entry says, and the pair is committed with both sides as the step left them, so that whatever changed since reads as a
   change and is carried by the plan. The twin field is the truth there as everywhere: a step whose local issue is gone,
   or names another twin than the step by now, is not taken and has failed, so that the pairs cache gets no pair that no
-  field names. After a yes at a terminal, whether a local issue is in the project is a part of what the plan read of it
+  field names. Each entry that finishes such a step holds the sync run that wrote it, as for every open step (`run=`
+  of `Db.note`), also the one that says a request got no answer, after which the step stays open and a round of that
+  sync run takes it up under the same step where it writes the same (`Run.unanswered`). So the report of that sync run
+  holds a step it finished among what was written, one it left open as a failure, and one it ended as failed not at
+  all (`syncplan.report_json`); without the entry of its own, a step that it took up again would stand under the sync
+  run that began it, and a sync run that left a step open would end with 0.
+  After a yes at a terminal, whether a local issue is in the project is a part of what the plan read of it
   (`Run.held_to`), so an issue put onto the board or taken off it since is skipped. A look reads the whole list of the
   items of each GitHub Project that the sync config names, the one a project sync is rooted in and those of its GitHub
   filter (`syncrun.read_items`), since GitHub gives no list of what changed, and gives every issue with the GitHub

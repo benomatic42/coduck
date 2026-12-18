@@ -3269,9 +3269,11 @@ the sync config, before its plan: it reads the items of the twin, the board, or 
 path it had, takes the step where that is not yet as the first entry of the step says, and commits the pair with
 what both sides then hold. A step whose local issue is gone, or whose `twin` field names another issue than the
 step by then, is not taken and has failed, and so has one whose twin cannot be read any more; a step whose request
-gets no answer stays open. A move that stopped once the file stood at both paths is finished: the file at the new
-path is then a second name of the file or, where the system links none, a copy of its bytes, which gets the mode
-and the times of the file.
+gets no answer stays open. Each entry that finishes such a step holds that sync run, the one that says a request
+got no answer among them, so its report lists a step it finished under `pushed` or `pulled` and a step it left
+open under `failures`; one that it ended as `failed` is no failure of it, as a write that never happened is none.
+A move that stopped once the file stood at both paths is finished: the file at the new path is then a second name
+of the file or, where the system links none, a copy of its bytes, which gets the mode and the times of the file.
 
 ## Runnable blocks and their outputs
 
