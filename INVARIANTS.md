@@ -1107,9 +1107,10 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   account spells it. Of these the trial on GitHub saw two: an add of `Kind-Docs` attached the repository's
   `kind-docs`, and a read of the label by the name `Kind-Docs` answered `kind-docs`. That a label is taken off an
   issue by its name in another case follows from that read and was not seen; the GitHub sync does not rest on it,
-  since the merge removes a label in the spelling that GitHub holds. Of a login in another case a later trial saw
-  two things (rule 841): an add of assignees with `EWOERD` assigned `ewoerd`, and the question whether `EWOERD`
-  can be assigned, `GET repos/OWNER/NAME/assignees/LOGIN`, answered 404 where `ewoerd` answered 204. So the
+  since the merge removes a label in the spelling that GitHub holds. Of a login in another case two things were
+  seen on GitHub since (rule 841): an add of assignees with a login in capitals assigned the account, and the
+  question whether the login in capitals can be assigned, `GET repos/OWNER/NAME/assignees/LOGIN`, answered 404
+  where the login as its account spells it answered 204. So the
   stand-in answers that one question exactly in case, and gives the list of the logins that can be assigned,
   `GET repos/OWNER/NAME/assignees`, each as its account spells it, by pages. What a test makes or changes there
   as a colleague would goes by the same rule, so the stand-in never holds a label in two cases.
