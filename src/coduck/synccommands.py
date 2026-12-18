@@ -74,7 +74,7 @@ def new_arguments(sub: argparse.ArgumentParser) -> None:
         "gh reads the repository it names and the one in which it creates twins, each has issues, and the login of gh may push there or triage its issues; "
         "and every issue status that a row names is one of the repository, and so is every state that the GitHub filter names, which is open or closed where the repository has no issue statuses. Where the repository in which it creates twins is public, it is refused without -y. "
         "This version registers a sync config rooted in a product, and refuses one rooted in a project. "
-        "A sync config never changes once it is registered: to change one, register a new one with -r OLD. "
+        "A sync config never changes once it is registered: to change one, register a new one with -r OLD, which is refused while OLD has an open step, as coduck gh sync retire OLD is. "
         "One for CoDuck belongs to the state repository that is current now, and one for files reads and writes no state repository. "
         "It needs gh, GitHub's command line program, on the PATH, with a login for GitHub: without one it is refused in words that name gh auth login."
     )
@@ -333,7 +333,8 @@ def log_command(args: argparse.Namespace) -> int:
 def retire_arguments(sub: argparse.ArgumentParser) -> None:
     sub.description = (
         "End the sync config NAME: no sync run is made for it any more. Its pairs stay in the pairs cache, each twin field stays in its issue, and its sync log stays; nothing is closed or deleted on either side, and the name stays taken. "
-        "It is refused for a name that is not registered, for a sync config that is retired already, and while the sync config has an open step, a step that a sync run began and did not complete: the refusal names the step, and coduck gh sync run NAME finishes it. It asks GitHub nothing, needs no gh and reads no screen name. "
+        "It is refused for a name that is not registered, for a sync config that is retired already, and while the sync config has an open step, a step that a sync run began and did not complete: the refusal names the step, and coduck gh sync run NAME finishes it. "
+        "A sync config whose file is gone or changed gets no sync run, so it is retired over such a step, which then keeps every sync config from creating a counterpart for the issue it names. It asks GitHub nothing, needs no gh and reads no screen name. "
         "It writes the database, so while a sync run has a write of it open it waits, and is refused where that write does not end."
     )
     sub.add_argument("name", metavar="NAME", help="the sync config, by its name")
@@ -341,20 +342,13 @@ def retire_arguments(sub: argparse.ArgumentParser) -> None:
 
 def retire_command(args: argparse.Namespace) -> int:
     """Rule 724: retires the sync config NAME, whose pairs and sync log stay. Rule 825: it is refused while the
-    sync config has an open step, which only a sync run of that sync config finishes: the open step of a retired
-    sync config would hold its issue back from every other sync config for good. The steps are read in the
-    transaction that retires, so that no sync run begins one between the two."""
+    sync config has an open step that a sync run can finish (`syncrun.retirable`), as coduck gh sync new -r is. The
+    steps are read in the transaction that retires, so that no sync run begins one between the two."""
     db = syncdb.Db()
     if syncrun.registered(db, args.name)["retired"] is not None:
         raise common.Refused(f"the sync config {args.name} is retired already")
     with writing(), db.transaction():
-        steps = db.open_steps(args.name)
-        if steps:
-            last = steps[0][-1]
-            raise common.Refused(
-                f"the sync config {args.name} has an open step, step {last['step_id']}, {last['step']} of {last['local'] or last['github']}{'' if len(steps) == 1 else f', the first of {len(steps)}'}, and is not retired while it has one: "
-                f"a sync run finishes it, and the open step of a retired sync config would hold its issue back from every other sync config for good; run coduck gh sync run {args.name} first"
-            )
+        syncrun.retirable(db, args.name)
         db.retire(args.name)
     print(f"retired sync config {args.name}")
     return 0

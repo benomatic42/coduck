@@ -81,6 +81,28 @@ def active(name: str) -> tuple[dict, Config]:
     return db.config(name)
 
 
+def retirable(db: syncdb.Db, name: str) -> None:
+    """Rule 825: what retires the sync config NAME, coduck gh sync retire and coduck gh sync new -r alike, is
+    refused while NAME has an open step that a sync run can finish, in words that name the first such step. Only a
+    sync run of its own sync config finishes an open step, and a retired sync config gets none, so the step would
+    hold its issue back from every other sync config for good. A sync config whose file is gone or no longer as it
+    was registered gets no sync run either: nothing can finish its step, and retiring it is the way on, so it is
+    retired over the step, which then holds its issue back. The caller reads the steps in the transaction that
+    retires, so that no sync run begins one between the two."""
+    steps = db.open_steps(name)
+    if not steps:
+        return
+    try:
+        db.config(name)
+    except common.Refused:
+        return
+    last = steps[0][-1]
+    raise common.Refused(
+        f"the sync config {name} has an open step, step {last['step_id']}, {last['step']} of {last['local'] or last['github']}{'' if len(steps) == 1 else f', the first of {len(steps)}'}, and is not retired while it has one: "
+        f"a sync run finishes it, and the open step of a retired sync config would hold its issue back from every other sync config for good; run coduck gh sync run {name} first"
+    )
+
+
 def local_side(config: Config, repository: str | None) -> str:
     """The local side of a sync config in a line: the product or the project with the state repository it belongs
     to, or the pattern of its files."""
@@ -220,6 +242,8 @@ def registration(name: str, raw: bytes, replaces: str | None) -> Registration:
         raise common.Refused(syncdb.unknown(replaces))
     if replaces is not None and rows[replaces]["retired"] is not None:
         raise common.Refused(f"the sync config {replaces} is retired already, so no sync config takes its place")
+    if replaces is not None:
+        retirable(db, replaces)
     repo = config.repo
     if config.root == "project" or repo is None:
         raise common.Refused("the sync config is rooted in a project, and this version of the GitHub sync syncs products alone")
@@ -257,6 +281,8 @@ def register(name: str, file: Path, replaces: str | None, public: bool, out: Tex
         raise common.Refused(f"the repository {found.config.create_repo}, in which the sync config creates twins, is public, so anyone can read everything that is synced there; agree to that with -y")
     db = syncdb.Db()
     with db.transaction():
+        if replaces is not None:
+            retirable(db, replaces)
         db.keep_statuses(found.repo, found.statuses)
         db.register(name, raw, found.config, found.store_key, found.repository, replaces, found.ids)
         if replaces is not None:

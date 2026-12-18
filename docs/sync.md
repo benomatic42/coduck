@@ -176,7 +176,8 @@ Neither the command nor the sync creates a product or a repository. This version
 sync config rooted in a project is refused.
 
 With `-r OLD`, NAME takes the place of the sync config OLD: OLD is retired, and NAME goes on from the time up to
-which OLD had read GitHub.
+which OLD had read GitHub. It is refused while OLD has an open step, as `coduck gh sync retire OLD` is, and for
+the same reason.
 
 A sync config for CoDuck belongs to the state repository that is current when it is registered (`coduck state
 list` shows which). A sync config for files reads and writes no state repository, whichever one is current, and can
@@ -294,7 +295,11 @@ that is retired already.
 It is refused as well while the sync config has an open step, one that a sync run began and did not complete: the
 refusal names the step, and `coduck gh sync run NAME` finishes it. Only a sync run of its own sync config finishes
 an open step, and a retired sync config gets none, so that step would hold its issue back from every other sync
-config for good.
+config for good. `coduck gh sync new -r NAME` retires NAME too, and is refused in the same words.
+
+A sync config whose file beside the database is gone or changed gets no sync run, so nothing can finish its open
+step. Such a sync config is retired all the same, by `retire` and by `new -r`, which is the way on from it. Its
+open step then stays in the sync log, and no sync config creates a counterpart for the issue that the step names.
 
 `retire` and `new` write the database of the sync. While another process holds a write of it open, as a sync run
 does at each of its steps, they wait, and where that write does not end within 30 seconds they are refused, with

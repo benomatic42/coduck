@@ -434,7 +434,13 @@ def test_any_open_step_that_a_sync_run_could_not_finish_is_named_and_ends_it_wit
     assert [(entry["run"], entry["result"]) for entry in syncdb.Db().log(NAME) if entry["step_id"] == posted] == [(1, "begun"), (found["run"], "begun")]
 
 
-# Rule 825: retire waits for the open steps.
+# Rule 825: retire and new -r wait for the open steps.
+
+# What retiring the sync config of the tests is refused with while the create of its first issue is open.
+HAS_OPEN_STEP = (
+    "coduck: the sync config work has an open step, step 1, create-github of 1-fold-accents, and is not retired while it has one: "
+    "a sync run finishes it, and the open step of a retired sync config would hold its issue back from every other sync config for good; run coduck gh sync run work first\n"
+)
 
 
 def test_retire_is_refused_while_the_sync_config_has_an_open_step(sync, isolated, tmp_path):
@@ -451,13 +457,62 @@ def test_retire_is_refused_while_the_sync_config_has_an_open_step(sync, isolated
     finished = report(sync, tmp_path, status=(0,))
     retired = sync.run(tmp_path, "gh", "sync", "retire", NAME)
 
-    words = (
-        "coduck: the sync config work has an open step, step 1, create-github of 1-fold-accents, and is not retired while it has one: "
-        "a sync run finishes it, and the open step of a retired sync config would hold its issue back from every other sync config for good; run coduck gh sync run work first\n"
-    )
-    assert (cut.status, sf.outcome(refused), held) == (KILLED, (1, "", words), [(NAME, None)])
+    assert (cut.status, sf.outcome(refused), held) == (KILLED, (1, "", HAS_OPEN_STEP), [(NAME, None)])
     assert (finished["created"]["github"], syncdb.Db().open_steps(NAME)) == ([{"local": "1-fold-accents", "github": f"{REPO}#1", "where": REPO}], [])
     assert sf.outcome(retired) == (0, "retired sync config work\n", "") and syncdb.Db().configs()[0]["retired"] is not None
+
+
+def test_new_with_r_is_refused_while_the_sync_config_it_retires_has_an_open_step(sync, isolated, tmp_path):
+    """new -r OLD retires OLD, so it is held to what retire is: while OLD has an open step, it is refused in the
+    words of retire, before it asks GitHub anything, nothing is registered and OLD is not retired. Once a sync run
+    of OLD has finished the step, new -r OLD registers the sync config in the place of OLD, and a sync run of that
+    one has the pair and creates no second twin."""
+    started(sync, isolated, {"1-fold-accents": issue("Fold accents")})
+    file = sync.written("work2", gs.coduck_config())
+    sync.github.cut("create", "after")
+    cut = run(sync, tmp_path, "-y")
+    asked = len(sync.github.requests())
+
+    refused = sync.run(tmp_path, "gh", "sync", "new", "-r", NAME, "work2", file)
+    held = ([(row["name"], row["retired"]) for row in syncdb.Db().configs()], len(sync.github.requests()) - asked)
+    report(sync, tmp_path, status=(0,))
+    replaced = sync.run(tmp_path, "gh", "sync", "new", "-r", NAME, "work2", file)
+    later = report(sync, tmp_path, name="work2", status=(0,))
+
+    assert (cut.status, sf.outcome(refused), held) == (KILLED, (1, "", HAS_OPEN_STEP), ([(NAME, None)], 0))
+    assert (replaced.status, replaced.err, {row["name"]: row["retired"] is not None for row in syncdb.Db().configs()}) == (0, "", {NAME: True, "work2": False})
+    assert (later["created"], sorted(sync.github.holds()["issues"])) == ({"local": [], "github": []}, [f"{REPO}#1"])
+
+
+def test_a_sync_config_whose_file_is_gone_or_changed_is_retired_over_an_open_step(sync, isolated, tmp_path):
+    """A sync run is made only for a sync config whose file is as it was registered. While it is, retire and new -r
+    OLD are refused for an open step. Once that file is gone or changed, no sync run can finish the step, and
+    retiring the sync config is the way on from it: neither command is refused for the step, which stays open in the
+    sync log."""
+    notes = "2-notes"
+    gs.seeded(isolated, {"1-fold-accents": issue("Fold accents"), "2-export-to-pdf": sf.issue("Export to PDF", product=notes, state="todo")}, {PRODUCT: sf.product("Work"), notes: sf.product("Notes")})
+    sync.github.repo(REPO)
+    sync.github.repo(OTHER)
+    sync.registered(NAME, gs.coduck_config())
+    sync.registered("notes", gs.coduck_config(product=notes, repo=OTHER))
+    file = sync.written("notes2", gs.coduck_config(product=notes, repo=OTHER))
+    db = syncdb.Db()
+    for name, local, repo in ((NAME, "1-fold-accents", REPO), ("notes", "2-export-to-pdf", OTHER)):
+        db.begin(1, name, str(db.config(name)[0]["digest"]), Step("create-github", local, None, None, None, None, repo, None), gh.LOGIN)
+    commands = (("retire", NAME), ("new", "-r", "notes", "notes2", file))
+    refused = [sync.run(tmp_path, "gh", "sync", *words) for words in commands]
+    configs = syncdb.home() / "configs"
+    (configs / f"{NAME}.toml").unlink()
+    with open(configs / "notes.toml", "a") as kept:
+        kept.write("# a note\n")
+
+    retired, replaced = (sync.run(tmp_path, "gh", "sync", *words) for words in commands)
+
+    assert [(one.status, one.out, "has an open step, step" in one.err) for one in refused] == [(1, "", True)] * 2
+    assert sf.outcome(retired) == (0, "retired sync config work\n", "")
+    assert (replaced.status, replaced.err, replaced.out.splitlines()[:2]) == (0, "", [f"registered sync config notes2: product {notes} in default with {OTHER}", "retired sync config notes, from whose last read of GitHub notes2 goes on"])
+    assert {row["name"]: row["retired"] is not None for row in syncdb.Db().configs()} == {"notes": True, "notes2": False, NAME: True}
+    assert [(step[0]["config"], step[-1]["result"]) for step in syncdb.Db().open_steps(None)] == [(NAME, "begun"), ("notes", "begun")]
 
 
 # Rule 580, as the changelog and the skill hold it: the GitHub sync is called by its name.

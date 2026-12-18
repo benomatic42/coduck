@@ -2960,7 +2960,8 @@ that ask GitHub nothing first:
   sync attribute that this version does not sync. The refusal names the key, as `product.github.repo`, or the line
   of an error in the TOML;
 - no sync config has the name NAME, retired or not;
-- with `-r OLD`, OLD is a sync config that is not retired;
+- with `-r OLD`, OLD is a sync config that is not retired, and it has no open step that a sync run can finish, as
+  for `coduck gh sync retire`, in the same words;
 - the sync config is rooted in a product: this version refuses one rooted in a project;
 - for CoDuck, the two screen names differ, and the product it names and the one a new local issue gets are products
   of the current state repository, each by its full name; for files, the folder that the pattern starts from
@@ -3223,7 +3224,14 @@ name. It writes the database, so it waits for the write of another process, as s
 It is refused as well while the sync config has an open step, in the words `the sync config NAME has an open step,
 step N, STEP of ISSUE, and is not retired while it has one: ...; run coduck gh sync run NAME first`. Only a sync run
 of its own sync config finishes an open step, so the open step of a retired sync config would hold its issue back
-from every other sync config for good. The open steps are read in the transaction that retires.
+from every other sync config for good. The open steps are read in the transaction that retires. `coduck gh sync
+new -r NAME` retires NAME as well and is refused alike: once before it asks GitHub anything, and once more in the
+transaction that registers and retires.
+
+A sync config whose file in `configs/` is gone or no longer has its digest gets no sync run, so nothing can finish
+an open step of it. `retire` and `new -r` are not refused for such a step: they retire the sync config, which is
+the way on from it, and the step stays open in the sync log, where it keeps every sync config from creating a
+counterpart for the issue it names.
 
 ## Runnable blocks and their outputs
 

@@ -1323,12 +1323,14 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   (rule 743): its report then holds the open items as the sync run before left them. That is said by `Run.doubt`
   and not by `Run.stuck`, so a step of another kind that could not be finished, as the post of a comment, is named
   and ends the sync run with 1 after its plan was carried out, wherever the code that finishes it stands. Only a
-  sync run of its own
-  sync config finishes an open step (rule 742), and a retired sync config gets none, so `coduck gh sync retire` is
-  refused while the sync config has an open step (rule 825), in words that name the first and say that a sync run
-  finishes it: the step would hold its issue back from every other sync config for good (rule 669). The command
-  reads the open steps in the transaction that retires. `coduck gh sync new -r OLD` retires OLD whatever its
-  steps, since it is the one way on from a sync config whose file is gone, for which no sync run is made. A look
+  sync run of its own sync config finishes an open step (rule 742), and a retired sync config gets none, so what
+  retires a sync config is refused while it has an open step that a sync run can finish (rule 825), in words that
+  name the first and say that a sync run finishes it: the step would hold its issue back from every other sync
+  config for good (rule 669). `syncrun.retirable` is that check, for `coduck gh sync retire` and for `coduck gh
+  sync new -r OLD` alike, and whatever comes to retire a sync config calls it, in the transaction that retires;
+  `registration` calls it as well, before GitHub is asked anything. A sync config whose file is gone or no longer
+  has its digest gets no sync run (rule 627), so nothing can finish its step: there the check refuses nothing,
+  since retiring is the one way on from such a sync config, and the step stays open and holds its issue back. A look
   reads by its number only the twin of a local issue it selected, so a twin that was transferred into the
   repository of the sync config while its local issue is in no sync set would read as an issue with no pair and
   get a second local issue. `syncrun.known_again` knows it again with no request (rule 826): where a twin field

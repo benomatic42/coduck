@@ -93,7 +93,8 @@ machine that shares the state repository through its remote, and run no server o
   from the local side as it is and GitHub as a sync run last read it, with no request.
   `coduck gh sync show [-j] NAME` prints one as it was registered, its file byte for byte, and
   `coduck gh sync retire NAME` ends one, keeping its pairs and its sync log; it is refused while the sync config
-  has an open step, which `coduck gh sync run NAME` finishes. The three need no gh; `show` and
+  has an open step, which `coduck gh sync run NAME` finishes, and so is `new -r NAME`, but for a sync config whose
+  file is gone or changed, which gets no sync run. The three need no gh; `show` and
   `retire` read no screen name, and `list` reads them only with ISSUE, for a sync config for CoDuck. What the
   GitHub sync keeps is in `gh-sync/` of the state folder, in no state repository and no backup.
   `new` also refuses a GitHub filter on a `state` that names no issue status of the repository; where the
