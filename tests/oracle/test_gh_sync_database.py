@@ -723,8 +723,8 @@ def test_the_statuses_of_a_repository_are_read_again_where_a_read_shows_one_the_
     ran = sync.run(tmp_path, "gh", "sync", "run", "-y", "work")
 
     assert ran.status == 0, ran.err
-    assert first == (Status("S_2", 2, "Backlog", "backlog"), Status("S_3", 3, "Todo", "planned"))
-    assert syncdb.Db().statuses(gs.REPO) == (*first, Status(blocked, 4, "Blocked", "planned"))
+    assert first == (Status("S_2", None, "Backlog", "backlog"), Status("S_3", None, "Todo", "planned"))
+    assert syncdb.Db().statuses(gs.REPO) == (*first, Status(blocked, None, "Blocked", "planned"))
     assert "state: inbox\n" in sf.file_at(store, "issues/1-search-is-slow.md")
 
 
@@ -750,7 +750,7 @@ def test_the_statuses_of_a_repository_are_read_again_where_a_write_by_id_is_refu
     assert (paired.status, refused.status) == (0, 3), paired.err + refused.err
     assert bound == {"Backlog": "S_2", "Todo": "S_3"}
     assert [one.body["variables"]["status"] for one in sync.github.requests() if one.op == "set-status" and isinstance(one.body, dict)] == ["S_3"]
-    assert syncdb.Db().statuses(gs.REPO) == (Status("S_2", 2, "Backlog", "backlog"),)
+    assert syncdb.Db().statuses(gs.REPO) == (Status("S_2", None, "Backlog", "backlog"),)
     assert sync.github.state_of(twin)["status"] == "Backlog"
 
 
