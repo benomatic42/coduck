@@ -187,6 +187,9 @@ The pages of CoDuck's documentation are in `docs/` and ship with the package: `c
   and what an agent sees of them.
 - [Finding things](https://github.com/evertlammerts/coduck/blob/main/docs/finding-things.md): the top bar, Home and its
   pins, the stars, the search, the lists and the way back.
+- [The GitHub sync](https://github.com/evertlammerts/coduck/blob/main/docs/sync.md): keeping the issues of a product,
+  or the Markdown files of a folder, equal to the issues of a repository on GitHub with `coduck gh sync`: a sync
+  config, and registering, listing, reading and retiring one.
 - [Upgrading](https://github.com/evertlammerts/coduck/blob/main/docs/upgrading.md): the line that upgrades CoDuck, what
   the upgrade does in order, what it refuses and how to go back.
 - [Issue File Header Specification](https://github.com/evertlammerts/coduck/blob/main/docs/headers.md): the form of

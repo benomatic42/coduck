@@ -138,6 +138,12 @@ JSON Schema says which fields it must and may hold. CoDuck ships it in its packa
 To check a header against the schema, give it the fields as one object: a field with one value as a string, and a
 list as an array of strings. A file without a header has no fields, and neither has one whose header has an error.
 
+A field that takes one value, `state`, `milestone` or `twin`, may also be written as a list of one item on its own
+line, and an empty value counts as none, in quotes too, as a field with nothing does. Give the schema such a field as
+it reads: the item as a string, and no field at all for one with no value, so that `state:` above one item line
+`- todo` is the state `todo`, and `twin: ""` is no twin and no error. A list of two items or more, or one in
+brackets, where one value goes stays a list, which the schema refuses.
+
 An issue of CoDuck's own state repository needs `product` as well, and may hold more fields, which the reference
 lists under [The format, version 1](reference.md#the-format-version-1). To this schema they are other fields.
 

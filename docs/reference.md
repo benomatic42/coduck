@@ -2743,18 +2743,22 @@ command line program, and `coduck herdr` works with herdr, the terminal workspac
 neither. A command that runs its program checks its own words first, a usage error exiting 2, and then refuses
 without its program, before it does anything else, with exit 1 and the words
 `coduck WORDS runs PROGRAM, WHAT IT IS, which is not on the PATH; install it from ADDRESS`, and everything else works
-as before; `coduck gh pr link` and `coduck herdr marks line` run no program and need none. Only you or an agent run
+as before; `coduck gh pr link`, `coduck gh sync list`, `coduck gh sync show`, `coduck gh sync retire` and
+`coduck herdr marks line` run no program and need none. Only you or an agent run
 these commands, and the server never reaches them. `gh pr link`, `gh pr watch` and the three commands of
 `herdr marks` read no state repository and no name, and never take the lock of the log of actions, so that a status
 line can run `herdr marks line` at every refresh; `gh pr checkout` and `herdr discuss` read the state repository as
-every other command does.
+every other command does. The commands of `coduck gh sync` finish nothing of the log of actions as they start,
+since a sync config for files reads no state repository; `gh sync new`, and `gh sync list` with ISSUE, do so before
+they read the state repository of a sync config for CoDuck.
 
 #### gh
 
 `coduck gh` runs plain gh, as your gh is logged in (`gh auth login`), for the pull requests of repositories on
-github.com. Without gh on the PATH, `coduck gh pr checkout` and `coduck gh pr watch` say `coduck gh pr checkout runs
-gh, GitHub's command line program, which is not on the PATH; install it from https://cli.github.com and log in with
-gh auth login`, with their own words in front.
+github.com, and for the GitHub sync, `coduck gh sync`, which has [a section of its own](#the-github-sync). Without
+gh on the PATH, `coduck gh pr checkout`, `coduck gh pr watch` and `coduck gh sync new` say `coduck gh pr checkout
+runs gh, GitHub's command line program, which is not on the PATH; install it from https://cli.github.com and log in
+with gh auth login`, with their own words in front.
 
 - `coduck gh pr checkout [-p PRODUCT] [-l LABEL] [-i PROJECT] [-c ISSUE] ARGUMENT ...` runs `gh pr checkout
   ARGUMENT ...` exactly as you would, with your settings and environment and its words on your terminal, then
@@ -2904,6 +2908,136 @@ status line that runs `coduck herdr marks line` only for a session with somethin
   pane, with the source `coduck-discuss` and the token `of`, the session or the review it is of, writes
   `discussions/FORK.json` and prints `opened FORK for ADDRESS`. A step that fails after the tab exists says what it
   leaves behind, as a session to close in a pane it names.
+
+### The GitHub sync
+
+`coduck gh sync` keeps a set of local issues equal to a set of issues on GitHub, in both directions; [The GitHub
+sync](sync.md) explains it and its words. A sync config, a TOML file registered under a name, says which local
+issues, those of a product in CoDuck or the Markdown files that a pattern matches, are synced with the issues of
+which repository, and how. The schema of a sync config ships in the package as
+`stored/syncconfig/1/syncconfig.schema.json`. Every request to GitHub is one that `gh api` carries, with the login
+you gave gh, and CoDuck holds no credential; the server has no part in the sync and no route for it.
+
+What the sync keeps is in `gh-sync/` of CoDuck's state folder, `$XDG_STATE_HOME/coduck/gh-sync/`, else
+`~/.local/state/coduck/gh-sync/`, in no state repository, backup or migration: the database `sync.db`, each sync
+config as it was registered in `configs/NAME.toml`, and `lock`, which one sync run holds at a time.
+
+A command of `coduck gh sync` exits 0 when it did what was asked, 1 when it was refused, with the reason on
+standard error, and 2 when it was not typed as a command. Each command that prints what it found takes `-j`, and
+then prints one JSON document in the place of its text, whose `format` is 1; a time in it is written as
+`2026-12-15T16:03:35+00:00`.
+
+`gh sync list` and `gh sync show` only read, and work while a sync run goes. `gh sync new` and `gh sync retire`
+write the database, each in one transaction: while another process holds a write of the database open, as a sync
+run does at each of its steps, the command waits, and where that write does not end within 30 seconds it is refused
+with nothing written, in the words `another process is writing the database of the GitHub sync, ...; nothing was
+written, so run this command again`.
+
+#### `coduck gh sync new`
+
+`coduck gh sync new [-r OLD] [-y] NAME FILE` registers the sync config in FILE under NAME, a name of the letters a
+to z, digits and single hyphens, at most 40 characters. It writes nothing to either side: no issue, no file and
+nothing on GitHub. It prints `registered sync config NAME: LOCAL with GITHUB`, LOCAL being `product PRODUCT in
+REPOSITORY`, with the state repository, or `files PATTERN`, and GITHUB the repository. It needs gh on the PATH.
+
+It is refused, with exit 1 and nothing registered, where one of these does not hold, checked in this order, those
+that ask GitHub nothing first:
+
+- NAME has the form of a name, and FILE can be read and is text in UTF-8;
+- FILE is a sync config: TOML that fits the schema; within one attribute value mapping a value stands in one row
+  only, on each side; for CoDuck every local value of a row of `state` is one of the seven states; a path that
+  `create_in` makes matches `glob`; a sync config for files does not name `comments` in `fields`; and it names no
+  sync attribute that this version does not sync. The refusal names the key, as `product.github.repo`, or the line
+  of an error in the TOML;
+- no sync config has the name NAME, retired or not;
+- with `-r OLD`, OLD is a sync config that is not retired;
+- the sync config is rooted in a product: this version refuses one rooted in a project;
+- for CoDuck, the two screen names differ, and the product it names and the one a new local issue gets are products
+  of the current state repository, each by its full name; for files, the folder that the pattern starts from
+  exists, the path of `glob` up to its first wildcard;
+- no other sync config of the same local issue store, not retired and not OLD, maps a value of the same sync
+  attribute to another value;
+- gh reads the login it runs as, the repository the sync config names and the one in which it creates twins; each
+  has issues, and that login may push there or triage its issues;
+- every issue status that a row of `sync.value_mappings.state` names is one of the repository the sync config
+  names, where that repository has issue statuses;
+- the repository in which it creates twins is private, or `-y` was given.
+
+Once all hold, it keeps the issue statuses of the repository in the database, with the id of each one that a row
+or the built-in table of states names, by which the sync knows that issue status from then on, and registers the
+sync config: the bytes of FILE as `configs/NAME.toml`, and its digest, the SHA-256 of those bytes. With `-r OLD`
+it then retires OLD, gives NAME the time up to which OLD had read the repository, and prints `retired sync config
+OLD, from whose last read of GitHub NAME goes on`.
+
+A sync config for CoDuck belongs to the state repository that is current when it is registered. A sync config for
+files reads and writes no state repository, whichever one is current, and none need exist.
+
+#### `coduck gh sync list`
+
+`coduck gh sync list [-j] [ISSUE]` prints every sync config of the machine, by name, a line each, in columns:
+its name; `product sync` or `project sync`; its local side, `product PRODUCT in REPOSITORY` or `files PATTERN`;
+the repository on GitHub; `never run`, or `last run TIME` with the time its last sync run ended; `no open items`,
+`1 open item` or `N open items`; and `retired` for one that is retired. With no sync config it prints nothing.
+
+With `-j`: `format`, and `configs`, a list with for each sync config its `name`, its `kind` (`product` or
+`project`), its `store` (`coduck` or `files`), `local` (the product, the project or the pattern), `github` (the
+repository or the GitHub Project), `retired`, true or false, `registered`, the time it was registered, `last_run`,
+the time its last sync run ended or null, and `open_items`, a number.
+
+A sync config whose file in `configs/` is gone, cannot be read or no longer has the digest it was registered with
+is a problem of that sync config alone. It is listed with what is wrong in the place of its local side, `its file
+is gone`, `its file cannot be read: REASON` or `its file changed since it was registered`, and with nothing for its
+repository; with `-j` its `local` and its `github` are null. Every other sync config is listed as ever, and the
+command exits 0. One whose file this version cannot read as a sync config, as after a move to an older version,
+says `its file is no sync config that this version reads`.
+
+With ISSUE, the command prints only the sync configs that have that issue in one of their sets, each with the
+names of those sets in a cell `in SET, SET` before `retired`, and with `-j` as `sets`, a list of those names. The
+sets are the five that a sync run works with: `gh` and `local`, the two sync sets, the issues on GitHub and the
+local issues that pass the filters of the sync config; `paired`, the local issues that have a twin of which one of
+the two is in a sync set, which a sync run merges; `missing_remote`, the issues of `local` without a twin, which
+get one; and `missing_local`, the issues of `gh` that no local issue of the local issue store names as its twin,
+which get a local issue. They are named in that order.
+
+- ISSUE written as `OWNER/NAME#N` is an issue on GitHub, which can be in `gh` and in `missing_local`. Anything else
+  is a local issue, which can be in `local`, `paired` and `missing_remote`, and which each sync config reads in the
+  words of its own local issue store: for files a path, and for CoDuck the name, the id or the words of an issue,
+  as `coduck issue` takes one. An ISSUE that is none of them is refused, with exit 1, and so is an id or words
+  that several issues have.
+- The command sends no request. It reads the local side as it is, the pairs as the database holds them, and
+  GitHub as a sync run last read it, through the attribute value mappings and the filters of each sync config. An
+  issue on GitHub that no sync run has read is in no set.
+- A sync config that is retired has no sets, since no sync run is made for it, and neither has one whose file
+  cannot be read.
+- A sync config for CoDuck is asked only where it belongs to the current state repository, whose issues the
+  command reads. Where one is, the command also reads the screen names, and is refused while the two are equal: the
+  reviewer's name stands for the login that the sync config names as `username`. Where none is, it reads no state
+  repository and no name, as on a machine that syncs files alone, and looks a name of an issue up nowhere.
+
+The command asks GitHub nothing, needs no gh, and works while a sync run goes.
+
+#### `coduck gh sync show`
+
+`coduck gh sync show [-j] NAME` prints one sync config as it was registered: the line `sync config NAME`, then
+`digest: DIGEST`, `registered: TIME`, for CoDuck `state repository: REPOSITORY`, `replaces: OLD` where it took the
+place of another, `retired` where it is, and `last run: never` or `last run: TIME, exit STATUS`; then an empty
+line and the file it was registered from, byte for byte: the bytes whose SHA-256 is the digest above them, read
+once. A name that is not registered is refused, and so is a sync config whose file in `configs/` is gone, cannot be
+read or no longer has that digest, in words that name the file and, unless the sync config is retired, `coduck gh
+sync new -r` as the way to register its file again, under a new name in its place.
+
+With `-j`: `format`, `name`, `digest`, `registered`, `retired`, true or false, `replaces`, the sync config it took
+the place of or null, `config`, the sync config as data, as its schema describes it, and `last_run`, null or its
+`at`, the time it ended, and its `status`, the exit status it ended with. The command asks GitHub nothing, needs no
+gh, reads no screen name, and works while a sync run goes.
+
+#### `coduck gh sync retire`
+
+`coduck gh sync retire NAME` ends the sync config NAME and prints `retired sync config NAME`: no sync run is made
+for it any more. Its pairs stay in the database, each `twin` field stays in its issue, and its sync log stays;
+nothing is closed or deleted on either side, and the name stays taken. It is refused for a name that is not
+registered and for a sync config that is retired already. It asks GitHub nothing, needs no gh and reads no screen
+name. It writes the database, so it waits for the write of another process, as said above.
 
 ## Runnable blocks and their outputs
 
@@ -3865,10 +3999,12 @@ command but `review list`, `issue list`, `issue inbox`, `issue show`, `issue com
 `project comments`, `product list`, `product show`, `server key`, `state list`, `state switch`, `state join`, `state
 remote show`, `state remote set`, `state remote remove`, `state backup`, `state migrate`, `state problems`, `held list`,
 `held retry`, `held drop`, `link`, `changes`, `skill`, `docs`, `version`, `upgrade`, `gh pr link`, `gh pr watch`,
-`herdr marks watch`, `herdr marks once` and `herdr marks line`, which read no names (`issue show` and `project
+`gh sync show`, `gh sync retire`, `herdr marks watch`, `herdr marks once` and `herdr marks line`,
+which read no names (`issue show` and `project
 show` read them with `-u`, and `state migrate` for a review in format 1 alone), refuse to run when they are equal, since
 one thread could then show the same name on both sides. For the same reason a command refuses a name from `-n` that is
-the reviewer's (see [Names](#names)).
+the reviewer's (see [Names](#names)). `gh sync new` and `gh sync list` read the names only for a sync config for
+CoDuck, `list` only with ISSUE, so a machine that syncs files alone runs them whatever the names are.
 
 The remote of the state repository is no setting of CoDuck's: it is git's own key `remote.origin.url` in the state
 repository's own configuration, read from that file alone; see [The remote of the state

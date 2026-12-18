@@ -73,6 +73,22 @@ machine that shares the state repository through its remote, and run no server o
 - `coduck issue comments` prints an edit of a message where the log holds it, as `NAME edited the message of AUTHOR
   at WRITTEN at TIME, which said:` with the text the edit replaced; the message's own line holds the text it has
   now. `coduck issue wait` prints it as `..., which now says:` with the new text.
+**`coduck gh sync`**, which `coduck docs sync` explains:
+
+- A sync config is a TOML file that says which local issues are synced with which issues on GitHub, and how.
+  `coduck gh sync new [-r OLD] [-y] NAME FILE` checks it against both sides and registers it under NAME, writing
+  nothing to either side; it needs gh. It is refused where the file is no sync config, where the name is taken, where
+  the product, the folder of the files or the repository is missing, where the login of gh may not write issues in
+  the repository, where a row names an issue status the repository lacks, where another sync config of the same
+  local issues maps a value differently, and without `-y` where the repository is public. A sync config never
+  changes: `-r OLD` registers one in the place of OLD, which is retired. `coduck gh sync list [-j] [ISSUE]` prints
+  every sync config, and with ISSUE, a local issue or an issue on GitHub as `OWNER/NAME#N`, only those that have it
+  in one of their sets, with the names of those sets (`local`, `paired`, `missing_remote`, `gh`, `missing_local`),
+  from the local side as it is and GitHub as a sync run last read it, with no request.
+  `coduck gh sync show [-j] NAME` prints one as it was registered, its file byte for byte, and
+  `coduck gh sync retire NAME` ends one, keeping its pairs and its sync log. The three need no gh; `show` and
+  `retire` read no screen name, and `list` reads them only with ISSUE, for a sync config for CoDuck. What the sync
+  keeps is in `gh-sync/` of the state folder, in no state repository and no backup.
 
 ## 1.7.2, 2026-12-17
 
