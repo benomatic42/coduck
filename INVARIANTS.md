@@ -1057,7 +1057,12 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   a sync base that holds what the two sides hold now, so that the plan holds no write, while the pairs cache keeps
   the sync base as it was, also for a file under a new path (`Run.edit`). So a milestone that both sides held and
   GitHub renamed or deleted arrives as any change made there, and one that stays local while GitHub changes the
-  milestone of the twin is a conflict, never a write over that change. What stays local `Run.stay_local` writes as
+  milestone of the twin is a conflict, never a write over that change. A pair with no sync base of its milestone,
+  as one found through its twin field, keeps a milestone that the repository lacks back as well, where its twin
+  holds another or none: it is no conflict while GitHub cannot take the local one, and the conflict of rule 653
+  once the repository has it. The World of a plan holds no pair for one that the plan finds, so the sync run
+  merges such a pair again as the pairs cache holds it since (`Run.merged_again`), and the open items of that
+  merge take the place of those of the plan. What stays local `Run.stay_local` writes as
   the entry `stays-local` of the sync log: once, and again only after the value changed, which for a milestone it
   reads from the last entry of the sync log about the milestone of the local issue. It is no open item
   and no failure, and changes no exit status. The values asked about are the assignees and the milestones of the local

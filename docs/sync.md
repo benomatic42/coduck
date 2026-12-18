@@ -512,6 +512,12 @@ issue, one that is deleted there is taken out of the local issue, and an assigne
 taken off the local issue. And where a colleague gives the twin another milestone while yours stays local, both
 sides changed: that is a conflict, which writes nothing, also once the repository has your milestone.
 
+A pair of which the sync does not know what its two issues last shared is no exception: one you made by writing
+`twin` yourself, and every pair on another machine or after the folder of the sync was lost. A milestone that the
+repository lacks stays local there too, whatever the twin holds, and is no conflict. Once the repository has it,
+the two issues of such a pair hold milestones that differ, which is a conflict, as everything else is in which
+they differ.
+
 Should GitHub leave a login out of an addition all the same, the answer holds other assignees than the sync sent:
 that step has failed, as any step whose answer differs from what was sent.
 

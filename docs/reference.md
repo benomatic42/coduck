@@ -3111,12 +3111,17 @@ one.
 - **Only what the sync would send stays local.** An assignee that cannot be assigned has no counterpart on GitHub
   as a local name, and the login an issue on GitHub holds still means that name: a pair whose two sides hold it is
   equal, and a login that GitHub took off the twin is taken off the local issue. A milestone that the repository
-  lacks is kept back only where the merge of its pair would write it to the twin. One that both sides held is
+  lacks is kept back where the merge of its pair would write it to the twin. One that both sides held is
   merged as ever, so a milestone renamed on GitHub arrives with its new title and one deleted there is taken out
   of the local issue. The sync base of a pair never takes in a milestone that stays local: it holds what the two
   sides last shared, so where GitHub changed the milestone of the twin meanwhile, both sides changed, which is a
   conflict, also once the repository has the local milestone; a choice of the local side for it is kept back in
-  the same way, until the repository has the milestone.
+  the same way, until the repository has the milestone. A pair that has no sync base of its milestone, as one
+  found through a `twin` field written by hand, on another machine or after the database of the sync was lost,
+  keeps a milestone that the repository lacks back as well, whatever its twin holds: it is no conflict and is
+  named as any other that stays local. Once the repository has the milestone, the two sides of such a pair hold
+  two values that differ, which is a conflict as for every sync attribute of a pair with no sync base, and
+  nothing is sent.
 - An answer of GitHub that holds other assignees or another milestone than the sync sent is a step that failed, as
   for every sync attribute.
 
