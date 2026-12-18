@@ -62,16 +62,16 @@ def test_the_view(coduck, server, isolated, note, tmp_path):
     missing = {route: server.get(route) for route in ("/api/issues/99/comments", "/api/issues/19/comments", "/api/projects/9/comments")}
     digest = server.get("/api/state/watch").expect_ok().json["comments"]
 
-    assert list(view) == ["version", "main", "path", "blob", "textLine", "digest", "threads"]
-    assert {key: value for key, value in view.items() if key != "threads"} == {"version": g.version_of(path, sf.comments_ref("issues", ISSUE)), "main": g.version_of(path, sf.MAIN), "path": ISSUE_PATH, "blob": text_at(path, sf.MAIN), "textLine": 7, "digest": digest}
+    assert list(view) == ["version", "main", "path", "blob", "textLine", "twinned", "digest", "threads"]
+    assert {key: value for key, value in view.items() if key != "threads"} == {"version": g.version_of(path, sf.comments_ref("issues", ISSUE)), "main": g.version_of(path, sf.MAIN), "path": ISSUE_PATH, "blob": text_at(path, sf.MAIN), "textLine": 7, "twinned": False, "digest": digest}
     assert HEX16.fullmatch(digest)
     assert {thread["id"]: thread for thread in view["threads"]} == {
-        whole: {"id": whole, "anchor": None, "position": None, "place": None, "outdated": False, "state": "resolved", "waiting": False, "events": threads[whole]},
-        quoted: {"id": quoted, "anchor": anchor((7, 8), text_at(path, written_on)), "quote": "never wakes", "position": span((7, 8)), "place": span((7, 8)), "outdated": False, "state": "open", "waiting": True, "events": threads[quoted]},
-        own: {"id": own, "anchor": anchor((10, 10), text_at(path, written_on)), "position": span((10, 10)), "place": span((10, 10)), "outdated": False, "state": "open", "waiting": True, "events": threads[own]},
+        whole: {"id": whole, "anchor": None, "position": None, "place": None, "outdated": False, "state": "resolved", "mirrored": False, "waiting": False, "events": sf.as_viewed(threads[whole])},
+        quoted: {"id": quoted, "anchor": anchor((7, 8), text_at(path, written_on)), "quote": "never wakes", "position": span((7, 8)), "place": span((7, 8)), "outdated": False, "state": "open", "mirrored": False, "waiting": True, "events": sf.as_viewed(threads[quoted])},
+        own: {"id": own, "anchor": anchor((10, 10), text_at(path, written_on)), "position": span((10, 10)), "place": span((10, 10)), "outdated": False, "state": "open", "mirrored": False, "waiting": True, "events": sf.as_viewed(threads[own])},
     }
     assert [event["role"] for event in threads[quoted]] == ["reviewer", "reviewer", "agent"]
-    assert of_the_project == {"version": None, "main": g.version_of(path, sf.MAIN), "path": f"projects/{PROJECT}.md", "blob": text_at(path, sf.MAIN, f"projects/{PROJECT}.md"), "textLine": 9, "digest": digest, "threads": []}
+    assert of_the_project == {"version": None, "main": g.version_of(path, sf.MAIN), "path": f"projects/{PROJECT}.md", "blob": text_at(path, sf.MAIN, f"projects/{PROJECT}.md"), "textLine": 9, "twinned": False, "digest": digest, "threads": []}
     assert (of_a_title_alone["version"], of_a_title_alone["textLine"], of_a_title_alone["threads"]) == (None, None, [])
     assert {route: (answer.status, answer.json) for route, answer in missing.items()} == {
         "/api/issues/99/comments": (404, {"error": "there is no issue 99"}),

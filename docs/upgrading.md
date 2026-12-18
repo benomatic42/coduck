@@ -267,6 +267,13 @@ through its remote one at a time, each with a run of its own. When a migration m
 its lines says that every other machine on the remote must be upgraded before it can read what this one writes from
 then on.
 
+The upgrade to 1.8.0 is such a one wherever an issue or a project has comments. 1.8.0 keeps comments in format 3,
+in which a message has an id and one thread of an issue can be the mirrored thread, and its migration brings every
+ref of comments over, as `brought 7 refs of comments to format 3 in the state repository`. A version before 1.8.0
+reads none of those comments from then on, and 1.8.0 reads none that a version before still writes, until its
+`coduck state migrate` ran again: so upgrade every machine on the remote, and run no server of a version before
+beside one of 1.8.0.
+
 ## Upgrading by hand
 
 With pip or pipx, or without uv, follow the steps by hand in [Upgrading](../deploy/install.md#upgrading) of the

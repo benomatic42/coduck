@@ -7,8 +7,10 @@ import fcntl
 import hashlib
 import importlib
 import json
+import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from collections.abc import Mapping, Sequence
@@ -588,8 +590,41 @@ def comment_threads(path: Path, folder: str, name: str, rev: str | None = None) 
 
 
 def untimed(events: Sequence[dict]) -> list[dict]:
-    """The events without the time each was written at."""
-    return [{key: value for key, value in event.items() if key != "at"} for event in events]
+    """The events without what each was given as it was written: its time, and for a message its id, rule 601."""
+    return [{key: value for key, value in event.items() if key != "at" and not (key == "id" and event["type"] == "message")} for event in events]
+
+
+def as_viewed(events: Sequence[dict]) -> list[dict]:
+    """The events of a thread that holds no edit as the view of the comments gives them, rules 602 and 607: each
+    message with its number, its place among the thread's messages from 1, the address of its comment, None while it
+    holds none, and no earlier bodies; a message written before format 3, which has no id, under the id of its
+    place, #1 for the first."""
+    said = [event for event in events if event["type"] == "message"]
+    return [event | {"id": event.get("id") or f"#{said.index(event) + 1}", "number": said.index(event) + 1, "comment": event.get("comment"), "versions": []} if event["type"] == "message" else dict(event) for event in events]
+
+
+# One action on the comments of a thing by a writer, as the code that brings in what a twin holds makes it, rule 612:
+# with every module of the command loaded, in one operation of git, printing what comments.act answers, or the kind
+# and the words of its refusal.
+COMMENTS_ACT = """import json, sys
+from coduck import cli, comments, common, git
+name, role, through, kind, thing, action = json.loads(sys.argv[1])
+try:
+    with common.chosen(None), git.remembering(), git.operation():
+        print(json.dumps(comments.act(common.Writer(name, role, through), kind, thing, comments.action_of(action))))
+except common.Refused as refused:
+    sys.exit(f"{type(refused).__name__}: {refused}")
+"""
+
+
+def comments_act(cwd: Path, kind: str, name: str, action: Mapping[str, object], by: str, role: str = "agent", through: str | None = None, env: Mapping[str, str | None] | None = None) -> subprocess.CompletedProcess[str]:
+    """Makes one action on the comments of the thing, as comments.action_of takes it, by the writer of the name and
+    the side given, through a session where one is given, in a process of its own from cwd, with the environment
+    given over the test's; the actions receive and edit have no command and no route, so a test makes them so."""
+    overrides = dict(env or {})
+    environment = {key: value for key, value in os.environ.items() if key not in overrides} | {key: value for key, value in overrides.items() if value is not None}
+    given = json.dumps([by, role, through, kind, name, dict(action)])
+    return subprocess.run([sys.executable, "-c", COMMENTS_ACT, given], cwd=cwd, env=environment, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, check=False)
 
 
 def thread_with(threads: Mapping[str, Sequence[dict]], body: str) -> str:

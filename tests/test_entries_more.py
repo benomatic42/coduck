@@ -76,6 +76,38 @@ def test_every_entry_of_main_and_of_a_comments_ref_makes_its_commit_again_on_its
     assert {eid: built == made for eid, (built, made) in again.items()} == {entry["id"]: True for entry in logged}
 
 
+def brought(tmp_path, name: str, action: dict, by: str = "pond-sync", role: str = "agent", through: str | None = None) -> dict:
+    """What an action that no command and no route makes answered: a comment that arrives, or an edit of a message."""
+    done = sf.comments_act(tmp_path, "issue", name, action, by, role, through)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+def test_every_entry_of_a_mark_a_comment_that_arrives_and_an_edit_makes_its_commit_again_on_its_parent(server, isolated, tmp_path):
+    twins = {"issues/1-a.md": sf.issue("A", text=TEXT, twin="owner/pond#7"), "issues/2-b.md": sf.issue("B", state="todo", twin="owner/pond#8")}
+    store = ef.offline(isolated, FILES | twins)
+    other = sf.comments_ref("issues", "2-b")
+    arrives = {"kind": "receive", "author": "octocat", "at": "2026-03-01T08:30:00Z"}
+
+    tid = server.new_comment("issues", "1-a", "Marked through the route.")
+    server.comment("issues", "1-a", "mirror", thread=tid).expect_ok()
+    brought(tmp_path, "1-a", arrives | {"body": "Into the mirrored thread.", "comment": "https://example.test/c/41"})
+    opened = brought(tmp_path, "2-b", arrives | {"body": "Opens the mirrored thread.", "comment": "https://example.test/c/42"})["thread"]
+    brought(tmp_path, "2-b", arrives | {"body": "Into the thread it names.", "comment": "https://example.test/c/43", "thread": opened})
+    (first, *_) = [event["id"] for event in sf.comment_threads(store, "issues", "1-a")[tid] if event["type"] == "message"]
+    brought(tmp_path, "1-a", {"kind": "edit", "thread": tid, "message": first, "body": "Marked, and posted.", "comment": "https://example.test/c/44"}, "Eva", "reviewer", "fork-session")
+    logged = lf.entries()
+    again = built_again(store, [COMMENTS, other])
+    threads = sf.comment_threads(store, "issues", "1-a") | sf.comment_threads(store, "issues", "2-b")
+
+    assert [entry["kind"] for entry in logged] == ["comment", "mirror", "receive", "receive", "receive", "edit"]
+    assert {eid: built == made for eid, (built, made) in again.items()} == {entry["id"]: True for entry in logged}
+    # A comment that arrives bears its own name and time whatever its entry's, and an edit no session it came through.
+    assert [(event["type"], event["author"], event["at"]) for event in threads[opened]] == [(kind, "octocat", "2026-03-01T08:30:00Z") for kind in ("open", "mirror", "message", "message")]
+    assert sf.untimed(threads[tid][-1:]) == [{"type": "edit", "author": "Eva", "role": "reviewer", "message": first, "body": "Marked, and posted.", "comment": "https://example.test/c/44"}]
+    assert st.without_action_trailer(st.parts_of(g.commit_info(store, COMMENTS).message)[2])[:2] == ["Role: reviewer", "Through: fork-session"]
+
+
 def test_a_rebuilt_commit_names_the_version_of_coduck_that_made_its_entry(server, coduck, isolated, note, tmp_path, monkeypatch):
     store = ef.offline(isolated, FILES)
 
@@ -216,7 +248,7 @@ def test_a_reopen_replays_on_a_ref_another_instance_moved(coduck, isolated, note
 
     assert (g.commit_info(store, COMMENTS).parents, g.version_of(store, COMMENTS), ef.held()) == ([came], reopened, [])
     assert [event["type"] for event in sf.comment_threads(store, "issues", "1-a")[tid]] == ["open", "message", "resolve", "reopen"]
-    assert json.loads(sf.comment_files(store, "issues", "1-a")["comments.json"])["format"] == 2
+    assert json.loads(sf.comment_files(store, "issues", "1-a")["comments.json"])["format"] == 3
 
 
 def test_a_resolve_that_changes_nothing_on_a_replay_keeps_its_version(coduck, isolated, note, tmp_path):

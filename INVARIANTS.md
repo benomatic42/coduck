@@ -270,9 +270,11 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
 - The first word of the subject of every commit CoDuck writes on `main` of the state repository names its action,
   one of `state.ACTIONS`; a commit made by hand may say anything. A change of many things has one action, so the
   joined subjects of its changes start with that word too. The first word of a commit on a comments ref is
-  `comment`, `reply`, `resolve` or `reopen`, or `migrate` for the migration's step to format 2, and no such commit
-  is ever made on `main`. The first word of a commit on the pins ref is `pin`, `unpin`, `rename`, `star` or
-  `unstar`, the kind of its entry, the migration's included, which brings a pins file of before in as pins.
+  `comment`, `reply`, `resolve`, `reopen`, `mirror`, `receive` or `edit`, or `migrate` for the migration's step to
+  format 2 or to format 3, and no such commit is ever made on `main`; `watch.COMMENT_EVENTS` holds the seven, and
+  `state.ACTIONS`, the first words on `main`, none of them. The first word of a commit on the pins ref is `pin`,
+  `unpin`, `rename`, `star` or `unstar`, the kind of its entry, the migration's included, which brings a pins file
+  of before in as pins.
 
 ## Comments on issues and projects
 
@@ -281,7 +283,7 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   `main`: a comment moves no version of `main` and changes no review. It is its thing's latest activity, by the
   newest commit of its ref, which `issues.commented` reads with the refs of each request and never keeps in the
   catalog, so a ref this version cannot read counts by its newest commit too. The tree of a comments ref holds
-  `comments.json`, in format 2, and `threads/ID.jsonl` and nothing else, and a thread's log only grows. Every write is
+  `comments.json`, in format 3, and `threads/ID.jsonl` and nothing else, and a thread's log only grows. Every write is
   one commit on the ref, the commit of an entry of the log of actions (rule 392), judged by the landing rules of
   `model.Comments`, those of a review's threads: a new thread while the thing's file is on `main` and its id is free,
   a reply while its thread exists, a resolve or a reopen while the thread holds the number of messages it was made
@@ -295,7 +297,48 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   counts them over the whole file, its header included, names the text it was written on by its blob, and follows
   its lines from that blob, a text the file held along `main`, to the file's text at the `main` read (rule 353). A
   comments ref this version cannot read, by what its newest commit holds, is refused as a
-  whole, by every read, every write and `wait` at each poll, and left out of the summary; nothing repairs it.
+  whole, by every read, every write and `wait` at each poll, and left out of the summary; nothing repairs it. A ref
+  of format 1 or 2 is such a ref until `coduck state migrate` brought it to format 3 (rule 600).
+- From format 3 a message holds an id, eight hex digits that no message of the comments has, made with its entry
+  (`made.message`), and a message written before is named `#N` by its place among the messages of its thread,
+  counted from 1 (rule 601). An `edit` event names its message by that id and changes its body, gives it `comment`,
+  the address of its comment, or both: the log of a thread still only grows, and `comments.events_read` gives the
+  body a message has now with its earlier ones, which the view shows as `versions`, and each edit with `of`, the
+  name and the time of its message, and `was`, the body it replaced (rule 602). The command names an edited message
+  by that name and time, which the line of the message shows, and prints each text of a message once: in a listing
+  the message's line holds the text it has now and the edit's the text it replaced, and in the news of `wait`, which
+  holds the edit alone, the edit's line holds the text it gave. The address is a
+  text that CoDuck keeps as it is given and never takes apart, and nothing of the stored form, neither the mark of
+  a thread nor a message's address, names a forge or reaches one: `comments.py` talks to no twin, and the actions
+  `receive` and `edit`, which bring in what a twin holds, are for the code that does (rule 607).
+- One thread of an issue that has a twin carries the mark of the mirrored thread, a `mirror` event in its log,
+  since `comments.json` never changes after its first commit. Whether the issue has a twin is read from its file at
+  the commit of `main` a write is judged on (`comments.has_twin`: a `twin` in a header that reads, one value that
+  `issues.twin_value` takes, so that the form of a twin is that of rule 586 alone), which on a replay is `main` as
+  the replay built it; a project has none. The landing rules are rows
+  of `model.RULES` as every write's (rule 612), so a replay judges each as when it was made: the mark, on a thread
+  or with a new one, lands only on an open thread on the whole issue while no other thread carries it, and is
+  NOTHING on the thread that carries it (rule 603); a resolve of a mirrored thread is held (rule 604); a message in
+  it is held while the issue has no twin, the thread keeping its mark and its messages (rule 605); a comment that
+  arrives (`receive`) is a message in the mirrored thread, the one it names or else the one the comments hold, under
+  the name and at the time it was written under and on the agent's side, whatever the entry's writer and time, opens
+  that thread where the issue has none, and is NOTHING where a message of the thread holds its address; an address
+  is one message's, so an `edit` gives its message none that another message of the thread holds
+  (`model.address_held`), changes the body alone where it gives one beside such an address, and is NOTHING where it
+  changes nothing (rule 608); an `edit` needs its thread and its message alone. Where a replay writes a comment
+  that had opened a thread here into the mirrored thread another instance marked, the thread it had opened is not
+  built, and a later part that names it is held as every part whose thread did not land (rule 392); no message
+  lands in another thread than the one its part names but that comment, which holds its address, so none is left
+  to be posted twice. `comments.act` refuses the mark from every writer but the reviewer's own,
+  one on the reviewer's side with no `through`, and the route refuses `receive` and `edit`, so that no command
+  starts a mirrored thread and no request brings anything in (rule 606). The view gives the messages of the
+  mirrored thread in the order of their times, every other event at its place in the log (rule 609). That order is
+  the reader's alone: each message of the view holds `number`, its place among the messages of the log, by which
+  the page's address of a message names it and `comments.logged` gives the log's order back, and who a thread
+  waits on, in the view's `waiting`, in the summary's counts and in `show -u`, is who did not write the message that
+  came in last, read from the log. The mark and an edit are no one's word in a thread. The news of `wait`
+  (`comments.news`) says of each thread whether it is the mirrored one, read from its whole log at the commit of
+  the news, so that its heading says so as that of a listing does (rule 610).
 
 ## Pins and stars
 
@@ -620,7 +663,8 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   objects from a clone's path, stores no ref and turns pruning off (rule 123). Only the epic files that a review's
   branch adds, against its merge base, become issues. Then, unless anything was refused, `migrations.in_store` takes
   the step to format 9 inside the state repository (rule 361): it plans by reading alone every review of format 8
-  and every comments ref of format 1, and with none writes nothing; where a remote is set, it fetches the remote's
+  and every comments ref of format 1 or 2, which it brings to format 3 by a commit that changes `comments.json`
+  alone (rule 600), and with none writes nothing; where a remote is set, it fetches the remote's
   refs into `refs/incoming/`, emptied first, refuses while the remote holds one of the refs it would rewrite at
   another commit, and keeps the remote's commits under `refs/fetched/`; it builds one
   commit `migrate by coduck` on each ref, a function of the state repository, so that two copies of one state
@@ -859,6 +903,12 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   GitHub sync writes under its own name starts nothing. `watch.KINDS` holds `project`, and `watch.Filters`,
   `watch.tips`, `watch.changes`, `watch.lines` and `watch.run` keep their signatures, since the watch of the GitHub
   sync may drive them itself.
+- The comments that the GitHub sync mirrors are the mirrored thread of an issue, kept by the core in format 3 of
+  the comments ref (rules 600 to 612, under "Comments on issues and projects"): the mark of the thread, the id of
+  each message, the address of its comment that a message holds, and the edit event are the core's, and the GitHub
+  sync reaches them through `comments.view` and through the actions `receive` and `edit` of `comments.act` alone.
+  The address a message holds is the truth of the pairing: a message without one has not been posted, and no
+  database of the GitHub sync decides which comment a message is.
 - A sync config is plain data: the TOML of its file as `syncconfig.parsed` reads it, which `syncconfig.checked`
   checks with no repository, no database and no GitHub and reads into a `Config` (rules 620 to 625). The command
   validates nothing with a schema, so the first of those checks, `syncconfig.shaped`, is the schema
@@ -1390,3 +1440,19 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   another writer: a fold, of an open thread or of a resolved row, puts the thread in `folded` and takes it out of
   `unfolded`, and an unfold does the reverse. The reader's own Resolve is no fold: it folds the thread at once, as
   above, and a reopen by another writer shows it unfolded.
+- The mirrored thread of an issue (rule 611) is drawn by `sectionHtml` of `comments.js` in a block of its own,
+  `data-cd=mirrored-thread`, above the list of the other threads, and nowhere else; it is a thread as every other,
+  drawn by `threadHtml`, so it folds from its chat icon as an open thread does, and it has no Resolve. The page
+  reads of the sync only what the view gives: a message of the mirrored thread without `comment` carries
+  `not-synced`, and a message with `versions` its earlier texts in `message-versions`. It offers the two ways to
+  start the mirror, `mirror-new` in the composer of a new comment and `mirror-thread` in the foot of an open thread
+  on the whole issue, only while the view says `twinned` and no thread is mirrored, and never decides itself
+  whether a write lands: a refusal shows in the server's words. So `mirror-new`, once the reader ticked it, stays
+  drawn, ticked, where the page offers the mirror no more, as once a comment that arrived opened the mirrored
+  thread, and a post sends the tick as it stands; the page never posts a local thread in the place of the mirrored
+  one the reader asked for. The toast of a mark, or of a new thread posted as the mirrored one, is the confirmation
+  of the request, `mirror-confirm`, which counts the messages of the thread as the comments read after the write
+  hold them. The order of the messages of the mirrored thread, by their times,
+  is for the eye alone: a message is numbered by the `number` the view gives it, its place in the thread's log
+  (`messageNumbers` of `threads.js`), on its element and in its address, so that an address keeps its message
+  whatever arrives, and what came in since the reader folded the thread is told by those numbers too.
