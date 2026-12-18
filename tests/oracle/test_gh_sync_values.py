@@ -3,8 +3,10 @@ values and which values on GitHub mean the same. `syncvalues.value_map` makes th
 rows of the sync config, the issue statuses of the twin's repository, the ids their names were bound to and the
 reviewer's name with the login; the map answers what a value is written as on the other side and whether two values
 mean the same; `syncvalues.form` gives the form in which a value is compared, kept and written, and
-`syncvalues.described` the form in which it is printed. The cases are the tables of `tests/syncvaluecases.py`; no test
-here needs a repository, a database or GitHub."""
+`syncvalues.described` the form in which it is printed. Rules 810 and 811: a map compares the names of labels and
+the logins of assignees without regard to case, and every other value as it is written. Rule 812:
+`syncvalues.as_sent` says whether what GitHub answered to a write is the value that was sent. The cases are the
+tables of `tests/syncvaluecases.py`; no test here needs a repository, a database or GitHub."""
 
 import copy
 import dataclasses
@@ -45,8 +47,10 @@ def answers(vmap: syncvalues.ValueMap, case: vc.Map) -> tuple[dict, dict, list, 
 
 
 def test_the_table_has_a_case_for_every_rule_and_every_mapped_attribute():
-    assert {case.rule for case in vc.MAPS} == set(range(635, 643))
+    assert {case.rule for case in vc.MAPS} == {*range(635, 643), 810, 811}
     assert {case.attribute for case in vc.MAPS} == set(syncconfig.MAPPED)
+    assert {case.attribute for case in vc.MAPS if case.rule == 810} == set(syncconfig.MAPPED) - {"assignees"}
+    assert {case.attribute for case in vc.MAPS if case.rule == 811} == {"assignees"}
     assert len({case.name for case in vc.MAPS}) == len(vc.MAPS)
 
 
@@ -60,7 +64,10 @@ def test_a_value_map_answers_each_case_of_the_table(case):
     Rule 640: a row is bound to the id its status name had when the list was first read. Rule 641: a label and a
     milestone keep their names, and that default counts as a built-in row for each value. Rule 642: in CoDuck the
     reviewer's name stands for the login, and every other assignee is copied as the text it is unless a row maps
-    it."""
+    it. Rule 810: a label and a label on GitHub that differ only in the case of their letters are the same label,
+    a row holds for every spelling of the values it names, and each side keeps the spelling it has; a milestone
+    and a state are compared as they are written. Rule 811: the same holds for an assignee and a login, the
+    reviewer's name among them."""
     vmap = mapped(case)
 
     assert answers(vmap, case) == (case.github_of, case.local_of, [], [])
@@ -82,6 +89,7 @@ def test_the_signatures_are_those_the_other_modules_of_the_sync_call():
     assert [name for name, parameter in inspect.signature(syncvalues.value_map).parameters.items() if parameter.kind is parameter.KEYWORD_ONLY] == ["statuses", "registered", "me"]
     assert list(inspect.signature(syncvalues.form).parameters) == ["attribute", "value"]
     assert list(inspect.signature(syncvalues.described).parameters) == ["attribute", "value"]
+    assert list(inspect.signature(syncvalues.as_sent).parameters) == ["attribute", "sent", "answer"]
     assert [list(inspect.signature(method).parameters) for method in (syncvalues.ValueMap.github_of, syncvalues.ValueMap.local_of, syncvalues.ValueMap.same)] == [["self", "local"], ["self", "github"], ["self", "local", "github"]]
 
 
@@ -204,3 +212,26 @@ def test_a_value_is_printed_as_json_can_hold_it(attribute, value, printed):
     other value as its form."""
     assert syncvalues.described(attribute, value) == printed
     assert type(syncvalues.described(attribute, value)) is type(printed)
+
+
+@pytest.mark.parametrize(("attribute", "sent", "answer", "same"), vc.ANSWERS, ids=[f"{n} {attribute}" for n, (attribute, _, _, _) in enumerate(vc.ANSWERS, start=1)])
+def test_an_answer_of_github_is_the_value_sent_where_it_differs_in_case_alone(attribute, sent, answer, same):
+    """Rule 812: GitHub attaches the label of the repository whose name differs from the one sent only in case, and
+    names a login in its own spelling, so an answer to a write of labels or assignees is the value sent where the
+    two hold the same names without regard to case; one that lacks a name, or holds another, is not. Every other
+    value is compared in its form and as it is written, a milestone among them. Neither value is changed."""
+    kept = copy.deepcopy((sent, answer))
+
+    assert syncvalues.as_sent(attribute, sent, answer) is same
+    assert syncvalues.as_sent(attribute, answer, sent) is same
+    assert (sent, answer) == kept
+
+
+def test_the_table_of_answers_holds_every_sync_attribute_with_a_value_both_ways():
+    assert {attribute for attribute, _, _, _ in vc.ANSWERS} == set(syncconfig.ATTRIBUTES) - {"comments"}
+    assert {(attribute, same) for attribute, _, _, same in vc.ANSWERS} == {(attribute, same) for attribute in set(syncconfig.ATTRIBUTES) - {"comments"} for same in (True, False)}
+
+
+def test_a_value_is_the_answer_to_itself_whatever_its_form():
+    """Rule 812: a write that reads back as it was sent is no failure, for every value of the table of forms."""
+    assert [(attribute, value) for attribute, value, formed in vc.FORMS if not syncvalues.as_sent(attribute, value, formed)] == []
