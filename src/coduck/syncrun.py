@@ -1489,7 +1489,7 @@ class Run:
             self.db.keep_open_items(self.name, items)
             choices_dropped(self, plan)
         entries = [entry for entry in self.db.log(self.name, self.began) if entry["run"] == run]
-        folder = left_open(self, plan, items, entries)
+        folder = folder_written(self, plan, items, entries)
         left = replace(plan, open_items=tuple(self.db.open_items(self.name)))
         report = syncplan.report_json(self.name, run, 0, entries, left, folder)
         report["status"] = 3 if syncplan.left_over(report) else 0
@@ -1769,7 +1769,7 @@ def choices_dropped(run: Run, plan: Plan) -> None:
                 run.db.drop_waiting(key, local, attribute, "take")
 
 
-def left_open(run: Run, plan: Plan, items: Sequence[Mapping], entries: Sequence[Mapping]) -> str:
+def folder_written(run: Run, plan: Plan, items: Sequence[Mapping], entries: Sequence[Mapping]) -> str:
     """Rule 756: writes the folder of open items of the sync config after a sync run, and answers its path: STATUS,
     made from the open items the sync run left and the entries of the sync log it wrote, and the four texts of each
     pair whose text has a conflict, waits, or merged by lines and was written."""
