@@ -21,6 +21,8 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -30,6 +32,7 @@ import test_mirrored_threads as mt
 import ghsyncfixtures as gs
 import statefixtures as sf
 from coduck import comments, common, syncdb, syncplan
+from conftest import environment
 
 LIMIT = 65536
 TOO_LONG = "a" * (LIMIT + 1)
@@ -100,6 +103,8 @@ def test_a_comment_that_arrives_is_never_refused_for_its_length(server, isolated
 STORE = "coduck:default"
 FILTERED = '[sync.filters]\nlabels = { all = ["shared"] }\n'
 REFUSED = "GitHub answered 403: Must have admin rights to Repository."
+# The child Python of a sync run whose database fails where it takes out the failures of a local issue.
+FAILING = "import sys\nfrom coduck import cli, syncdb, syncrun\nsyncrun.WRITE_PAUSE = 0\nsyncrun.DOUBT_SECONDS = 0\n\n\ndef failing(self, store_key, local):\n    raise RuntimeError('the failures stay')\n\n\nsyncdb.Db.drop_failures = failing\nsys.exit(cli.main(sys.argv[1:]))\n"
 
 
 @pytest.fixture
@@ -111,6 +116,17 @@ def failures() -> list[tuple]:
     """The failures that the database keeps for the local issue store of the tests, each as its local issue and its
     sync attribute."""
     return [(one["local"], one["attribute"]) for one in syncdb.Db().failures(STORE)]
+
+
+def pairs() -> list[tuple]:
+    """The pairs that the pairs cache holds for the local issue store of the tests, each as its local issue and its
+    twin."""
+    return [(one.local, one.twin) for one in syncdb.Db().pairs(STORE)]
+
+
+def drops() -> list[tuple]:
+    """The entries of the sync log that say a pair was dropped, each as its local issue, its twin and what it says."""
+    return [(one["local"], one["github"], one["result"]) for one in syncdb.Db().log(sc.NAME) if one["step"] == "drop"]
 
 
 def test_the_failures_of_a_pair_go_with_the_pair_that_a_sync_run_drops(sync, server, isolated, tmp_path):
@@ -139,6 +155,30 @@ def test_the_failures_of_a_pair_go_with_the_pair_that_a_sync_run_drops(sync, ser
     assert (later["dropped"], later["open_items"], later["status"]) == ([], [], 0)
     assert (status.status, status.out.splitlines()[0]) == (0, f"sync config {sc.NAME}: no open items")
     assert (len(sc.sent(sync.github, "post")), [one.comment for one in sc.mirrored().messages]) == (1, [None])
+
+
+def test_a_pair_is_not_dropped_where_its_failures_cannot_be_taken_out(sync, server, isolated, tmp_path):
+    """Rule 831: the failures of a pair go in the transaction that drops the pair and writes the entry of the sync
+    log. So a sync run whose database fails where it takes the failures out drops nothing: the pair is in the pairs
+    cache still, with its failure, and the sync log holds no entry of a drop. Were the failures taken out after
+    that transaction, a sync run cut off between the two would leave a failure with no pair. The next sync run
+    drops the pair and its failure together. The pair left its sync sets first, so that the drop is the one step."""
+    store, twin = sc.paired(sync, isolated, tmp_path, gs.coduck_config(more=FILTERED), labels=["shared"])
+    server.new_comment("issues", sc.FOLD, sc.ASKED, mirrored=True)
+    sync.github.refuse("post", 403, "Must have admin rights to Repository.")
+    sc.report(sync, tmp_path, status=(3,))
+    sf.hand_commit(store, {f"issues/{sc.FOLD}.md": sc.issue("Fold accents", text=sc.FOLDED, twin=twin)}, when=None)
+    sc.report(sync, tmp_path, status=(3,))
+    sf.hand_commit(store, {f"issues/{sc.FOLD}.md": sc.issue("Fold accents", text=sc.FOLDED)}, when=None)
+
+    failed = subprocess.run([sys.executable, "-c", FAILING, "gh", "sync", "run", "-j", "-y", sc.NAME], cwd=tmp_path, env=environment({**sync.stand_in.env()}), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120, check=False)
+    held = (pairs(), failures(), drops())
+    dropping = sc.report(sync, tmp_path, status=(0, 3))
+
+    assert (failed.returncode, "RuntimeError: the failures stay" in failed.stderr) == (1, True), (failed.returncode, failed.stdout, failed.stderr)
+    assert held == ([(sc.FOLD, twin)], [(sc.FOLD, "comments")], [])
+    assert dropping["dropped"] == [{"local": sc.FOLD, "github": twin, "why": "unpaired"}]
+    assert (pairs(), failures(), drops()) == ([], [], [(sc.FOLD, twin, "done")])
 
 
 def test_the_database_takes_out_every_failure_of_a_local_issue_in_the_transaction_of_its_caller(isolated):
