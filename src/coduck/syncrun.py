@@ -96,11 +96,12 @@ def github_side(config: Config) -> str:
 
 def state_repository(config: Config, making: str | None = None) -> str | None:
     """Rules 718 to 720: the state repository a sync config belongs to, the current one for CoDuck and none for
-    files, once its local side is there. A local project named `making` is one that the caller makes once the user
-    agreed, as coduck gh sync setup does, and counts as there. For files, the folder that the pattern starts from exists, and nothing of
+    files, once its local side is there. For files, the folder that the pattern starts from exists, and nothing of
     a state repository is read, its settings among it. For CoDuck, the two screen names differ, as for every command
     that reads them, and the product it names and the one a new local issue gets are products of the current state
-    repository, read after the recovery of its log of actions, which every command that reads it runs first."""
+    repository, read after the recovery of its log of actions, which every command that reads it runs first. A
+    local project named `making` is one that the caller makes once the user agreed, as coduck gh sync setup does,
+    and counts as there."""
     if config.store == "files":
         root = syncconfig.glob_root(str(config.glob))
         if not root.is_dir():
@@ -174,11 +175,12 @@ class Registration:
 def registration(name: str, raw: bytes, replaces: str | None, making: str | None = None) -> Registration:
     """Rules 715 to 721, section 5.12 of the design: the checks of a sync config that is to be registered under
     NAME from the bytes of its file, in the place of the sync config that replaces names. It writes nothing
-    anywhere. `making` names a local project that is not there yet and that the caller makes before it registers
-    the sync config, rule 806, which the checks of the local side take as there. The checks that ask GitHub nothing come first: the name, the file as syncconfig reads it, no sync
+    anywhere. The checks that ask GitHub nothing come first: the name, the file as syncconfig reads it, no sync
     config of the name, the sync config it replaces, the local side, and no other sync config of the same local
     issue store that maps a value differently. Then gh reads the repository and the one twins are created in, each
-    with a login that may write issues there, and the issue statuses that the rows name."""
+    with a login that may write issues there, and the issue statuses that the rows name. `making` names a local
+    project that is not there yet and that the caller makes before it registers the sync config, rule 806, which
+    the checks of the local side take as there."""
     if common.REPOSITORY_NAME.fullmatch(name) is None:
         raise common.Refused(f"{name} is no name of a sync config: a to z, digits and single hyphens, at most 40 characters")
     try:
