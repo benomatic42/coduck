@@ -13,6 +13,7 @@ any qualifier that GitHub does not know. No test reaches GitHub."""
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -20,7 +21,9 @@ import pytest
 import ghapi
 import ghfixtures as gh
 import ghsyncfixtures as gs
-from coduck import syncgithub
+import statefixtures as sf
+from coduck import syncdb, syncgithub, syncplan, syncrun
+from conftest import REVIEWER
 
 WORK, NOTES = gs.REPO, "acme/notes"
 SPEC, OTHER_SPEC = "orgs/acme/projects/7", "users/drake/projects/2"
@@ -67,6 +70,7 @@ HELD = {
     5: {"assignees": ["Mallard"]},
     6: {"labels": ["python"], "assignees": ["Mallard"], "milestone": "1.9.0"},
     7: {"labels": ["good first issue"]},
+    8: {"assignees": [gh.LOGIN], "author": "Teal"},
 }
 # A query, and the places of a row of ten whose items it selects.
 QUERIES = [
@@ -248,3 +252,390 @@ def test_another_error_of_the_request_by_node_ids_is_a_failure(sync):
         github.memberships([twin])
 
     assert (refused.value.status, refused.value.answer, unscoped.value.status) == (403, "Resource not accessible", 403)
+
+
+# ==== the looks of a project sync, against the stand-in for GitHub
+
+NAME = "rewrite"
+ONE = gs.PRODUCT
+PROJECT = "1-parser-rewrite"
+BOARD_FILE = f"projects/{PROJECT}.md"
+# What the stand-in takes the three writes to a GitHub Project for.
+ITEM_WRITES = ("add-item", "archive-item", "unarchive-item")
+GITHUB_FILTER, BOTH_FILTER = "[project.github.filters]\n", "[sync.filters]\n"
+PYTHON = GITHUB_FILTER + 'labels = { any = ["Python"] }\n'
+ELEVEN = ["Mallard", gh.LOGIN, *(f"login-{number}" for number in range(3, 12))]
+
+
+def issue(title: str, state: str = "todo", **fields) -> str:
+    return sf.issue(title, product=ONE, state=state, **fields)
+
+
+def board(*names: str) -> str:
+    """The file of the project of the tests, with the issues given on its board."""
+    return sf.project("Parser rewrite", product=ONE, issues=list(names))
+
+
+def project_config(more: str = "") -> str:
+    """The smallest project sync for CoDuck: the project of the tests with the GitHub Project of the tests, which
+    creates twins in the repository WORK; and after it the tables given."""
+    return f'format = 1\n\n[project.coduck]\nproject = "{PROJECT}"\n\n[project.github]\nproject = "{SPEC}"\ncreate_in = "{WORK}"\n' + (f"\n{more}" if more else "")
+
+
+def started(sync: gs.Sync, isolated, issues: dict[str, str], on_board: tuple[str, ...], more: str = "") -> Path:
+    """A state repository with the product and the project of the tests, the issues given and those named on the
+    board, and the project sync of the two with the tables given, registered; answers the state repository. The
+    test makes the repositories and the GitHub Project first."""
+    sf.seed(isolated, {f"products/{ONE}.md": sf.product("Work"), BOARD_FILE: board(*on_board)} | {f"issues/{name}.md": text for name, text in issues.items()})
+    sync.registered(NAME, project_config(more))
+    return sf.state_path(isolated)
+
+
+def hub(sync: gs.Sync) -> None:
+    """The two repositories and the GitHub Project of the tests."""
+    sync.github.repo(WORK, assignable=(gh.LOGIN, "Mallard"), milestones=("1.9.0",))
+    sync.github.repo(NOTES, assignable=(gh.LOGIN, "Mallard"), milestones=("1.9.0",))
+    sync.github.project(SPEC, "Parser rewrite")
+
+
+def report(sync: gs.Sync, cwd: Path, status: tuple[int, ...] = (0,)) -> dict:
+    """One sync run that writes without asking; answers its report."""
+    ran = sync.run(cwd, "gh", "sync", "run", "-j", "-y", NAME, timeout=120)
+    assert ran.status in status, (ran.status, ran.out, ran.err)
+    return json.loads(ran.out)
+
+
+def asks(sync: gs.Sync, since: int) -> list[tuple[str, str | None]]:
+    """What a look asked of the GitHub Project and its issues, of the requests that came after the first `since`:
+    each list of items by its query, None for the whole list, once for all its pages; each request by node ids;
+    and each read of an issue by its number, with its address."""
+    found: list[tuple[str, str | None]] = []
+    for one in sent(sync, since, "items", "memberships", "issue"):
+        if one.op != "items":
+            found.append((one.op, one.address))
+        elif variables(one)["after"] is None:
+            found.append((one.op, variables(one).get("query")))
+    return found
+
+
+def held(sync: gs.Sync) -> dict[str, bool]:
+    """The issues that the GitHub Project holds an item of, each with whether that item is archived."""
+    return {str(one["content"]): bool(one["archived"]) for one in sync.github.items_of(SPEC) if one["content"] is not None}
+
+
+def archived(sync: gs.Sync, address: str, value: bool) -> None:
+    """Archives the item of an issue in the GitHub Project as a colleague does there, or restores it."""
+    with sync.github.changing() as kept:
+        next(one for one in kept["projects"][SPEC]["items"] if one["content"] == address)["archived"] = value
+
+
+def membership(found: dict) -> tuple[list[dict], list[dict]]:
+    """What a report holds of the sync attribute projects: what was written to GitHub and what locally."""
+    return [one for one in found["pushed"] if one["attribute"] == "projects"], [one for one in found["pulled"] if one["attribute"] == "projects"]
+
+
+def big_project(sync: gs.Sync, holding: int = 30, size: int = 250) -> list[str]:
+    """A GitHub Project of 250 items, or as many as given, issues of two repositories that are all in Todo: the
+    first `holding` of them hold what `HELD` gives their place in a row of ten, and the others nothing. Answers
+    their addresses."""
+    hub(sync)
+    return many(sync, SPEC, [{"repo": (WORK, NOTES)[number % 2], "title": f"Issue {number}", "status": "Todo"} | (HELD.get(number % 10, {}) if number < holding else {}) for number in range(size)])
+
+
+def known_whole(repos: tuple[str, ...] = (WORK, NOTES)) -> None:
+    """Gives the database of the test every issue of the repositories as GitHub lists them now, as a sync run keeps
+    an issue it read, so that a look which lists every item takes each from there and reads none by its number."""
+    db, github = syncdb.Db(), syncgithub.GitHub()
+    for repo in repos:
+        for found in github.changed(repo, None, None).issues:
+            db.keep_remote(found, None)
+
+
+def places(made: list[str], *wanted: int, holding: int = 30) -> set[str]:
+    """The issues of `big_project` that hold what the places given of a row of ten hold."""
+    return {address for number, address in enumerate(made[:holding]) if number % 10 in wanted}
+
+
+def snake(github: str) -> str:
+    """The filter of both sides on the local label snake, with the row that names its counterparts on GitHub."""
+    return BOTH_FILTER + f'labels = {{ any = ["snake"] }}\n\n[[sync.value_mappings.labels]]\nlocal = "snake"\ngithub = {github}\n'
+
+
+# A sync config by what it adds to the smallest project sync, the queries of the lists that its look asks for, None
+# for the whole list, the places of a row of ten whose issues those lists hold, None for every item, and the places
+# of those that are in its sync set of GitHub.
+LOOKS: list[tuple[str, str, list[str | None], tuple[int, ...] | None, tuple[int, ...]]] = [
+    ("every label of the github filter", GITHUB_FILTER + 'labels = { all = ["Python", "docs"] }\n', ['label:"Python" label:"docs"'], (2,), (2,)),
+    ("any label of the github filter", GITHUB_FILTER + 'labels = { any = ["docs", "good first issue"] }\n', ['label:"docs","good first issue"'], (2, 3, 7), (2, 3, 7)),
+    ("a label of both sides that keeps its name", BOTH_FILTER + 'labels = { any = ["DOCS"] }\n', ['label:"DOCS"'], (2, 3), (2, 3)),
+    ("a label of both sides by its row", snake('"Docs"'), ['label:"Docs"'], (2, 3), (2, 3)),
+    ("a label of both sides with two counterparts", snake('["docs", "good first issue"]'), [None], None, (2, 3, 7)),
+    ("the labels of both filters", PYTHON + "\n" + BOTH_FILTER + 'labels = { all = ["docs"] }\n', ['label:"Python" label:"docs"'], (2,), (2,)),
+    ("a label that holds a double quote", GITHUB_FILTER + "labels = { any = ['say \"hi\"', 'docs'] }\n", [None], None, (2, 3)),
+    ("an issue status of closed issues", PYTHON + 'state = ["Done"]\n', ['label:"Python" is:closed'], (4,), (4,)),
+    ("issue statuses of open issues", PYTHON + 'state = ["Todo", "In progress"]\n', ['label:"Python" is:open'], (1, 2, 6), (1, 2, 6)),
+    ("issue statuses of open and of closed issues", PYTHON + 'state = ["Todo", "Done"]\n', ['label:"Python"'], (1, 2, 4, 6), (1, 2, 4, 6)),
+    ("a local state of both sides", PYTHON + "\n" + BOTH_FILTER + 'state = ["complete"]\n', ['label:"Python"'], (1, 2, 4, 6), (4,)),
+    ("one assignee", GITHUB_FILTER + 'assignees = { any = ["mallard"] }\n', ["assignee:mallard"], (5, 6), (5, 6)),
+    ("any of two assignees", GITHUB_FILTER + f'assignees = {{ any = ["Mallard", "{gh.LOGIN}"] }}\n', ["assignee:Mallard", f"assignee:{gh.LOGIN}"], (5, 6, 8), (5, 6, 8)),
+    ("every one of two assignees", GITHUB_FILTER + f'assignees = {{ all = ["{gh.LOGIN}", "Mallard"] }}\n', [f"assignee:{gh.LOGIN}"], (8,), ()),
+    ("the reviewer's name in the filter of both sides", BOTH_FILTER + f'assignees = {{ any = ["{REVIEWER}"] }}\n', [f"assignee:{gh.LOGIN}"], (8,), (8,)),
+    ("more assignees than a look lists", PYTHON + f"assignees = {{ any = {json.dumps(ELEVEN)} }}\n", ['label:"Python"'], (1, 2, 4, 6), (6,)),
+    ("a label, a state and an assignee", PYTHON + 'state = ["Todo"]\nassignees = { any = ["mallard"] }\n', ['label:"Python" is:open assignee:mallard'], (6,), (6,)),
+    ("a milestone", GITHUB_FILTER + 'milestone = ["1.9.0"]\n', [None], None, (6,)),
+    ("a milestone and a label", PYTHON + 'milestone = ["1.9.0"]\n', ['label:"Python"'], (1, 2, 4, 6), (6,)),
+    ("an author", GITHUB_FILTER + 'author = ["Teal"]\n', [None], None, (8,)),
+    ("an author and a label", GITHUB_FILTER + 'labels = { any = ["docs"] }\nauthor = ["mallard", "Teal"]\n', ['label:"docs"'], (2, 3), ()),
+]
+# The local issues of the looks, all on the board, with what the twin of each is: an item that holds a label, an
+# assignee and a milestone, an item that holds nothing, an issue that is no item, and none.
+ON_BOARD = ("1-holds-much", "2-holds-nothing", "3-twin-is-no-item", "4-no-twin")
+
+
+@pytest.mark.parametrize(("more", "queries", "listed", "passing"), [case[1:] for case in LOOKS], ids=[case[0] for case in LOOKS])
+def test_a_look_asks_for_the_items_its_filters_can_pass_and_plans_as_the_whole_list_does(sync, isolated, monkeypatch, more: str, queries: list[str | None], listed: tuple[int, ...] | None, passing: tuple[int, ...]):
+    """Rules 860 to 863: a look of a project sync sends the filters of its sync config as the query of the list of
+    items, as far as the qualifiers that were tried on GitHub take them, and its plan is the plan that the whole
+    list of the GitHub Project gives: the same five sets, the same steps and the same merge of the project. A
+    choice of every label is a `label:` for each, and one of any label one `label:` with every name; a local label
+    of the filter of both sides goes as the one label on GitHub that its row names, and is not sent where the row
+    names two; a label that holds a double quote is not sent; the state of the GitHub filter is `is:open` or
+    `is:closed` where every state it passes is that, and the states of the filter of both sides are not sent; one
+    assignee is an `assignee:`, a choice of any of several is a list for each, of a choice of every one login is
+    sent, the reviewer's name goes as the login it stands for, and more than ten are not sent; and a milestone and
+    an author are never sent, so that a sync config which names nothing else reads the whole list, and asks about
+    no issue by its node id.
+
+    The GitHub Project holds 250 items of which a few pass, and 40 where the look reads the whole list. The look
+    reads by its number each item that its lists hold, once, and beside them only the twins that the local issues
+    of the sync set name and that the database does not hold, as before. A twin that the lists lack is asked about
+    by its node id, and is an item where GitHub says so: it is not put into the GitHub Project a second time, while
+    a twin that is no item is put in. The plan of the whole list is made once the database holds every issue of
+    the two repositories as GitHub lists it, so that it reads none by its number."""
+    made = big_project(sync, size=40 if listed is None else 250)
+    outside = sync.github.issue(WORK, "No item", status="Todo")
+    twins = {"1-holds-much": made[6], "2-holds-nothing": made[9], "3-twin-is-no-item": outside}
+    titles = {"1-holds-much": "Issue 6", "2-holds-nothing": "Issue 9", "3-twin-is-no-item": "No item", "4-no-twin": "No twin"}
+    started(sync, isolated, {name: issue(titles[name], twin=twins.get(name)) for name in ON_BOARD}, ON_BOARD, more)
+    before = len(sync.github.requests())
+
+    plan, _ = syncrun.plan_of(NAME)
+    asked = asks(sync, before)
+    known_whole()
+    after = len(sync.github.requests())
+    monkeypatch.setattr(syncrun, "item_queries", lambda sides: (None,))
+    whole, _ = syncrun.plan_of(NAME)
+
+    named = {twins[key] for key in plan.sets.local if key in twins}
+    held_by_lists = set(made) if listed is None else places(made, *listed)
+    assert [what for op, what in asked if op == "items"] == queries
+    assert (plan.sets, plan.steps) == (whole.sets, whole.steps)
+    assert syncplan.membership(plan.world, plan.reading, plan.sets) == syncplan.membership(whole.world, whole.reading, whole.sets)
+    assert plan.sets.gh == places(made, *passing)
+    assert sorted(str(what) for op, what in asked if op == "issue") == sorted(held_by_lists | named)
+    assert [op for op, _ in asked if op == "memberships"] == ["memberships"] * (listed is not None and bool(named - held_by_lists))
+    assert [(step.step, step.local, step.github, step.where) for step in plan.steps if step.step in syncplan.MEMBERSHIP] == [("put-in", "3-twin-is-no-item", outside, SPEC)] * ("3-twin-is-no-item" in plan.sets.local)
+    assert asks(sync, after) == [("items", None)] + [("issue", outside)] * ("3-twin-is-no-item" in plan.sets.local)
+
+
+def three_python(sync: gs.Sync) -> tuple[str, str, str]:
+    """Three issues with the label Python, in two repositories, and one without it, all items of the GitHub
+    Project; answers the three."""
+    hub(sync)
+    found = (sync.github.issue(WORK, "Fold accents", status="Todo", labels=["Python"]), sync.github.issue(NOTES, "Sort by date", status="Todo", labels=["python"]), sync.github.issue(WORK, "Dark mode", status="Todo", labels=["Python"]))
+    for address in (*found, sync.github.issue(WORK, "Told long ago", status="Todo")):
+        sync.github.item(SPEC, address)
+    return found
+
+
+def test_a_twin_that_loses_its_label_is_asked_about_read_and_leaves_the_sync_set_as_an_item(sync, isolated, tmp_path):
+    """Rule 862: a twin that loses the label a filter names passes the query no more, so the list of items lacks it
+    while it is an item still. The look asks about it by its node id, finds that it changed, and reads it by its
+    number: the change arrives at its local issue, the pair leaves the sync sets as it does where the whole list is
+    read, and no step takes the issue out of the project on either side. A later look asks about it again, with
+    one request, and reads nothing."""
+    first, second, third = three_python(sync)
+    store = started(sync, isolated, {}, (), BOTH_FILTER + 'labels = { any = ["Python"] }\n')
+    made = report(sync, tmp_path)
+    new = {one["github"]: one["local"] for one in made["created"]["local"]}
+    query = ("items", 'label:"Python"')
+
+    sync.github.edit(first, labels=[])
+    asked = len(sync.github.requests())
+    lost = report(sync, tmp_path)
+    after_lost = asks(sync, asked)
+    asked = len(sync.github.requests())
+    quiet = report(sync, tmp_path)
+
+    assert sorted(new) == sorted([first, second, third])
+    assert after_lost[:3] == [query, ("memberships", None), ("issue", first)] and [what for op, what in after_lost if op == "issue"] == [first]
+    assert [(one["local"], one["attribute"], one["to"]) for one in lost["pulled"]] == [(new[first], "labels", [])]
+    assert (membership(lost), lost["left"]) == (([], []), [{"local": new[first], "github": first}])
+    assert (held(sync), sf.file_at(store, BOARD_FILE)) == (dict.fromkeys([first, second, third, f"{WORK}#3"], False), board(*(new[address] for address in sorted(new, key=syncplan.order))))
+    assert (asks(sync, asked), quiet["pulled"], quiet["pushed"], quiet["left"]) == ([query, ("memberships", None)], [], [], [])
+    assert sent(sync, 0, *ITEM_WRITES) == [] and (lost["status"], quiet["status"]) == (0, 0)
+
+
+def test_a_twin_taken_out_of_the_github_project_is_told_from_one_the_list_lacks(sync, isolated, tmp_path):
+    """Rule 862: a look never takes an issue for no item because a list that was asked with a query lacks it. A twin
+    whose item a colleague archives, and one whose item is deleted, is in no list either: the look asks about both
+    by their node ids, GitHub says that neither is an item that is not archived, and the steps are those of a look
+    at the whole list: each local issue is taken off the board. Put back, the two are in the list again and their
+    issues go back onto the board. Nothing is read by its number for this, and nothing is written to the GitHub
+    Project."""
+    first, second, third = three_python(sync)
+    store = started(sync, isolated, {}, (), PYTHON)
+    made = report(sync, tmp_path)
+    new = {one["github"]: one["local"] for one in made["created"]["local"]}
+    query = ("items", 'label:"Python"')
+
+    archived(sync, first, True)
+    with sync.github.changing() as kept:
+        kept["projects"][SPEC]["items"] = [one for one in kept["projects"][SPEC]["items"] if one["content"] != second]
+    asked = len(sync.github.requests())
+    taken = report(sync, tmp_path)
+    after_taken, off = asks(sync, asked), sf.file_at(store, BOARD_FILE)
+    archived(sync, first, False)
+    sync.github.item(SPEC, second)
+    asked = len(sync.github.requests())
+    back = report(sync, tmp_path)
+
+    assert membership(taken) == ([], [{"local": new[address], "github": address, "attribute": "projects", "from": True, "to": False} for address in sorted((first, second), key=lambda address: syncplan.order(new[address]))])
+    assert (after_taken[:2], [op for op, _ in after_taken if op == "issue"], off) == ([query, ("memberships", None)], [], board(new[third]))
+    assert membership(back) == ([], [{"local": new[address], "github": address, "attribute": "projects", "from": False, "to": True} for address in sorted((first, second), key=lambda address: syncplan.order(new[address]))])
+    assert ([op for op, _ in asks(sync, asked) if op == "issue"], sorted(sf.file_at(store, BOARD_FILE).splitlines())) == ([], sorted(board(*new.values()).splitlines()))
+    assert sent(sync, 0, *ITEM_WRITES) == [] and (taken["status"], back["status"]) == (0, 0)
+
+
+def test_a_local_issue_whose_twin_the_list_lacks_is_not_put_into_the_github_project_a_second_time(sync, isolated, tmp_path):
+    """Rule 862: a local issue of the board whose twin does not pass the filter on GitHub. Its twin is an item, and
+    the list of items lacks it. The look reads a twin that the database does not hold by its number, as before, and
+    asks about it by the node id of that read: GitHub says that it is an item, so no step puts it into the GitHub
+    Project. The same holds for the twin that a sync run creates for a local issue of the board, which holds no
+    label of the filter: the look after the create asks about it and adds no second item."""
+    hub(sync)
+    twin = sync.github.issue(NOTES, "Fold accents", status="Todo")
+    item = sync.github.item(SPEC, twin)
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents", twin=twin), "2-sort-by-date": issue("Sort by date")}, ("1-fold-accents", "2-sort-by-date"), PYTHON)
+    asked = len(sync.github.requests())
+
+    found = report(sync, tmp_path)
+    first_look = asks(sync, asked)
+    asked = len(sync.github.requests())
+    again = report(sync, tmp_path)
+
+    created = f"{WORK}#1"
+    assert first_look[:3] == [("items", 'label:"Python"'), ("issue", twin), ("memberships", None)]
+    assert (found["created"]["github"], membership(found)) == ([{"local": "2-sort-by-date", "github": created, "where": WORK}], ([], []))
+    assert [one.op for one in sent(sync, 0, *ITEM_WRITES)] == ["add-item"] and variables(sent(sync, 0, "add-item")[0])["content"] == sync.github.state_of(created)["node_id"]
+    assert (held(sync), [one["id"] for one in sync.github.items_of(SPEC)][:1], len(sync.github.items_of(SPEC))) == ({twin: False, created: False}, [item], 2)
+    assert (asks(sync, asked), membership(again), again["created"]) == ([("items", 'label:"Python"'), ("memberships", None)], ([], []), {"local": [], "github": []})
+    assert sf.file_at(store, BOARD_FILE) == board("1-fold-accents", "2-sort-by-date")
+
+
+def test_a_pair_outside_the_sync_sets_is_asked_about_so_that_its_sync_base_of_the_project_stays(sync, isolated, tmp_path):
+    """Rule 862: a pair whose local issue the user took off the board and whose twin lost the label of the filter
+    is in no sync set, and the list of items lacks its twin. The look asks about the twin all the same, since the
+    pairs cache keeps the sync base of the project for the pair: GitHub says that it is an item, so the sync base
+    stays as it is, and is not taken for a pair whose two issues both left the project. Once the twin holds the
+    label again, the plan reads that the local issue left the project, and takes the twin out, as a look at the
+    whole list does."""
+    first, second, third = three_python(sync)
+    store = started(sync, isolated, {}, (), PYTHON)
+    made = report(sync, tmp_path)
+    new = {one["github"]: one["local"] for one in made["created"]["local"]}
+
+    sf.hand_commit(store, {BOARD_FILE: board(new[second], new[third])}, when=None)
+    sync.github.edit(first, labels=[])
+    asked = len(sync.github.requests())
+    outside = report(sync, tmp_path)
+    after_outside = asks(sync, asked)
+    sync.github.edit(first, labels=["Python"])
+    labelled = report(sync, tmp_path)
+
+    assert (after_outside[:3], membership(outside)) == ([("items", 'label:"Python"'), ("memberships", None), ("issue", first)], ([], []))
+    assert membership(labelled) == ([{"local": new[first], "github": first, "attribute": "projects", "from": True, "to": False}], [])
+    assert (held(sync)[first], sf.file_at(store, BOARD_FILE)) == (True, board(new[second], new[third]))
+
+
+def test_a_twin_that_moved_or_is_gone_is_read_by_its_number_where_the_list_lacks_it(sync, isolated, tmp_path):
+    """Rule 862: the request by node ids says where an issue is now. A twin that the list lacks and that was
+    transferred is in another repository under its node id, and one that was deleted is answered as none: the look
+    reads each by its number, as it reads a twin, so that the first is followed, stays an item and gets no second
+    local issue, and the second is gone, with no new twin made for its local issue."""
+    first, second, third = three_python(sync)
+    store = started(sync, isolated, {}, (), PYTHON)
+    made = report(sync, tmp_path)
+    new = {one["github"]: one["local"] for one in made["created"]["local"]}
+
+    sync.github.edit(first, labels=[])
+    moved = sync.github.transfer(first, NOTES)
+    sync.github.delete(third)
+    asked = len(sync.github.requests())
+    found = report(sync, tmp_path, status=(0, 1, 3))
+    after = asks(sync, asked)
+
+    assert after[:2] == [("items", 'label:"Python"'), ("memberships", None)] and sorted(after[2:4]) == [("issue", first), ("issue", third)]
+    assert (found["moved"], found["created"], membership(found)) == ([{"local": new[first], "from": first, "to": moved}], {"local": [], "github": []}, ([], []))
+    assert [(one["kind"], one["local"], one["github"]) for one in found["open_items"]] == [("gone", new[third], third)]
+    assert (held(sync), sf.file_at(store, f"issues/{new[first]}.md").count(f"twin: {moved}")) == ({moved: False, second: False, f"{WORK}#3": False}, 1)
+    assert sent(sync, 0, "create", *ITEM_WRITES) == []
+
+
+def test_a_look_with_nothing_changed_asks_for_the_list_and_reads_nothing_by_number(sync, isolated, tmp_path):
+    """Rules 860 and 862: on a GitHub Project of 250 items of which two pass, the first look sends one list and
+    reads the two issues by their numbers. A look after which nothing changed sends that list and nothing else of
+    the GitHub Project, and so does one after a colleague changed an item that passes nothing. Once a twin passes
+    the query no more, the look asks about it by its node id and reads it by its number, since it changed; from
+    then on a look with nothing changed sends the list and one request by node ids, and reads nothing by number.
+    Such a sync run sends three or four requests in all, whatever the GitHub Project holds."""
+    made = big_project(sync, holding=20)
+    first, second = made[2], made[12]
+    started(sync, isolated, {}, (), GITHUB_FILTER + 'labels = { all = ["Python", "docs"] }\n')
+    query = ("items", 'label:"Python" label:"docs"')
+    looks: list[list[tuple[str, str | None]]] = []
+    every: list[list[str]] = []
+
+    def run() -> dict:
+        asked = len(sync.github.requests())
+        found = report(sync, tmp_path)
+        looks.append(asks(sync, asked))
+        every.append([one.op for one in sync.github.requests()[asked:]])
+        return found
+
+    created = run()
+    run()
+    sync.github.edit(made[9], title="Issue 9, renamed")
+    run()
+    sync.github.edit(first, labels=["Python"])
+    lost = run()
+    run()
+
+    assert sorted(one["github"] for one in created["created"]["local"]) == sorted([first, second])
+    assert looks[0][:3] == [query, ("issue", first), ("issue", second)] and [what for op, what in looks[0] if op == "issue"] == [first, second]
+    assert looks[1:3] == [[query], [query]]
+    assert looks[3][:3] == [query, ("memberships", None), ("issue", first)] and [(one["attribute"], one["to"]) for one in lost["pulled"]] == [("labels", ["python"])]
+    assert looks[4] == [query, ("memberships", None)]
+    assert (every[1], every[2], every[4]) == (["user", "project", "items"], ["user", "project", "items"], ["user", "project", "items", "memberships"])
+
+
+def test_a_sync_config_with_nothing_to_send_asks_what_it_asked_before(sync, isolated, tmp_path):
+    """Rule 863: a project sync whose filters name nothing that a query of items can hold, as one that names a
+    milestone alone, reads the whole list of items at every look, reads by its number each issue of it whose update
+    time moved and each twin of a local issue of its sync set that is no item, and asks about no issue by its node
+    id: an issue that the whole list lacks is no item."""
+    hub(sync)
+    in_set, other, twin = sync.github.issue(WORK, "Fold accents", status="Todo", milestone="1.9.0"), sync.github.issue(NOTES, "Sort by date", status="Todo"), sync.github.issue(WORK, "Dark mode", status="Todo")
+    for address in (in_set, other):
+        sync.github.item(SPEC, address)
+    started(sync, isolated, {"1-dark-mode": issue("Dark mode", twin=twin)}, (), GITHUB_FILTER + 'milestone = ["1.9.0"]\n')
+    asked = len(sync.github.requests())
+
+    found = report(sync, tmp_path)
+    first_look = asks(sync, asked)
+    asked = len(sync.github.requests())
+    quiet = report(sync, tmp_path)
+
+    assert first_look[:3] == [("items", None), ("issue", in_set), ("issue", other)]
+    assert ([one["github"] for one in found["created"]["local"]], quiet["created"]) == ([in_set], {"local": [], "github": []})
+    assert asks(sync, asked) == [("items", None)] and sent(sync, 0, "memberships") == []
