@@ -807,6 +807,8 @@ The backup holds each state repository in a folder of its own: `default`, the on
 server stopped. The lines below restore `default`, with the full path of its bundle, `FOLDER/state/state.bundle`, in
 place of `BUNDLE`. For NAME, the first line names its folder instead,
 `place=~/.local/state/coduck/repositories/NAME &&`, and `BUNDLE` is `FOLDER/state/repositories/NAME/state.bundle`.
+Where the state folder is another than `~/.local/state/coduck`, which `coduck state folder` prints, write that folder
+in the first line.
 What the folder holds already of a state repository, as of the instance the restore replaces, goes aside first, whole,
 into `before-restore` in that folder, so that afterwards the folder holds of a state repository exactly what the
 backup holds: a letter, a log of actions, a registry of clones, a pins file or drafts that the backup lacks do not

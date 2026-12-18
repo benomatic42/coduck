@@ -196,14 +196,16 @@ def state_place() -> tuple[Path, str]:
     it: env, the folder that CODUCK_STATE_HOME names, for one process and those it starts; else config, the one the
     key folder of the table state in config.toml names, for every process of the user; else default,
     $XDG_STATE_HOME/coduck, else ~/.local/state/coduck. A ~ at the start of the key is the home folder. Refused where
-    either names no absolute path."""
+    either names no absolute path, and where state is no table."""
     named = os.environ.get(STATE_HOME)
     if named:
         if not Path(named).is_absolute():
             raise Refused(f"{STATE_HOME} names {named!r}, which is no absolute path; name the state folder by its full path")
         return Path(named), "env"
     table = tool_config().get("state", {})
-    folder = table.get("folder") if isinstance(table, dict) else None
+    if not isinstance(table, dict):
+        raise Refused(f"state in {config_path()} is {table!r}, which is no table; name the state folder as the key folder of the table [state]")
+    folder = table.get("folder")
     if folder is None:
         return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "coduck", "default"
     given = (Path(folder).expanduser() if folder.startswith("~") else Path(folder)) if isinstance(folder, str) and folder else None

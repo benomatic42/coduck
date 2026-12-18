@@ -123,6 +123,20 @@ def test_a_folder_that_is_no_absolute_path_is_refused_and_nothing_is_written(cod
     assert not (isolated.state / "coduck" / "state.git").exists()
 
 
+@pytest.mark.parametrize("line", ['state = "/srv/coduck"', "state = 7"])
+def test_a_state_that_is_no_table_is_refused_and_nothing_is_written(coduck, isolated, tmp_path, line):
+    """The folder written as the value of state itself is refused, where leaving it alone would make a new, empty
+    state repository at the default."""
+    where = config_file(isolated, f"{line}\n")
+
+    made = coduck(tmp_path, "product", "new", "-t", "CoDuck")
+
+    assert made.status == 1
+    assert made.err.startswith(f"coduck: state in {where} is ")
+    assert made.err.endswith(", which is no table; name the state folder as the key folder of the table [state]\n")
+    assert not (isolated.state / "coduck" / "state.git").exists()
+
+
 def test_a_coduck_state_home_that_is_no_absolute_path_is_refused(coduck, isolated, tmp_path):
     made = coduck(tmp_path, "state", "folder", env={"CODUCK_STATE_HOME": "scratch"})
 
