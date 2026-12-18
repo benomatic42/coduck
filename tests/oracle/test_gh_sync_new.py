@@ -37,8 +37,9 @@ OTHER_REPO = "acme/notes"
 NO_GH = "coduck: coduck gh sync new runs gh, GitHub's command line program, which is not on the PATH; install it from https://cli.github.com and log in with gh auth login\n"
 BLOCKED = '[[sync.value_mappings.state]]\nlocal = "paused"\ngithub = "Blocked"\n'
 IN_REVIEW = '[[sync.value_mappings.state]]\nlocal = "paused"\ngithub = "In review"\n'
-# A row of a sync attribute that this version does not sync yet, so that it reads no sync config that holds it.
-NEXT = '[[sync.value_mappings.milestone]]\nlocal = "next"\ngithub = "1.8.0"\n'
+# The format of a sync config that a later version registers and this one does not read: every sync attribute is
+# synced by now, so no field tells such a sync config from one of this version.
+LATER_FORMAT = 2
 # What the stand-in takes the queries of GraphQL for, which read alone.
 QUERIES = ("statuses", "project", "items", "items-of")
 # The eight issue statuses of a repository of the stand-in, each with its id.
@@ -218,17 +219,6 @@ def test_new_refuses_a_name_that_is_taken_also_by_a_retired_sync_config(sync, is
     assert sf.outcome(again) == (1, "", "coduck: there is a sync config work already, and a sync config never changes; register this one under another name, with -r work where it takes its place\n")
     assert sf.outcome(after) == (1, "", "coduck: there was a sync config work, which is retired, and its name stays taken; register this one under another name\n")
     assert (sorted(registered()), kept_files(), len(sync.github.requests())) == (["work"], ["work.toml"], asked)
-
-
-def test_new_refuses_a_sync_config_rooted_in_a_project(sync, isolated, tmp_path):
-    """This version syncs products alone: a project sync is refused before either side is read."""
-    gs.seeded(isolated, products={PRODUCT: sf.product("Work")})
-    project = sync.written("rewrite", 'format = 1\n\n[project.coduck]\nproject = "12-parser-rewrite"\n\n[project.github]\nproject = "orgs/acme/projects/7"\ncreate_in = "acme/work"\n')
-
-    refused = sync.run(tmp_path, "gh", "sync", "new", "rewrite", project)
-
-    assert sf.outcome(refused) == (1, "", "coduck: the sync config is rooted in a project, and this version of the GitHub sync syncs products alone\n")
-    assert (registered(), kept_files(), sync.github.requests()) == ({}, [], [])
 
 
 def test_new_runs_gh_and_refuses_without_it_before_anything_else(sync, isolated, tmp_path):
@@ -621,13 +611,14 @@ def test_list_prints_every_sync_config_as_text_and_as_json(sync, isolated, tmp_p
     assert common.seconds(rows["work"]["registered"]) <= common.seconds(rows["work2"]["registered"])
 
 
-def test_a_sync_config_whose_file_is_gone_or_changed_is_listed_with_what_is_wrong(sync, every_attribute, isolated, tmp_path):
+def test_a_sync_config_whose_file_is_gone_or_changed_is_listed_with_what_is_wrong(sync, every_attribute, isolated, tmp_path, monkeypatch):
     """A sync config whose file beside the database is gone, or changed since it was registered, is a problem of
     that sync config alone: list prints it with what is wrong in the place of its two sides, as JSON with both
     null, and every other sync config as ever, and ends with 0; with ISSUE such a sync config has no sets. show
     refuses it with the file it was kept as, and names new -r as the way on unless it is retired. A retired sync
-    config whose file is gone is told as retired to what plans or makes a sync run. One that a version which syncs
-    more registered is listed so too by a version that does not read it, and shown as it was registered."""
+    config whose file is gone is told as retired to what plans or makes a sync run. One that a later version
+    registered, in a format of its own, is listed so too by a version that does not read it, and shown as it was
+    registered."""
     gs.seeded(isolated)
     sync.github.repo(REPO)
     sync.github.repo(OTHER_REPO)
@@ -638,7 +629,9 @@ def test_a_sync_config_whose_file_is_gone_or_changed_is_listed_with_what_is_wron
     sync.registered("work", gs.coduck_config())
     sync.registered("gone", gs.files_config(folder))
     sync.run(tmp_path, "gh", "sync", "retire", "gone")
-    newer = every_attribute("gh", "sync", "new", "newer", sync.written("newer", gs.files_config(tmp_path / "more", more=NEXT)))
+    with monkeypatch.context() as later:
+        later.setattr(syncconfig, "FORMAT", LATER_FORMAT)
+        newer = every_attribute("gh", "sync", "new", "newer", sync.written("newer", gs.files_config(tmp_path / "more").replace("format = 1\n", f"format = {LATER_FORMAT}\n")))
     kept_issue(f"{REPO}#1", "Search is slow")
     configs = syncdb.home() / "configs"
     with open(configs / "work.toml", "a") as file:

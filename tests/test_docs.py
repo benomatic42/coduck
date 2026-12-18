@@ -418,3 +418,15 @@ def test_the_changelog_the_skill_and_the_readme_name_the_upgrade():
     assert [item for item in items if item.startswith("Run `coduck upgrade`,") and item.endswith("unless the user asks you to.")] != []
     assert FROM_THE_COMMAND in spans(quickstart)
     assert f"{ADDRESS}docs/upgrading.md" in LINK.findall(quickstart)
+
+
+def test_every_text_on_the_github_sync_names_each_of_its_commands():
+    """The page on the GitHub sync, the reference, the page on the command, the skill and the section of the
+    changelog that brought the GitHub sync each name every command of coduck gh sync, as the tree spells it, so
+    that none of them tells of a part of the sync alone."""
+    commands = [" ".join(one.words) for one in cc.TREE if one.words[:2] == ("gh", "sync")]
+    section = CHANGELOG.read_text().partition("\n## 1.8.0, ")[2].split("\n## ", 1)[0]
+    texts = {str(path.relative_to(ROOT)): path.read_text() for path in (DOCS / "sync.md", DOCS / "reference.md", DOCS / "cli.md", SKILL)} | {"the section of 1.8.0 of the changelog": section}
+
+    assert len(commands) > 1 and section
+    assert [(name, command) for name, text in texts.items() for command in commands if f"coduck {command}" not in " ".join(text.split())] == []

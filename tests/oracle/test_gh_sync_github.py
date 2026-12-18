@@ -17,8 +17,7 @@ has none and refuses a query that names it; the issue status of an issue is matc
 The tests call syncgithub.GitHub in their own process, with the stand-in of tests/ghfixtures.py first on the
 PATH, whose gh api runs the stand-in for GitHub of tests/ghapi.py; no test sends a request to GitHub. What a rule
 says of a sync run, which reads a config and writes locally, is a test of that run, run in the child Python of
-ghfixtures.syncing; those that read the open items through coduck gh sync status are marked as expected to fail
-until that command is built, and tests/oracle/test_gh_sync_run.py holds what they say of the sync run itself."""
+ghfixtures.syncing; some of them read the open items through coduck gh sync status."""
 
 from __future__ import annotations
 
@@ -834,7 +833,6 @@ def test_a_sync_run_follows_a_twin_that_moved_into_the_twin_field_and_reports_th
     assert sent(hub, "create") == [] and hub.unsent() == []
 
 
-@pytest.mark.xfail(strict=True, reason="waits for coduck gh sync status, which prints the open items that a sync run left and ends with 3 while one remains")
 def test_a_sync_run_gives_a_local_issue_whose_twin_was_deleted_no_new_twin(hub, synced):
     """Rule 688."""
     twin = hub.issue(REPO, "Keep the split", status="Todo")
@@ -853,7 +851,6 @@ def test_a_sync_run_gives_a_local_issue_whose_twin_was_deleted_no_new_twin(hub, 
     assert synced.sync("status", NAME).status == 3
 
 
-@pytest.mark.xfail(strict=True, reason="waits for coduck gh sync status, which prints the open items that a sync run left and ends with 3 while one remains")
 def test_a_sync_run_does_not_take_a_twin_as_gone_because_a_list_lacks_it(hub, synced):
     """Rule 689."""
     synced.seed(**{LOCAL: sf.issue("Keep the split", state="todo")})
@@ -873,7 +870,6 @@ def test_a_sync_run_does_not_take_a_twin_as_gone_because_a_list_lacks_it(hub, sy
 
 
 @pytest.mark.parametrize("status", [404, 403])
-@pytest.mark.xfail(strict=True, reason="waits for coduck gh sync status, which prints the open items that a sync run left and ends with 3 while one remains")
 def test_a_sync_run_reports_a_twin_the_login_may_not_read_and_leaves_the_pair_alone(hub, synced, status: int):
     """Rule 690."""
     hub.repo(OTHER)
@@ -965,7 +961,6 @@ def requests_order(hub: gh.GitHub, first: str, second: str) -> bool:
     return ops.index(first) < ops.index(second)
 
 
-@pytest.mark.xfail(strict=True, reason="waits for the sync of comments, which reads the comments of a twin only where a look found the twin changed")
 def test_a_sync_run_reads_the_comments_of_a_twin_only_where_a_look_found_it_changed(hub, synced):
     """Rule 698."""
     twin = hub.issue(REPO, "Keep the split", status="Todo")

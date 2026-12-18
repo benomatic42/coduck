@@ -190,8 +190,9 @@ def test_every_hint_of_product_register_names_the_product_as_register_takes_it(r
 
 
 def test_the_loops_are_the_commands_rule_519_names():
-    """Rules 519, 528, 535, 568 and 736: the commands that read git anew at each look and run in no single operation."""
-    assert {command.words for command in cli.COMMANDS if command.loop} == {("server", "run"), ("watch",), ("state", "migrate"), ("state", "join"), ("review", "wait"), ("issue", "wait"), ("project", "wait"), ("gh", "pr", "watch"), ("gh", "sync", "run"), ("herdr", "marks", "watch"), ("upgrade",)}
+    """Rules 519, 528, 535, 568, 736 and 787: the commands that read git anew at each look and run in no single
+    operation."""
+    assert {command.words for command in cli.COMMANDS if command.loop} == {("server", "run"), ("watch",), ("state", "migrate"), ("state", "join"), ("review", "wait"), ("issue", "wait"), ("project", "wait"), ("gh", "pr", "watch"), ("gh", "sync", "setup"), ("gh", "sync", "run"), ("gh", "sync", "watch"), ("herdr", "marks", "watch"), ("upgrade",)}
 
 
 def no_names_named(text: str) -> set[tuple[str, ...]]:
@@ -250,11 +251,13 @@ NO_NAMES = {
     ("herdr", "marks", "once"): ("-p", "x"),
     ("herdr", "marks", "line"): ("session", "x", "0"),
     # The commands of coduck gh sync that read no names, in the order of its help.
-    # The GitHub sync: setup.
-    # No sync config is registered, so show, log and retire refuse in words of their own, and none of the three runs gh.
+    # No sync config is registered, so show, status, log and retire refuse in words of their own, and so do diff,
+    # take and retry, which find no pair of the issue; none of them runs gh.
     ("gh", "sync", "show"): ("work",),
-    # The GitHub sync: watch.
-    # The GitHub sync: status, diff, take and retry.
+    ("gh", "sync", "status"): ("work",),
+    ("gh", "sync", "diff"): (ISSUE,),
+    ("gh", "sync", "take"): (ISSUE, "title", "local"),
+    ("gh", "sync", "retry"): (ISSUE,),
     ("gh", "sync", "log"): ("work",),
     ("gh", "sync", "retire"): ("work",),
 }

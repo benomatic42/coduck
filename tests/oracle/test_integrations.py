@@ -50,7 +50,7 @@ SESSION = "author-session"
 REPOSITORY, HEAD = "owner/lantern", "owner:split-height"
 DESCRIPTIONS = {
     ("gh",): "Commands that run gh, GitHub's command line program, with the credentials you gave it: the pull requests of repositories on github.com, and the GitHub sync, which keeps local issues equal to issues on GitHub. gh must be on the PATH.",
-    ("gh", "sync"): "The GitHub sync keeps a set of local issues equal to a set of issues on GitHub, in both directions, by sync configs. A sync config is a TOML file, registered under a name, that says which local issues, those of a product in CoDuck or those in a folder of Markdown files, are synced with which issues of a repository on GitHub, and how; it never changes once it is registered. Every request to GitHub is one that gh carries with the credentials you gave it.",
+    ("gh", "sync"): "The GitHub sync keeps a set of local issues equal to a set of issues on GitHub, in both directions, by sync configs. A sync config is a TOML file, registered under a name, that says which local issues, those of a product in CoDuck, those on the board of a project there or those in a folder of Markdown files, are synced with which issues of a repository on GitHub or of a GitHub Project, and how; it never changes once it is registered. Every request to GitHub is one that gh carries with the credentials you gave it.",
     ("herdr",): "Commands that work with herdr, the terminal workspace for coding agents: the marks of each session's open reviews in herdr's sidebar and under its chat, and the discussion of one thread of a review in a new tab. herdr must be on the PATH or named by HERDR_BIN_PATH.",
 }
 ONE_LINES = {
@@ -59,14 +59,17 @@ ONE_LINES = {
     ("gh", "pr"): {"checkout": "check out a pull request with gh and open its review", "link": "print the address that opens a pull request filled in", "watch": "say how a branch's pull request stands, or wait for news on it"},
     # The one lines of the commands of coduck gh sync, all in the entry of their one group, in the order of its help.
     ("gh", "sync"): {
-        # The GitHub sync: setup.
+        "setup": "build a sync config by questions and register it",
         "new": "register a sync config",
         "list": "list the sync configs",
         "show": "show a sync config as it was registered",
         "plan": "print what a sync run would do, and write nothing",
         "run": "make one sync run of a sync config",
-        # The GitHub sync: watch.
-        # The GitHub sync: status, diff, take and retry.
+        "watch": "make a sync run whenever something changed",
+        "status": "list what waits for you",
+        "diff": "show both values and the sync base of a pair",
+        "take": "choose a side for an open item",
+        "retry": "try again what failed for a pair",
         "log": "print the sync log of a sync config",
         "retire": "end a sync config",
     },
@@ -293,7 +296,7 @@ def test_only_the_module_of_an_integration_runs_its_program():
 
 
 def test_a_command_that_runs_its_program_refuses_without_it_before_anything_else(coduck, isolated, dead_port, tmp_path):
-    """Each of the five commands that run gh or herdr, on a PATH of git alone and with no variable of herdr, is refused
+    """Each of the six commands that run gh or herdr, on a PATH of git alone and with no variable of herdr, is refused
     with exit 1 in the words that name the program and where to install it, before anything else: before the screen
     names, which are equal here, before a product or an address that would be refused, and before the state folder is
     made."""
@@ -301,6 +304,7 @@ def test_a_command_that_runs_its_program_refuses_without_it_before_anything_else
     asked = {
         ("gh", "pr", "checkout"): ("-p", "nothing", "12"),
         ("gh", "pr", "watch"): ("-R", REPOSITORY, "-H", HEAD),
+        ("gh", "sync", "watch"): ("nowhere",),
         ("herdr", "discuss"): ("nowhere",),
         ("herdr", "marks", "watch"): ("-p", str(dead_port)),
         ("herdr", "marks", "once"): ("-p", str(dead_port)),

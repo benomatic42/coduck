@@ -225,15 +225,22 @@ without the program, a command that runs it says so, and everything else works a
   address that opens GitHub's form for a new pull request, filled in, so that you open it with one click.
   `coduck gh pr watch` waits for news on a branch's pull request, a check that failed, a review, a merge, so that
   an agent carries it into the review.
-- **The GitHub sync.** `coduck gh sync` keeps the issues of a product, or the Markdown files of a folder of your
-  own, equal to the issues of a repository on GitHub, in both directions. A sync config, a TOML file, says which
-  issues and how. `coduck gh sync new NAME FILE` checks it against both sides and registers it under a name,
+- **The GitHub sync.** `coduck gh sync` keeps the issues of a product, those on the board of a project, or the
+  Markdown files of a folder of your own, equal to the issues of a repository on GitHub or of a GitHub Project, in
+  both directions. A sync config, a TOML file, says which issues and how. `coduck gh sync setup` builds one by
+  questions at a terminal, and registers it after your yes. `coduck gh sync new NAME FILE` checks one that you
+  wrote against both sides and registers it under a name,
   writing nothing to either side; `coduck gh sync list` and `coduck gh sync show NAME` print what is registered,
   `coduck gh sync list ISSUE` says which sync configs select an issue, and `coduck gh sync retire NAME` ends one.
   `coduck gh sync run NAME` makes one sync run: it prints its plan and asks before it writes, or with `-y` writes
   without asking, and ends with 3 where something is left, as a conflict. `coduck gh sync plan NAME` prints what a
-  sync run would do and writes nothing, and `coduck gh sync log NAME` prints what the sync runs did. `new`, `plan`
-  and `run` run gh. [The GitHub sync](sync.md) explains it.
+  sync run would do and writes nothing, and `coduck gh sync log NAME` prints what the sync runs did.
+  `coduck gh sync watch NAME` runs until it is stopped and makes a sync run whenever something changed, on this
+  machine or on GitHub, writing without asking; it creates nothing until one `coduck gh sync run NAME` was agreed
+  to. `coduck gh sync status NAME` lists what a sync run left for you to settle, and ends with 3 while anything
+  waits; `coduck gh sync diff ISSUE` prints both values of a pair, `coduck gh sync take ISSUE ATTRIBUTE SIDE`
+  chooses one for the next sync run to write, and `coduck gh sync retry ISSUE` makes it try a failure again.
+  `setup`, `new`, `plan`, `run` and `watch` run gh. [The GitHub sync](sync.md) explains it.
 - **herdr.** `coduck herdr marks watch`, run as a service, shows in herdr's sidebar which sessions have open
   reviews and which of those wait on you, and `coduck herdr marks line` gives a session's status line the links
   to its reviews. `coduck herdr discuss ADDRESS` takes one thread of a review into a discussion with you in a new

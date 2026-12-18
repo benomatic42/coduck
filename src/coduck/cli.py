@@ -2382,7 +2382,7 @@ GROUPS = {
     ),
     ("gh", "sync"): (
         "keep local issues equal to issues on GitHub",
-        "The GitHub sync keeps a set of local issues equal to a set of issues on GitHub, in both directions, by sync configs. A sync config is a TOML file, registered under a name, that says which local issues, those of a product in CoDuck or those in a folder of Markdown files, are synced with which issues of a repository on GitHub, and how; it never changes once it is registered. Every request to GitHub is one that gh carries with the credentials you gave it.",
+        "The GitHub sync keeps a set of local issues equal to a set of issues on GitHub, in both directions, by sync configs. A sync config is a TOML file, registered under a name, that says which local issues, those of a product in CoDuck, those on the board of a project there or those in a folder of Markdown files, are synced with which issues of a repository on GitHub or of a GitHub Project, and how; it never changes once it is registered. Every request to GitHub is one that gh carries with the credentials you gave it.",
     ),
     ("herdr",): (
         "show reviews in herdr and discuss a thread in a new tab",
@@ -2507,14 +2507,17 @@ COMMANDS = (
     # The rows of the commands of coduck gh sync, in the order of its help. None runs the recovery of the log of
     # actions as it starts: a sync config for files reads and writes no state repository, rule 720, and what reads the
     # state repository of a sync config for CoDuck runs that recovery itself.
-    # The GitHub sync: setup.
+    Command(("gh", "sync", "setup"), "build a sync config by questions and register it", synccommands.setup_arguments, synccommands.setup_command, loop=True, recovers=False, first=gh.gh_on_path),
     Command(("gh", "sync", "new"), "register a sync config", synccommands.new_arguments, synccommands.new_command, recovers=False, first=gh.gh_on_path),
     Command(("gh", "sync", "list"), "list the sync configs", synccommands.list_arguments, synccommands.list_command, recovers=False),
     Command(("gh", "sync", "show"), "show a sync config as it was registered", synccommands.show_arguments, synccommands.show_command, names=False, recovers=False),
     Command(("gh", "sync", "plan"), "print what a sync run would do, and write nothing", synccommands.plan_arguments, synccommands.plan_command, recovers=False, first=gh.gh_on_path),
     Command(("gh", "sync", "run"), "make one sync run of a sync config", synccommands.run_arguments, synccommands.run_command, loop=True, recovers=False, first=gh.gh_on_path),
-    # The GitHub sync: watch.
-    # The GitHub sync: status, diff, take and retry.
+    Command(("gh", "sync", "watch"), "make a sync run whenever something changed", synccommands.watch_arguments, synccommands.watch_command, loop=True, recovers=False, first=gh.gh_on_path),
+    Command(("gh", "sync", "status"), "list what waits for you", synccommands.status_arguments, synccommands.status_command, names=False, recovers=False),
+    Command(("gh", "sync", "diff"), "show both values and the sync base of a pair", synccommands.diff_arguments, synccommands.diff_command, names=False, recovers=False),
+    Command(("gh", "sync", "take"), "choose a side for an open item", synccommands.take_arguments, synccommands.take_command, names=False, recovers=False),
+    Command(("gh", "sync", "retry"), "try again what failed for a pair", synccommands.retry_arguments, synccommands.retry_command, names=False, recovers=False),
     Command(("gh", "sync", "log"), "print the sync log of a sync config", synccommands.log_arguments, synccommands.log_command, names=False, recovers=False),
     Command(("gh", "sync", "retire"), "end a sync config", synccommands.retire_arguments, synccommands.retire_command, names=False, recovers=False),
     Command(("herdr", "marks", "watch"), "keep the marks of the reviews in herdr current", partial(herdr_marks_arguments, True), herdr_watch_command, names=False, loop=True, recovers=False, first=herdr.herdr_on_path),

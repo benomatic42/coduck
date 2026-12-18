@@ -46,7 +46,7 @@ QUESTION = "Write this? [y/N] "
 NO_GH = "coduck: coduck gh sync run runs gh, GitHub's command line program, which is not on the PATH; install it from https://cli.github.com and log in with gh auth login\n"
 # The keys of the documents that plan -j and run -j print, rule 734.
 PLAN_KEYS = ["format", "config", "sets", "steps", "links", "not_issue_files", "open_items", "creates_left"]
-REPORT_KEYS = ["format", "config", "run", "status", "pushed", "pulled", "created", "posted", "received", "conflicts", "left", "edits", "moved", "renamed", "dropped", "skipped", "not_issue_files", "open_items", "failures", "creates_left", "folder"]
+REPORT_KEYS = ["format", "config", "run", "status", "pushed", "pulled", "created", "posted", "received", "conflicts", "stays_local", "left", "edits", "moved", "renamed", "dropped", "skipped", "not_issue_files", "open_items", "failures", "creates_left", "folder"]
 # What the stand-in takes the queries of GraphQL for, which read alone.
 QUERIES = ("statuses", "project", "items", "items-of")
 # The eight issue statuses of a repository of the stand-in, each with its id.
@@ -435,7 +435,7 @@ def test_a_plan_that_holds_no_write_needs_no_yes(sync, isolated, tmp_path):
     found = json.loads(ran.out)
     assert (ran.status, list(found), found["edits"]) == (0, REPORT_KEYS, [{"local": "2-sort-by-date", "github": twin}])
     assert (text_of(store, "2-sort-by-date"), sync.github.holds(), writes(sync.github), pairs()) == (*before, [], {"2-sort-by-date": twin})
-    assert sorted(syncdb.Db().pairs("coduck:default")[0].base) == ["labels", "state", "text", "title"]
+    assert sorted(syncdb.Db().pairs("coduck:default")[0].base) == ["assignees", "labels", "milestone", "state", "text", "title"]
 
 
 def test_at_a_terminal_a_no_writes_nothing(sync, isolated, tmp_path):
@@ -634,6 +634,7 @@ def test_the_documents_of_plan_and_run_with_j(sync, isolated, tmp_path):
         "posted": [],
         "received": [],
         "conflicts": [],
+        "stays_local": [],
         "left": [],
         "edits": [],
         "moved": [],

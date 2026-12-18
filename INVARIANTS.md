@@ -906,9 +906,10 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
 - The comments that the GitHub sync mirrors are the mirrored thread of an issue, kept by the core in format 3 of
   the comments ref (rules 600 to 612, under "Comments on issues and projects"): the mark of the thread, the id of
   each message, the address of its comment that a message holds, and the edit event are the core's, and the GitHub
-  sync reaches them through `comments.view` and through the actions `receive` and `edit` of `comments.act` alone.
-  The address a message holds is the truth of the pairing: a message without one has not been posted, and no
-  database of the GitHub sync decides which comment a message is.
+  sync reaches them through `comments.view`, with `comments.summary` to know which issues have comments at all, and
+  through the actions `receive` and `edit` of `comments.act` alone, all in the store of CoDuck
+  (`CoduckStore.threads`, `receive`, `posted`, `edited`). The address a message holds is the truth of the pairing:
+  a message without one has not been posted, and no database of the GitHub sync decides which comment a message is.
 - A sync config is plain data: the TOML of its file as `syncconfig.parsed` reads it, which `syncconfig.checked`
   checks with no repository, no database and no GitHub and reads into a `Config` (rules 620 to 625). The command
   validates nothing with a schema, so the first of those checks, `syncconfig.shaped`, is the schema
@@ -1143,8 +1144,9 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   comes twice nowhere, which nothing catches.
 - A sync run reads and writes local issues through a local issue store alone (`syncstores.py`, rules 705 to 712). The
   store of CoDuck works while the state repository it was given is the current one, and changes `main` only through
-  the makers of `issues.py`, those of `issue new`, `set`, `text`, `add` and `remove`, as `gh-sync`
-  (`syncstores.WRITER`) on the agent's side. Each change is made inside the write of `state.write_many`, under the
+  the makers of `issues.py`, those of `issue new`, `set`, `text`, `add` and `remove`, and for the board of a
+  project sync those of `project add` and `project remove`, as `gh-sync` (`syncstores.WRITER`) on the agent's side. Each
+  change is made inside the write of `state.write_many`, under the
   write lock, over the value the issue holds then, and is skipped (`Skipped`) where that is another value than the
   sync read, both in their one form; a text that is another by then goes to its maker over the text the sync read, so
   that CoDuck merges the two by lines and the write is skipped only where they clash. A text that opens with a heading
@@ -1178,10 +1180,14 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
 - A sync config is registered by `syncrun.register` alone (rules 715 to 721), which `coduck gh sync new` runs. Its
   checks are `syncrun.registration`, which writes nothing anywhere, so that whatever registers a sync config runs
   the same checks first: it makes every check that asks GitHub nothing before its first request and sends requests
-  that read alone (the login, the repository, its issue statuses). `register` changes the database only once every
-  check held and a public repository was agreed to, in one transaction, so that a refused
-  registration leaves nothing registered and a registration writes nothing to either side. It creates no product
-  and no repository. It registers a sync config for CoDuck under the state repository that is current then, read
+  that read alone (the login, the GitHub Projects it names, the repository, its issue statuses). The login gh runs as
+  is the first of them, since in a sync config for CoDuck that names no `username` the reviewer's name stands for
+  it: two sync configs of one state repository that both sync assignees are refused where that name stands for
+  another login in each (`syncrun.reviewer_clash`, rule 780), as two that map any other value differently are (rule
+  626), since they share the issues and their pairs. `register` changes the database only once every check held and
+  a public repository was agreed to, in one transaction, so that a refused registration leaves nothing registered
+  and a registration writes nothing to either side. It creates no product, no project, no repository and no GitHub
+  Project. It registers a sync config for CoDuck under the state repository that is current then, read
   after the recovery of its log of actions, which no row of `coduck gh sync` runs as it starts (`recovers=False`),
   and a sync config for files without reading or writing a state repository, its screen names among them (rule
   720), so that a machine with no state repository, or with a `current` that names none, syncs files. The name of
@@ -1220,6 +1226,7 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   states and of the built-in table are bound, and a filter can name any issue status that the repository has, as
   one that its owner made. A step that makes a file holds the path of that file, which `planned` makes of the number
   and the title of the issue on GitHub, since a plan knows the pattern alone and shows the step a sync run takes.
+  So does a step that moves a file of the archive of which the pairs cache holds no path, to the path of a new file.
   After a yes at a terminal a sync run makes one round and writes no more than the plan held: a local issue of the
   plan that changed since is skipped (`Run.held_to`), and so is a pair whose twin reads otherwise just before a
   step of the pair, a local write among them. With the agreement given beforehand it goes round until a round wrote
@@ -1250,11 +1257,15 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   list holds none, and a write is ended, as done where its side holds the value and as one that never happened
   otherwise, so that the plan merges its pair again. Finishing a create writes the twin field and commits the pair
   and nothing else (`Run.adopt`): what the twin differs in, as the state that a create cannot give, has the sync
-  base the twin was made with and is a write of the plan, which waits for the agreement as every write does. The
+  base the twin was made with and is a write of the plan, which waits for the agreement as every write does. For a
+  project sync, finishing also puts the new twin into the GitHub Project where that holds no item of it
+  (`Run.joined`) and takes an open step of the project that was not made (`Run.finish_memberships`), as the rows of
+  an item, a board and a move in the table of the design say, before the plan and with no agreement of its own. The
   twin is taken as GitHub holds it now, one that moved at its new place; where it cannot be read, or its local
   issue cannot, the step stays open with the twin, and only a twin that was deleted ends it. `World.held` holds
-  the issues of the open creates of the sync config itself beside what the open steps of other sync configs name,
-  so that no issue ever gets a second counterpart. A create in doubt names no twin, so a look would take the issue
+  the issues of the open creates and the open posts of the sync config itself (`syncrun.HOLDING`) beside what the
+  open steps of other sync configs name, so that no issue ever gets a second counterpart and no comment that a
+  post made is brought in as a message of its own. A create in doubt names no twin, so a look would take the issue
   that GitHub may have made for one without a local issue: where the lookup cannot be made, the sync run ends
   before it plans anything, with 1 (`Run.unfinished`, rule 824), and a sync run whose own create stays without an
   answer creates no further twin and makes no further round: `Run.doubt` says each of the two, and no open step
@@ -1282,9 +1293,10 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   (`Run.read_again`, rule 746), and merges the pair again where it changed. A twin that moved, was deleted or
   cannot be read is taken out of what the database holds of GitHub (`syncrun.forget`), since a look takes the
   issues of a repository from there, and an issue that is no longer of the repository would get a local issue. So
-  is a twin that GitHub answers at another place when it is written, a `Refusal` of 301: nothing was written, the
-  step has failed, and no failure is kept to wait for a change, so that the next look reads the twin by its number
-  and follows it. An issue status is the one write that reaches a twin which moved, since it goes by the node id of
+  is a twin that GitHub answers at another place when it is written, or when a message is posted to it
+  (`Run.post`), a `Refusal` of 301: nothing was written, the step has failed, and no failure is kept to wait for a
+  change or a try again, so that the next look reads the twin by its number and follows it, and the message is
+  posted where the twin is. An issue status is the one write that reaches a twin which moved, since it goes by the node id of
   the issue, which GitHub takes wherever the issue is (`Run.send`): where its read back by the number answers the
   twin at another place, the twin is forgotten as well, and the value it holds there is compared as every answer
   is, so that the step is done where GitHub holds what was sent; the database is then not given the twin again at
@@ -1295,6 +1307,258 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   but for an issue status, which a document names (rule 820). The
   rows of `runs`, the time `configs.agreed` and the issues taken out of `github_issues` are written by the sync run
   through `Db.transaction`, for which `syncdb.Db` has no method of its own.
+- What a sync run cannot settle by itself it leaves as an open item (rules 755 to 762), which is always something the
+  user can settle: a `conflict`, a merged text that `waits`, a `failure` that stays, a twin that is `gone`, a paired
+  file that is a `not-issue-file`, and a twin that is `named-twice`. A sync run finishes every pair before it asks
+  anything, keeps the open items it leaves in the table `open_items`, replaced whole when it ends, and ends with 3
+  while one remains; `coduck gh sync status` reads that table alone and ends the same way. A file that is no issue
+  file and has no twin is named in the plan and the report and is no open item. The folder of open items,
+  `open/NAME/`, is written whole at the end of every sync run that carried a plan out (`syncdb.write_open_folder`):
+  built beside its place and renamed into it, so that a stop leaves the old folder or none and never a part of the new
+  one. No command names a folder that is not there: the report of a sync run names the one it wrote, in a line of its
+  own whether an open item is left or not (`syncplan.report_lines`), and `status` names it only where it stands, with
+  null for it in its JSON otherwise. Its file `STATUS` is made from the open items and from the entries of the sync
+  log that the sync run wrote (`syncplan.status_lines`), and the four texts of a pair (`syncplan.text_sides`) are the
+  local text as the sync run read it, the text on GitHub as the database holds it, the text of the sync base and the
+  merge by lines of the two over that base, which is what `coduck gh sync diff` shows too; for a merge that was
+  written they are the texts from before its first write. The mark `M` and those texts are for a merge by lines alone,
+  which a write names by its `merged_text`: the text of a file that the user gave is none, and shows as its writes.
+  `coduck gh sync take` and `coduck gh sync retry` record and never write either side (`syncrun.take`,
+  `syncrun.retry`): each is a row of the table `waiting`, made with no request and no lock, so that it works while a
+  sync run goes, and `status` and `diff` send no request and take no lock either. `take` and `retry` each write the
+  database in one transaction, and are refused in words, with nothing recorded, where the database stayed busy for
+  longer than it waits, as `new` and `retire` are (`synccommands.writing`, rule 726). A take and a retry of one sync
+  attribute are two rows, and a sync run that carried one out takes out that one alone (`Db.drop_waiting` with its
+  kind): the write that failed may be the write of the choice. A look reads a choice into its World, where the merge
+  reads it only where it would leave the open item. The sync run takes it out of `waiting` in the transaction that
+  moves the sync base of its sync attribute, or at its end where it has nothing left to settle
+  (`syncrun.choices_dropped`), each time with an entry `take` of the sync log, which holds the side in a mapping, as
+  the value after where it was written and as the value before where it was dropped. A choice waits while a sync
+  config of its local issue store has an open item for its local issue and its sync attribute, a conflict, a merged
+  text that waits or the failure of its write, while the plan of the sync run holds a write of that sync attribute
+  which is not done, as for an issue that was skipped, and while the sync run keeps the write of that sync attribute
+  back (`Run.keeps_back`), as a milestone that the repository of the twin lacks, which is in no step and leaves no
+  open item (rule 782). It is never left to wait once nothing of that is left, as where
+  the two sides came to hold the same or the pair left the sync sets, since it would settle a later conflict that the
+  user never saw. A try again takes its failure out of those that stay, with an entry `retry`, once a sync run may
+  write. The failure of a step of the project of a project sync is tried again under the sync attribute `projects`,
+  whichever two projects the database keeps it under (`syncrun.failed_as`), and by a sync run of its own sync
+  config alone: a look of another sync config reads that try only where no sync config of the store keeps such a
+  failure for the issue any more, so that it does not wait for good. The ISSUE of `diff`, `take` and `retry` is read
+  in one place, `syncrun.located`: a path that a sync config for files selects, and else an issue of the current
+  state repository. A pattern names its files under the path it
+  was written with, symbolic links and all, and a folder that was reached through a symbolic link has two names, so
+  a path from the folder the command runs in is read under both (`syncrun.spelled`): first under the folder as the
+  user reached it (`syncrun.here`), then under the folder as the system names it, and the one that a pattern selects
+  is the key of the local issue. With `-j`, `diff` gives an issue status by its name, as its text does: the id that
+  GitHub knows it by says nothing to a reader.
+- A project sync keeps one more sync attribute equal, `projects`, for its one project alone (rules 765 to 777): whether
+  an issue is in the project. A local issue is in where it stands on the board of the project in CoDuck, the list
+  `issues` of the project's file, `Catalog.projects_of` and never `boards_of`, which counts an issue through the issues
+  it is a part of; a file is in where the pattern matches it and it does not lie in the archive (`syncplan.inside`); and
+  a twin is in where it is an item of the GitHub Project that is not archived (`syncplan.member`). The value is merged
+  as every sync attribute is, each side against its own half of the sync base (`syncplan.membership`), and the steps
+  that follow, `put-in`, `take-out` and `move`, stand in a plan after the writes of every pair. A pair whose sync base
+  says nothing of `projects`, with one issue in and the other out, is put in on the side that is out; a pair of the
+  pairs cache whose two issues both left the project is in no sync set, and its sync base then takes both as out, with
+  no step, so that an issue put back later is put back on the other side and not taken out again. Every other sync
+  attribute of a pair has one sync base, which the sync configs of its local issue store share; whether its issues are
+  in a project is a value of the two projects that one project sync pairs, so the pairs cache keeps that sync base under
+  those two (`syncplan.projects_key`), and the database keeps a failure of a step of the project under the same name
+  (`syncrun.failure_name`), with whether each of the two issues was in the project as its two forms. The database holds
+  one failure of a name for a local issue: under the one name `projects`, the failure of a second project sync of the
+  same local issue store would take the place of the first, and a failure that one of them mended would take the other's
+  away. A look reads its own as a failure of `projects` and leaves every other as it is. A product sync merges no
+  `projects`, and neither does a project sync that leaves it out of what it syncs, which still puts the new counterpart
+  of a create into the project. No other project of either issue is read for this or changed. A twin is taken out by
+  archiving its item and put back by restoring that item, and added only where the GitHub Project holds no item of it
+  (`Run.set_member`): no request deletes an item, and the stand-in for GitHub knows none that does, while it holds every
+  type of item that GitHub's schema has, a redacted one among them. The items of the twin are read before such a write
+  and after it, and a write after which GitHub holds another than was sent has failed. A file moves only into the
+  archive and from the archive to a path that the pattern selects (`FilesStore.put`), to a path that is free, while it
+  is as the store read it, and by a link and an unlink, or where the system links none by a copy and an unlink, so that
+  a move that stopped between the two is finished by the same move made again: a file at the new path that is a second
+  name of the file, or that holds exactly its bytes, is the move begun. The pairs cache keeps the path a file in the
+  archive had (`Cached.archived_from`, `syncplan.archived_from`), also for a file that the user moved there. A new twin
+  of a project sync is put into the GitHub Project by a request of its own once its twin field is written and before its
+  pair is committed (`Run.joined`), so that the next sync run finishes a create that stopped between the two, and a
+  refusal of that request commits the pair and is a failed step of its own. That request is sent only where the GitHub
+  Project holds no item of the twin: an item that is there is left as it is, so a sync run that finishes a create never
+  restores an item that was archived since, and the pair is committed as in on both sides, which the plan then reads as
+  a twin taken out. An open step of the project is finished before the plan of the next sync run
+  (`Run.finish_memberships`): the side it writes is read, the step is taken where that side is not yet as its first
+  entry says, and the pair is committed with both sides as the step left them, so that whatever changed since reads as a
+  change and is carried by the plan. The twin field is the truth there as everywhere: a step whose local issue is gone,
+  or names another twin than the step by now, is not taken and has failed, so that the pairs cache gets no pair that no
+  field names. Each entry that finishes such a step holds the sync run that wrote it, as for every open step (`run=`
+  of `Db.note`), also the one that says a request got no answer, after which the step stays open and a round of that
+  sync run takes it up under the same step where it writes the same (`Run.unanswered`). So the report of that sync run
+  holds a step it finished among what was written, one it left open as a failure, and one it ended as failed not at
+  all (`syncplan.report_json`); without the entry of its own, a step that it took up again would stand under the sync
+  run that began it, and a sync run that left a step open would end with 0.
+  After a yes at a terminal, whether a local issue is in the project is a part of what the plan read of it
+  (`Run.held_to`), so an issue put onto the board or taken off it since is skipped. A look reads the whole list of the
+  items of each GitHub Project that the sync config names, the one a project sync is rooted in and those of its GitHub
+  filter (`syncrun.read_items`), since GitHub gives no list of what changed, and gives every issue with the GitHub
+  Projects it is an item of now, never with those the database kept; pull requests and drafts among the items are
+  dropped there, and nothing names them. An issue that was transferred is an item still, under the address it has now,
+  which no twin field names: where a field names an address that is no item, and the node id the database keeps for that
+  address is the node id of an item, the look gives that item under the address of the field too, as a twin that a read
+  by its number found moved, with no request, so that the plan follows it and creates no local issue for it (rule 662),
+  also where its local issue is in no sync set and no read by number asks for its twin. The address a twin left is taken
+  out of the database once its field followed (`Run.follow`), and not by the look, which could not know the twin again
+  at a later look without it. That an issue keeps its node id and its item when it is transferred is the stand-in's, and
+  no more than that was run. A project sync for CoDuck names no product for a new local issue, so `at_home` gives it the
+  product of its project (`syncrun.with_product`). The sync of a project was built against GitHub's published schema and
+  the stand-in alone: nothing of it has been run against GitHub.
+- The GitHub sync sends GitHub no assignee and no milestone that it cannot take (rules 780 to 782): GitHub refuses a
+  whole create that names a login it cannot assign, and a whole update that names a milestone the repository lacks.
+  What GitHub can take is asked and never assumed (`syncrun.Checks`): whether a login can be assigned to the issues
+  of a repository, and the milestones of a repository with the number of each, each asked once for a sync run, which
+  starts with nothing asked (`Sides.anew`), so that the next sync run asks anew, also where one command makes
+  several. Only what the sync would send stays local, and what GitHub holds is read as ever. For an assignee the
+  answer goes into the attribute value mappings of that repository (`Checks.fitted`, which `Sides.maps` calls): a
+  local assignee whose login cannot be assigned there has no counterpart (`syncrun.without`), while the login an
+  issue on GitHub holds still means that name. So the plan, a function of its World, holds no write of such a login,
+  a create leaves it out (`syncrun.carried`), and the merge leaves it where it is and names it as its sync base
+  takes it in (`Merged.unmapped`); since the sync base then holds it beside what the two sides share,
+  `syncrun.taking_part` takes it out of the sync base a sync run merges with once GitHub can assign it, so that the
+  merge reads it as gained since and the sync run writes it. A milestone is one value, and its sync base holds
+  nothing but what the two sides last shared: a milestone whose title the repository lacks keeps its counterpart,
+  and only its write to a twin is kept back (`Checks.keeps_back`). A create leaves it out (`Checks.creating`), the
+  commit of a new pair makes no write of it, and for a pair whose merge would write it `taking_part` gives the merge
+  a sync base that holds what the two sides hold now, so that the plan holds no write, while the pairs cache keeps
+  the sync base as it was, also for a file under a new path (`Run.edit`). So a milestone that both sides held and
+  GitHub renamed or deleted arrives as any change made there, and one that stays local while GitHub changes the
+  milestone of the twin is a conflict, never a write over that change. A pair with no sync base of its milestone, as
+  one found through its twin field, keeps a milestone that the repository lacks back as well, where its twin holds
+  another or none: it is no conflict while GitHub cannot take the local one, and the conflict of rule 653 once the
+  repository has it. The World of a plan holds no pair for one that the plan finds, so `syncplan.plan` keeps no
+  milestone of such a pair back. `syncrun.planned`, from which `plan`, `new` and a sync run take the plan, therefore
+  puts the steps and the open items of the merge of such a pair by `taking_part` in the place of those the plan
+  holds for it (`syncrun.as_a_sync_run_merges`): a plan holds the writes a sync run makes and the open items it
+  leaves, and the sync run merges such a pair no second time. What stays local `Run.stay_local` writes as the entry
+  `stays-local` of the sync log: once, and again only after the value changed, which for a milestone it reads from
+  the last entry of the sync log about the milestone of the local issue. The report of a sync run names each such
+  entry that the sync run wrote, in `stays_local` and in a line `stays local` (`syncplan.report_json`, rule 638),
+  whatever its sync attribute, since a report is made from the sync log. It is no open item and no failure, and
+  changes no exit status. The values asked about are the assignees and the milestones of the local issues that a
+  sync run may write, those that have a twin or are in the local sync set (`syncrun.may_send`), for every repository
+  a look meets, so that a twin elsewhere is asked about in its own repository; a command that makes the mappings
+  before its first look, as one that finishes a create, reads the local issues for it. A milestone goes to GitHub by
+  its number (`Checks.number`), which refuses a title the repository lacks and never sends it, and the sync creates
+  no milestone: no request of `syncgithub.py` does. Assignees go as additions and removals (rule 695), and an answer
+  that leaves a login out is a step that failed (rule 745). In a sync config for CoDuck the reviewer's name stands
+  for a login (`syncrun.stands_for`), `username` or else the login gh runs as, in the mapping and so in the filter
+  of both sides; for files no name does.
+- `coduck gh sync watch` is a loop of sync runs of one sync config for issues in CoDuck (`syncrun.watch`, rules 785
+  to 790), refused for files. It reads the state repository that its command chose as it started, so a switch
+  changes nothing of what it works on. It starts a sync run only for what changed: as it starts; for a line that
+  `coduck watch` gives, read in its own process through `watch.tips`, `watch.changes` and `watch.lines` by the
+  signal of a change and the fallback of `coduck watch`, where the line is of the project of a project sync, or of
+  a local issue that the last plan of the watch had in the sync set of its sync config or among the pairs it merges
+  (`Run.synced`), or that is in the sync set as it is now (`syncrun.heard`); at a poll, `POLL_SECONDS` or else the
+  `poll_interval` of the sync config after the last sync run ended, read from the module at each turn; and for a
+  choice in `waiting` for one of those local issues that was not there when its last sync run started, read with no
+  lock. That an issue has a twin, or a pair in the pairs cache, starts nothing: the pairs cache and the choices of
+  a state repository hold those of every sync config of it. Its filter leaves out the changes made under
+  `syncstores.WRITER`, so what a sync run writes starts none; what the sync writes under another name, as a comment
+  under the login of its author, starts one more. A sync run of the watch (`syncrun.turn`) is a `Run` with
+  `Asked("watch")` inside `syncdb.lock(True)`, so it waits where `run` is refused, and it takes its sync config
+  again once it holds the lock (`at_home`), since `coduck gh sync retire` takes no lock: a sync config retired
+  during the wait gets no sync run, and an agreement that came meanwhile holds. Its database is `Told`, which
+  prints each entry of the sync log once the transaction that wrote it is committed, so a line never tells of a
+  step that was undone. A watch never makes the first creates of a sync config: while `agreed` is not set, such a
+  sync run carries out its plan without the creates (`Run.allowed`) and ends with 3 where it held one back, as a
+  sync run that leaves creates for a later one, and only a sync run that the user agreed to sets `agreed`. The
+  watch ends with 130 on an interrupt, and by a refusal, exit 1, once a sync run of it is refused for another
+  reason than `Away`, a gh that got no answer from GitHub, which it waits out: until the next poll it starts no
+  sync run, whatever changed meanwhile, since the sync run of the poll reads all of it. `Away` is the refusal of
+  a sync run for a request that failed in a way that goes away (`Passing`), wherever a sync run is refused for a
+  request: in `reached`, in `planned`, and in `Run.finish_creates`, where a create in doubt cannot be looked up;
+  where GitHub refused the request (`Refusal`), the refusal is `Unreachable` alone and ends the watch. It ends by a
+  refusal as well once its output is closed, which it learns between two sync runs as `coduck watch` does
+  (`watch.closed`) and during one from the write that fails (`syncrun.Output`): such a write is turned to the null
+  device, which reads as open ever after, so the watch must keep that it failed, and ends once the sync run is over.
+  No module of the GitHub sync may look a program up (rule 580), so the watch learns that gh is gone from its row:
+  before each sync run it runs again what the row checks first (`Command.first`), which `synccommands.watch_command`
+  hands it.
+- The sync of comments (rules 792 to 800) is for CoDuck alone, where the sync config syncs `comments`, and works on
+  the mirrored thread of each pair that a sync run merges. Its plan is a function of the World as every plan is:
+  `syncplan.comment_sets` reads the three sets of a thread from the addresses its messages hold and the comments of
+  the twin, so a message that holds an address counts as posted whatever issue its comment is on, and a comment is
+  brought in only while no message holds its address. A message and a comment are paired by the number of the
+  comment (`syncplan.comment_number`, the digits at the end of the address), never by the whole address, which
+  changes when GitHub transfers the issue; compare a message with a comment through that function alone. A message
+  takes the text of its comment (`syncplan.edited_comments`) where the two differ and the comment was made or
+  edited at or after the update time of the twin at which its comments were last read (`World.comments_since`),
+  or those comments were never read: so an edit on GitHub and a text that GitHub keeps otherwise than it was sent
+  are both followed, once. A step of the comments holds ids and addresses and never a text, so the sync log holds
+  none: the sync run takes the text of a message from the thread and that of a comment from the comments its look
+  read.
+- The sync posts a message once. The first entry of a `post` is committed before the request, and the request is
+  sent once, with the text as it is. Its answer is compared with that text, as every answer is (rule 745), but a
+  post whose answer holds another text is `done` and not `failed`, since a step that failed after GitHub made the
+  comment would post it again: its address is written into the message, its last entry says that GitHub keeps
+  another text, and the message takes that text as an edit at the next read of the comments. A post that got no
+  answer stays open. While a post is open, the local issue and the twin of its step are in `World.held`, whichever
+  sync config began it, and `syncplan.comment_steps` makes no step on the thread of a pair that `World.held`
+  names, nor does a look read the comments of its twin (`syncrun.conversing`): the post may have made a comment
+  that no message holds the address of yet, and a `receive` of it would leave a second message and, after the
+  lookup found no comment free, a second post. That holds in a later round, in a later sync run and for another
+  sync config alike. The next sync run of its sync config finishes an open post before its plan
+  (`Run.finish_comments`, on the row of `syncplan.recovery`), each entry it writes holding that sync run, so that
+  its report holds the post in `posted` as it holds a write that it finished in `pushed`: from the address its
+  entry holds, or, once its first entry is `DOUBT_SECONDS` old, since nobody measured whether GitHub lists a new
+  comment at once, from the comments that its own login wrote on the twin since the step began, by the text of the
+  message, never a comment that a message of the thread holds. A `receive` that was left open is `done` where a
+  message holds the address of its comment, and an `edit-message` once both sides are read and the message has the
+  text of its comment (`Run.close_edits`); each is `failed` otherwise and made again by the plan. A post that
+  GitHub refused is a failure of `comments` of its issue, kept with the id of its message: while that message is
+  the first of the thread without an address, the failure stays and nothing of the thread is posted, and comments
+  still arrive; the look judges it on the thread of its issue whether a sync run merges the pair or not, as it
+  judges every failure that stays. `coduck gh sync retry` takes it out of the failures that stay as it takes any
+  (`Look.retried`), and the plan then posts the message and those behind it.
+- What the database adds to the comments is only when to read: under the source `syncrun.comments_of` of a twin,
+  `reads` keeps for a sync config the update time of the twin at which its comments were read and every step they
+  gave was done, and a look reads the comments of a twin whose update time is another (rule 698); so a sync run
+  that stopped before those steps reads them again, and a database that was lost costs one read of each twin. A
+  comment that arrives is written under the login of its author, as `common.Writer(login, common.AGENT)`, which is
+  why `coduck watch` names it though the sync wrote it; an address and an edit are written as `syncstores.WRITER`.
+- `coduck gh sync setup` is the guided way to a sync config, for a person at a terminal (rules 805 to 809): it is
+  refused where its standard input is none, in words that name `new`. It reads both sides to show what is there and
+  writes nothing, anywhere, before the yes to its last question: no file, no project, no sync config, and no request
+  that writes to GitHub. Before that question it runs `syncrun.registration`, the checks of `new` and no others, on
+  the text it built, so that a sync config that `new` refuses makes no project and no file, and prints the end of
+  the plan of a first sync run (`syncrun.first_plan`, `syncplan.summary_lines`), which writes nothing as `plan_of`
+  writes nothing; a public repository gets a question of its own before the last one. A local project that the user
+  asked for is not there when those checks run, so `registration` is given its name (`making`), and the check that
+  the project of a project sync is there takes that one as there (`syncrun.state_repository`); no look can read
+  the board of a project that is not there, so setup says that its board starts empty in the place of the plan.
+  Only after the yes it
+  makes that project, by the maker of `coduck project new` under the command user's name, with the name it gave it
+  in the sync config, then writes the file, which it never writes over, runs `syncrun.registration` again on the
+  bytes of the file, and registers them through `syncrun.kept`, the one write of a registration, which
+  `syncrun.register` makes too, so that what it registers is what `new` would. A refusal after the yes says what was
+  left: the file, which `coduck gh sync new NAME FILE` registers, also where the database was busy (`writing` with
+  the words of setup), since the words of `new`, nothing was written, would be untrue there. The row that setup
+  writes for an issue status that the owner of a repository made (`Setup.status_row`) changes how no other value is
+  carried where a row can say so: the state the user chose keeps its row of the built-in table, with the issue
+  status after its own, and `paused` alone, which stands behind `todo`, gets a row of its own. A state word of the
+  files without a row is no state the sync config knows, so its question has no default, and after every row setup
+  says what the row changed, from the attribute value mapping itself (`Setup.carried`). The state of the GitHub
+  filter is asked for as issue statuses and checked against those of the repository, since a local state named there
+  passes no issue. The sync config is the data that the answers hold, and its text a function of that data alone
+  (`synccommands.toml_of`): the format, the local side, the side of GitHub, each with its filter, then `[sync]`, the
+  rows and the filter of both sides, every key in the order of the schema; so both ways in, from GitHub and from
+  this machine, give the same bytes for the same answers. A filter, what is synced, a setting and a row enter the
+  data only where `syncconfig.checked` takes the sync config with them, and a question whose answer the earlier ones
+  settled is not asked. What it sends GitHub are requests that read, those of a registration and of a look, through
+  `syncgithub.GitHub`; it makes no product, no repository and no GitHub Project. Its row is a loop, since it waits
+  on a person and what it reads when it registers must be read then, and it runs no recovery of the log of actions
+  as it starts: it reads the state repository as a registration does, when it asks for the local side, to see
+  whether CoDuck holds a product there, and takes one that it cannot read as one that holds none, so that a machine
+  without a state repository sets up a sync of files.
 - What a plan, a report and the sync log tell their reader (rules 820 to 829). The sync knows an issue status by
   its id, and the sync log, the sync base and every plan keep that id. A document that a command prints with `-j`
   names it as the lines do, by the name that the list of the repository of the twin gives the id

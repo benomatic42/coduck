@@ -150,14 +150,17 @@ TREE = tuple(
             "coduck gh pr link -R OWNER/NAME -b BASE -H OWNER:BRANCH -t TITLE [-l LABEL] FILE",
             "coduck gh pr watch -R OWNER/NAME -H OWNER:BRANCH [-s STATE] [-t SECONDS]",
             # The usage lines of the commands of coduck gh sync, in the order of its help.
-            # The GitHub sync: setup.
+            "coduck gh sync setup",
             "coduck gh sync new [-r OLD] [-y] NAME FILE",
             "coduck gh sync list [-j] [ISSUE]",
             "coduck gh sync show [-j] NAME",
             "coduck gh sync plan [-j] NAME",
             "coduck gh sync run [-j] [-y] NAME",
-            # The GitHub sync: watch.
-            # The GitHub sync: status, diff, take and retry.
+            "coduck gh sync watch [-j] NAME",
+            "coduck gh sync status [-j] NAME",
+            "coduck gh sync diff [-j] ISSUE [ATTRIBUTE]",
+            "coduck gh sync take ISSUE ATTRIBUTE SIDE",
+            "coduck gh sync retry ISSUE [ATTRIBUTE]",
             "coduck gh sync log [-j] [-s TIME] NAME",
             "coduck gh sync retire NAME",
             "coduck herdr marks watch [-p PORT]",
@@ -275,12 +278,11 @@ READS = (
     ("changes",),
     ("docs",),
     # The commands of coduck gh sync that print a thing or a list, in the order of its help.
-    # The GitHub sync: setup.
     ("gh", "sync", "list"),
     ("gh", "sync", "show"),
     ("gh", "sync", "plan"),
-    # The GitHub sync: watch.
-    # The GitHub sync: status, diff, take and retry.
+    ("gh", "sync", "status"),
+    ("gh", "sync", "diff"),
     ("gh", "sync", "log"),
 )
 

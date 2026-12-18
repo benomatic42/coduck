@@ -108,7 +108,8 @@ reply and Resolve.](pictures/comments-on-passages.png)
   reply. A mirrored thread has no Resolve:
   it does not resolve. A thread on a passage cannot be mirrored, and a resolved one only once it is open again.
   When the issue loses its twin, the thread keeps its mark and its messages and takes no new message until the
-  issue has a twin again.
+  issue has a twin again. [The GitHub sync](sync.md#comments) says what a sync run posts and brings in, and what
+  becomes of a post that fails.
 
 What you type and do not send is kept for the browser tab, through a reload and a move to another issue of the inbox
 and back. A thread on lines follows them as the text changes, as a review's thread follows its branch: a text that

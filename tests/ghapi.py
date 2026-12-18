@@ -87,7 +87,7 @@ OPERATIONS_NOTED = frozenset(noted_as for noted_as, _ in OPERATIONS.values())
 OPERATION = re.compile(r"\s*(query|mutation)\s+(\w+)")
 # What no request of the GitHub sync may ask of GraphQL, rules 686 and 687.
 FORBIDDEN = ("deleteProjectV2Item", "transferIssue", "deleteIssue", "deleteIssueComment")
-ITEM_KINDS = ("ISSUE", "PULL_REQUEST", "DRAFT_ISSUE")
+ITEM_KINDS = ("ISSUE", "PULL_REQUEST", "DRAFT_ISSUE", "REDACTED")
 
 
 # The hub: where it is kept, and what a new one holds.
@@ -354,9 +354,10 @@ def make_project(hub: dict, spec: str, title: str, can_update: bool) -> str:
     return hub["projects"][spec]["id"]
 
 
-def make_item(hub: dict, spec: str, content: str | None, archived: bool) -> str:
-    """An item of the GitHub Project: of the issue or pull request at the address, or a draft for None."""
-    kind = "DRAFT_ISSUE" if content is None else "PULL_REQUEST" if hub["issues"][content]["pull_request"] else "ISSUE"
+def make_item(hub: dict, spec: str, content: str | None, archived: bool, redacted: bool = False) -> str:
+    """An item of the GitHub Project: of the issue or pull request at the address, or a draft for None; or a
+    redacted item, which is what GitHub gives of an item whose content the login may not read."""
+    kind = "REDACTED" if redacted else "DRAFT_ISSUE" if content is None else "PULL_REQUEST" if hub["issues"][content]["pull_request"] else "ISSUE"
     item = {"id": f"PVTI_{numbered(hub)}", "content": content, "kind": kind, "archived": archived}
     hub["projects"][spec]["items"].append(item)
     return item["id"]
@@ -557,7 +558,7 @@ def graphql(hub: dict, op: str, name: str, query: str, given: Mapping[str, objec
     """The answer of GraphQL to one of the operations, in the form of GitHub's schema."""
     scopes = [scope.strip() for scope in (hub["scopes"] or "").split(",")]
     needed = {"project"} | ({"read:project"} if op in ("project", "items", "items-of") else set())
-    if op in ("project", "items", "items-of", "add-item", "archive-item", "unarchive-item") and not needed & set(scopes):
+    if hub["scopes"] is not None and op in ("project", "items", "items-of", "add-item", "archive-item", "unarchive-item") and not needed & set(scopes):
         return graphql_error("INSUFFICIENT_SCOPES", f"Your token has not been granted the required scopes to execute this query. The 'projectV2' field requires one of the following scopes: ['read:project'], but your token has only been granted the: {scopes} scopes.", None)
     if op == "statuses":
         if NUMBER in query:
@@ -603,6 +604,8 @@ def graphql(hub: dict, op: str, name: str, query: str, given: Mapping[str, objec
         for item in shown[start : start + PAGE]:
             issue = hub["issues"][item["content"]] if item["kind"] == "ISSUE" else None
             content = {} if issue is None else {"id": issue["node_id"], "number": issue["number"], "updatedAt": issue["updated_at"], "repository": {"nameWithOwner": issue["repo"]}}
+            # A redacted item has no content, while that of a pull request or a draft is no issue and holds no field asked for.
+            content = None if item["kind"] == "REDACTED" else content
             nodes.append({"id": item["id"], "isArchived": item["archived"], "type": item["kind"], "content": content})
         more = start + PAGE < len(shown)
         return 200, {"data": {"node": {"items": {"pageInfo": {"hasNextPage": more, "endCursor": str(start + PAGE) if more else None}, "nodes": nodes}}}}, {}

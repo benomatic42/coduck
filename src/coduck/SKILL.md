@@ -592,7 +592,8 @@ program, where that is installed, and the rest of CoDuck works without it.
 
 - When the user asks you to set a sync up, write the sync config, a TOML file, as that page shows, and register it
   with `coduck gh sync new NAME FILE`. The command checks the file against both sides, says why where it refuses,
-  and writes nothing to either side.
+  and writes nothing to either side. Never run `coduck gh sync setup`: it asks its questions of a person at a
+  terminal and is refused without one.
 - `coduck gh sync list` prints the sync configs of the machine, and `coduck gh sync show NAME` one as it was
   registered. A sync config never changes: to change one, write a new file and register it with `-r OLD`. That is
   refused while OLD has a step that a sync run began and did not complete: the refusal names it, and a sync run of
@@ -608,8 +609,35 @@ program, where that is installed, and the rest of CoDuck works without it.
   exit 1 means that it was refused, or, after a report that says so, that it could not finish a step an earlier
   sync run left open: run it again. `-j` gives the plan or the report as JSON, and `coduck gh sync log NAME` prints
   every step the sync runs took.
+- Exit 3 from `coduck gh sync status NAME` means that open items wait for the user: a conflict, a merged text that
+  waits, a failure that stays, a twin that is gone, a paired file that is no issue file any more, or a twin that is
+  named twice. `status` lists them, and `coduck gh sync diff ISSUE [ATTRIBUTE]` prints both values and the sync base
+  of a pair; both only read. Read them, and tell the user what waits and how each is settled.
+  `coduck gh sync take ISSUE ATTRIBUTE SIDE` chooses the value that the next sync run writes to both sides, and
+  `coduck gh sync retry ISSUE` makes it try a failure again: settle an open item only where the user told you which
+  side to take, or to try again.
+- `coduck gh sync watch NAME` runs until it is stopped and makes a sync run whenever something changed, writing to
+  GitHub and to the local issues without asking. Start it only where the user told you to. It never makes the
+  first creates of a sync config: those need one `coduck gh sync run NAME` that the user agreed to. Where you
+  follow a watch, read `coduck gh sync watch -j NAME`, one entry of the sync log on a line: an entry whose `step`
+  is `conflict`, `waits` or `gone` is an open item for the user to settle. An entry whose `result` is `failed` is
+  one only where the failure stays: a step that was cut off and is taken up again says `failed` as well. And a twin
+  that two issues name, or a paired issue that cannot be read, is an open item that no entry holds. So read
+  `coduck gh sync status NAME`, which lists the open items and ends with 3 while one waits, or
+  `coduck gh sync list`, which counts those of each sync config, to tell whether one waits.
 - An issue names its twin on GitHub in the field `twin` of its header, and the GitHub sync pairs issues by that
   field alone, so leave it as it is unless the user asks.
+- The sync carries the `assignees` and the `milestone` of an issue. The user's own name in CoDuck stands for their
+  login on GitHub; any other assignee is the login of the same text. An assignee that GitHub cannot assign, and a
+  milestone that the repository lacks, stays local: the sync creates no milestone, and the sync run that first
+  finds such a value names it once, in a line `stays local` of its report, with `-j` in `stays_local`, and in an
+  entry `stays-local` that `coduck gh sync log NAME` prints.
+- A sync config can be rooted in a project: a project sync pairs the issues on the board of one project with the
+  issues in one GitHub Project, and keeps the two equal. Change such a board only as you would without the sync,
+  with `coduck project add PROJECT issues ISSUE` and `coduck project remove PROJECT issues ISSUE`, and know that
+  the change is carried: the next sync run takes the twin of an issue you took off the board out of the GitHub
+  Project, by archiving its item there, and puts the twin of one you put onto the board in. The other way round, a
+  sync run takes an issue off the board, or puts one onto it, when a colleague did so on GitHub; do not undo that.
 
 ## A discussion of one thread, with herdr
 
@@ -673,8 +701,10 @@ one thread. These rules stand for as long as the discussion runs:
   unless the user asks you to.
 - Drop or try again an action held back that you did not make, unless the user asks you to.
 - Give `coduck gh sync new` its `-y`, which agrees to a public repository, where anyone can read what is synced,
-  give `coduck gh sync run` its `-y`, which writes to GitHub and to the local issues without asking, or run
-  `coduck gh sync retire`, which ends a sync config, unless the user asks you to.
+  give `coduck gh sync run` its `-y` or start `coduck gh sync watch`, which write to GitHub and to the local issues
+  without asking, or run `coduck gh sync retire`, which ends a sync config, unless the user asks you to.
+- Run `coduck gh sync take`, which chooses the value that the next sync run writes to both sides, or
+  `coduck gh sync retry`, unless the user told you which side to take, or to try again.
 - Run `coduck server key`, or start, read or stop a run of a code block. The key it prints lets whoever holds it run
   code as the user, and it is the reviewer's, for the page alone. A run happens only when the reviewer presses Run
   in the page.

@@ -58,7 +58,7 @@ CHECKOUT_HELP = "Check out a pull request in git\n\nUSAGE\n  gh pr checkout [<nu
 WATCHING = "import sys\nfrom coduck import cli, gh\ngh.LOOK_SECONDS = 1\nsys.exit(cli.main(sys.argv[1:]))\n"
 # The child Python of a test of the GitHub sync: the command as cli.main runs it, with no pause after a write to
 # GitHub and no wait before a create in doubt is looked up.
-SYNCING = "import sys\nfrom coduck import cli, syncrun\nsyncrun.WRITE_PAUSE = 0\nsyncrun.DOUBT_SECONDS = 0\nsys.exit(cli.main(sys.argv[1:]))\n"
+SYNCING = "import sys\nfrom coduck import cli, syncrun\nsyncrun.WRITE_PAUSE = 0\nsyncrun.DOUBT_SECONDS = 0\n{settings}sys.exit(cli.main(sys.argv[1:]))\n"
 # The login the stand-in for GitHub runs as, and the scopes it says gh has.
 LOGIN = ghapi.LOGIN
 SCOPES = ghapi.SCOPES
@@ -399,10 +399,12 @@ def asked_fields(args: list[str]) -> list[str] | None:
     return None
 
 
-def syncing(*args: object) -> list[str]:
+def syncing(*args: object, **constants: float | None) -> list[str]:
     """The command line of the child Python in which a test of the GitHub sync runs coduck with the arguments given:
-    no pause after a write to GitHub, and no wait before a create in doubt is looked up."""
-    return [sys.executable, "-c", SYNCING, *map(str, args)]
+    no pause after a write to GitHub, no wait before a create in doubt is looked up, and the constants of
+    coduck.syncrun given set first, as the seconds between two polls of a watch."""
+    settings = "".join(f"syncrun.{name} = {value!r}\n" for name, value in constants.items())
+    return [sys.executable, "-c", SYNCING.format(settings=settings), *map(str, args)]
 
 
 @dataclass(frozen=True)
@@ -544,6 +546,12 @@ class GitHub:
         """A draft among the items of the GitHub Project; answers its id."""
         with self.changing() as hub:
             return ghapi.make_item(hub, spec, None, False)
+
+    def redacted(self, spec: str) -> str:
+        """A redacted item among the items of the GitHub Project, as GitHub gives an item whose content the login
+        may not read: its type says so and it has no content; answers its id."""
+        with self.changing() as hub:
+            return ghapi.make_item(hub, spec, None, False, redacted=True)
 
     def state_of(self, address: str) -> dict:
         """The issue as the stand-in holds it, with its issue status by its name under `status`, its labels and
