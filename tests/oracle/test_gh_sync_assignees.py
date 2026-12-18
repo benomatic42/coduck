@@ -553,7 +553,7 @@ def test_the_report_of_a_sync_run_names_what_stays_local(sync, isolated, tmp_pat
     assert (quiet["stays_local"], quiet["status"]) == ([], 0)
     assert sf.outcome(said) == (
         0,
-        f"sync run 3 of {NAME}\n  stays local        2-sort-by-date  {second}  assignees: dave, erin\n  stays local        2-sort-by-date  {second}  milestone: 2.1\nNothing is left.\n",
+        f"sync run 3 of {NAME}\n  stays local        2-sort-by-date  {second}  assignees: dave, erin\n  stays local        2-sort-by-date  {second}  milestone: 2.1\nfolder: {found['folder']}\nNothing is left.\n",
         "",
     )
     assert [one for one in staying() if one[0] == "2-sort-by-date"] == [("2-sort-by-date", second, "assignees", ["bob"]), ("2-sort-by-date", second, "assignees", ["dave", "erin"]), ("2-sort-by-date", second, "milestone", "2.1")]
