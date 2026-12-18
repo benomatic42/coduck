@@ -9,15 +9,18 @@ repository lacks is created on first use, or left out where the repository creat
 Backlog, Done closes it as completed, opening it by its state alone puts it back in Backlog, and Duplicate is
 refused; a deleted issue answers 410, a transferred one the issue at its new place or 301, one of a hidden
 repository 404; a list holds pull requests, is limited to a time and comes in pages of 100; an answer of 304 is not
-counted; anything the GitHub sync does not send is answered 400 and found by the check after the test; and a test
+counted; anything the GitHub sync does not send is answered 400 and found by the check after the test, and so are
+a start of gh api that is no request as the GitHub sync makes one and a request the stand-in fails on; and a test
 can have a request refused, a new issue missing from the next lists, and the command killed before or after a
 request.
 
 The side of GitHub: which failure goes away and which stays, with GitHub's words; the state of an issue without an
 issue status; the issue statuses of a repository, read when first needed and again where an issue names one the
 list lacks, by their numbers or, where GraphQL gives none, by their names; the login and its scopes, asked once;
-what is read of a repository, a milestone, an assignee and a GitHub Project with its items; and gh.api reading an
-answer that gh printed after another line, with a header twice and with a body that is no JSON."""
+a list whose pages moved while it was read, which is read again; a twin named in another case than GitHub's, one
+that is a pull request, and a write answered with the issue at another place; what is read of a repository, a
+milestone, an assignee and a GitHub Project with its items; and gh.api reading an answer that gh printed after
+another line, with a header twice and with a body that is no JSON."""
 
 from __future__ import annotations
 
@@ -27,6 +30,8 @@ import signal
 import subprocess
 import sys
 import time
+import urllib.parse
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 import pytest
@@ -110,12 +115,43 @@ def test_the_stand_in_prints_what_gh_api_prints_and_ends_as_gh_does(stand_in, hu
 
 
 @pytest.mark.parametrize("args", [("-X", "GET", "user"), ("-i", "-X", "GET"), ("-i", DOUBLE + "paginate", "user"), ("-i", "-X", "GET", "user", "more")])
-def test_the_stand_in_ends_with_64_for_a_start_the_github_sync_never_makes(stand_in, hub, args: tuple[str, ...]):
+def test_the_stand_in_ends_with_64_for_a_start_the_github_sync_never_makes_and_notes_it(stand_in, hub, args: tuple[str, ...]):
+    """gh itself would send such a start to GitHub, and the side of GitHub reads a gh that printed no answer as a
+    failure that goes away. So the start is noted, and the check after the test names it."""
     done = started(stand_in, *args)
 
     assert (done.returncode, done.stdout) == (gh.UNKNOWN, b"")
     assert done.stderr.startswith(b"the stand-in for gh does not know: api ")
-    assert hub.requests() == []
+    assert [(one.op, one.path, one.status) for one in hub.requests()] == [("unknown", " ".join(args), 0)]
+    assert hub.unsent() == [f"gh api {' '.join(args)}: it is no start of gh api as the GitHub sync makes one"]
+    hub.on_purpose = True
+
+
+def test_a_request_the_stand_in_fails_on_is_noted_and_found_after_the_test(hub, github):
+    """A request that the stand-in cannot answer for an error of its own gets no answer, which the side of GitHub
+    reads as a failure that goes away. The request is noted with the error and changes nothing, and the check
+    after the test names it."""
+    hub.issue(REPO, "Keep the split")
+    with hub.changing() as held:
+        del held["remaining"]
+    before = hub.holds()
+
+    with pytest.raises(syncgithub.Passing, match="KeyError: 'remaining'"):
+        github.update(f"{REPO}#1", {"title": "Keep the split's height"})
+
+    (noted,) = hub.requests()
+    assert (noted.op, noted.path, noted.status, noted.failed) == ("update", f"repos/{REPO}/issues/1", 0, "KeyError: 'remaining'")
+    assert hub.holds() == before
+    assert hub.unsent() == [f"PATCH repos/{REPO}/issues/1: the stand-in for GitHub failed on it: KeyError: 'remaining'"]
+    hub.on_purpose = True
+
+
+def test_a_list_since_a_time_that_is_none_is_refused_as_github_refuses_it(hub, github):
+    with pytest.raises(syncgithub.Refusal) as refused:
+        github.changed(REPO, "yesterday", None)
+
+    assert (refused.value.status, refused.value.answer) == (422, "Validation Failed: since invalid")
+    assert [(one.op, one.status) for one in hub.requests()] == [("issues", 422)]
 
 
 def test_the_stand_in_still_answers_gh_pr_as_before(stand_in, hub):
@@ -227,20 +263,36 @@ def test_a_new_issue_is_in_backlog_and_its_issue_status_and_its_state_follow_eac
 
 
 def test_github_refuses_the_issue_status_duplicate_and_one_the_repository_lacks(hub, github):
-    """A side of GitHub that has not read the issue statuses of the repository sends Duplicate, and GitHub refuses
-    it; so it does one that the repository does not have."""
+    """The side of GitHub sends neither, so the two requests go through gh.api itself: GitHub refuses Duplicate,
+    and an issue status that the repository does not have."""
     made = github.create(REPO, "Keep the split", "", [], [], None)
-    unread = syncgithub.GitHub()
 
-    with pytest.raises(syncgithub.Refusal) as duplicate:
-        unread.set_status(made.node_id, "S_8")
-    with pytest.raises(syncgithub.Refusal) as lacking:
-        unread.set_status(made.node_id, "S_99")
+    duplicate = coduck_gh.api("POST", "graphql", {"query": syncgithub.SET_STATUS, "variables": {"issue": made.node_id, "status": "S_8"}})
+    lacking = coduck_gh.api("POST", "graphql", {"query": syncgithub.SET_STATUS, "variables": {"issue": made.node_id, "status": "S_99"}})
 
-    assert (duplicate.value.status, duplicate.value.answer) == (422, "The issue status Duplicate needs the issue that this one duplicates")
-    assert (lacking.value.status, lacking.value.answer) == (404, "Could not resolve to a node with the global id of 'S_99'")
+    assert duplicate.body == {"data": {"updateIssue": None}, "errors": [{"type": "UNPROCESSABLE", "message": "The issue status Duplicate needs the issue that this one duplicates"}]}
+    assert lacking.body == {"data": {"updateIssue": None}, "errors": [{"type": "NOT_FOUND", "message": "Could not resolve to a node with the global id of 'S_99'"}]}
     assert [one.status for one in sent(hub, "set-status")] == [200, 200]
     assert hub.state_of(made.address)["status"] == "Backlog"
+
+
+def test_an_issue_status_that_no_list_names_is_refused_and_never_sent(hub, github):
+    """The side of GitHub knows the category of an issue status from the lists it read or was given. One that no
+    list names may be Duplicate, so it is refused before it is sent; once the list of its repository is read or
+    given, it is written."""
+    twin = hub.issue(REPO, "Keep the split")
+    node = hub.state_of(twin)["node_id"]
+
+    for status in ("S_3", "S_8", "S_99"):
+        with pytest.raises(syncgithub.Refusal) as refused:
+            github.set_status(node, status)
+        assert (refused.value.status, refused.value.answer) == (422, f"the issue status {status} is none of a repository whose issue statuses the GitHub sync read, so it is not written")
+    assert hub.requests() == []
+
+    github.known(REPO, EIGHT)
+    github.set_status(node, "S_3")
+    assert [one.op for one in hub.requests()] == ["set-status"]
+    assert hub.state_of(twin)["status"] == "Todo"
 
 
 def test_a_list_holds_pull_requests_is_limited_to_a_time_and_comes_in_pages_of_100(hub):
@@ -622,6 +674,139 @@ def test_where_graphql_gives_an_issue_status_no_number_it_is_known_by_its_name(h
     assert ["databaseId" in query for query in asked] == [True, False]
     assert read is not None and read.values["state"] == "S_5"
     assert github.listed()[REPO] == tuple(Status(one.id, None, one.name, one.category) for one in EIGHT)
+
+
+@pytest.mark.parametrize("numbered", [True, False])
+@pytest.mark.parametrize("status", [{"name": "Todo", "category": "planned"}, {"id": None, "name": "Todo"}])
+def test_an_issue_status_that_the_answer_names_without_a_number_is_known_by_its_name(hub, numbered: bool, status: dict):
+    """Neither the form in which the answer for an issue names its issue status nor the number that GraphQL gives
+    one was checked on GitHub. An answer that names no number is matched by the name, whether the list holds
+    numbers or not, and never to the first issue status of the list."""
+    twin = hub.issue(REPO, "Keep the split", status="Todo")
+    github = syncgithub.GitHub()
+    github.known(REPO, EIGHT if numbered else tuple(Status(one.id, None, one.name, one.category) for one in EIGHT))
+    answer = coduck_gh.api("GET", f"repos/{REPO}/issues/1").body
+    assert isinstance(answer, dict)
+    hub.refuse("issue", 200, answer | {"status": status})
+
+    read = github.issue(twin, None).issue
+
+    assert read is not None and read.values["state"] == "S_3"
+    assert sent(hub, "statuses") == []
+
+
+def test_an_issue_status_named_by_a_number_is_not_looked_up_by_its_name(hub):
+    """Where the answer names a number and the list holds numbers, the number decides: an issue status that was
+    renamed since the list was read is still the same one."""
+    twin = hub.issue(REPO, "Keep the split", status="Todo")
+    github = syncgithub.GitHub()
+    github.known(REPO, EIGHT)
+    hub.rename_status(REPO, "Todo", "Backlog")
+
+    read = github.issue(twin, None).issue
+
+    assert read is not None and read.values["state"] == "S_3"
+    assert sent(hub, "statuses") == []
+
+
+# The side of GitHub: a list whose pages moved while it was read.
+
+
+def editing(hub: gh.GitHub, addresses: list[str]) -> Callable[..., coduck_gh.ApiAnswer]:
+    """gh.api, after whose every answer of page 1 of a list a colleague changes the next of the issues given."""
+
+    def call(method: str, path: str, body: object | None = None, headers: Mapping[str, str] | None = None) -> coduck_gh.ApiAnswer:
+        answer = coduck_gh.api(method, path, body, headers)
+        if urllib.parse.parse_qs(path.partition("?")[2]).get("page") == ["1"] and addresses:
+            hub.edit(addresses.pop(0), title="Changed between two pages")
+        return answer
+
+    return call
+
+
+def test_a_list_whose_pages_moved_while_it_was_read_is_read_again(hub):
+    """The oldest change comes first, so an issue of a page already read that changes moves to the end of the
+    list, and the first issue of the next page moves into the page before it, where it is never read. The issue
+    that changed then comes twice, by which the side of GitHub knows that the pages moved: it reads the list
+    again from its first page, with no tag, and no issue is lost."""
+    made = [hub.issue(REPO, f"Issue {number}") for number in range(1, 131)]
+    since = hub.state_of(made[0])["updated_at"]
+    tag = 'W/"of-an-older-list"'
+
+    listing = syncgithub.GitHub(editing(hub, [made[4]])).changed(REPO, since, tag)
+
+    assert [(one.query["page"], one.headers) for one in sent(hub, "issues")] == [("1", {"if-none-match": tag}), ("2", {}), ("1", {}), ("2", {})]
+    assert [one.address for one in listing.issues] == [*made[:4], *made[5:], made[4]]
+    assert listing.issues[-1].values["title"] == "Changed between two pages"
+    assert (listing.same, listing.newest) == (False, hub.state_of(made[4])["updated_at"])
+
+
+def test_a_list_whose_pages_keep_moving_is_a_failure_that_goes_away(hub):
+    """The list is read as often as READS says, and then the look has failed for now."""
+    made = [hub.issue(REPO, f"Issue {number}") for number in range(1, 131)]
+    github = syncgithub.GitHub(editing(hub, made[10:20]))
+
+    with pytest.raises(syncgithub.Passing) as passing:
+        github.changed(REPO, None, None)
+
+    assert passing.value.answer == f"the issues of {REPO} changed on GitHub while their list was read, {syncgithub.READS} times in a row"
+    assert [one.query["page"] for one in sent(hub, "issues")] == ["1", "2"] * syncgithub.READS
+
+
+# The side of GitHub: a twin in another case, a twin that is a pull request, and a write answered from another place.
+
+
+def test_an_address_that_differs_from_githubs_in_case_alone_is_the_same_issue(hub, github):
+    """GitHub reads the owner and the name of a repository without regard to case and answers in its own
+    spelling, so a twin typed in another case is no twin that moved, and a write to it is no write to another
+    issue. The stand-in keeps its repositories by their exact names, so the answers are given to it."""
+    twin = hub.issue(REPO, "Keep the split")
+    answer = coduck_gh.api("GET", f"repos/{REPO}/issues/1").body
+    for op in ("issue", "update", "add-assignees"):
+        hub.refuse(op, 200, answer)
+
+    read = github.issue("Pond/DUCKS#1", None)
+    updated = github.update("Pond/DUCKS#1", {"title": "Keep the split"})
+
+    assert (read.kind, read.moved_to, read.etag is not None) == ("ok", None, True)
+    assert read.issue is not None and (read.issue.address, updated.address) == (twin, twin)
+    assert github.add_assignees("POND/ducks#1", [gh.LOGIN]) == frozenset()
+    assert [one.path for one in sent(hub, "issue", "update", "add-assignees")[1:]] == ["repos/Pond/DUCKS/issues/1", "repos/Pond/DUCKS/issues/1", "repos/POND/ducks/issues/1/assignees"]
+
+
+def test_a_twin_that_is_a_pull_request_is_unreadable_and_named_as_one(hub, github):
+    """GitHub answers a pull request where an issue is asked for by its number. No list of the GitHub sync holds a
+    pull request, and a twin field that names one is read as a twin that cannot be read, so that a sync run
+    reports it and leaves its pair alone."""
+    pull = hub.pull_request(REPO)
+
+    read = github.issue(pull, None)
+
+    assert read == syncgithub.Read("unreadable", None, None, None, 200, f"{pull} is a pull request, not an issue")
+    assert [(one.op, one.status) for one in hub.requests()] == [("issue", 200)]
+
+
+def test_a_write_answered_with_the_issue_at_another_place_is_refused_as_moved(hub, github):
+    """GitHub answers a write to an issue that was transferred with 301. gh follows that answer for a read with a
+    read of the new place, and what it does for a write was never seen: where it does the same, the answer is the
+    issue at its new place, and nothing was written. Either way the write is refused with 301."""
+    hub.repo(OTHER, assignable=(gh.LOGIN, "mallard"))
+    twin = hub.issue(REPO, "Keep the split", assignees=[gh.LOGIN])
+    moved = hub.transfer(twin, OTHER)
+    there = coduck_gh.api("GET", f"repos/{OTHER}/issues/1").body
+    for op in ("update", "add-assignees", "remove-assignees"):
+        hub.refuse({"op": op, "address": twin}, 200, there)
+
+    for call in (lambda: github.update(twin, {"title": "Keep the split's height"}), lambda: github.add_assignees(twin, ["mallard"]), lambda: github.remove_assignees(twin, [gh.LOGIN])):
+        with pytest.raises(syncgithub.Refusal) as followed:
+            call()
+        assert (followed.value.status, followed.value.answer) == (301, f"the issue moved to {moved}")
+    with pytest.raises(syncgithub.Refusal) as raw:
+        github.update(twin, {"title": "Keep the split's height"})
+
+    assert (raw.value.status, raw.value.answer) == (301, "Moved Permanently")
+    assert [one.status for one in sent(hub, "update", "add-assignees", "remove-assignees")] == [200, 200, 200, 301]
+    assert (hub.state_of(moved)["title"], hub.state_of(moved)["assignees"]) == ("Keep the split", [gh.LOGIN])
 
 
 # The side of GitHub: the login, a repository, and what else it reads.

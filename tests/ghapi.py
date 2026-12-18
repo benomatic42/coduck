@@ -7,7 +7,10 @@ and the path with its query), answers it, saves the hub, notes the request with 
 answered and the time of the machine as a line of requests.jsonl, and prints what gh api -i prints: the status
 line, the headers, an empty line and the body. It ends with 0 for a status below 300 and else with 1 and one line on standard error.
 
-It answers the requests the GitHub sync sends and no other: anything else is answered 400 and noted as unknown. It
+It answers the requests the GitHub sync sends and no other: anything else is answered 400 and noted as unknown. A
+start whose arguments are none that the GitHub sync gives gh api, which ends with 64 and prints no answer, and a
+request it fails on for an error of its own are noted too, each with why under `failed`, so that the check after
+the test finds them: the side of GitHub reads a gh that printed no answer as a failure that goes away. It
 refuses what GitHub was seen to refuse: a condition on a write, a create with an assignee who cannot be assigned, a
 milestone that does not exist, and the issue status Duplicate. A read with the tag of what it would answer is
 answered 304 with no body and is not counted against the requests left. The clock moves a second with every
@@ -104,6 +107,12 @@ def save(folder: str, hub: dict) -> None:
     with open(f"{path}.new", "w") as kept:
         json.dump(hub, kept)
     os.replace(f"{path}.new", path)
+
+
+def note(folder: str, request: Mapping[str, object]) -> None:
+    """Appends one request to those that came, with the time of the machine."""
+    with open(os.path.join(folder, "requests.jsonl"), "a") as log:
+        log.write(json.dumps(dict(request) | {"at": time.time()}) + "\n")
 
 
 def noted(folder: str) -> list[dict]:
@@ -407,8 +416,11 @@ def paged(entries: list, query: Mapping[str, str], path: str) -> tuple[int, obje
 
 def listed(hub: dict, repo: str, query: Mapping[str, str]) -> tuple[int, object, dict]:
     """The issues and pull requests of a repository, which lack each new issue for as many lists as the lag says;
-    a list of page 1, or of the creator, counts as one."""
-    since = seconds(query["since"]) if "since" in query else None
+    a list of page 1, or of the creator, counts as one. A time that is none is refused."""
+    try:
+        since = seconds(query["since"]) if "since" in query else None
+    except ValueError:
+        return invalid("since", query["since"])
     late = [address for address in hub["unlisted"] if hub["issues"][address]["repo"] == repo]
     found = [
         (address, issue)
@@ -782,21 +794,27 @@ def words_of(status: int, body: object) -> str:
 def main(folder: str, args: list[str]) -> int:
     request = asked(args)
     if request is None:
+        with held(folder):
+            note(folder, {"method": "", "path": " ".join(args), "query": {}, "headers": {}, "body": None, "op": "unknown", "address": None, "status": 0, "failed": "it is no start of gh api as the GitHub sync makes one"})
         sys.stderr.write(f"the stand-in for gh does not know: api {' '.join(args)}\n")
         return MISUSED
     with held(folder):
-        hub = load(folder)
-        op, address, parts = routed(hub, request)
-        request |= {"op": op, "address": address}
-        cut = taken(hub["cuts"], request)
-        if cut is not None and cut["when"] == "before":
+        request |= {"op": "unknown", "address": None}
+        try:
+            hub = load(folder)
+            op, address, parts = routed(hub, request)
+            request |= {"op": op, "address": address}
+            cut = taken(hub["cuts"], request)
+            if cut is not None and cut["when"] == "before":
+                save(folder, hub)
+                os.kill(os.getppid(), signal.SIGKILL)
+                return 1
+            status, body, headers = served(hub, request | {"parts": parts})
             save(folder, hub)
-            os.kill(os.getppid(), signal.SIGKILL)
-            return 1
-        status, body, headers = served(hub, request | {"parts": parts})
-        save(folder, hub)
-        with open(os.path.join(folder, "requests.jsonl"), "a") as log:
-            log.write(json.dumps(request | {"status": status, "at": time.time()}) + "\n")
+        except Exception as error:
+            note(folder, request | {"status": 0, "failed": f"{type(error).__name__}: {error}"})
+            raise
+        note(folder, request | {"status": status})
         if cut is not None:
             os.kill(os.getppid(), signal.SIGKILL)
             return 1

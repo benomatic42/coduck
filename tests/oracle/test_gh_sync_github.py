@@ -1,11 +1,12 @@
 """Rules 685 to 698: the side of GitHub of the GitHub sync. Every request to GitHub is a start of gh api with the
-user's own environment, read whatever gh exits with, and the sync holds no credential (685). No request deletes an
-issue, a comment or an item of a GitHub Project, and none transfers an issue: the sync takes away a label or
-assignees of an issue and nothing else (686, 687). A twin that was transferred is read at its new place and named
+user's own environment, read whatever gh exits with, and the GitHub sync holds no credential (685). No request
+deletes an issue, a comment or an item of a GitHub Project, and none transfers an issue: the GitHub sync takes away
+a label or assignees of an issue and nothing else (686, 687). A twin that was transferred is read at its new place and named
 as moved, one that was deleted is gone, one that a list lacks is read by its number, and one the login may not read
 is named with GitHub's answer and left alone (688 to 690). A look lists what changed since a time, in every state
 and with no other filter (691); its first page carries the tag of the last answer, and an answer of 304 costs none
-of the requests left (692); a changed answer names the time of its newest change (693). Requests go one at a time,
+of the requests left, while a list that fills its first page has no tag, since no later change shows on that page
+(692); a changed answer names the time of its newest change (693). Requests go one at a time,
 with a pause after each write (694). Labels and assignees go as additions and removals (695). A create names no
 issue status and no state, an issue status is written by its node id in a request of its own, and Duplicate is
 never written (696). Every request is one of the list the stand-in knows (697). The comments of an issue are read
@@ -392,7 +393,7 @@ def test_the_first_look_reads_the_whole_list_page_by_page_and_leaves_pull_reques
 def test_page_1_is_sent_again_with_its_tag_and_an_answer_of_304_is_the_same_list_at_no_cost(hub, github):
     """Rule 692: the tag goes with page 1 alone. While nothing changed the answer is 304, which is read as the same
     list and is not counted against the requests left; once something changed, every page is read again."""
-    made = [hub.issue(REPO, f"Issue {number}") for number in range(1, 102)]
+    made = [hub.issue(REPO, f"Issue {number}") for number in range(1, 4)]
     since = hub.state_of(made[0])["updated_at"]
     first = github.changed(REPO, since, None)
     left = hub.remaining()
@@ -400,17 +401,44 @@ def test_page_1_is_sent_again_with_its_tag_and_an_answer_of_304_is_the_same_list
     again = github.changed(REPO, since, first.etag)
     once_more = github.changed(REPO, since, first.etag)
 
+    assert first.etag is not None
     assert (again, once_more) == (syncgithub.Listing(True, (), first.etag, None),) * 2
     assert hub.remaining() == left
-    assert [(one.query["page"], one.headers, one.status) for one in sent(hub, "issues")[2:]] == [("1", {"if-none-match": first.etag}, 304)] * 2
+    assert [(one.query["page"], one.headers, one.status) for one in sent(hub, "issues")[1:]] == [("1", {"if-none-match": first.etag}, 304)] * 2
 
-    hub.edit(made[4], title="Keep the split")
+    hub.edit(made[1], title="Keep the split")
     changed = github.changed(REPO, since, first.etag)
 
-    assert [(one.query["page"], one.headers, one.status) for one in sent(hub, "issues")[4:]] == [("1", {"if-none-match": first.etag}, 200), ("2", {}, 200)]
-    assert (changed.same, len(changed.issues), changed.issues[-1].address) == (False, 101, made[4])
+    assert (changed.same, [one.address for one in changed.issues]) == (False, [made[0], made[2], made[1]])
     assert changed.etag not in (None, first.etag)
-    assert hub.remaining() == left - 2
+    assert hub.remaining() == left - 1
+
+    made += [hub.issue(REPO, f"Issue {number}") for number in range(4, 102)]
+    grown = github.changed(REPO, since, changed.etag)
+
+    assert [(one.query["page"], one.headers, one.status) for one in sent(hub, "issues")[4:]] == [("1", {"if-none-match": changed.etag}, 200), ("2", {}, 200)]
+    assert (grown.same, len(grown.issues), grown.issues[-1].address) == (False, 101, made[100])
+    assert hub.remaining() == left - 3
+
+
+def test_a_list_that_fills_its_first_page_has_no_tag_so_that_the_next_look_reads_every_page(hub, github):
+    """Rule 692: the oldest change comes first, so a change puts its issue at the end of the list. Once the first
+    page is full it stays as it is whatever changes after it, a new issue and a change of an issue of a later page
+    alike, and its tag would be answered 304 for a list that changed. So a listing whose first page is full names
+    no tag, and the look after it reads every page."""
+    made = [hub.issue(REPO, f"Issue {number}") for number in range(1, 101)]
+    since = hub.state_of(made[0])["updated_at"]
+
+    full = github.changed(REPO, since, None)
+    new = hub.issue(REPO, "Keep the split")
+    grown = github.changed(REPO, since, full.etag)
+    hub.edit(new, title="Keep the split's height")
+    edited = github.changed(REPO, since, grown.etag)
+
+    assert (full.same, len(full.issues), full.etag) == (False, 100, None)
+    assert (grown.same, grown.etag, [one.address for one in grown.issues[-2:]]) == (False, None, [made[99], new])
+    assert (edited.same, edited.etag, edited.issues[-1].values["title"]) == (False, None, "Keep the split's height")
+    assert [(one.query["page"], one.headers, one.status) for one in sent(hub, "issues")] == [("1", {}, 200), ("1", {}, 200), ("2", {}, 200), ("1", {}, 200), ("2", {}, 200)]
 
 
 def test_a_changed_listing_names_the_time_of_its_newest_change(hub, github):
@@ -560,16 +588,19 @@ def test_an_update_carries_what_it_was_given_and_a_state_only_when_asked(hub, gi
 
 
 def test_the_issue_status_duplicate_is_never_sent(hub, github):
-    """Duplicate needs the issue that this one duplicates, which the sync does not know: once the side of GitHub
-    has read the issue statuses of a repository, it refuses to set one of that category and sends nothing."""
+    """Duplicate needs the issue that this one duplicates, which the GitHub sync does not know: the side of GitHub
+    refuses to set an issue status of that category and sends nothing. One that has not read the issue statuses
+    of the repository cannot tell the category of an issue status, and refuses it as well."""
     made = github.create(REPO, "Keep the split", "", [], [], None)
     duplicate = next(one.id for one in github.statuses(REPO) or () if one.category == "duplicate")
     before = len(hub.requests())
 
     with pytest.raises(syncgithub.Refusal, match="never written") as refused:
         github.set_status(made.node_id, duplicate)
+    with pytest.raises(syncgithub.Refusal, match="not written") as unread:
+        syncgithub.GitHub().set_status(made.node_id, duplicate)
 
-    assert refused.value.status == 422
+    assert (refused.value.status, unread.value.status) == (422, 422)
     assert len(hub.requests()) == before
     assert hub.state_of(made.address)["status"] == "Backlog"
 
@@ -788,6 +819,27 @@ def test_the_next_look_of_a_sync_run_reads_from_one_minute_before_the_newest_cha
     look = sent(hub, "issues")[looks]
     assert ghapi.seconds(look.query["since"]) == ghapi.seconds(newest) - 60
     assert look.query["page"] == "1"
+
+
+@pytest.mark.xfail(strict=True, reason="waits for the sync run, which keeps the time and the tag of its last look and sends page 1 again with both for as long as the answer is not modified")
+def test_a_sync_run_sends_page_1_again_with_the_same_time_and_tag_while_nothing_changes_on_github(hub, synced):
+    """Rule 692: once the look of a sync run was answered as not modified, the next one asks the same: one
+    request, for page 1, since the same time and with the same tag. Three sync runs come first, after which
+    nothing is left to write and the time has stopped moving."""
+    twin = hub.issue(REPO, "Keep the split", status="Todo")
+    synced.seed(**{LOCAL: sf.issue("Keep the split", state="todo", twin=twin)})
+    synced.register()
+    for _ in range(3):
+        synced.run()
+    looks = len(sent(hub, "issues"))
+
+    synced.run()
+    synced.run()
+
+    fourth, fifth = sent(hub, "issues")[looks:]
+    assert (fourth.status, fifth.status) == (304, 304)
+    assert fourth.query == fifth.query and fourth.query["page"] == "1" and "since" in fourth.query
+    assert fourth.headers == fifth.headers and list(fourth.headers) == ["if-none-match"]
 
 
 def test_a_sync_run_waits_after_each_write_before_its_next_request(hub, synced):

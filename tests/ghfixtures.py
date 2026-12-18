@@ -12,7 +12,8 @@ For gh api the stand-in runs tests/ghapi.py by its path, the stand-in for GitHub
 requests the GitHub sync sends and no other from what it keeps in github.json beside the stand-in. GitHub is the
 side of the test of it: it makes repositories, issues, comments and GitHub Projects there, changes them as a
 colleague does, reads what the stand-in holds and the requests that came, and has a request refused or the command
-killed at one. After every test, each request that came is one the GitHub sync may send, rules 686, 687 and 697.
+killed at one. After every test, each request that came is one the GitHub sync may send, rules 686, 687 and 697,
+and none is a start of gh api that the stand-in could not take or a request it failed on.
 syncing gives the child Python in which a test runs a command of the GitHub sync with no pause after a write.
 
 The one test file besides gitfixtures.py where long options may appear, and only in the arguments of gh and git.
@@ -408,8 +409,10 @@ def syncing(*args: object) -> list[str]:
 class Request:
     """One request the stand-in for GitHub answered: its method, its path without the query, the query, the headers
     with their names in lower case, the JSON of its body, what the stand-in took it for (`op`, unknown for a request
-    the GitHub sync does not send), the address of the issue it names, the status answered, and when the stand-in
-    answered it, by the clock of the machine."""
+    the GitHub sync does not send), the address of the issue it names, the status answered, 0 for no answer, when
+    the stand-in answered it, by the clock of the machine, and under `failed` why it got no answer from GitHub:
+    the stand-in failed on it with that error, or it is no request as the GitHub sync starts gh api for one, its
+    method then empty and its path the arguments of the start."""
 
     method: str
     path: str
@@ -420,6 +423,7 @@ class Request:
     address: str | None
     status: int
     at: float
+    failed: str | None = None
 
 
 # Every GitHub a test made and that was not checked yet, for the check after the test.
@@ -590,7 +594,7 @@ class GitHub:
 
     def unsent(self) -> list[str]:
         """Rules 686, 687 and 697: each request that came and that the GitHub sync may not send, with why."""
-        return [f"{one.method} {one.path}: {why}" for one in self.requests() if (why := forbidden(one)) is not None]
+        return [f"{one.method or 'gh api'} {one.path}: {why}" for one in self.requests() if (why := forbidden(one)) is not None]
 
 
 def matching(match: str | Mapping[str, object]) -> dict:
@@ -598,9 +602,12 @@ def matching(match: str | Mapping[str, object]) -> dict:
 
 
 def forbidden(request: Request) -> str | None:
-    """Why the GitHub sync may not send a request, None where it may: it is none of the requests it sends, rule 697;
-    it deletes something other than a label or assignees of an issue, rule 686; or it asks GraphQL to delete an item,
-    an issue or a comment, or to transfer an issue, rules 686 and 687."""
+    """Why the GitHub sync may not send a request, None where it may: it is none of the requests it sends, rule 697,
+    as gh api starts or as GitHub takes them; it deletes something other than a label or assignees of an issue,
+    rule 686; or it asks GraphQL to delete an item, an issue or a comment, or to transfer an issue, rules 686 and
+    687. A request the stand-in failed on is none either: nothing answered it as GitHub would."""
+    if request.failed is not None:
+        return request.failed if request.method == "" else f"the stand-in for GitHub failed on it: {request.failed}"
     if request.op == "unknown":
         return "it is none of the requests the GitHub sync sends"
     if request.method == "DELETE" and REMOVALS.fullmatch(request.path) is None:
