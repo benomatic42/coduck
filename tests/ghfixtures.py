@@ -547,6 +547,12 @@ class GitHub:
         with self.changing() as hub:
             return ghapi.make_item(hub, spec, None, False)
 
+    def redacted(self, spec: str) -> str:
+        """A redacted item among the items of the GitHub Project, as GitHub gives an item whose content the login
+        may not read: its type says so and it has no content; answers its id."""
+        with self.changing() as hub:
+            return ghapi.make_item(hub, spec, None, False, redacted=True)
+
     def state_of(self, address: str) -> dict:
         """The issue as the stand-in holds it, with its issue status by its name under `status`, its labels and
         assignees sorted, and its comments."""

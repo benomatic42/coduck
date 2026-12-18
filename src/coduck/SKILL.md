@@ -627,6 +627,12 @@ program, where that is installed, and the rest of CoDuck works without it.
   milestone that the repository lacks, stays local: the sync creates no milestone, and the sync run that first
   finds such a value names it once, in a line `stays local` of its report, with `-j` in `stays_local`, and in an
   entry `stays-local` that `coduck gh sync log NAME` prints.
+- A sync config can be rooted in a project: a project sync pairs the issues on the board of one project with the
+  issues in one GitHub Project, and keeps the two equal. Change such a board only as you would without the sync,
+  with `coduck project add PROJECT issues ISSUE` and `coduck project remove PROJECT issues ISSUE`, and know that
+  the change is carried: the next sync run takes the twin of an issue you took off the board out of the GitHub
+  Project, by archiving its item there, and puts the twin of one you put onto the board in. The other way round, a
+  sync run takes an issue off the board, or puts one onto it, when a colleague did so on GitHub; do not undo that.
 
 ## A discussion of one thread, with herdr
 

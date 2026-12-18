@@ -225,9 +225,10 @@ without the program, a command that runs it says so, and everything else works a
   address that opens GitHub's form for a new pull request, filled in, so that you open it with one click.
   `coduck gh pr watch` waits for news on a branch's pull request, a check that failed, a review, a merge, so that
   an agent carries it into the review.
-- **The GitHub sync.** `coduck gh sync` keeps the issues of a product, or the Markdown files of a folder of your
-  own, equal to the issues of a repository on GitHub, in both directions. A sync config, a TOML file, says which
-  issues and how. `coduck gh sync new NAME FILE` checks it against both sides and registers it under a name,
+- **The GitHub sync.** `coduck gh sync` keeps the issues of a product, those on the board of a project, or the
+  Markdown files of a folder of your own, equal to the issues of a repository on GitHub or of a GitHub Project, in
+  both directions. A sync config, a TOML file, says which issues and how. `coduck gh sync new NAME FILE` checks it
+  against both sides and registers it under a name,
   writing nothing to either side; `coduck gh sync list` and `coduck gh sync show NAME` print what is registered,
   `coduck gh sync list ISSUE` says which sync configs select an issue, and `coduck gh sync retire NAME` ends one.
   `coduck gh sync run NAME` makes one sync run: it prints its plan and asks before it writes, or with `-y` writes

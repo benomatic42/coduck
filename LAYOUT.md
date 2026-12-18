@@ -195,7 +195,8 @@ page file or fixtures file an entry of its own.
   which a twin that moved is the issue at the address it has now), the five sets of a sync config (`sets`), the
   steps of a sync run in their order with the cap on creates (`plan`, of a `World`, and `pair_steps` for one pair
   merged anew, with `merges`, the merge of each of its sync attributes), what finishing an open step of the sync log
-  does (`recovery`), the membership of the project of a project sync, the sets of comments of a mirrored thread, and
+  does (`recovery`), the membership of the project of a project sync (`membership`, with its steps,
+  `membership_steps`), the sets of comments of a mirrored thread, and
   the JSON of a plan, of a report and of the open items (`plan_json`, `report_json`, `status_json`), with the lines
   a plan and a report are printed as (`plan_lines`, `report_lines`), whether a report says that something is
   left (`left_over`), the lines of the file `STATUS` of the folder of open items (`status_lines`) and the four
@@ -208,14 +209,17 @@ page file or fixtures file an entry of its own.
 - `src/coduck/syncstores.py`: the two local issue stores, each a `Store` (`store_of`): CoDuck's (`CoduckStore`),
   which writes through the makers of `issues.py` and the actions of `comments.py` under the name `WRITER`, and that
   of files (`FilesStore`), which reads headers with `tasks.parse_header`, writes them with `tasks.with_field` and
-  skips a write where the file changed (`Skipped`); and a text merged by lines through `git.py` (`merge_texts`).
+  skips a write where the file changed (`Skipped`); what puts an issue into the project of a project sync and takes
+  it out (`put`), onto the board and off it, or for a file into the archive and back; and a text merged by lines
+  through `git.py` (`merge_texts`).
 - `src/coduck/syncgithub.py`: the side of GitHub (`GitHub`): every request the GitHub sync sends, built and parsed
   here and run through `gh.api`, with what it reads (`Read`, `Listing`, `Comment`, `Item`, `Repository`) and how a
   request fails, for good (`Refusal`) or in a way that goes away (`Passing`); the issue statuses of each repository
   it met (`known`, `listed`); how often a list whose pages moved while it was read is read again (`READS`); and
   the call that waits after each write (`paced`).
 - `src/coduck/syncrun.py`: a sync run (`run`, a `Run`): the lock, finishing the open steps, the look at both sides
-  (`looked`, a `Look`, through the `Sides` of a sync config), the plan (`plan_of`, with its links, `links_of`), the
+  (`looked`, a `Look`, through the `Sides` of a sync config, with the items of each GitHub Project the sync config
+  names, `read_items`), the plan (`plan_of`, with its links, `links_of`), the
   agreement (`Asked`), the rounds, the execution of the steps with their entries in the sync log, and the report;
   what GitHub can take of the assignees and the milestone of an issue, asked before either is sent (`Checks`);
   also the registration of a sync config (`register`), the loop of `coduck gh sync watch`

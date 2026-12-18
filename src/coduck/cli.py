@@ -2382,7 +2382,7 @@ GROUPS = {
     ),
     ("gh", "sync"): (
         "keep local issues equal to issues on GitHub",
-        "The GitHub sync keeps a set of local issues equal to a set of issues on GitHub, in both directions, by sync configs. A sync config is a TOML file, registered under a name, that says which local issues, those of a product in CoDuck or those in a folder of Markdown files, are synced with which issues of a repository on GitHub, and how; it never changes once it is registered. Every request to GitHub is one that gh carries with the credentials you gave it.",
+        "The GitHub sync keeps a set of local issues equal to a set of issues on GitHub, in both directions, by sync configs. A sync config is a TOML file, registered under a name, that says which local issues, those of a product in CoDuck, those on the board of a project there or those in a folder of Markdown files, are synced with which issues of a repository on GitHub or of a GitHub Project, and how; it never changes once it is registered. Every request to GitHub is one that gh carries with the credentials you gave it.",
     ),
     ("herdr",): (
         "show reviews in herdr and discuss a thread in a new tab",
