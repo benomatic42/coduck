@@ -98,9 +98,9 @@ page file or fixtures file an entry of its own.
 - `src/coduck/stored/<what>/<format>/`: the JSON Schemas of what CoDuck stores besides reviews, as
   `stored/pins/1/pins.schema.json`, `stored/pins/2/pins.schema.json` and `stored/pins/3/pins.schema.json` for the
   three formats of `pins.json` in the pins ref, and
-  `stored/comments/1/` and `stored/comments/2/`, each with `comments.schema.json` and
-  `event.schema.json`, for the `comments.json` of a comments ref and one event of a thread's log there in the two
-  formats of comments, 2 the current one. The package
+  `stored/comments/1/`, `stored/comments/2/` and `stored/comments/3/`, each with `comments.schema.json` and
+  `event.schema.json`, for the `comments.json` of a comments ref and one event of a thread's log there in the three
+  formats of comments, 3 the current one. The package
   ships them as it ships the review formats, and again only the tests validate with them.
 - `src/coduck/tasks.py`: the header of a Markdown file, read and written, what is wrong with one, and why a file's
   bytes are no text, which the files of the state repository are read and written with.
@@ -141,7 +141,9 @@ page file or fixtures file an entry of its own.
   the refusal of one this version cannot read, the view the command and the server show, the actions, each judged
   (`judged`) and an entry of the log, and the one commit each writes (`built`), which the applier of the comments
   refs builds again (`replayed`), the summary that the page's rows count from, and what the `wait` of issues and
-  projects reads.
+  projects reads. From format 3 also the messages of a thread as its edits left them (`messages_read`,
+  `shown_events`), whether an issue has a twin (`has_twin`), and the mark of the mirrored thread with the actions
+  `mirror`, `receive` and `edit`.
 - `src/coduck/remote.py`: the remote of the state repository: its URL, checked, tested, set and taken away, each ref a
   push or a test took recorded accepted in the log of actions; the fetch (`fetch`) and the taking in with the replay
   (`take_in`), which a join calls too; and the pusher, the server's thread whose turn is the sync, with Try again, the
@@ -358,7 +360,8 @@ How the page is put together, its views, its controls, its keys and the order it
     view shows that thing, on the page of an issue, on the tab Brief of a project and in the preview of the inbox: the
     section of the comments, the threads and composers under the blocks of the text, the fold of a resolved thread, kept
     for the page's life in `unfolded`, and of an open thread, in `folded`, and of a long text, the thread an address
-    names, the words not sent, and the marks of open and waiting threads on rows and cards), and one module per view:
+    names, the words not sent, the block of the mirrored thread of an issue with the two controls that start it, and
+    the marks of open and waiting threads on rows and cards), and one module per view:
     `home.js` (Home at `/`, with
     `home.css`: the pinned projects as cards, a list for each pinned view, whose head unpins and renames it, and the
     other open items, each starred first and five at a time; a view's list is what `keptBy` of `issues.js` or of
@@ -426,7 +429,10 @@ What each fixtures file holds, and what a test must do so that it does not fail 
 - `tests/landingcases.py` is the table of the landing rules of the model: for each kind of write of a review, a part and
   the review as it is where the part would apply, with what its rule answers; the sixteen combinations of the branch
   relation and the state relation for an approval and for a done; the merges of a description; the refusals of the
-  requests; and a replay after a done, each part judged as it was made and as the replay built the review.
+  requests; and a replay after a done, each part judged as it was made and as the replay built the review. For the
+  comments of an issue or a project it holds the same: a part and the comments as they are where it would apply
+  (`COMMENT_LANDINGS`), and a replay on comments whose mirrored thread another instance marked
+  (`MIRRORED_ELSEWHERE`).
 - `tests/entrycases.py` is the table of the same writes made with the commands and the routes on one machine: each case
   names the row of `tests/landingcases.py` it stands for, whose verdict and words `tests/oracle/test_review_entries.py`
   holds the write and the entry it leaves in the log to.

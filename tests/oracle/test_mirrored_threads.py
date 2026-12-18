@@ -65,23 +65,11 @@ NOT_READ = f"the comments ref {ISSUE_REF} holds what this version cannot read: i
 NOTHING_LEFT = "every review of the clones is in the state repository"
 IN_FORMAT = "every review and every ref of comments of the state repository is in the format this version reads"
 
-# One action on the comments of a thing by a writer of a name and a side, perhaps through a session, as the code that
-# brings in what a twin holds makes it: in a process of its own with every module of the command loaded, which prints
-# what comments.act answers, or the kind and the words of its refusal.
-ACT = """import json, sys
-from coduck import cli, comments, common, git
-name, role, through, kind, thing, action = json.loads(sys.argv[1])
-try:
-    with common.chosen(None), git.remembering(), git.operation():
-        print(json.dumps(comments.act(common.Writer(name, role, through), kind, thing, comments.action_of(action))))
-except common.Refused as refused:
-    sys.exit(f"{type(refused).__name__}: {refused}")
-"""
-
 
 def acted(cwd: Path, action: dict, *, by: str = SYNC, role: str = "agent", through: str | None = None, kind: str = "issue", name: str = ISSUE, env: dict | None = None) -> Result:
-    given = json.dumps([by, role, through, kind, name, action])
-    proc = subprocess.run([sys.executable, "-c", ACT, given], cwd=cwd, env=environment(dict(env or {})), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, check=False)
+    """One action on the comments of a thing by a writer of a name and a side, perhaps through a session, as the code
+    that brings in what a twin holds makes it (statefixtures.comments_act)."""
+    proc = sf.comments_act(cwd, kind, name, action, by, role, through, env)
     return Result(proc.returncode, proc.stdout, proc.stderr)
 
 
@@ -558,7 +546,8 @@ def test_an_issue_has_a_twin_only_while_its_header_holds_one_in_its_form(twin, s
 def test_no_command_starts_a_mirrored_thread(coduck, server, isolated, note, tmp_path):
     path = seeded(isolated)
     tid = server.new_comment("issues", ISSUE, "Does it flood every year?")
-    helps = [coduck.ok(tmp_path, *words, "-h").out for words in (("issue",), ("issue", "comment"), ("issue", "reply"), ("issue", "resolve"), ("project",))]
+    verbs = [line.split()[0] for words in (("issue",), ("project",)) for line in coduck.ok(tmp_path, *words, "-h").out.splitlines() if line.startswith("    ")]
+    options = {words: set(re.findall(r"(?<![\w-])-[a-z]\b", coduck.ok(tmp_path, *words, "-h").out)) for words in (("issue", "comment"), ("issue", "reply"), ("issue", "resolve"))}
 
     coduck.ok(tmp_path, "-n", FORK, "issue", "comment", "-w", "7", note("Posted for the reviewer."))
     coduck.ok(tmp_path, "-n", FORK, "issue", "reply", "-w", "7", tid, note("Replied for the reviewer."))
@@ -573,8 +562,9 @@ def test_no_command_starts_a_mirrored_thread(coduck, server, isolated, note, tmp
     unwritten = written(path)
     by_the_reviewer = made(acted(tmp_path, {"kind": "mirror", "thread": tid}, by=REVIEWER, role="reviewer"))
 
-    assert [word for text in helps for word in re.findall(r"mirror\w*", text)] == []
-    assert [line for line in commandcases.TREE if "mirror" in line] == []
+    assert verbs.count("comment") == 2 and [verb for verb in verbs if "mirror" in verb] == []
+    assert options == {("issue", "comment"): {"-h", "-w", "-l"}, ("issue", "reply"): {"-h", "-w"}, ("issue", "resolve"): {"-h"}}
+    assert [one.usage for one in commandcases.TREE if "mirror" in one.usage] == []
     assert [refusal(result) for result in refused] == [(1, "", f"Refused: {BY_THE_REVIEWER}")] * 4
     assert unwritten == before
     assert by_the_reviewer["version"] == g.version_of(path, ISSUE_REF)

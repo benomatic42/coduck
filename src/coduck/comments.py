@@ -662,15 +662,17 @@ def written(where: Path, kind: str, name: str, part: model.Part, now: model.Comm
     before made none. A new thread that starts as the mirrored one holds the mark between its opening and its
     message. A comment that arrives is a message under the name and at the time it was written under on the twin,
     on the agent's side, with its address, in the thread model.receiving names; where there is none it opens the
-    mirrored thread, whose opening and mark bear that name and time too."""
+    mirrored thread, whose opening and mark bear that name and time too. The mark, an edit, a resolve and a reopen
+    record no session they came through, since their events take none."""
     verb, inputs = part.kind, part.inputs
+    own = common.Writer(by.name, by.role)
     first = {} if now.exists else {"comments.json": review.dump(record(kind, name))}
     named = {"id": part.made["message"]} if "message" in part.made else {}
     if verb == "comment":
         on = {key: inputs[key] for key in ("anchor", "lines", "quote") if key in inputs}
         if "blob" in on.get("anchor", {}):
             on["anchor"] = anchor_on_main(where, main, on["anchor"])
-        mark = [review.event("mirror", by, when=at)] if inputs.get("mirrored") else []
+        mark = [review.event("mirror", own, when=at)] if inputs.get("mirrored") else []
         return first | review.appended(files, part.made["thread"], review.event("open", by, when=at, **on), *mark, review.event("message", by, when=at, **named, body=inputs["body"]))
     if verb == "reply":
         return review.appended(files, inputs["thread"], review.event("message", by, when=at, **named, body=inputs["body"]))
@@ -682,8 +684,8 @@ def written(where: Path, kind: str, name: str, part: model.Part, now: model.Comm
             return review.appended(files, tid, message)
         return first | review.appended(files, part.made["thread"], review.event("open", sender, when=when), review.event("mirror", sender, when=when), message)
     if verb == "edit":
-        return review.appended(files, inputs["thread"], review.event("edit", by, when=at, **{key: inputs[key] for key in ("message", "body", "comment") if key in inputs}))
-    return review.appended(files, inputs["thread"], review.event(verb, by, when=at))
+        return review.appended(files, inputs["thread"], review.event("edit", own, when=at, **{key: inputs[key] for key in ("message", "body", "comment") if key in inputs}))
+    return review.appended(files, inputs["thread"], review.event(verb, own, when=at))
 
 
 def replayed(where: Path, entry: dict, part: dict, parent: str | None) -> str:

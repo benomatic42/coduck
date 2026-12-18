@@ -37,8 +37,24 @@ OLDER = next((version for version in reversed(RELEASED) if uf.number(version) < 
 # Rule 578: the version between of the path with a stop on the way, reached from 1.6.0 by the steps by hand.
 BETWEEN = "1.7.0"
 # Rule 578: the fields of a -j output that an upgrade from a version changes, each with the changelog's sentence that
-# says so, keyed by the read and the path of the field; no release from 1.6.0 on changed one.
-CHANGED: dict[tuple[str, str], str] = {}
+# says so, keyed by the read, the words of its command before the name of its thing, and the path of the field, a
+# star standing for every item of a list. Rule 600: 1.8.0 keeps comments in format 3, so its migration adds a commit
+# to each ref of comments, which is their version from then on, and the view of comments has the fields of format 3.
+MIGRATED = "The migration adds one commit to each ref of comments, so the `version` that `coduck issue comments` and `coduck project comments` print is another one after the upgrade, and with `-j` the `digest` of the comments too."
+FIELDS_OF_3 = "With `-j`, and in what `GET /api/issues/NAME/comments` answers, every message has `id`, `comment`, the address of its comment on the twin or null, and `versions`, its earlier texts; a thread has `mirrored`, and the view `twinned`."
+CHANGED: dict[tuple[str, str], str] = {
+    (read, path): sentence
+    for read in ("issue comments -j", "project comments -j")
+    for path, sentence in (
+        ("version", MIGRATED),
+        ("digest", MIGRATED),
+        ("twinned", FIELDS_OF_3),
+        ("threads.*.mirrored", FIELDS_OF_3),
+        ("threads.*.events.*.id", FIELDS_OF_3),
+        ("threads.*.events.*.comment", FIELDS_OF_3),
+        ("threads.*.events.*.versions", FIELDS_OF_3),
+    )
+}
 SET_ONE = f"git config {DOUBLE}global {DOUBLE}add coduck.skillpath FILE"
 EQUAL_NAMES = git_config({CLIUSER: "Eva", WEBUSER: "eva"})
 # The product of the state repository of a scene, the first one made.
@@ -106,11 +122,20 @@ def migration_lines(machine: Machine) -> list[str]:
     return uf.lines(ran.out)
 
 
+def without(value: object, path: list[str]) -> object:
+    """A value of JSON without the field the path leads to, a star standing for every item of a list."""
+    if path[0] == "*":
+        return [without(item, path[1:]) for item in value] if isinstance(value, list) else value
+    if not isinstance(value, dict):
+        return value
+    return {key: without(item, path[1:]) if key == path[0] else item for key, item in value.items() if key != path[0] or len(path) > 1}
+
+
 def comparable(read: str, output: object) -> object:
     """The output of a read without the fields CHANGED names for it."""
     for named, path in CHANGED:
-        if named == read and isinstance(output, dict):
-            output = {key: value for key, value in output.items() if key != path}
+        if read == named or read.startswith(f"{named} "):
+            output = without(output, path.split("."))
     return output
 
 

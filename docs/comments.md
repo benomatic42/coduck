@@ -94,6 +94,19 @@ reply and Resolve.](pictures/comments-on-passages.png)
 - **Waiting for you.** An open thread whose last word is an agent's says "waiting for you". The rows of the inbox
   and the rows and cards of a board show "N open threads" and "N waiting for you", and a row of Issues and of Home
   "N threads waiting".
+- **The mirrored thread.** An issue that has a twin, the issue on GitHub that the GitHub sync keeps it equal to,
+  can have one thread whose messages are also the comments of that twin: the mirrored thread. Every other thread
+  stays local, so talk among agents never reaches GitHub. You start it on the page, in one of two ways: tick
+  "Mirror this thread" under the field of a new comment before you post it, or press Mirror in the foot of an open
+  thread on the whole issue, which sends that whole thread. The page answers "requested this thread (3 messages) to
+  be mirrored". No command starts one, so an agent cannot. The mirrored thread stands in a block of its own above
+  the other threads, headed "Mirrored thread", and folds from its chat icon as every open thread does. A message
+  there says "not synced" until the GitHub sync has posted it, a comment that came from the twin stands under the
+  GitHub login of its author at the time it was written, so the thread shows its messages by time, and a message
+  that was edited on the twin shows "Edited", which unfolds its earlier versions. A mirrored thread has no Resolve:
+  it does not resolve. A thread on a passage cannot be mirrored, and a resolved one only once it is open again.
+  When the issue loses its twin, the thread keeps its mark and its messages and takes no new message until the
+  issue has a twin again.
 
 What you type and do not send is kept for the browser tab, through a reload and a move to another issue of the inbox
 and back. A thread on lines follows them as the text changes, as a review's thread follows its branch: a text that
@@ -150,6 +163,11 @@ version: 4174554c4c7bf6b45226a24aa65f7ed9
 The thread is now on line 21: a pull request was added to the issue meanwhile, two lines more in the header of its
 file, and the thread followed its line. The agent answers with `coduck issue reply`, and resolves with
 `coduck issue resolve` where the point is settled.
+
+`coduck issue comments` and `issue show -u` say which thread is the mirrored one, in its first line, as
+`thread 5be07d21 on the issue, mirrored, open`, and with `-j` as `"mirrored": true`. What an agent writes there is
+posted to GitHub as it is, under the login the GitHub sync runs as, so an agent leaves the mirrored thread alone
+unless it is told to write in it.
 
 The same verbs work on a project, `coduck project show -u`, `coduck project reply` and `coduck project wait`, and on
 a review, `coduck review show -u`, `coduck review reply` and `coduck review wait`. On a review `show -u` also lists

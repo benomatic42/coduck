@@ -356,8 +356,9 @@ def reviews_are_valid(request: pytest.FixtureRequest, tmp_path: Path, isolated: 
     """After every test, every review ref left in a repo the test made is valid in its format's schemas, those of the
     state repository under refs/coduck/reviews/ and refs/coduck/branches/, format 9 by schema/9/ among them, and those
     a migration left in a clone under refs/coduck/N alike, and every ref of comments on an issue or a project in the
-    schemas of comments of its format, format 2 by stored/comments/2/ among them; every pins ref is the one of rule
-    415, holding what it holds (pins_problems); and nothing is kept where it does not belong (placement_problems)."""
+    schemas of comments of its format, format 3 by stored/comments/3/ among them, rule 600; every pins ref is the one
+    of rule 415, holding what it holds (pins_problems); and nothing is kept where it does not belong
+    (placement_problems)."""
     yield
     if request.node.originalname in INVALID_ON_PURPOSE:
         return
