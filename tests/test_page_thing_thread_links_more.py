@@ -111,7 +111,8 @@ def test_a_place_an_entry_kept_is_no_place_of_a_later_load(isolated, server, tab
     # From another page the reader goes two steps back at once: the entry that kept the place is loaded anew.
     tab.goto(server.url(f"/issues/{OTHER}"))
     expect(tab.locator(cd("text-body"))).to_contain_text("A field set on one side")
-    tab.evaluate("() => history.go(-2)")
+    # From a timer, so that the evaluate has answered before the load that takes its page away begins.
+    tab.evaluate("() => { setTimeout(() => history.go(-2)); }")
     expect(tab).to_have_url(re.compile(rf"/issues/{ISSUE}$"))
     expect(fold).to_have_attribute("aria-expanded", "false")
 
