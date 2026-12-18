@@ -5078,13 +5078,14 @@ repository first, so that none writes while it runs. Its steps, in this order:
 
    It then takes in what the remote holds further than this state repository, as a turn of the server's sync does:
    `main`, a review, a ref of comments or the pins that the remote holds at a commit which comes after the one here,
-   so that this machine wrote nothing to it that the remote lacks, is set to the remote's commit, and so is one that
-   is new at the remote. It pushes nothing, and it makes no write of this machine again on what the remote holds,
-   which the server alone does. It prints what it took in one line, as `took main, 1 review and 83 refs of comments
-   in from the remote of the state repository`, each part where one moved and the pins named last, and no line where
-   it took nothing; then it reads again what is in an older format, and with nothing left it prints the line of
-   step 1 and goes on with the pins. This is what a machine meets that upgrades after another machine of its remote
-   did: the remote holds each ref of comments one commit further, in format 3 already, so nothing is left to change.
+   so that this machine wrote nothing to it that the remote lacks, is set to the remote's commit. A ref that is new
+   at the remote it leaves for the server, which takes it in at its first turn. It pushes nothing, and it makes no
+   write of this machine again on what the remote holds, which the server alone does. It prints what it took in one
+   line, as `took main, 1 review and 83 refs of comments in from the remote of the state repository`, each part
+   where one moved and the pins named last, and no line where it took nothing; then it reads again what is in an
+   older format, and with nothing left it prints the line of step 1 and goes on with the pins. This is what a
+   machine meets that upgrades after another machine of its remote did: the remote holds each ref of comments one
+   commit further, in format 3 already, so nothing is left to change.
 
    It refuses, changing no review and no ref of comments, while the remote still holds one of the refs it would
    change at another commit than the state repository does, one line for each, in the words of how the two stand.
