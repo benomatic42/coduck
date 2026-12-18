@@ -3001,9 +3001,9 @@ order, each left out where the answers so far settled it:
   are: the filter of both sides passes an issue by its values on either side and is written with the local
   values, the local filter narrows the side of this machine alone, and the GitHub filter narrows the side of
   GitHub alone and is written with the values of GitHub. A filter is set one sync attribute at a time: `What must
-  an issue hold to pass
-  it?` names the sync attributes that the filter can name and this version syncs, and for the GitHub filter
-  `author`; for `labels`, `assignees` and `projects` it asks whether an issue must hold all of the values or any one
+  an issue hold to pass it?` names the sync attributes that the filter can name and this version syncs, and for the
+  GitHub filter `author`; for `labels`, `assignees` and `projects` it asks whether an issue must hold all of the
+  values or any one
   of them, any one being the default, and then for the values, separated by commas. The state of the GitHub filter
   holds issue statuses, not local states, so there it asks `Which issue statuses?` and names those of the
   repository, or, for a repository without issue statuses, says what `Done`, `Not planned` and `Todo` stand for

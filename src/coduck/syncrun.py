@@ -2455,10 +2455,10 @@ class Checks:
     def fitted(self, github: GitHub, repo: str, maps: Mapping[str, ValueMap], sent: Mapping[str, frozenset[str]]) -> dict[str, ValueMap]:
         """The attribute value mappings of a repository as a sync run uses them, once GitHub was asked about the
         local values it may send: an assignee whose login GitHub cannot assign there has no counterpart, and one
-        whose login GitHub spells in another case is written as GitHub spells it (rule 841, `as_github_spells`). A milestone
-        whose title the repository lacks keeps its counterpart: only its write to a twin is kept back (`keeps_back`),
-        so that a milestone which a twin held, and which GitHub renamed or deleted, is read as a change made there.
-        Only a value that the rows give a counterpart is asked about."""
+        whose login GitHub spells in another case is written as GitHub spells it (rule 841, `as_github_spells`). A
+        milestone whose title the repository lacks keeps its counterpart: only its write to a twin is kept back
+        (`keeps_back`), so that a milestone which a twin held, and which GitHub renamed or deleted, is read as a
+        change made there. Only a value that the rows give a counterpart is asked about."""
         found = dict(maps)
         people, milestone = maps.get("assignees"), maps.get("milestone")
         if people is not None:

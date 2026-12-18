@@ -1140,8 +1140,8 @@ again.
    the files in that state are no issue files, and the sync leaves them out. After each row it says what the row
    changed.
 8. More settings, only after a yes: `since`, `text_merge`, `poll_interval`, for CoDuck `username`, with your name
-   in CoDuck shown above the question, for a product
-   sync another product for a new local issue and another repository for a new twin, and rows of an attribute
+   in CoDuck shown above the question, for a product sync another product for a new local issue and another
+   repository for a new twin, and rows of an attribute
    value mapping. The return key leaves a setting out of the sync config. A value that holds a comma is typed as
    TOML writes a string or a list, as `["a, b", "c"]`.
 9. The name, by default the words of the local side, and the file the sync config is kept in, by default
