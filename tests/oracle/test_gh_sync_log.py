@@ -285,6 +285,25 @@ def test_a_create_whose_twin_cannot_be_read_stays_open_and_gets_no_second_twin(s
     assert text_of(store, "1-fold-accents") == issue("Fold accents", twin=twin)
 
 
+def test_a_create_whose_twin_was_deleted_before_it_was_finished_is_ended(sync, isolated, tmp_path):
+    """Only a twin that was deleted ends the create that made it: the step holds the twin, someone deleted that
+    issue on GitHub before the twin field was written, and the next sync run ends the step, which is no failure of
+    it. The local issue names no twin, so the plan of that sync run creates one for it, as for any local issue of
+    the sync set without a twin."""
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents")})
+    twin, anew = f"{REPO}#1", f"{REPO}#2"
+    cut_off(sync, tmp_path, "create", "after")
+    db = syncdb.Db()
+    db.note(db.open_steps(NAME)[0][0]["step_id"], "answered", github=twin)
+    sync.github.delete(twin)
+
+    found = report(sync, tmp_path, status=(0,))
+
+    assert [(word, github, results) for word, _, github, _, results in steps() if word == "create-github"] == [("create-github", twin, ["begun", "answered", "failed"]), ("create-github", anew, ["begun", "answered", "done"])]
+    assert (found["created"]["github"], found["failures"], found["open_items"]) == ([{"local": "1-fold-accents", "github": anew, "where": REPO}], [], [])
+    assert (text_of(store, "1-fold-accents"), len(sent(sync.github, "create"))) == (issue("Fold accents", twin=anew), 2)
+
+
 def test_a_create_whose_local_issue_cannot_be_read_stays_open_until_it_is_mended(sync, isolated, tmp_path):
     """A create was cut off after GitHub took it, and CoDuck cannot read its local issue by the next sync run. That
     sync run finds the twin and keeps it in the step, which stays open, since the twin field cannot be written; it
