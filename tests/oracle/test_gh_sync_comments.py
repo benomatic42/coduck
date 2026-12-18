@@ -1289,6 +1289,37 @@ def test_the_report_holds_what_was_posted_and_received_and_the_sync_log_a_step_f
     assert "answered follows where GitHub made a new twin, with its number, or a comment that a post made, with its address;" in " ".join(sync.run(tmp_path, "gh", "sync", "log", "-h").out.split())
 
 
+def test_the_report_holds_what_was_posted_and_received_beside_what_stays_local(sync, server, isolated, tmp_path):
+    """Rules 638, 751 and 799: one sync run that posts a message, brings a comment in and finds an assignee that
+    GitHub cannot assign names all three. Its report holds `posted`, `received` and `stays_local` beside each
+    other, between what it created and the pairs that left, each with what it holds elsewhere, and its text a line
+    for each in that order; and the help of run -j says what each of them holds."""
+    store, twin = paired(sync, isolated, tmp_path)
+    server.new_comment("issues", FOLD, ASKED, mirrored=True)
+    sync.github.comment(twin, "Seen on the board as well.", by="mallard")
+    sf.hand_commit(store, {f"issues/{FOLD}.md": issue("Fold accents", text=FOLDED, twin=twin, assignees=["bob"])}, when=None)
+
+    found = report(sync, tmp_path)
+
+    held = {one.author: one for one in mirrored().messages}
+    ours, theirs = held[REVIEWER], held["mallard"]
+    keys = list(found)
+    assert keys[keys.index("created") + 1 : keys.index("left")] == ["posted", "received", "conflicts", "stays_local"]
+    assert found["posted"] == [{"local": FOLD, "github": twin, "comment": ours.comment, "message": ours.id}]
+    assert found["received"] == [{"local": FOLD, "github": twin, "comment": theirs.comment, "message": theirs.id}]
+    assert found["stays_local"] == [{"local": FOLD, "github": twin, "attribute": "assignees", "value": ["bob"]}]
+    assert syncplan.report_lines(found, {}) == [
+        f"sync run {found['run']} of {NAME}",
+        f"  posted             {FOLD}  {twin}  message {ours.id} as {ours.comment}",
+        f"  received           {FOLD}  {twin}  {theirs.comment} as message {theirs.id}",
+        f"  stays local        {FOLD}  {twin}  assignees: bob",
+        f"folder: {found['folder']}",
+        "Nothing is left.",
+    ]
+    said = " ".join(sync.run(tmp_path, "gh", "sync", "run", "-h").out.split())
+    assert "posted and received, each with local, github, comment and message, conflicts, stays_local, with local, github, attribute and value, left," in said
+
+
 # Rule 800.
 
 
