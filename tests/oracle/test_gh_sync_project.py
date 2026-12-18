@@ -599,19 +599,20 @@ BOARD_FILE = f"projects/{PROJECT}.md"
 KILLED = -9
 # What the stand-in takes the three writes to a GitHub Project for.
 ITEM_WRITES = ("add-item", "archive-item", "unarchive-item")
-# The child Python of a sync run that is killed at a write of its local issue store that puts an issue into the
-# project or takes it out: before the store made it, or once it made it and before the sync run went on.
-PUT_CUT = """import os, signal, sys
+# The child Python of a sync run that is killed at a write of its local issue store, put, which puts an issue into
+# the project or takes it out, or create, which makes a local issue: before the store made it, or once it made it
+# and before the sync run went on.
+STORE_CUT = """import os, signal, sys
 from coduck import cli, syncrun, syncstores
 syncrun.WRITE_PAUSE = 0
 syncrun.DOUBT_SECONDS = 0
 for store in (syncstores.CoduckStore, syncstores.FilesStore):
-    def put(self, *given, made=store.put):
+    def cut(self, *given, made=store.{write}):
         if {before}:
             os.kill(os.getpid(), signal.SIGKILL)
         made(self, *given)
         os.kill(os.getpid(), signal.SIGKILL)
-    store.put = put
+    store.{write} = cut
 sys.exit(cli.main(sys.argv[1:]))
 """
 
@@ -687,10 +688,10 @@ def cut_off(sync: gs.Sync, cwd: Path, match: str, when: str) -> None:
     assert ran.status == KILLED, (ran.status, ran.out, ran.err)
 
 
-def cut_at_put(sync: gs.Sync, cwd: Path, when: str) -> None:
-    """One sync run that writes without asking and is killed at the write of its local issue store that puts an
-    issue into the project or takes it out: before the store made it, or after."""
-    done = subprocess.run([sys.executable, "-c", PUT_CUT.format(before=when == "before"), "gh", "sync", "run", "-y", NAME], cwd=cwd, env=environment({**sync.stand_in.env()}), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120, check=False)
+def cut_at_store(sync: gs.Sync, cwd: Path, write: str, when: str) -> None:
+    """One sync run that writes without asking and is killed at a write of its local issue store, put or create:
+    before the store made it, or after."""
+    done = subprocess.run([sys.executable, "-c", STORE_CUT.format(write=write, before=when == "before"), "gh", "sync", "run", "-y", NAME], cwd=cwd, env=environment({**sync.stand_in.env()}), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120, check=False)
     assert done.returncode == KILLED, (done.returncode, done.stdout, done.stderr)
 
 
@@ -1284,6 +1285,39 @@ def test_a_create_that_stopped_before_its_twin_was_put_into_the_github_project_i
     assert (found["status"], found["failures"], sync.github.state_of(twin)["status"], membership(report(sync, tmp_path))) == (0, [], "Todo", ([], []))
 
 
+@pytest.mark.parametrize("create", ["create-github", "create-local"])
+def test_finishing_a_create_leaves_an_item_that_was_archived_since_as_it_is(sync, isolated, tmp_path, create):
+    """Rules 774, 765 and 773: a sync run that finishes a create which an earlier one began puts the twin into the
+    GitHub Project only where the GitHub Project holds no item of it yet. Where a colleague archived its item since,
+    whether the earlier sync run put the new twin in or the twin was an item when it got its local issue, the item
+    is not restored: the pair is committed as in on both sides, so that the plan that follows reads the twin as
+    taken out and takes the local issue off the board."""
+    if create == "create-github":
+        store = started(sync, isolated, {"1-fold-accents": issue("Fold accents")}, ("1-fold-accents",))
+        twin = f"{WORK}#1"
+        cut_off(sync, tmp_path, "add-item", "after")
+    else:
+        hub(sync)
+        twin = sync.github.issue(WORK, "Fold accents", status="Todo")
+        sync.github.item(SPEC, twin)
+        store = started(sync, isolated, {}, ())
+        cut_at_store(sync, tmp_path, "create", "after")
+    left = (steps(), sf.file_at(store, BOARD_FILE), pair_of("1-fold-accents"), held(sync))
+    archived(sync, twin, True)
+    asked = len(sync.github.requests())
+
+    found = report(sync, tmp_path)
+
+    assert left == ([(create, "1-fold-accents" if create == "create-github" else None, twin, WORK if create == "create-github" else ONE, ["begun", "answered"] if create == "create-github" else ["begun"])], board("1-fold-accents"), None, {twin: False})
+    assert (ops(sync, asked, *ITEM_WRITES), held(sync)) == ([], {twin: True})
+    assert steps()[0][::4] == (create, ["begun", "answered", "done"] if create == "create-github" else ["begun", "done"])
+    assert membership(found) == ([], [{"local": "1-fold-accents", "github": twin, "attribute": "projects", "from": True, "to": False}])
+    assert (sf.file_at(store, BOARD_FILE), sf.file_at(store, "issues/1-fold-accents.md")) == (board(), issue("Fold accents", twin=twin))
+    held_pair = pair_of("1-fold-accents")
+    assert held_pair is not None and held_pair.base[SLOT] == Base(False, False)
+    assert (found["status"], found["failures"], membership(report(sync, tmp_path))) == (0, [], ([], []))
+
+
 def test_a_sync_run_is_refused_where_a_project_it_names_is_gone_or_cannot_be_read(sync, isolated, tmp_path):
     """Rule 731, for a project sync: a sync run and a plan are refused, with nothing written, where the project in
     CoDuck is not there any more or its file cannot be read, so that its board is not known, and where gh cannot
@@ -1322,7 +1356,7 @@ def test_a_change_of_the_board_that_was_cut_off_is_made_once(sync, isolated, tmp
     commits = len(sf.log(store))
     word = "put-in" if inside else "take-out"
 
-    cut_at_put(sync, tmp_path, when)
+    cut_at_store(sync, tmp_path, "put", when)
     left = (steps()[-1], len(sf.log(store)) - commits)
     found = report(sync, tmp_path)
 
@@ -1353,7 +1387,7 @@ def test_a_move_of_a_file_that_was_cut_off_is_made_once(sync, isolated, tmp_path
     archived(sync, twin, True)
     old, new = str(folder / "fold.md"), str(archive / "fold.md")
 
-    cut_at_put(sync, tmp_path, when)
+    cut_at_store(sync, tmp_path, "put", when)
     left = (steps()[-1], sorted(str(path) for path in folder.rglob("*.md")))
     found = report(sync, tmp_path)
 

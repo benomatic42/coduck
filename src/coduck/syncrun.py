@@ -1349,15 +1349,16 @@ class Run:
 
     # The project of a project sync.
 
-    def set_member(self, node_id: str, inside: bool) -> None:
+    def set_member(self, node_id: str, inside: bool, new: bool = False) -> None:
         """Rules 745 and 773: makes the issue of the node id an item of the GitHub Project of the sync config, or
         takes it out. An issue that the GitHub Project holds no item of is added, one whose item is archived has
         that item restored, and one that is to be out has its item archived: nothing is deleted. An issue that is
-        as asked already is sent nothing. The items of the issue are read before the write and again after it, and
-        where GitHub then holds another than was sent, the write has failed."""
+        as asked already is sent nothing, and neither is the twin of a new pair, `new`, that the GitHub Project
+        holds an item of, whether archived or not. The items of the issue are read before the write and again after
+        it, and where GitHub then holds another than was sent, the write has failed."""
         project = project_id(self.sides, str(self.config.github_project))
         item = self.github.items_of(node_id).get(project)
-        if (item is not None and not item.archived) == inside:
+        if (item is not None and not item.archived) == inside or (new and item is not None):
             return
         if item is None:
             self.github.add_item(project, node_id)
@@ -1370,16 +1371,18 @@ class Run:
             raise Refusal(422, f"the GitHub Project holds {'no item' if inside else 'an item'} of the issue after the request that {'put it in' if inside else 'took it out'}")
 
     def joined(self, step_id: int, remote: Remote) -> tuple[dict[str, Base], str | None] | None:
-        """Rule 774: puts the new twin of a project sync into its GitHub Project, by a request of its own, where it
-        is no item of it yet, once the twin field of its local issue is written and before its pair is committed.
-        Answers the sync base of projects that the pair then has, and with it GitHub's answer where GitHub refused
-        the request, for which the create is committed all the same and the refusal is a step of its own that
-        failed; None where the request got no answer, so that the create stays open and the next sync run finishes
-        it. A product sync puts a twin into no project."""
+        """Rule 774: puts the new twin of a project sync into its GitHub Project, by a request of its own, where the
+        GitHub Project holds no item of it yet, once the twin field of its local issue is written and before its
+        pair is committed. An item that is there is left as it is: one that a colleague archived since an earlier
+        sync run began the create is not restored, and the plan that follows reads the twin as taken out and takes
+        the local issue out too (rule 765). Answers the sync base of projects that the pair then has, both in, and
+        with it GitHub's answer where GitHub refused the request, for which the create is committed all the same
+        and the refusal is a step of its own that failed; None where the request got no answer, so that the create
+        stays open and the next sync run finishes it. A product sync puts a twin into no project."""
         if self.config.root != "project":
             return {}, None
         try:
-            attempt(lambda: self.set_member(remote.node_id, True))
+            attempt(lambda: self.set_member(remote.node_id, True, new=True))
         except Passing as passing:
             self.db.note(step_id, "answered", f"the twin is not in the GitHub Project yet: {passing.answer}", github=remote.address, run=self.numbered())
             return None
