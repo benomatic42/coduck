@@ -1,6 +1,7 @@
 """The two local issue stores of the GitHub sync, rules 705 to 712, each of which gives a sync run its issues as
-sync attributes with their twin fields, creates an issue, and writes one sync attribute or the twin field of one
-issue. The store of CoDuck is the current state repository: it reads the catalog, and writes through the makers of
+sync attributes with their twin fields, creates an issue, writes one sync attribute or the twin field of one
+issue, and puts an issue into the project of a project sync or takes it out, rules 765 and 766: for CoDuck onto the
+board of the project and off it, and for files out of the folder archive and into it. The store of CoDuck is the current state repository: it reads the catalog, and writes through the makers of
 issues.py and the actions of comments.py under the name `WRITER`, on the agent's side, each change made over the
 value it read. The store of files is the files that the pattern of a sync config matches: it reads each header with
 tasks.parse_header, writes a header with tasks.with_field, and writes a file whole, skipping the write where the
@@ -23,7 +24,7 @@ from functools import cached_property
 from pathlib import Path
 from typing import Protocol
 
-from coduck import common, git, issues, state, tasks
+from coduck import common, git, issues, state, syncconfig, tasks
 from coduck.syncconfig import Config
 from coduck.syncplan import Local
 from coduck.syncvalues import STATES
@@ -57,7 +58,7 @@ class Store(Protocol):
 
     def write_twin(self, local: str, over: str | None, twin: str | None) -> None: ...
 
-    def put(self, local: str, inside: bool) -> None: ...
+    def put(self, local: str, inside: bool, to: str | None = None) -> bool: ...
 
     def text(self, local: str) -> str: ...
 
@@ -209,8 +210,9 @@ class CoduckStore:
         return text_of(thing.raw or "", thing.header)
 
     def create(self, values: Mapping[str, object], twin: str, where: str) -> str:
-        """Rule 711: a new issue of the product `where`, made by the maker of issue new, with its twin, its assignees
-        and its milestone in the same commit. Answers its name."""
+        """Rules 711 and 765: a new issue of the product `where`, made by the maker of issue new, with its twin, its
+        assignees and its milestone in the same commit, in which the new issue of a project sync also goes onto the
+        board of its project, at its end. Answers its name."""
         self.here()
         title, state_word = values.get("title"), values.get("state")
         fields = {"assignees": many("assignees", values.get("assignees", ())), "milestone": values.get("milestone"), "twin": twin}
@@ -220,6 +222,7 @@ class CoduckStore:
             where,
             None if state_word is None else one("state", state_word),
             many("labels", values.get("labels", ())),
+            self.board(),
             fields=fields,
         )
         return self.written([change])["results"][0]["name"]
@@ -248,9 +251,30 @@ class CoduckStore:
         self.here()
         self.written([self.made_over(local, "twin", over, lambda thing: issues.set_value_change("issue", local, "twin", twin, over=thing.value("twin") or ""))])
 
-    # The GitHub sync: an issue put onto the board of the project of a project sync and taken off it.
-    def put(self, local: str, inside: bool) -> None:
-        raise NotImplementedError
+    def board(self) -> list[str]:
+        """The project of a project sync, whose board its issues stand on; none for a product sync."""
+        return [str(self.config.project)] if self.config.root == "project" else []
+
+    def put(self, local: str, inside: bool, to: str | None = None) -> bool:
+        """Rules 765 and 711: puts an issue onto the board of the project of a project sync, at its end, or takes
+        it off, by the makers of project add and project remove, over the board as main holds it when the change is
+        made. A board that is as asked already is not written. No other project and nothing of the issue changes,
+        and a name on the board that leads nowhere stays. Answers whether the issue stands on the board after, read
+        back."""
+        self.here()
+        if not self.board():
+            raise ValueError("a product sync puts no issue into a project")
+        project = self.board()[0]
+
+        def change(snapshot: state.Snapshot) -> state.Made | None:
+            held = issues.changeable(issues.change_catalog(snapshot), "project", project).items("issues")
+            if (local in held) == inside:
+                return None
+            make = issues.add_items_change if inside else issues.remove_items_change
+            return make("project", project, "issues", [local], over=held)(snapshot)
+
+        self.written([change])
+        return local in issues.changeable(self.catalog(), "project", project).items("issues")
 
     # The GitHub sync: the mirrored thread of an issue, read, and its messages received, posted and edited.
 
@@ -529,9 +553,56 @@ class FilesStore:
         """Rules 705 and 709: the field twin of a file written, or taken away, over the twin the sync read."""
         self.rewritten(local, "twin", over, twin)
 
-    # The GitHub sync: a file moved into the archive of a project sync and back to the path it had.
-    def put(self, local: str, inside: bool) -> None:
-        raise NotImplementedError
+    def put(self, local: str, inside: bool, to: str | None = None) -> bool:
+        """Rules 766 and 705: moves a file of a project sync into the archive, to the path given or else under its
+        own name, or out of the archive to the path given, which the pattern selects; a move from or to any other
+        place is a fault of the caller. The file is moved whole, with the bytes, the mode and the time it had, only
+        to a path that is free, a folder on the way that is missing made, and only while it is as the store read
+        it: a file that changed since, or is gone, is skipped. A move that an earlier one began, so that the file
+        stands at both paths, is finished. Answers whether the file is out of the archive after, read back."""
+        source = Path(os.path.abspath(local))
+        if self.config.archive is None or inside != self.archived(str(source)) or (inside and to is None):
+            raise ValueError(f"the store of files moves a file into its archive and back to the path it had, not {local} {'out of' if inside else 'into'} it")
+        target = Path(os.path.abspath(to)) if to is not None else Path(os.path.abspath(self.config.archive)) / source.name
+        if self.archived(str(target)) if inside else not self.archived(str(target)):
+            raise ValueError(f"the store of files moves a file into its archive and back to the path it had, not {local} to {target}")
+        if inside and not syncconfig.selects(self.config, target):
+            raise ValueError(f"the store of files moves a file out of its archive to a path its pattern matches, which {target} is not")
+        if source.is_symlink():
+            raise common.Refused(f"{local} is a link, and the GitHub sync moves no link")
+        was = self.basis(str(source))
+        try:
+            found, status = looked(source)
+        except OSError:
+            raise Skipped(f"{local} is gone since the sync read it") from None
+        if (found, status.st_mtime_ns) != was:
+            raise Skipped(f"{local} changed since the sync read it")
+        missing = [folder for folder in (target.parent, *target.parent.parents) if not folder.exists()]
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if not (target.exists() and os.path.samefile(source, target)):
+                self.linked(source, target, found, status)
+            source.unlink()
+            for folder in (target.parent, *(folder.parent for folder in missing), source.parent):
+                settled(folder)
+        except FileExistsError:
+            raise common.Refused(f"{target} is there already, and the GitHub sync writes over no file") from None
+        except OSError as error:
+            raise common.Refused(f"{local} cannot be moved to {target}: {error.strerror or error}") from error
+        self.kept[str(target)] = self.kept.pop(str(source))
+        return target.is_file() and not self.archived(str(target))
+
+    def linked(self, source: Path, target: Path, data: bytes, status: os.stat_result) -> None:
+        """The file at a second path, which must be free: the same file where the system links one there, and else
+        a new file of its bytes with its mode and its times."""
+        try:
+            os.link(source, target)
+        except FileExistsError:
+            raise
+        except OSError:
+            made(target, data)
+            os.chmod(target, stat.S_IMODE(status.st_mode))
+            os.utime(target, ns=(status.st_atime_ns, status.st_mtime_ns))
 
     def basis(self, local: str) -> tuple[bytes, int]:
         """The bytes of the file as the store read them last and the time the file was modified then; of a file it
