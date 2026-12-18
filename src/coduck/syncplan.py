@@ -69,6 +69,8 @@ from coduck.syncconfig import ATTRIBUTES, Choice, Config, Filter
 from coduck.syncvalues import Base, Merged, Merger, Taken, ValueMap
 
 DIGITS = re.compile(r"(\d+)")
+# The end of the address of a comment on GitHub, which holds the number of the comment.
+COMMENT_NUMBER = re.compile(r"#issuecomment-(\d+)\Z")
 # The sync attributes that hold one value on each side, in which a pair is merged.
 VALUED = tuple(attribute for attribute in ATTRIBUTES if attribute not in ("projects", "comments"))
 # CoDuck means these two as the states of an issue that its user has not taken on yet.
@@ -166,7 +168,7 @@ class Comment(Protocol):
 @dataclass(frozen=True)
 class CommentSets:
     """The three sets of a mirrored thread and the comments of its twin, rules 792 to 797: the messages that hold
-    the address of a comment, those that hold none, and the comments whose address no message holds."""
+    the address of a comment, those that hold none, and the comments that no message holds the address of."""
 
     paired: tuple[Message, ...]
     to_post: tuple[Message, ...]
@@ -209,10 +211,12 @@ class World:
     under the address its twin field names; `maps` the attribute value mappings by repository and sync attribute;
     `taken` the choices of the user and `failed` the failures that stay, each by local issue and sync attribute, a
     twin that cannot be read under the attribute `twin`, with `gone` for one that was deleted and else GitHub's
-    answer; `held` the locals and twins that an open step of another sync config names; `creates_allowed` how many
-    twins a sync run may still create. `threads` holds the mirrored thread of each local issue that has one, and
-    `comments` the comments of each twin whose comments the look read, under the address its twin field names: a
-    twin that it lacks was not read, which is another thing than a twin without comments."""
+    answer; `held` the locals and twins that an open step of another sync config names, and those of the creates
+    and the posts of this one that are open; `creates_allowed` how many twins a sync run may still create. `threads`
+    holds the mirrored thread of each local issue that has one, and `comments` the comments of each twin whose
+    comments the look read, under the address its twin field names: a twin that it lacks was not read, which is
+    another thing than a twin without comments. `comments_since` holds, for each twin whose comments the sync
+    config read before, the update time of the twin at that read, as GitHub writes a time."""
 
     config: Config
     name: str
@@ -229,6 +233,7 @@ class World:
     merger: Merger
     threads: Mapping[str, Thread] = field(default_factory=dict)
     comments: Mapping[str, Sequence[Comment]] = field(default_factory=dict)
+    comments_since: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -530,50 +535,67 @@ def membership_steps(world: World, reading: Reading, found: Sets) -> tuple[tuple
     return (), []
 
 
+def comment_number(address: object) -> int | None:
+    """The number of the comment that an address names, which is what pairs a message with its comment: the digits
+    at the end of the address of its page. A transfer of its issue keeps the number of a comment and changes the
+    rest of that address. None for no address and for a text that names no comment."""
+    found = COMMENT_NUMBER.search(address) if isinstance(address, str) else None
+    return None if found is None else int(found[1])
+
+
 def comment_sets(thread: Thread | None, comments: Sequence[Comment] | None) -> CommentSets:
     """Rules 792, 793 and 797: the three sets of the mirrored thread of an issue, None where it has none, and the
     comments of its twin, None where the look did not read them. A message that holds the address of a comment is
     paired, whatever issue that comment is on, and counts as posted; every other message is to post, in the order
-    of the thread; and every comment whose address no message holds is to bring in, in the order GitHub gives them.
-    The address a message holds is the truth: nothing else says which comment a message is."""
+    of the thread; and every comment that no message holds the address of is to bring in, in the order GitHub gives
+    them. The address a message holds is the truth: nothing else says which comment a message is. It names its
+    comment by the number of the comment, so a comment of a twin that was transferred is still the comment of its
+    message."""
     messages = () if thread is None else thread.messages
-    held = {message.comment for message in messages if message.comment is not None}
+    held = {comment_number(message.comment) for message in messages}
     return CommentSets(
         tuple(message for message in messages if message.comment is not None),
         tuple(message for message in messages if message.comment is None),
-        tuple(comment for comment in comments or () if comment.address not in held),
+        tuple(comment for comment in comments or () if comment.id not in held),
     )
 
 
-def edited_comments(paired: Sequence[Message], comments: Sequence[Comment] | None) -> tuple[tuple[Message, Comment], ...]:
-    """Rule 795: the paired messages whose comment was edited on GitHub, each with its comment: the comment is
-    among those read, says that it was edited after it was made, and holds another text than the message has now. A
-    comment that is not among them, as one that was deleted or one on another issue, leaves its message as it is."""
-    by_address = {comment.address: comment for comment in comments or ()}
-    found = ((message, by_address.get(message.comment or "")) for message in paired)
-    return tuple((message, comment) for message, comment in found if comment is not None and comment.updated != comment.created and comment.body != message.body)
+def edited_comments(paired: Sequence[Message], comments: Sequence[Comment] | None, since: str | None) -> tuple[tuple[Message, Comment], ...]:
+    """Rule 795: the paired messages that take the text of their comment, each with its comment: the comment is
+    among those read, was made or edited at or after `since`, the update time of the twin at which its comments were
+    last read, None where they never were, and holds another text than the message has now. A comment that is not
+    among them, as one that was deleted or one on another issue, leaves its message as it is."""
+    by_number: dict[int | None, Comment] = {comment.id: comment for comment in comments or ()}
+    found = ((message, by_number.get(comment_number(message.comment))) for message in paired)
+    newer = None if since is None else common.seconds(since)
+    return tuple((message, comment) for message, comment in found if comment is not None and comment.body != message.body and (newer is None or common.seconds(comment.updated) >= newer))
 
 
 def comment_steps(world: World, reading: Reading, found: Sets) -> tuple[tuple[Step, ...], list[dict]]:
     """Rules 792 to 800: the steps of the comments, for the mirrored thread of each pair that a sync run merges,
     pair by pair in the order of the local keys: `post` for each message that holds no address, in the order of the
-    thread; `receive` for each comment of the twin whose address no message holds, which starts the mirrored thread
-    where the issue has none; and `edit-message` for each message whose comment was edited on GitHub. A step holds
-    no text: the sync run takes the text of a message from the thread and that of a comment from the comments it
-    read. Comments are synced for CoDuck alone, and only where the sync config syncs them (rule 800). While the
-    World holds a failure of the comments of a local issue, as a post that GitHub refused, nothing of its thread is
-    posted (rule 796); the open item of that failure is among the failures of the World."""
+    thread; `receive` for each comment of the twin that no message holds the address of, which starts the mirrored
+    thread where the issue has none; and `edit-message` for each message whose comment holds another text since the
+    comments of the twin were last read, as after an edit on GitHub. A step holds no text: the sync run takes the
+    text of a message from the thread and that of a comment from the comments it read. Comments are synced for
+    CoDuck alone, and only where the sync config syncs them (rule 800). While the World holds a failure of the
+    comments of a local issue, as a post that GitHub refused, nothing of its thread is posted (rule 796); the open
+    item of that failure is among the failures of the World. And the thread of a pair whose local issue or twin the
+    World holds back gets no step at all (rule 794): an open post of it may have made a comment that no message
+    holds the address of yet, which must not be brought in as a message of its own."""
     if world.config.store != "coduck" or "comments" not in world.config.fields:
         return (), []
     steps: list[Step] = []
     for pair in pairs_of(world, reading, sorted(found.paired, key=order)):
-        key, address = pair.local.key, pair.remote.address
-        read = world.comments.get(pair.local.twin or "")
+        key, twin, address = pair.local.key, str(pair.local.twin), pair.remote.address
+        if key in world.held or twin in world.held or address in world.held:
+            continue
+        read = world.comments.get(twin)
         of_thread = comment_sets(world.threads.get(key), read)
         if (key, "comments") not in world.failed:
             steps += [Step("post", key, address, "comments", message.id, None, None, None) for message in of_thread.to_post]
         steps += [Step("receive", key, address, "comments", comment.address, None, None, None) for comment in of_thread.to_bring_in]
-        steps += [Step("edit-message", key, address, "comments", message.id, comment.address, None, None) for message, comment in edited_comments(of_thread.paired, read)]
+        steps += [Step("edit-message", key, address, "comments", message.id, comment.address, None, None) for message, comment in edited_comments(of_thread.paired, read, world.comments_since.get(twin))]
     return tuple(steps), []
 
 

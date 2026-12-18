@@ -227,7 +227,7 @@ LOGGED = {"at": "at", "run": "run", "digest": "digest", "step": "step", "step_id
 def log_arguments(sub: argparse.ArgumentParser) -> None:
     sub.description = (
         "Print the sync log of the sync config NAME, every entry in the order it was written, or with -s those written at TIME or later. The sync log holds every step of every sync run of a sync config, and no entry of it is ever changed or removed. "
-        "A step is one entry or several that share its number: the first, begun, is written before a write to GitHub or to a local issue and says what the sync run is about to do; answered follows where GitHub made a new twin, with its number; "
+        "A step is one entry or several that share its number: the first, begun, is written before a write to GitHub or to a local issue and says what the sync run is about to do; answered follows where GitHub made a new twin, with its number, or a comment that a post made, with its address; "
         "and the last says done or failed, with what GitHub answered where it failed. A step that changes neither side, as a pair found or dropped, a conflict or an issue skipped, is one entry, which says done. "
         "A step whose last entry says neither done nor failed is open, and the next sync run of the sync config finishes it first. "
         "A line holds the time, the sync run, the number of the step, the step, what its entry says of it, the local issue, the twin, and the sync attribute with its value before and after, a text as the number of its lines. "
