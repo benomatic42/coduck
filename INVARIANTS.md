@@ -1444,7 +1444,15 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   no milestone: no request of `syncgithub.py` does. Assignees go as additions and removals (rule 695), and an answer
   that leaves a login out is a step that failed (rule 745). In a sync config for CoDuck the reviewer's name stands
   for a login (`syncrun.stands_for`), `username` or else the login gh runs as, in the mapping and so in the filter
-  of both sides; for files no name does.
+  of both sides; for files no name does. A local assignee written as that login is the reviewer (rule 840): the
+  built-in row of the reviewer's name holds the login as a second local value (`syncvalues.own_row`), so both
+  local spellings are written to GitHub as the login, once, the login arrives as the reviewer's name, the first
+  of the two, and a local issue that names either holds the login already, so that the merge writes nothing and
+  names nobody twice. The login stands there as a spelling of the name: where a row of the sync config names the
+  reviewer's name, the row holds the name alone and the login is left with no counterpart, as before, and a row
+  that names the login takes it over on the side it names it on, as it takes any value (rule 637). A sync base
+  that an earlier version left with the login in its local half alone gives it up as one that stayed local does
+  (`syncrun.without_what_stayed`), so the next sync run writes it to the twin.
 - `coduck gh sync watch` is a loop of sync runs of one sync config for issues in CoDuck (`syncrun.watch`, rules 785
   to 790), refused for files. It reads the state repository that its command chose as it started, so a switch
   changes nothing of what it works on. It starts a sync run only for what changed: as it starts; for a line that

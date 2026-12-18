@@ -3527,8 +3527,12 @@ one.
 - **An assignee** is the same text on both sides, a local assignee and a login, unless a row of
   `sync.value_mappings.assignees` names it. In a sync config for CoDuck the reviewer's name, `coduck.webuser` or
   else git's `user.name`, stands for a login: `username` under `github`, or the login gh runs as where the sync
-  config names none. A row that names the reviewer's name takes it over, and where no setting names a reviewer, no
-  name stands for a login. For files nothing stands for a login, and `username` does nothing.
+  config names none. A local assignee written as that login, in any case of its letters, is the reviewer too: it
+  is sent as the login, the login arrives as the reviewer's name where the local issue names neither, and nothing
+  is written where it names either. A row that names the reviewer's name takes it over, and the login then has no
+  counterpart; a row that names the login for another name takes the login over, on both sides; and where no
+  setting names a reviewer, no name stands for a login. For files nothing stands for a login, and `username` does
+  nothing.
 - **A milestone** is the same text as the title of a milestone of the repository, unless a row of
   `sync.value_mappings.milestone` names it. It is sent by the number that GitHub gives the milestone of that title,
   in a create and in an update of the issue, and none is sent as null. The sync creates no milestone.

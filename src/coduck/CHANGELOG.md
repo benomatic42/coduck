@@ -120,7 +120,8 @@ machine that shares the state repository through its remote, and run no server o
   file and registers the sync config. It is refused where its input is no terminal, so a script or an agent writes
   the file and uses `new`.
 - An assignee is the same text on both sides, locally a name and on GitHub a login. In CoDuck your own name stands
-  for a login: the one that `username` names under `github` in the sync config, or the login gh runs as, and rows
+  for a login: the one that `username` names under `github` in the sync config, or the login gh runs as. That
+  login written as a local assignee is you as well, so it reaches the twin and nobody is named twice. Rows
   under `sync.value_mappings.assignees` map other names; for files `username` does nothing. A milestone is known by
   its title, which a row under `sync.value_mappings.milestone` can map. GitHub refuses a whole request that names a
   login it cannot assign or a milestone the repository lacks, so the sync asks first and sends neither: such a

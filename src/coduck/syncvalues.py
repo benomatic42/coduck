@@ -11,7 +11,8 @@ and a bool for `projects`.
 
 An attribute value mapping is a `ValueMap`, which `value_map` makes of the rows of a sync config. Without rows a
 state maps by the built-in table, in both directions (rule 635), and a label, an assignee and a milestone keep their
-names (rule 641), but in CoDuck the reviewer's name stands for a login (rule 642). Several values of one side that
+names (rule 641), but in CoDuck the reviewer's name stands for a login (rule 642), and a local assignee written as
+that login is the reviewer (rule 840). Several values of one side that
 map to one value of the other all mean the same as it (rule 636). A row takes over only the values that it names
 (rule 637), and a value that is left with no counterpart is never written to the other side, never removed from its
 own and reported once (rule 638). Where a repository has no issue statuses a state is open or closed with a reason,
@@ -160,6 +161,18 @@ def taken_over(attribute: str, rows: Sequence[Row], built_in: Sequence[Row]) -> 
     return (*rows, *(row for row in rest if row.local or row.github))
 
 
+def own_row(rows: Sequence[Row], me: tuple[str, str]) -> Row:
+    """Rules 642 and 840: the built-in row of the reviewer's name in CoDuck. The login it stands for is a second
+    local value of the row, since a local assignee written as that login is the reviewer: both local spellings map
+    to the login, the login arrives as the reviewer's name, the first of the two, and a local issue that names
+    either holds the login already. The login is there as another spelling of the name, so the row holds the name
+    alone where a row of the sync config names the reviewer's name: the login is then left with no counterpart, as
+    rule 642 has it. A reviewer's name that is the login is one value."""
+    name, login = me
+    alone = folded("assignees", name) in {folded("assignees", login), *(folded("assignees", value) for row in rows for value in row.local)}
+    return Row((name,) if alone else (name, login), (login,))
+
+
 def plain_of(names: Sequence[str]) -> tuple[str, ...]:
     """Rule 639: the words of `PLAIN` that the issue statuses of one row stand for by their names, the first being
     the one written: Done is closed as completed, Not planned and Duplicate are closed as not planned, which an
@@ -176,7 +189,8 @@ def read_as(rows: Sequence[Row], status: str, state: str) -> str:
 def value_map(attribute: str, rows: Sequence[Row], *, statuses: Sequence[Status] | None = None, registered: Mapping[str, str] | None = None, me: tuple[str, str] | None = None) -> ValueMap:
     """The attribute value mapping of a sync attribute, of the rows its sync config holds for it. Rule 641: a label,
     a milestone and an assignee that no row names keep their names. Rule 642: `me` is the reviewer's name in CoDuck
-    and the login it stands for, None for files, and counts as a built-in row. Rule 635: a state maps by the rows
+    and the login it stands for, None for files, and counts as a built-in row, which holds the login as a second
+    local value (rule 840, `own_row`). Rule 635: a state maps by the rows
     and the built-in table. Rule 640: `statuses` is the list of the twin's repository, and `registered` the id each
     status name was bound to when that list was first read; a name that was not bound, and one whose id the list
     holds no more, has no counterpart, and where nothing was bound, None, a name goes by the list as it is. Rule
@@ -185,7 +199,7 @@ def value_map(attribute: str, rows: Sequence[Row], *, statuses: Sequence[Status]
     Done, else `complete`, and closed as not planned or as a duplicate the first local value of the row of Not
     planned, else `cancelled`."""
     if attribute != "state":
-        return ValueMap(attribute, taken_over(attribute, rows, () if attribute != "assignees" or me is None else (Row(me[:1], me[1:]),)), True)
+        return ValueMap(attribute, taken_over(attribute, rows, () if attribute != "assignees" or me is None else (own_row(rows, me),)), True)
     named = taken_over(attribute, rows, BUILT_IN)
     plain = tuple(Row(row.local, plain_of(row.github)) for row in named)
     reads = (Row(("inbox",), (OPEN,)), Row((read_as(named, "Done", "complete"),), (COMPLETED,)), Row((read_as(named, "Not planned", "cancelled"),), (NOT_PLANNED, DUPLICATE)))

@@ -1,0 +1,174 @@
+"""Rules 840 to 846: what a first use of the GitHub sync showed, with the GitHub that a person has.
+
+Rule 840: in CoDuck the reviewer's name stands for one login, so a local assignee written as that login, in any
+case, is the reviewer: it reaches the twin as that login, and where GitHub holds the login, a local issue that
+names the login or the reviewer's name holds it already.
+
+GitHub is the stand-in of tests/ghapi.py behind the stand-in for gh of tests/ghfixtures.py, and no test reaches
+GitHub."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Sequence
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+import ghfixtures as gh
+import ghsyncfixtures as gs
+import statefixtures as sf
+from coduck import syncdb, tasks
+from coduck.syncvalues import Base
+from conftest import REVIEWER
+
+PRODUCT, REPO, LOGIN = gs.PRODUCT, gs.REPO, gh.LOGIN
+NAME = "work"
+# The writes that carry an assignee, as the stand-in notes each.
+CARRY = ("create", "update", "add-assignees", "remove-assignees")
+STAYS = "stays-local"
+
+
+@pytest.fixture
+def sync(tmp_path: Path) -> gs.Sync:
+    return gs.started(tmp_path)
+
+
+def issue(title: str, state: str = "todo", text: str | None = None, **fields: str | Sequence[str] | None) -> str:
+    """The file of an issue of the product of the tests."""
+    return sf.issue(title, product=PRODUCT, state=state, text=text, **fields)
+
+
+def started(sync: gs.Sync, isolated, files: dict[str, str], text: str | None = None) -> Path:
+    """A state repository with the issues given, and the smallest sync config of its product and the repository of
+    the tests, or the one given, registered; answers the state repository. The test makes the repository first."""
+    store = gs.seeded(isolated, files)
+    sync.registered(NAME, gs.coduck_config() if text is None else text)
+    return store
+
+
+def report(sync: gs.Sync, cwd: Path, status: int = 0) -> dict:
+    """One sync run that writes without asking, which must end with the status; answers its report."""
+    ran = sync.run(cwd, "gh", "sync", "run", "-j", "-y", NAME)
+    assert ran.status == status, (ran.status, ran.out, ran.err)
+    return json.loads(ran.out)
+
+
+def assigned(sync: gs.Sync, cwd: Path, issue: str, *names: str) -> None:
+    """Adds assignees to a local issue with the command, as a person does."""
+    ran = sync.run(cwd, "issue", "add", issue, "assignees", *names)
+    assert (ran.status, ran.err) == (0, ""), (ran.status, ran.err)
+
+
+def held(store: Path, name: str) -> list[str]:
+    """The assignees of a local issue of the state repository, sorted."""
+    people = tasks.parse_header(sf.file_at(store, f"issues/{name}.md")).get("assignees")
+    return sorted([] if people is None or people.items is None else people.items)
+
+
+def on_github(sync: gs.Sync, address: str) -> list[str]:
+    return sync.github.state_of(address)["assignees"]
+
+
+def sent(sync: gs.Sync, *ops: str, since: int = 0) -> list[tuple[str, Any]]:
+    """The requests that came to the stand-in after the first `since` and that it took for one of the kinds given,
+    each as that kind and its body, or for a request without one the last part of its path."""
+    return [(one.op, one.path.rpartition("/")[2] if one.body is None else one.body) for one in sync.github.requests()[since:] if one.op in ops]
+
+
+def bases() -> dict[str, Base]:
+    """The sync base of the assignees of each pair of the state repository of the test, by its local issue."""
+    return {pair.local: pair.base["assignees"] for pair in syncdb.Db().pairs("coduck:default")}
+
+
+def staying() -> list[tuple[str, object]]:
+    """The entries of the sync log that name a local value which GitHub cannot take: the local issue and the values."""
+    return [(entry["local"], entry["before"]) for entry in syncdb.Db().log(NAME) if entry["step"] == STAYS]
+
+
+def people(*names: str) -> frozenset[str]:
+    return frozenset(names)
+
+
+# Rule 840: the login that the reviewer's name stands for, written locally, is the reviewer.
+
+
+def test_a_local_assignee_written_as_the_login_of_the_reviewer_reaches_the_twin(sync, isolated, tmp_path):
+    """Rule 840: the reviewer's name stands for the login gh runs as. A local issue that is assigned to that login
+    as its text, as coduck issue add ISSUE assignees LOGIN writes it, gets a twin assigned to the login, in any case
+    of its letters, and one that names the reviewer's name beside the login gets a twin assigned to it once. The
+    sync base holds the login on both sides, the local issues keep what they were given, nothing stays local, and a
+    second sync run writes nothing."""
+    sync.github.repo(REPO)
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents"), "2-sort-by-date": issue("Sort by date"), "3-crash-on-paste": issue("Crash on paste")})
+    assigned(sync, tmp_path, "1", LOGIN)
+    assigned(sync, tmp_path, "2", LOGIN.upper())
+    assigned(sync, tmp_path, "3", REVIEWER, LOGIN)
+    twins = [f"{REPO}#{number}" for number in (1, 2, 3)]
+
+    report(sync, tmp_path)
+    created = [(body["title"], body["assignees"]) for _, body in sent(sync, "create")]
+    mark = len(sync.github.requests())
+    again = report(sync, tmp_path)
+
+    assert created == [("Fold accents", [LOGIN]), ("Sort by date", [LOGIN]), ("Crash on paste", [LOGIN])]
+    assert [on_github(sync, twin) for twin in twins] == [[LOGIN]] * 3
+    assert bases() == {
+        "1-fold-accents": Base(people(LOGIN), people(LOGIN)),
+        "2-sort-by-date": Base(people(LOGIN.upper()), people(LOGIN)),
+        "3-crash-on-paste": Base(people(REVIEWER, LOGIN), people(LOGIN)),
+    }
+    assert [held(store, name) for name in ("1-fold-accents", "2-sort-by-date", "3-crash-on-paste")] == [[LOGIN], [LOGIN.upper()], sorted([REVIEWER, LOGIN])]
+    assert (again["pushed"], again["pulled"], again["status"], sent(sync, *CARRY, since=mark), staying()) == ([], [], 0, [], [])
+
+
+def test_the_login_assigned_on_github_adds_nobody_to_a_local_issue_that_holds_it(sync, isolated, tmp_path):
+    """Rule 840: where GitHub assigns the login to a twin whose local issue names that login, or the reviewer's
+    name, the local issue holds it already: nothing is added locally, nobody is named twice, and nothing is sent.
+    A local issue that names neither gets the reviewer's name. Taken away on GitHub, the login is taken away
+    locally as the text it was written as."""
+    sync.github.repo(REPO)
+    twins = [sync.github.issue(REPO, title, status="Todo") for title in ("Fold accents", "Sort by date", "Crash on paste")]
+    names = ("1-fold-accents", "2-sort-by-date", "3-crash-on-paste")
+    store = started(sync, isolated, {name: issue(title, twin=twin) for name, title, twin in zip(names, ("Fold accents", "Sort by date", "Crash on paste"), twins, strict=True)})
+    report(sync, tmp_path)
+    assigned(sync, tmp_path, "1", LOGIN)
+    assigned(sync, tmp_path, "2", REVIEWER)
+    for twin in twins:
+        sync.github.edit(twin, assignees=[LOGIN])
+    mark = len(sync.github.requests())
+
+    found = report(sync, tmp_path)
+    arrived = [held(store, name) for name in names]
+    sync.github.edit(twins[0], assignees=[])
+    taken = report(sync, tmp_path)
+
+    assert arrived == [[LOGIN], [REVIEWER], [REVIEWER]]
+    assert (found["pushed"], found["pulled"]) == ([], [{"local": "3-crash-on-paste", "github": twins[2], "attribute": "assignees", "from": [], "to": [REVIEWER]}])
+    assert taken["pulled"] == [{"local": "1-fold-accents", "github": twins[0], "attribute": "assignees", "from": [LOGIN], "to": []}]
+    assert (held(store, "1-fold-accents"), [on_github(sync, twin) for twin in twins]) == ([], [[], [LOGIN], [LOGIN]])
+    assert (sent(sync, *CARRY, since=mark), staying()) == ([], [])
+
+
+def test_a_sync_base_that_kept_the_login_as_a_name_with_no_counterpart_gives_it_up(sync, isolated, tmp_path):
+    """Rule 840: a version that knew no local assignee written as the login left the login in the local half of
+    the sync base alone, as a name with no counterpart, and wrote it nowhere. The next sync run reads it as a name
+    the local issue gained since, and assigns the login to the twin."""
+    sync.github.repo(REPO)
+    twin = sync.github.issue(REPO, "Fold accents", status="Todo")
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents", assignees=[LOGIN], twin=twin)})
+    sync.github.edit(twin, assignees=[LOGIN])
+    report(sync, tmp_path)
+    sync.github.edit(twin, assignees=[])
+    db = syncdb.Db()
+    pair = db.pairs("coduck:default")[0]
+    db.keep_pair("coduck:default", replace(pair, base={**pair.base, "assignees": Base(people(LOGIN), people())}))
+    mark = len(sync.github.requests())
+
+    found = report(sync, tmp_path)
+
+    assert found["pushed"] == [{"local": "1-fold-accents", "github": twin, "attribute": "assignees", "from": [], "to": [LOGIN]}]
+    assert (sent(sync, *CARRY, since=mark), on_github(sync, twin), held(store, "1-fold-accents")) == ([("add-assignees", {"assignees": [LOGIN]})], [LOGIN], [LOGIN])
+    assert bases() == {"1-fold-accents": Base(people(LOGIN), people(LOGIN))}

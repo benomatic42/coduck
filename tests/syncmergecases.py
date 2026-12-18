@@ -264,6 +264,13 @@ CASES = [
     Case("the reviewer's name beside the login, in a pair with no base", 653, "assignees", labels("Ada"), labels("ada-l"), None, "people", Merged("equal", base=(labels("Ada"), labels("ada-l")))),
     Case("an assignee added locally is copied as the text it is", 643, "assignees", labels("Ada", "grace"), labels("ada-l"), (labels("Ada"), labels("ada-l")), "people", Merged("push", github=labels("ada-l", "grace"), base=(labels("Ada", "grace"), labels("ada-l", "grace")))),
     Case("the login assigned on GitHub arrives as the reviewer's name", 643, "assignees", labels(), labels("ada-l"), both(labels()), "people", Merged("pull", local=labels("Ada"), base=(labels("Ada"), labels("ada-l")))),
+    # Rule 840: a local assignee written as the login that the reviewer's name stands for is the reviewer.
+    Case("the login written locally is written to GitHub as that login", 840, "assignees", labels("ada-l"), labels(), both(labels()), "people", Merged("push", github=labels("ada-l"), base=both(labels("ada-l")))),
+    Case("the login on both sides is one person, in a pair with no base", 840, "assignees", labels("ada-l"), labels("ada-l"), None, "people", Merged("equal", base=both(labels("ada-l")))),
+    Case("the login assigned on GitHub adds nobody where the local issue holds it as the login", 840, "assignees", labels("ada-l"), labels("ada-l"), (labels("ada-l"), labels()), "people", Merged("moved", base=both(labels("ada-l")))),
+    Case("the login added on both sides at once is written nowhere", 840, "assignees", labels("ADA-L"), labels("ada-l"), both(labels()), "people", Merged("both", base=(labels("ADA-L"), labels("ada-l")))),
+    Case("the reviewer's name and the login, both held locally, are one login on GitHub", 840, "assignees", labels("Ada", "ada-l"), labels(), both(labels()), "people", Merged("push", github=labels("ada-l"), base=(labels("Ada", "ada-l"), labels("ada-l")))),
+    Case("the login taken away on GitHub is taken away locally as the login it is written as", 840, "assignees", labels("ada-l", "grace"), labels("grace"), both(labels("ada-l", "grace")), "people", Merged("pull", local=labels("grace"), base=both(labels("grace")))),
     # Labels are compared without regard to case: a difference of case alone is written nowhere, and each side keeps
     # its own spelling.
     Case("labels that differ in case alone are equal in a pair with no base, which takes both spellings", 810, "labels", labels("Kind-Docs", "bug"), labels("kind-docs", "bug"), None, "labels", Merged("equal", base=(labels("Kind-Docs", "bug"), labels("kind-docs", "bug")))),

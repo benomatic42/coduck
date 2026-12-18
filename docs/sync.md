@@ -802,8 +802,11 @@ login `ada`. Two things change that.
 - In CoDuck, your own name, the name the page writes under (`coduck.webuser`, else git's `user.name`), stands for a
   login: the one that `username` names under `github` in the sync config, or the login gh runs as where the sync
   config names none. So an issue that is assigned to you in CoDuck is assigned to that login on GitHub, and one
-  that is assigned to that login on GitHub is assigned to you in CoDuck. A folder of files has no such name:
-  `username` does nothing there, and an assignee of a file is copied as the text it is.
+  that is assigned to that login on GitHub is assigned to you in CoDuck. That login, written as a local assignee
+  in any case of its letters, is you as well: it reaches the twin as the login, and where the twin holds the
+  login, a local issue that names the login or your name holds it already, so nothing is written and nobody is
+  named twice. A folder of files has no such name: `username` does nothing there, and an assignee of a file is
+  copied as the text it is.
 - A row under `sync.value_mappings.assignees` maps another local name to a login:
 
   ```toml
@@ -812,7 +815,8 @@ login `ada`. Two things change that.
   github = "grace"
   ```
 
-  A row that names your own name takes it over: it then stands for the login of that row.
+  A row that names your own name takes it over: it then stands for the login of that row. A row that names your
+  login for another name takes the login over, on both sides.
 
 The assignees of a pair are merged one at a time: one that either side added is added on the other, and one that
 either side took away is taken away there. They go to GitHub as additions and removals, never as a whole list.
