@@ -806,6 +806,40 @@ def test_a_milestone_taken_for_the_local_side_is_kept_back_until_the_repository_
     assert (on_github(sync, twin), held(store, "1-fold-accents"), refused(sync)) == (([], "2.0"), ([], "2.0"), [])
 
 
+def test_a_milestone_taken_with_coduck_gh_sync_take_waits_as_a_choice_until_the_repository_has_it(sync, isolated, tmp_path):
+    """Rules 759 and 782: coduck gh sync take of the local side settles a conflict on a milestone that the
+    repository lacks. A sync run that reads the choice keeps the milestone back: it writes nothing and leaves no
+    open item, and it does not drop the choice as one that has nothing left to settle, since the write that the
+    choice settles is still to come. The choice waits through that sync run and the next. Once the repository has
+    the milestone, a sync run writes it to the twin and names the choice in the sync log, as the step take with the
+    side as the value after, and no choice waits any more."""
+    sync.github.repo(REPO, milestones=(MILESTONE, "1.9.0"))
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents", milestone=MILESTONE)})
+    twin = f"{REPO}#1"
+    report(sync, tmp_path)
+    edited(store, "1-fold-accents", issue("Fold accents", milestone="2.0", twin=twin))
+    sync.github.edit(twin, milestone="1.9.0")
+    report(sync, tmp_path, status=3)
+
+    taken = sync.run(tmp_path, "gh", "sync", "take", "1-fold-accents", "milestone", "local")
+    mark = len(sync.github.requests())
+    kept = report(sync, tmp_path)
+    again = report(sync, tmp_path)
+    waiting = [(one["local"], one["attribute"], one["kind"], one["side"]) for one in syncdb.Db().waiting("coduck:default")]
+    named = [entry["run"] for entry in syncdb.Db().log(NAME) if entry["step"] == "take"]
+    unsent = (sent(sync, *CARRY, since=mark), on_github(sync, twin))
+    with sync.github.changing() as hub:
+        hub["repos"][REPO]["milestones"].append({"number": 3, "title": "2.0"})
+    later = report(sync, tmp_path)
+
+    assert sf.outcome(taken) == (0, f"the next sync run writes the local milestone of 1-fold-accents to {twin}\n", "")
+    assert [(ran["open_items"], ran["pushed"], ran["pulled"], ran["failures"]) for ran in (kept, again)] == [([], [], [], [])] * 2
+    assert (waiting, named, unsent) == ([("1-fold-accents", "milestone", "take", "local")], [], ([], ([], "1.9.0")))
+    assert later["pushed"] == [{"local": "1-fold-accents", "github": twin, "attribute": "milestone", "from": "1.9.0", "to": "2.0"}]
+    assert [(entry["run"], entry["local"], entry["attribute"], entry["before"], entry["after"]) for entry in syncdb.Db().log(NAME) if entry["step"] == "take"] == [(later["run"], "1-fold-accents", "milestone", None, {"side": "local"})]
+    assert (syncdb.Db().waiting("coduck:default"), on_github(sync, twin), held(store, "1-fold-accents"), staying()) == ([], ([], "2.0"), ([], "2.0"), [("1-fold-accents", twin, "milestone", "2.0")])
+
+
 def test_a_pair_with_no_sync_base_keeps_a_milestone_the_repository_lacks_back_too(sync, isolated, tmp_path):
     """Rules 653 and 782: a pair has no sync base where its twin field was written by hand, on a second machine and
     after the database of the GitHub sync was lost. A local milestone that the repository of its twin lacks stays

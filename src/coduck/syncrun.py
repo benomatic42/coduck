@@ -2551,15 +2551,19 @@ def choices_dropped(run: Run, plan: Plan) -> None:
     """Rule 759: at the end of a sync run, once its open items are kept, drops each choice of take that has nothing
     left to settle. A choice waits while a sync config of its local issue store has an open item for its local
     issue and its sync attribute that it settles, a conflict or a merged text that waits, or the failure of its
-    write, which a try again sends once more; and while the plan of this sync run holds a write of that sync
-    attribute which is not done, as for an issue that was skipped and a write that got no answer. Any other choice
-    lost its open item: the two sides came to hold the same, the pair left the sync sets, its twin is gone, or its
-    file is no issue file any more. It would wait for good and settle a later conflict that the user never saw, so
-    it is taken out, and the sync log names it with the side in the value before and none after. The open items of
-    another sync config of the store are those its last sync run left."""
+    write, which a try again sends once more; while the plan of this sync run holds a write of that sync
+    attribute which is not done, as for an issue that was skipped and a write that got no answer; and while this
+    sync run keeps the write of that sync attribute back, as the milestone of a local issue that the repository of
+    its twin lacks (rule 782): the plan holds no step for it and it leaves no open item, and the choice settles
+    the write that a sync run makes once the repository has the milestone. Any other choice lost its open item: the
+    two sides came to hold the same, the pair left the sync sets, its twin is gone, or its file is no issue file
+    any more. It would wait for good and settle a later conflict that the user never saw, so it is taken out, and
+    the sync log names it with the side in the value before and none after. The open items of another sync config
+    of the store are those its last sync run left."""
     key = run.store.key
     held = {(item["local"], item["attribute"]) for name in syncing(run.db, key) for item in run.db.open_items(name) if item["kind"] in HOLDS}
     held |= {(step.local, step.attribute) for step in plan.steps if step.step in ("write-github", "write-local")}
+    held |= {(local.key, "milestone") for local in plan.world.locals if run.keeps_back(plan.world, local)}
     twins = {local.key: local.twin for local in plan.world.locals}
     for choice in run.db.waiting(key):
         local, attribute = choice["local"], choice["attribute"]

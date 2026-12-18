@@ -3311,7 +3311,9 @@ ATTRIBUTE of GITHUB to LOCAL`, or `the next sync run writes the merge by lines`,
 text of LOCAL and of GITHUB`. A later choice for the same sync attribute of the pair takes the place of the first.
 The next sync run that merges the pair reads the choice where the merge would leave the open item, writes the
 value to the side or sides that hold another, and drops the choice once both hold it. A choice whose write GitHub
-or the local issue store refused stays with its failure, for `coduck gh sync retry`. A choice that has nothing left
+or the local issue store refused stays with its failure, for `coduck gh sync retry`. A choice of `local` for a
+milestone that the repository of the twin lacks stays as well: the sync runs keep the milestone back and leave no
+open item for it, and the one that finds the milestone in the repository writes it. A choice that has nothing left
 to settle at the end of a sync run is dropped and writes nothing: one whose open item is gone, since the two sides
 came to hold the same, the pair left the sync sets, its twin is gone or its file is no issue file any more, so that
 it never settles a later conflict that you did not see. The sync log names each with an entry `take`.

@@ -593,8 +593,9 @@ With `-j` it prints the values in full, an issue status by its name, as the text
 the text you made of the two. It records the choice, and the next sync run writes it to both sides. `merged` is
 the merge by lines as that sync run makes it, of the two texts as they are then. The text of a file is read when
 you type the command, and written as it is, so the file may go after. A choice whose write is refused stays, with
-the failure, and a choice that has nothing left to settle by the end of a sync run, as where the two sides came to
-hold the same or the pair left the sync sets, is dropped: it never settles a later conflict that you did not see.
+the failure, and so does a choice of `local` for a milestone that the repository lacks, until the repository has
+it. A choice that has nothing left to settle by the end of a sync run, as where the two sides came to hold the same
+or the pair left the sync sets, is dropped: it never settles a later conflict that you did not see.
 
 **`coduck gh sync retry ISSUE [ATTRIBUTE]`** makes the next sync run try again what failed for good for that pair,
 or for one sync attribute of it. A choice of `take` for that sync attribute stays, so a choice whose write was

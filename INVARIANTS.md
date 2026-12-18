@@ -1324,8 +1324,10 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   (`syncrun.choices_dropped`), each time with an entry `take` of the sync log, which holds the side in a mapping, as
   the value after where it was written and as the value before where it was dropped. A choice waits while a sync
   config of its local issue store has an open item for its local issue and its sync attribute, a conflict, a merged
-  text that waits or the failure of its write, and while the plan of the sync run holds a write of that sync attribute
-  which is not done, as for an issue that was skipped. It is never left to wait once nothing of that is left, as where
+  text that waits or the failure of its write, while the plan of the sync run holds a write of that sync attribute
+  which is not done, as for an issue that was skipped, and while the sync run keeps the write of that sync attribute
+  back (`Run.keeps_back`), as a milestone that the repository of the twin lacks, which is in no step and leaves no
+  open item (rule 782). It is never left to wait once nothing of that is left, as where
   the two sides came to hold the same or the pair left the sync sets, since it would settle a later conflict that the
   user never saw. A try again takes its failure out of those that stay, with an entry `retry`, once a sync run may
   write. The ISSUE of `diff`, `take` and `retry` is read in one place, `syncrun.located`: a path that a sync config
