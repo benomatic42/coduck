@@ -3,6 +3,22 @@
 What changed in each version for someone who runs the `coduck` command, newest first. `coduck changes` prints the
 section of the version installed, and `coduck changes -s X.Y.Z` every section after version X.Y.Z.
 
+## 1.8.2, 2026-12-18
+
+1.8.2 mends one thing in the GitHub sync: a product sync of a repository with many issues and pull requests no
+longer fails. No command changed, and 1.8.1 and 1.8.2 read and write the same state.
+
+**`coduck gh sync`**:
+
+- A product sync of a large repository failed at its first look. `coduck gh sync plan` and `run` printed `gh cannot
+  read OWNER/NAME on GitHub, which answered 422: Pagination with the page parameter is not supported for large
+  datasets, please use cursor based pagination (after/before)`, and `setup` failed with the same answer of GitHub
+  where it counts the issues of such a repository. The sync asked for the pages of a list by their number, which
+  GitHub refuses deep into a long list of issues. It now asks for each page after the first at the address that
+  GitHub's answer before it names as the next one, in every list it reads, and such a sync goes through.
+- The first look of a product sync still reads every issue and pull request of the repository, whatever the
+  filters of its sync config say, so there it can take minutes. The next version changes that.
+
 ## 1.8.1, 2026-12-18
 
 1.8.0 was never published, so 1.8.1 is the first release with the GitHub sync and with comments in format 3. The

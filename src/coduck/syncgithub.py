@@ -19,6 +19,10 @@ GitHub reads the owner and the name of a repository without regard to case, so t
 alone are one issue. An answer that holds an issue at another place than the one asked for is a twin that moved
 for a read, and a refusal for a write, which wrote nothing then.
 
+A list comes in pages, and GitHub says where the next one is, rule 691: the first request of a list names no
+page, and each one after it carries the query of the address that the answer before it named as the next page.
+For the list of a repository's issues that is a cursor, and a page number deep into a long list is refused there.
+
 A request that fails raises Passing where the failure goes away by itself and Refusal where it stays; a request
 whose answer is one its method reads, as a 304 or the 404 of a login that cannot be assigned, raises neither."""
 
@@ -41,6 +45,8 @@ from coduck.syncvalues import PLAIN, Status
 ADDRESS = re.compile(r"([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#([1-9][0-9]*)")
 PROJECT = re.compile(r"(orgs|users)/([A-Za-z0-9_.-]+)/projects/([1-9][0-9]*)")
 PLACE = re.compile(r"/repos/([^/]+/[^/]+)/issues/([0-9]+)")
+# One address of the header that names the pages around an answer, with what the header says of it.
+LINKED = re.compile(r"<([^>]*)>([^<]*)")
 PER_PAGE = 100
 # How often a list of issues is read where its pages moved while it was read, before the look fails for now.
 READS = 3
@@ -258,9 +264,10 @@ def plain(found: Mapping[str, object]) -> str:
     return f"closed:{reason}" if f"closed:{reason}" in PLAIN else PLAIN[1]
 
 
-def next_page(answer: ApiAnswer) -> bool:
-    """Whether the header of a list's answer names a page after it."""
-    return any('rel="next"' in part for part in answer.headers.get("link", "").split(","))
+def next_page(answer: ApiAnswer) -> str | None:
+    """Rule 691: the query of the address that the header of a list's answer names as the page after it, as GitHub
+    wrote it, None where the header names none."""
+    return next((urllib.parse.urlsplit(address).query for address, said in LINKED.findall(answer.headers.get("link", "")) if 'rel="next"' in said), None)
 
 
 class GitHub:
@@ -302,16 +309,26 @@ class GitHub:
             raise Refusal(answer.status, "the answer of GitHub cannot be read: it holds no data")
         return body["data"]
 
+    def answers(self, path: str, query: Mapping[str, str], headers: Mapping[str, str] | None = None, taken: Sequence[int] = ()) -> Generator[ApiAnswer]:
+        """Rule 691: the answers to a list, page by page, for as long as one names a page after it. The first
+        request carries the query and the headers given and names no page. Each one after it carries the query of
+        the address that the answer before it named as the next page, with the same path: GitHub names the next
+        page of some lists by a cursor and refuses a page number deep into a long one, so no page is counted
+        here. An answer that names as the next page a request already sent for this list is refused, since nothing
+        else would end the read."""
+        asked: str | None = urllib.parse.urlencode(query)
+        before: set[str] = set()
+        while asked is not None:
+            answer = self.sent("GET", f"{path}?{asked}", None, headers, taken)
+            yield answer
+            before.add(asked)
+            asked, headers = next_page(answer), None
+            if asked in before:
+                raise Refusal(answer.status, "the answer of GitHub cannot be read: it names as the next page one that was asked for already")
+
     def pages(self, path: str, query: Mapping[str, str]) -> list:
-        """Every entry of a list, page by page, for as long as the answer names a next one."""
-        found: list = []
-        page = 1
-        while True:
-            answer = self.sent("GET", f"{path}?{urllib.parse.urlencode(dict(query) | {'page': str(page)})}")
-            found += entries(answer)
-            if not next_page(answer):
-                return found
-            page += 1
+        """Every entry of a list, page by page."""
+        return [entry for answer in self.answers(path, query) for entry in entries(answer)]
 
     def login(self) -> str:
         """The login gh runs as, asked once."""
@@ -398,30 +415,26 @@ class GitHub:
 
     def changed(self, repo: str, since: str | None, etag: str | None) -> Listing:
         """Rules 691 to 693: the issues of a repository that changed since a time, in every state and with no
-        other filter, the whole list for None. The first page carries the tag given, and an answer of 304 is the
-        same list as the tag's. Pull requests are left out, but count for the time of the newest change.
+        other filter, the whole list for None, each page after the first by the cursor that GitHub named for it.
+        The first page carries the tag given, and an answer of 304 is the same list as the tag's. Pull requests
+        are left out, but count for the time of the newest change.
 
         The oldest change comes first, so a change puts its issue at the end of the list. A first page that is
         full therefore stays as it is whatever changes after it, and its tag would be answered 304 for a list that
-        changed: the listing then has no tag. And an issue of a page already read that changes moves every issue
-        after it one place forward, the first of the next page into a page that is not read again: it comes twice
-        then, and the list is read again from its first page, READS times at most."""
+        changed: the listing then has no tag. And an issue of a page already read that changes before the last
+        page is read goes to the end of the list, after the cursor of that page: it comes twice then, and the list
+        is read again from its first page, READS times at most."""
         query = {"state": "all", "per_page": str(PER_PAGE), "sort": "updated", "direction": "asc"} | ({} if since is None else {"since": since})
         for _ in range(READS):
             found: list[dict] = []
             tag: str | None = None
-            page = 1
-            while True:
-                answer = self.sent("GET", f"repos/{repo}/issues?{urllib.parse.urlencode(query | {'page': str(page)})}", None, {"If-None-Match": etag} if page == 1 and etag else None, (304,))
+            for at, answer in enumerate(self.answers(f"repos/{repo}/issues", query, {"If-None-Match": etag} if etag else None, (304,))):
                 if answer.status == 304:
                     return Listing(True, (), etag, None)
                 more = entries(answer)
-                if page == 1 and len(more) < PER_PAGE:
+                if at == 0 and len(more) < PER_PAGE:
                     tag = answer.headers.get("etag")
                 found += more
-                if not next_page(answer):
-                    break
-                page += 1
             with reading():
                 if len({entry["number"] for entry in found}) == len(found):
                     issues = tuple(self.remote(entry) for entry in found if "pull_request" not in entry)
@@ -470,9 +483,8 @@ class GitHub:
         """The issues of a repository that the login created and that changed since the time, newest first: where
         a create that got no answer is looked up."""
         query = {"state": "all", "creator": login, "since": since, "sort": "created", "direction": "desc", "per_page": str(PER_PAGE)}
-        answer = self.sent("GET", f"repos/{repo}/issues?{urllib.parse.urlencode(query)}")
-        with reading(answer.status):
-            return tuple(self.remote(entry) for entry in entries(answer) if "pull_request" not in entry)
+        with reading():
+            return tuple(self.remote(entry) for entry in self.pages(f"repos/{repo}/issues", query) if "pull_request" not in entry)
 
     def create(self, repo: str, title: str, body: str, labels: Sequence[str], assignees: Sequence[str], milestone: int | None) -> Remote:
         """Rule 696: a new issue, which GitHub makes open; it never names an issue status or a state."""

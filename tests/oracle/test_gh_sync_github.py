@@ -4,7 +4,9 @@ deletes an issue, a comment or an item of a GitHub Project, and none transfers a
 a label or assignees of an issue and nothing else (686, 687). A twin that was transferred is read at its new place and named
 as moved, one that was deleted is gone, one that a list lacks is read by its number, and one the login may not read
 is named with GitHub's answer and left alone (688 to 690). A look lists what changed since a time, in every state
-and with no other filter (691); its first page carries the tag of the last answer, and an answer of 304 costs none
+and with no other filter, and reads each page after the first by the address that the answer before it names as the
+next, a cursor for the list of issues, with no page number of its own (691); its first page carries the tag of the
+last answer, and an answer of 304 costs none
 of the requests left, while a list that fills its first page has no tag, since no later change shows on that page
 (692); a changed answer names the time of its newest change (693). Requests go one at a time,
 with a pause after each write (694). Labels and assignees go as additions and removals (695). A create names no
@@ -372,7 +374,7 @@ def test_a_look_lists_what_changed_since_a_time_in_every_state_and_with_no_other
 
     (request,) = sent(hub, "issues")
     assert (request.method, request.path) == ("GET", f"repos/{REPO}/issues")
-    assert request.query == {"state": "all", "per_page": "100", "sort": "updated", "direction": "asc", "page": "1", "since": since}
+    assert request.query == {"state": "all", "per_page": "100", "sort": "updated", "direction": "asc", "since": since}
     assert request.headers == {}
     assert [one.address for one in listing.issues] == [kept, closed] and old not in [one.address for one in listing.issues]
     assert listing.issues[0] == Remote(kept, {"title": "Keep the split", "text": "", "state": "S_2", "labels": frozenset(), "assignees": frozenset({gh.LOGIN}), "milestone": "1.8.0"}, hub.state_of(kept)["node_id"], gh.LOGIN, hub.state_of(kept)["updated_at"], frozenset())
@@ -386,10 +388,46 @@ def test_the_first_look_reads_the_whole_list_page_by_page_and_leaves_pull_reques
 
     listing = github.changed(REPO, None, None)
 
-    assert [one.query for one in sent(hub, "issues")] == [{"state": "all", "per_page": "100", "sort": "updated", "direction": "asc", "page": page} for page in ("1", "2")]
+    asked = {"state": "all", "per_page": "100", "sort": "updated", "direction": "asc"}
+    assert [one.query for one in sent(hub, "issues")] == [asked, asked | {"after": ghapi.cursor(hub.state_of(made[99])["updated_at"], 100), "page": "2"}]
     assert [one.address for one in listing.issues] == made
     assert pull not in [one.address for one in listing.issues]
     assert listing.newest == hub.state_of(pull)["updated_at"]
+
+
+def test_a_list_of_more_than_two_pages_is_read_whole_by_the_cursor_that_each_answer_names(hub, github):
+    """Rule 691: GitHub names the next page of the list of a repository's issues by a cursor, in the address that
+    the header of an answer marks as the next one, and refuses a page number deep into a long list. So the first
+    request names no page, and each one after it carries the query of that address, as GitHub gave it, with the
+    path of the first: the cursor of the last issue of the page before, and beside it the page number that GitHub
+    writes there, which it counts on from the request before. The side of GitHub counts no pages, and every issue
+    is read, each once."""
+    made = [hub.issue(REPO, f"Issue {number}") for number in range(1, 231)]
+    since = hub.state_of(made[0])["updated_at"]
+
+    listing = github.changed(REPO, since, None)
+
+    asked = {"state": "all", "per_page": "100", "sort": "updated", "direction": "asc", "since": since}
+    assert [one.address for one in listing.issues] == made
+    assert [(one.path, one.query, one.status) for one in sent(hub, "issues")] == [
+        (f"repos/{REPO}/issues", asked, 200),
+        (f"repos/{REPO}/issues", asked | {"after": ghapi.cursor(hub.state_of(made[99])["updated_at"], 100), "page": "2"}, 200),
+        (f"repos/{REPO}/issues", asked | {"after": ghapi.cursor(hub.state_of(made[199])["updated_at"], 200), "page": "3"}, 200),
+    ]
+    assert hub.unsent() == []
+
+
+def test_a_list_that_github_pages_by_number_is_read_whole_by_the_number_that_each_answer_names(hub, github):
+    """Rule 691: where the address of the next page names a page number, as that of the milestones of a
+    repository does, the next request carries that number; the first request names none."""
+    titles = [f"1.{number}.0" for number in range(1, 231)]
+    hub.repo(OTHER, milestones=titles)
+
+    found = github.milestones(OTHER)
+
+    asked = {"state": "all", "per_page": "100"}
+    assert found == {title: number for number, title in enumerate(titles, 1)}
+    assert [(one.path, one.query) for one in sent(hub, "milestones")] == [(f"repos/{OTHER}/milestones", asked), (f"repos/{OTHER}/milestones", asked | {"page": "2"}), (f"repos/{OTHER}/milestones", asked | {"page": "3"})]
 
 
 def test_page_1_is_sent_again_with_its_tag_and_an_answer_of_304_is_the_same_list_at_no_cost(hub, github):
@@ -406,7 +444,7 @@ def test_page_1_is_sent_again_with_its_tag_and_an_answer_of_304_is_the_same_list
     assert first.etag is not None
     assert (again, once_more) == (syncgithub.Listing(True, (), first.etag, None),) * 2
     assert hub.remaining() == left
-    assert [(one.query["page"], one.headers, one.status) for one in sent(hub, "issues")[1:]] == [("1", {"if-none-match": first.etag}, 304)] * 2
+    assert [("after" in one.query, one.headers, one.status) for one in sent(hub, "issues")[1:]] == [(False, {"if-none-match": first.etag}, 304)] * 2
 
     hub.edit(made[1], title="Keep the split")
     changed = github.changed(REPO, since, first.etag)
@@ -418,7 +456,7 @@ def test_page_1_is_sent_again_with_its_tag_and_an_answer_of_304_is_the_same_list
     made += [hub.issue(REPO, f"Issue {number}") for number in range(4, 102)]
     grown = github.changed(REPO, since, changed.etag)
 
-    assert [(one.query["page"], one.headers, one.status) for one in sent(hub, "issues")[4:]] == [("1", {"if-none-match": changed.etag}, 200), ("2", {}, 200)]
+    assert [("after" in one.query, one.headers, one.status) for one in sent(hub, "issues")[4:]] == [(False, {"if-none-match": changed.etag}, 200), (True, {}, 200)]
     assert (grown.same, len(grown.issues), grown.issues[-1].address) == (False, 101, made[100])
     assert hub.remaining() == left - 3
 
@@ -440,7 +478,7 @@ def test_a_list_that_fills_its_first_page_has_no_tag_so_that_the_next_look_reads
     assert (full.same, len(full.issues), full.etag) == (False, 100, None)
     assert (grown.same, grown.etag, [one.address for one in grown.issues[-2:]]) == (False, None, [made[99], new])
     assert (edited.same, edited.etag, edited.issues[-1].values["title"]) == (False, None, "Keep the split's height")
-    assert [(one.query["page"], one.headers, one.status) for one in sent(hub, "issues")] == [("1", {}, 200), ("1", {}, 200), ("2", {}, 200), ("1", {}, 200), ("2", {}, 200)]
+    assert [("after" in one.query, one.headers, one.status) for one in sent(hub, "issues")] == [(False, {}, 200), (False, {}, 200), (True, {}, 200), (False, {}, 200), (True, {}, 200)]
 
 
 def test_a_changed_listing_names_the_time_of_its_newest_change(hub, github):
@@ -761,7 +799,7 @@ def test_the_comments_of_an_issue_are_read_and_a_new_one_moves_its_update_time(h
     assert posted == syncgithub.Comment(held[2]["id"], f"https://github.com/{REPO}/issues/1#issuecomment-{held[2]['id']}", gh.LOGIN, held[2]["created_at"], held[2]["updated_at"], "Fixed in the next release.\n")
     assert github.comments(quiet) == ()
     assert [one.address for one in look.issues] == [twin]
-    assert [(one.method, one.path, one.query) for one in sent(hub, "comments")][:1] == [("GET", f"repos/{REPO}/issues/1/comments", {"per_page": "100", "page": "1"})]
+    assert [(one.method, one.path, one.query) for one in sent(hub, "comments")][:1] == [("GET", f"repos/{REPO}/issues/1/comments", {"per_page": "100"})]
     assert [(one.method, one.path, one.body) for one in sent(hub, "post")] == [("POST", f"repos/{REPO}/issues/1/comments", {"body": "Fixed in the next release.\n"})]
 
 
@@ -905,7 +943,7 @@ def test_the_next_look_of_a_sync_run_reads_from_one_minute_before_the_newest_cha
 
     look = sent(hub, "issues")[looks]
     assert ghapi.seconds(look.query["since"]) == ghapi.seconds(newest) - 60
-    assert look.query["page"] == "1"
+    assert "page" not in look.query and "after" not in look.query
 
 
 def test_a_sync_run_sends_page_1_again_with_the_same_time_and_tag_while_nothing_changes_on_github(hub, synced):
@@ -924,7 +962,7 @@ def test_a_sync_run_sends_page_1_again_with_the_same_time_and_tag_while_nothing_
 
     fourth, fifth = sent(hub, "issues")[looks:]
     assert (fourth.status, fifth.status) == (304, 304)
-    assert fourth.query == fifth.query and fourth.query["page"] == "1" and "since" in fourth.query
+    assert fourth.query == fifth.query and "page" not in fourth.query and "after" not in fourth.query and "since" in fourth.query
     assert fourth.headers == fifth.headers and list(fourth.headers) == ["if-none-match"]
 
 
