@@ -1,9 +1,10 @@
-"""The watch of issues and reviews, rules 203 to 210: one line of JSON for each change of an issue or a review that
-the filters keep, as it happens, read from the refs of the state repository that moved, within a quarter of a second
-of a write of CoDuck's and within three seconds of one by hand: main, the comments refs of issues and the review
-refs. A change of an issue is a commit on main that changed its file, or a commit on its comments ref; a change of a
-review is a commit on its ref that wait counts as news. The watch writes nothing, reads the state repository alone,
-and runs until it is interrupted or its output is closed."""
+"""The watch of issues, projects and reviews, rules 203 to 210, 595 and 596: one line of JSON for each change of an
+issue, a project or a review that the filters keep, as it happens, read from the refs of the state repository that
+moved, within a quarter of a second of a write of CoDuck's and within three seconds of one by hand: main, the comments
+refs of issues and the review refs. A change of an issue is a commit on main that changed its file, or a commit on its
+comments ref; a change of a project is a commit on main that changed its file, its comments being watched by no kind;
+a change of a review is a commit on its ref that wait counts as news. The watch writes nothing, reads the state
+repository alone, and runs until it is interrupted or its output is closed."""
 
 from __future__ import annotations
 
@@ -26,10 +27,13 @@ from coduck import state as store
 # ref moved by hand, rule 423; both read at each turn so that a test can set them.
 PAUSE = 0.25
 FALLBACK = 3.0
-# The kinds a watch takes with -k, named as their things, rule 518.
-KINDS = ("issue", "review")
+# The kinds a watch takes with -k, named as their things, rules 518 and 596.
+KINDS = ("issue", "project", "review")
+# The kinds whose file on main is watched, in the order of their lines of one commit, rule 595.
+FILED = ("issue", "project")
 ISSUE_COMMENTS = f"{issues.COMMENTS}issues/"
-COMMENT_EVENTS = ("comment", "reply", "resolve", "reopen")
+# The first words of the commits on a comments ref that name an action on a thread, rules 392 and 612.
+COMMENT_EVENTS = ("comment", "reply", "resolve", "reopen", "mirror", "receive", "edit")
 # The actions of a review that are on one thread: a new thread, named comment by the command, and those that name one.
 THREADED = frozenset({"thread", "comment", *(kind for kind, needed in review.FIELDS.items() if "thread" in needed)})
 # What a watch whose output was closed answers, and one that was interrupted, rule 203.
@@ -39,10 +43,10 @@ INTERRUPTED = 130
 
 @dataclass(frozen=True)
 class Filters:
-    """Rules 204, 208 and 209: the kinds watched, issues and reviews; the products, projects and labels a thing must
-    have, by their full names, none for a filter not given; the name whose own changes are left out, None to print
-    them too; and the time, in seconds since the epoch, from which the changes before now are printed first, None to
-    start from now."""
+    """Rules 204, 208, 209 and 596: the kinds watched, issues, projects and reviews; the products, projects and labels
+    a thing must have, by their full names, none for a filter not given; the name whose own changes are left out, None
+    to print them too; and the time, in seconds since the epoch, from which the changes before now are printed first,
+    None to start from now."""
 
     kinds: frozenset[str] = frozenset(KINDS)
     products: frozenset[str] = frozenset()
@@ -56,7 +60,7 @@ class Filters:
 class Commit:
     """A commit that a watched ref gained: the ref's full name, the commit's id, its author, its author time in
     seconds since the epoch, its whole message, and each path it changed as (status letter, path), on main only those
-    of issues."""
+    of issues, of projects and of attached files."""
 
     ref: str
     sha: str
@@ -74,10 +78,10 @@ def tips(where: Path | None) -> dict[str, str]:
 
 def log_of(where: Path, ref: str, old: str | None, new: str) -> list[Commit]:
     """The commits of the ref's line of first parents up to new that old does not reach, or all of them without old,
-    oldest first, from one git log; those of main that changed a file of an issue, each with those files, a merge by
-    what it changed against its first parent, so that a change a merge brought in is told once, as the merge's, and
-    the commits of the line it merged are told not at all, rule 206."""
-    found = git.line_log(where, new, [issues.FOLDERS["issue"], assets.ROOT] if ref == store.MAIN else [], old)
+    oldest first, from one git log; those of main that changed a file of an issue or of a project, or an attached
+    file, each with those files, a merge by what it changed against its first parent, so that a change a merge brought
+    in is told once, as the merge's, and the commits of the line it merged are told not at all, rules 206 and 595."""
+    found = git.line_log(where, new, [*(issues.FOLDERS[kind] for kind in FILED), assets.ROOT] if ref == store.MAIN else [], old)
     return [Commit(ref, sha, author, at, message, tuple(paths)) for sha, author, at, message, paths in reversed(found)]
 
 
@@ -197,6 +201,15 @@ def issue_fields(cat: issues.Catalog, name: str) -> tuple[dict, list[str]]:
     return {"state": thing.value("state"), "product": thing.value("product"), "labels": thing.items("labels")}, projects
 
 
+def project_fields(cat: issues.Catalog, name: str) -> tuple[dict, list[str]]:
+    """Rules 595 and 596: a project's state, product and labels as the catalog holds it, null where its file is gone
+    or cannot be read, and the project itself as the one project it is in."""
+    thing = cat.things["project"].get(name)
+    if thing is None or not thing.usable:
+        return {"state": None, "product": None, "labels": None}, [name]
+    return {"state": thing.value("state"), "product": thing.value("product"), "labels": thing.items("labels")}, [name]
+
+
 def review_fields(where: Path, cat: issues.Catalog, name: str) -> tuple[dict, list[str]]:
     """Rules 205 and 210: a review's status as its ref records it, its product and its labels, null where this
     version cannot read it or its ref is gone, and its projects, rule 121."""
@@ -234,15 +247,18 @@ def line(commit: Commit, kind: str, name: str, event: str | None, extra: dict, f
 
 
 def lines(where: Path, commits: list[Commit], filters: Filters) -> Iterator[dict]:
-    """Rules 204 to 208 and 272: the line of each change among the commits that the filters keep, in their order, those
-    of a commit on main for each issue it changed in the order of names and then for each file it added to an issue
-    or a review in the order of paths, read against the catalog of the state repository as it is now."""
+    """Rules 204 to 208, 272, 595 and 596: the line of each change among the commits that the filters keep, in their
+    order, those of a commit on main for each issue it changed in the order of names, then for each project it changed
+    in the order of names, and then for each file it added to an issue or a review in the order of paths, read against
+    the catalog of the state repository as it is now."""
     cat = issues.current()
     reviews: dict[str, tuple[dict, list[str]]] = {}
 
     def fields_of(kind: str, name: str) -> tuple[dict, list[str]]:
         if kind == "issue":
             return issue_fields(cat, name)
+        if kind == "project":
+            return project_fields(cat, name)
         if name not in reviews:
             reviews[name] = review_fields(where, cat, name)
         return reviews[name]
@@ -251,11 +267,12 @@ def lines(where: Path, commits: list[Commit], filters: Filters) -> Iterator[dict
         if filters.caller is not None and review.poster(commit.author, commit.message) == filters.caller:
             continue
         if commit.ref == store.MAIN:
-            changed = {found[1] for _, path in commit.paths if (found := issues.thing_of(path)) is not None and found[0] == "issue"}
-            for name in sorted(changed, key=issues.order) if "issue" in filters.kinds else []:
-                fields, projects = issue_fields(cat, name)
-                if kept(filters, fields, projects):
-                    yield line(commit, "issue", name, "file", {"action": action_of(commit)}, fields)
+            changed = {found for _, path in commit.paths if (found := issues.thing_of(path)) is not None}
+            for kind in (kind for kind in FILED if kind in filters.kinds):
+                for name in sorted((name for of, name in changed if of == kind), key=issues.order):
+                    fields, projects = fields_of(kind, name)
+                    if kept(filters, fields, projects):
+                        yield line(commit, kind, name, "file", {"action": action_of(commit)}, fields)
             for folder, name, file in attached_in(commit):
                 kind = assets.FOLDERS[folder]
                 if kind not in filters.kinds:

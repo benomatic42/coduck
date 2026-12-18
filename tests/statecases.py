@@ -2,13 +2,17 @@
 and writer in `coduck/tasks.py`): names, ids and words, titles, what a header reads as, writes of a header field, of
 the title and of the text, the short forms of the command line, boards, blocking, the state of a new issue, and the
 problems, with a broken set of files that holds one of each way a file can break, and some that do not. Rules 24 and
-91 to 95. Lines count from 1."""
+91 to 95. Lines count from 1. What a header reads as is read from the cases of the Issue File Header Specification,
+`stored/issuefile/1/cases.json` of the package, where a new case goes (rule 591)."""
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
+from pathlib import Path
 
 F = "-" * 3
+HEADER_CASES = Path(__file__).resolve().parents[1] / "src" / "coduck" / "stored" / "issuefile" / "1" / "cases.json"
 ISSUE_STATES = "inbox, proposed, todo, in progress, paused, complete, cancelled"
 
 
@@ -133,54 +137,8 @@ TITLE_WRITES = [
 # title, its heading
 HEADINGS = [("T", "# T"), ("Fix #", "# Fix # #"), ("#", "# # #"), ("C#", "# C#"), ("a ##", "# a ## #"), ("# x", "# # x"), ("C# and F#", "# C# and F#")]
 
-
-def header(*lines: str) -> str:
-    return "\n".join([F, *lines, F, "", "# Title", ""])
-
-
-def scalar(key: str, line: int, value: str) -> dict:
-    return {"key": key, "line": line, "value": value}
-
-
-def listed(key: str, line: int, *items: str) -> dict:
-    return {"key": key, "line": line, "items": list(items)}
-
-
-def read(fields: list[dict], problems: list[list] | None = None) -> dict:
-    return {"present": True, "unclosed": False, "crlf": False, "ok": not problems, "fields": fields, "problems": problems or []}
-
-
-ABSENT = {"present": False, "unclosed": False, "crlf": False, "ok": False, "fields": [], "problems": []}
-UNCLOSED = ABSENT | {"unclosed": True}
-WINDOWS = ABSENT | {"crlf": True}
-
 # name, text, what the header reads as, by the reader in `coduck/tasks.py` and by the page's in `page/core.js` alike.
-HEADERS = [
-    ("a value, a list on lines, a list in brackets", header("state: in progress", "waits-for:", "  - one.task.md", "  - two.task.md", "pull-requests: [a/b#1, c/d#2]"), read([scalar("state", 2, "in progress"), listed("waits-for", 3, "one.task.md", "two.task.md"), listed("pull-requests", 6, "a/b#1", "c/d#2")])),
-    ("an empty list in brackets and a key with nothing", header("waits-for: []", "pull-requests:"), read([listed("waits-for", 2), listed("pull-requests", 3)])),
-    ("quotes are removed, and every value is text", header('state: "paused"', "since: 2026-11-11", "done: no", "version: 9.3", "items: ['a', \"c\"]"), read([scalar("state", 2, "paused"), scalar("since", 3, "2026-11-11"), scalar("done", 4, "no"), scalar("version", 5, "9.3"), listed("items", 6, "a", "c")])),
-    ("a value keeps a colon and loses the space around it", header("title: one: two  "), read([scalar("title", 2, "one: two")])),
-    ("a header with no field", f"{F}\n{F}\ntext", read([])),
-    ("a header with no field, then three hyphens in the text", f"{F}\n{F}\n{F}\nstate: todo\n{F}\n", read([])),
-    ("no header", "# Title\n\nstate: todo\n", ABSENT),
-    ("an empty file", "", ABSENT),
-    ("a byte order mark first", "\ufeff" + header("state: todo"), ABSENT),
-    ("three hyphens with a space after", F + " \nstate: todo\n" + F + "\n", ABSENT),
-    ("a header that never closes", F + "\nstate: todo\n\n# Title\n", UNCLOSED),
-    ("an empty line", header("state: todo", "", "waits-for: []"), read([scalar("state", 2, "todo"), listed("waits-for", 4)], [[3, "an empty line inside the header"]])),
-    ("a comment", header("# the state", "state: todo"), read([scalar("state", 3, "todo")], [[2, "a comment, which the header does not take"]])),
-    ("a value inside a value", header("review:", "  repo: duckdb", "  number: 3"), read([listed("review", 2)], [[3, "an indented line that is no list item"], [4, "an indented line that is no list item"]])),
-    ("a list item under a value", header("state: todo", "  - stray"), read([scalar("state", 2, "todo")], [[3, "an indented line that is no list item"]])),
-    ("words that are no field", header("just some words"), read([], [[2, "not a field in the form key: value"]])),
-    ("a key without a space after its colon", header("state:todo"), read([], [[2, "not a field in the form key: value"]])),
-    ("a key twice", header("state: todo", "state: paused"), read([scalar("state", 2, "todo"), scalar("state", 3, "paused")], [[3, "the field state appears twice"]])),
-    ("a list that does not close", header("waits-for: [one.task.md"), read([listed("waits-for", 2, "one.task.md")], [[2, "a list that opens with [ and never closes"]])),
-    ("Windows line endings", header("state: todo").replace("\n", "\r\n"), WINDOWS),
-    ("a list in brackets splits at every comma, quoted or not", header('waits-for: ["a,b.task.md", c]'), read([listed("waits-for", 2, '"a', 'b.task.md"', "c")])),
-    ("only the space and the tab are space", header("state: todo\u0085", "since: \ufeff2026", "note: a\u2028b", "owner: \tx\t "), read([scalar("state", 2, "todo\u0085"), scalar("since", 3, "\ufeff2026"), scalar("note", 4, "a\u2028b"), scalar("owner", 5, "x")])),
-    ("a tab where the space after the colon goes", header("state:\ttodo"), read([], [[2, "not a field in the form key: value"]])),
-    ("a list item that starts with a tab", header("waits-for:", "  - \tone.task.md"), read([listed("waits-for", 2)], [[3, "an indented line that is no list item"]])),
-]
+HEADERS = [(case["name"], case["text"], case["header"]) for case in json.loads(HEADER_CASES.read_text(encoding="utf-8"))["cases"]]
 
 BASE = f"{F}\nproduct: 1-a\nstate: inbox\n{F}\n# T\n"
 COMMENT = "<!" + "-" * 2 + " a comment " + "-" * 2 + ">"

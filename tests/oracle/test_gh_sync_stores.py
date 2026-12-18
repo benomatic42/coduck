@@ -23,7 +23,7 @@ import gitfixtures as g
 import logfixtures as lf
 import statefixtures as sf
 import storedfixtures as st
-from coduck import common, issues, state, syncstores, syncvalues, tasks
+from coduck import common, issues, state, syncconfig, syncstores, syncvalues, tasks
 from coduck import git as coduck_git
 from coduck.syncconfig import ATTRIBUTES, Config, Filter, Row
 from coduck.syncplan import Local
@@ -192,20 +192,21 @@ NOT_ISSUE_FILES: list[tuple[str, str | bytes, str, str | None]] = [
     ("a state word the sync does not know, and a twin", issue_file("state: doing", "twin: acme/work#5"), f'line 2: "doing" is no state the sync config knows; {STATES_KNOWN}', "acme/work#5"),
     ("no state, and a twin", issue_file("labels: []", "twin: acme/work#6"), "the header has no state", "acme/work#6"),
     ("a state with nothing", issue_file("state:"), "the header has no state", None),
-    ("an empty state", issue_file('state: ""'), "line 2: state holds no value", None),
+    ("an empty state in quotes, which is no state", issue_file('state: ""'), "the header has no state", None),
     ("a state that is a list in brackets", issue_file("state: [todo]"), "line 2: state takes one value", None),
-    ("a state that is a list on lines", issue_file("state:", "  - todo"), "line 2: state takes one value", None),
+    ("a state on two item lines", issue_file("state:", "  - todo", "  - paused", "twin: acme/work#8"), "line 2: state takes one value", "acme/work#8"),
     ("labels as one text", issue_file("state: todo", "labels: bug", "twin: acme/work#7"), "line 3: labels takes a list", "acme/work#7"),
     ("a label twice", issue_file("state: todo", "labels:", "  - bug", "  - ui", "  - bug"), "line 6: labels names bug twice", None),
     ("an empty label", issue_file("state: todo", "labels: [bug, , ui]"), "line 3: labels holds an empty item", None),
     ("assignees as one text", issue_file("state: todo", "assignees: eva"), "line 3: assignees takes a list", None),
     ("an assignee twice", issue_file("state: todo", "assignees: [eva, eva]"), "line 3: assignees names eva twice", None),
-    ("an empty milestone", issue_file("state: todo", "milestone: ''"), "line 3: milestone holds no value", None),
     ("a milestone that is a list", issue_file("state: todo", "milestone: [1.8.0, 1.9.0]"), "line 3: milestone takes one value", None),
+    ("a milestone on two item lines", issue_file("state: todo", "milestone:", "  - 1.8.0", "  - 1.9.0"), "line 3: milestone takes one value", None),
     ("a twin without a number", issue_file("state: todo", "twin: acme/work"), f'line 3: "acme/work" {NO_NUMBER}', None),
     ("a twin of the number 0", issue_file("state: todo", "twin: acme/work#0"), f'line 3: "acme/work#0" {NO_NUMBER}', None),
     ("a twin as an address", issue_file("state: todo", "twin: https://github.com/acme/work/issues/3"), f'line 3: "https://github.com/acme/work/issues/3" {NO_NUMBER}', None),
     ("a twin that is a list", issue_file("state: todo", "twin: [acme/work#3, acme/work#4]"), "line 3: twin takes one value", None),
+    ("a twin of one item in brackets", issue_file("state: todo", "twin: [acme/work#3]"), "line 3: twin takes one value", None),
     ("two things wrong, the first of which is said", issue_file("state: doing", "labels: bug"), f'line 2: "doing" is no state the sync config knows; {STATES_KNOWN}', None),
 ]
 
@@ -234,14 +235,18 @@ ISSUE_FILES = [
     ("lists in brackets and on lines", ("state: paused", "labels: [bug, 'ui']", "assignees:", "  - eva"), ("paused", frozenset({"bug", "ui"}), None, None)),
     ("fields with nothing, which are fields that are not there", ("state: todo", "labels:", "assignees: []", "milestone:", "twin:"), ("todo", frozenset(), None, None)),
     ("a milestone and a twin in another repository", ("state: complete", "milestone: The first release", "twin: Acme-2/work.py_x#120"), ("complete", frozenset(), "The first release", "Acme-2/work.py_x#120")),
+    ("a state, a milestone and a twin each on one item line", ("state:", "  - todo", "milestone:", "  - 1.8.0", "twin:", "  - acme/work#3"), ("todo", frozenset(), "1.8.0", "acme/work#3")),
+    ("an empty milestone and an empty twin in quotes, which are none", ("state: todo", "milestone: ''", 'twin: ""'), ("todo", frozenset(), None, None)),
 ]
 
 
 @pytest.mark.parametrize(("header", "expected"), [case[1:] for case in ISSUE_FILES], ids=[case[0] for case in ISSUE_FILES])
 def test_an_issue_file_holds_a_state_the_sync_knows_and_may_hold_labels_assignees_a_milestone_and_a_twin(tmp_path, header, expected):
-    """Rule 708: a state that is one word of those the sync knows makes an issue file. Its labels and its assignees
-    are lists, its milestone and its twin one value each, a field with nothing counts as one that is not there, and
-    any other field is left unread."""
+    """Rules 707 and 708: a state that is one word of those the sync knows makes an issue file. Its labels and its
+    assignees are lists, its milestone and its twin one value each, a field with nothing counts as one that is not
+    there, and any other field is left unread. The state, the milestone and the twin are read as CoDuck reads a field
+    of one value, before the schema of an issue file holds them: such a field may be a list of one item on its own
+    line, and an empty value, in quotes too, is none."""
     folder = folder_of(tmp_path, {"1-first.md": issue_file(*header)})
     store = files_store(folder, KNOWN | {"doing"})
 
@@ -249,6 +254,22 @@ def test_an_issue_file_holds_a_state_the_sync_knows_and_may_hold_labels_assignee
 
     assert read.problem is None
     assert (values_of(read)["state"], values_of(read)["labels"], values_of(read)["milestone"], read.twin) == expected
+
+
+def test_a_field_of_one_value_read_as_coduck_reads_it_is_written_over_as_the_value_it_reads_as(tmp_path):
+    """Rules 707 and 709: a state written as a list of one item on its own line, and a milestone and a twin that are
+    empty in quotes, are written over as the values they read as, each field then as CoDuck writes it, and every
+    other byte stays."""
+    folder = folder_of(tmp_path, {"1-first.md": issue_file("state:", "  - todo", "milestone: ''", 'twin: ""', "estimate: 3")})
+    path = folder / "1-first.md"
+    store = files_store(folder)
+    (read,) = store.read()
+
+    answers = [store.write(read.key, "state", "todo", "paused"), store.write(read.key, "milestone", None, "1.8.0")]
+    store.write_twin(read.key, None, "acme/work#3")
+
+    assert answers == ["paused", "1.8.0"]
+    assert path.read_text() == issue_file("state: paused", "milestone: 1.8.0", "twin: acme/work#3", "estimate: 3")
 
 
 def test_every_header_of_a_file_is_read_by_the_one_reader_of_headers(tmp_path, monkeypatch):
@@ -360,6 +381,59 @@ def test_a_write_to_a_file_keeps_the_mode_of_the_file_and_a_value_it_holds_write
     assert (path.stat().st_mode & 0o777, path.read_text()) == (0o640, FIRST.replace("state: todo", "state: paused"))
 
 
+# A file that writes each field otherwise than CoDuck would: values in quotes, lists in brackets, a heading with a
+# run of blanks and a closing hash, and line ends of Windows below the header.
+OTHERWISE = issue_file('state: "todo"', "labels: [bug, ui]", "assignees: ['eva']", "milestone: '1.8.0'", "twin: 'acme/work#3'", body="# The \t first #\r\n\r\nIts text.\r\n\r\n")
+
+
+def test_a_write_of_the_value_a_file_holds_leaves_the_file_as_it_is_however_the_file_writes_it(tmp_path):
+    """Rule 709: a write of the value a file holds already, in its one form, changes no byte of the file and leaves
+    the time it was modified, also where the file writes the value in another way than CoDuck would write it: in
+    quotes, as a list in brackets, with a run of blanks or a closing hash in its heading, or with other line ends."""
+    folder = folder_of(tmp_path, {"1-first.md": OTHERWISE})
+    path = folder / "1-first.md"
+    key = str(path)
+    os.utime(path, (WHEN, WHEN))
+    store = files_store(folder)
+    (read,) = store.read()
+
+    answers = [store.write(key, attribute, value, value) for attribute, value in values_of(read).items()]
+    store.write_twin(key, "acme/work#3", "acme/work#3")
+
+    assert answers == ["The first", "Its text.", "todo", frozenset({"bug", "ui"}), frozenset({"eva"}), "1.8.0"]
+    assert (path.read_bytes(), path.stat().st_mtime, names_in(folder)) == (OTHERWISE.encode(), float(WHEN), ["1-first.md"])
+
+
+@pytest.mark.parametrize(("mode", "umask"), [(0o600, 0o022), (0o664, 0o077)], ids=["a file kept to its user", "a umask that takes more than the file lacks"])
+def test_the_new_file_beside_a_file_is_at_no_moment_open_to_more_than_the_file_is(tmp_path, monkeypatch, mode, umask):
+    """Rule 709: the new file that a write puts beside the old one is made with the permissions of the old one,
+    less what the umask takes, before a byte of the text is in it, so that a file its user keeps to themselves is
+    at no moment readable by others. The file in its place has the permissions the old one had, also those the
+    umask took from the new one."""
+    folder = folder_of(tmp_path, {"1-first.md": FIRST})
+    path = folder / "1-first.md"
+    path.chmod(mode)
+    store = files_store(folder)
+    store.read()
+    real = syncstores.written_beside
+    beside: list[int] = []
+
+    def looked_at(target: Path, data: bytes, given: int) -> Path:
+        new = real(target, data, given)
+        beside.append(new.stat().st_mode & 0o777)
+        return new
+
+    monkeypatch.setattr(syncstores, "written_beside", looked_at)
+    before = os.umask(umask)
+    try:
+        store.write(str(path), "state", "todo", "paused")
+    finally:
+        os.umask(before)
+
+    assert beside == [mode & ~umask]
+    assert (path.stat().st_mode & 0o777, path.read_text()) == (mode, FIRST.replace("state: todo", "state: paused"))
+
+
 def test_a_write_through_a_link_writes_the_file_it_leads_to(tmp_path):
     """Rule 709: where the path of an issue is a link to a file, the file is written and the link stays one."""
     folder = folder_of(tmp_path, {})
@@ -437,8 +511,8 @@ def test_an_edit_saved_while_the_new_file_was_written_is_kept(tmp_path, monkeypa
     edited = FIRST.replace("Its text.", "Its text, edited.")
     real = syncstores.written_beside
 
-    def then_edited(target: Path, data: bytes) -> Path:
-        new = real(target, data)
+    def then_edited(target: Path, data: bytes, mode: int) -> Path:
+        new = real(target, data, mode)
         path.write_text(edited)
         return new
 
@@ -448,6 +522,55 @@ def test_an_edit_saved_while_the_new_file_was_written_is_kept(tmp_path, monkeypa
         store.write(str(path), "state", "todo", "paused")
 
     assert (path.read_text(), names_in(folder)) == (edited, ["1-first.md"])
+
+
+def test_a_write_to_a_file_over_a_value_the_file_holds_no_more_is_skipped_also_after_the_store_read_it_again(tmp_path):
+    """Rule 705: a write is made over the value the sync read. A sync run reads its store more than once, and a read
+    takes up the bytes of the file as they are then. So where the user saved another value before a later read, the
+    bytes the store kept are the user's, and what skips the write is that the file holds another value than the one
+    the write was made over: of a field, of a set and of the twin. The file stays as its user left it, with no file
+    beside it, and a write over the value it holds goes."""
+    folder = folder_of(tmp_path, {"1-first.md": FIRST})
+    path = folder / "1-first.md"
+    key = str(path)
+    store = files_store(folder)
+    store.read()
+    edited = FIRST.replace("state: todo", "state: paused").replace("  - ui\n", "  - ui\n  - p1\n").replace("twin: acme/work#3", "twin: acme/work#9")
+    path.write_text(edited)
+    store.read()
+
+    with pytest.raises(syncstores.Skipped, match="holds another state than the sync read"):
+        store.write(key, "state", "todo", "in progress")
+    with pytest.raises(syncstores.Skipped, match="holds another labels than the sync read"):
+        store.write(key, "labels", frozenset({"bug", "ui"}), frozenset({"bug"}))
+    with pytest.raises(syncstores.Skipped, match="holds another twin than the sync read"):
+        store.write_twin(key, "acme/work#3", "acme/work#4")
+    left = (path.read_text(), names_in(folder))
+    over_what_it_holds = store.write(key, "state", "paused", "in progress")
+
+    assert left == (edited, ["1-first.md"])
+    assert (over_what_it_holds, path.read_text()) == ("in progress", edited.replace("state: paused", "state: in progress"))
+
+
+def test_the_twin_of_a_file_is_read_anew_from_the_file(tmp_path):
+    """The twin of a file is read from the file as it is when it is asked for, never from what the store read
+    before: a twin written or changed by hand since the read is given, and none once the field is taken out or the
+    file is gone."""
+    folder = folder_of(tmp_path, {"1-first.md": FIRST, "2-second.md": issue_file("state: todo")})
+    first, second = folder / "1-first.md", folder / "2-second.md"
+    store = files_store(folder)
+    read = [local.twin for local in store.read()]
+
+    first.write_text(FIRST.replace("twin: acme/work#3", "twin: acme/work#9"))
+    second.write_text(issue_file("state: todo", "twin: acme/work#4"))
+    changed = (store.twin_now(str(first)), store.twin_now(str(second)))
+    first.write_text(FIRST.replace("twin: acme/work#3\n", ""))
+    second.unlink()
+    gone = (store.twin_now(str(first)), store.twin_now(str(second)))
+
+    assert read == ["acme/work#3", None]
+    assert changed == ("acme/work#9", "acme/work#4")
+    assert gone == (None, None)
 
 
 def test_a_file_that_is_no_issue_file_is_not_written(tmp_path):
@@ -558,6 +681,69 @@ def test_a_text_that_would_become_the_title_of_a_file_without_one_is_refused(tmp
     assert (folder / "1-first.md").read_text() == file
 
 
+HEADED = "# Summary\n\nWhat happened."
+
+
+def test_a_text_that_opens_with_a_heading_of_level_one_stands_below_the_title_of_a_file(tmp_path):
+    """Rule 710: the text of a file is everything below the line of its title, so a text that opens with a heading
+    of level one of its own is written there as it is, in a write and in a new file, and reads back as the text it
+    was, the title being the first such heading."""
+    folder = folder_of(tmp_path, {"1-first.md": issue_file("state: todo")})
+    path, new = folder / "1-first.md", folder / "2-new.md"
+    store = files_store(folder)
+    store.read()
+
+    written = store.write(str(path), "text", "The text.", HEADED)
+    store.create({"title": "A new one", "text": HEADED, "state": "todo"}, "acme/work#7", str(new))
+
+    assert (written, path.read_text()) == (HEADED, issue_file("state: todo", body=f"# A title\n\n{HEADED}\n"))
+    assert new.read_text() == issue_file("state: todo", "twin: acme/work#7", body=f"# A new one\n\n{HEADED}\n")
+    assert [(values_of(local)["title"], values_of(local)["text"]) for local in store.read()] == [("A title", HEADED), ("A new one", HEADED)]
+
+
+# ==== the one form of a title, for both stores
+
+# name, the title as its heading holds it, and the title in its one form.
+TITLES = [
+    ("runs of the space and the tab", "The \t first  one ", "The first one"),
+    ("a no break space, which is no blank", "Run 10\u00a0km  a\u00a0 day", "Run 10\u00a0km a\u00a0 day"),
+    ("ideographic spaces, which are no blanks", "\u3000Read\u3000the header\u3000", "\u3000Read\u3000the header\u3000"),
+    ("an em space and a thin space, which are no blanks", "Left\u2003right \u2009 on", "Left\u2003right \u2009 on"),
+]
+RENAMED = "Walk 5\u00a0km a day"
+
+
+@pytest.mark.parametrize(("heading", "title"), [case[1:] for case in TITLES], ids=[case[0] for case in TITLES])
+def test_the_title_of_a_file_is_its_heading_with_each_run_of_the_space_and_the_tab_made_one(tmp_path, heading, title):
+    """Rules 651 and 710: the title of a file is given in the form in which the sync compares a title: each run of
+    blanks made one blank and none at its ends, where the space and the tab alone are blanks. Any other white space
+    is a character of the title and stays, so that a title reads the same here as on GitHub, and one written with
+    such a character reads back as it was written."""
+    folder = folder_of(tmp_path, {"1-first.md": issue_file("state: todo", body=f"# {heading}\n\nThe text.\n")})
+    store = files_store(folder)
+
+    (read,) = store.read()
+    written = store.write(read.key, "title", title, RENAMED)
+
+    assert (values_of(read)["title"], written) == (title, RENAMED)
+    assert (folder / "1-first.md").read_text() == issue_file("state: todo", body=f"# {RENAMED}\n\nThe text.\n")
+
+
+@pytest.mark.parametrize(("heading", "title"), [case[1:] for case in TITLES], ids=[case[0] for case in TITLES])
+def test_the_title_of_an_issue_in_coduck_is_its_heading_with_each_run_of_the_space_and_the_tab_made_one(isolated, heading, title):
+    """Rules 651 and 710: the title of an issue in CoDuck has the form of the title of a file: the space and the tab
+    alone are blanks, and any other white space stays as it is written."""
+    where = sf.state_path(isolated)
+    sf.seed(isolated, sf.PRODUCTS | {"issues/1-a.md": issue_file("product: 1-coduck", "state: todo", body=f"# {heading}\n")})
+    store = coduck_store()
+
+    (read,) = store.read()
+    written = store.write("1-a", "title", title, RENAMED)
+
+    assert (values_of(read)["title"], written) == (title, RENAMED)
+    assert sf.file_at(where, "issues/1-a.md") == issue_file("product: 1-coduck", "state: todo", body=f"# {RENAMED}\n")
+
+
 # ==== the store of CoDuck
 
 TEXT = "One.\nTwo.\nThree."
@@ -598,9 +784,11 @@ def test_the_store_of_coduck_gives_every_issue_with_its_values_its_twin_its_boar
     """Rules 711 and 712: every issue of the state repository is a local issue named by its name, with its sync
     attributes, its twin as CoDuck reads the field, a list on lines of one item among it, its product, the projects
     whose issues name it, never through an issue it is a part of, and the time of the last commit that changed its
-    file. An issue that CoDuck cannot read has no sync attributes and says what is wrong with it."""
+    file. An issue that CoDuck cannot read has no sync attributes and says what is wrong with it, and it keeps its
+    twin where its header can be read and names one, so that its pair is not taken for one whose local issue is
+    gone."""
     where = sf.state_path(isolated)
-    sf.seed(isolated, FILES)
+    sf.seed(isolated, FILES | {"issues/6-f.md": sf.issue("F", state="doing", twin="acme/work#6")})
     sf.hand_commit(where, {"issues/2-b.md": sf.issue("B, renamed", product="2-coducks-page")})
     store = coduck_store()
 
@@ -613,8 +801,10 @@ def test_the_store_of_coduck_gives_every_issue_with_its_values_its_twin_its_boar
         Local("3-c", None, {"title": "C", "text": "", "state": "proposed"} | EMPTY, None, float(sf.T0), "1-coduck", frozenset(), False),
         Local("4-d", None, None, "line 1: an issue's file opens with a header: its fields between two lines of three hyphens", float(sf.T0), None, frozenset(), False),
         Local("5-e", "acme/work#5", {"title": "E", "text": "", "state": "paused"} | EMPTY, None, float(sf.T0), "1-coduck", frozenset(), False),
+        Local("6-f", "acme/work#6", None, f'line 3: "doing" is no state; an issue\'s state is one of {", ".join(syncvalues.STATES)}', float(sf.T0), None, frozenset(), False),
     ]
     assert store.text("1-a") == TEXT
+    assert (store.twin_now("4-d"), store.twin_now("6-f")) == (None, "acme/work#6")
 
 
 def test_each_write_to_coduck_is_the_change_of_a_maker_by_gh_sync_on_the_agents_side(isolated):
@@ -678,6 +868,114 @@ def test_a_write_to_coduck_over_a_value_that_changed_meanwhile_is_skipped(isolat
     assert sf.head(where) == head
 
 
+def test_a_write_to_coduck_is_compared_inside_the_write_under_its_lock(isolated, monkeypatch):
+    """Rule 705: the value an issue holds is compared with the value the sync read in the write itself, under the
+    lock of the write, and never before it. Where main moves after the store made its change and before main is
+    set, the change is made again from the new main, finds another value there and is skipped: main stays where the
+    other writer left it, and the entry of the write that was not made leaves the log."""
+    where, _ = offline(isolated)
+    store = coduck_store()
+    store.read()
+    update_ref = coduck_git.update_ref
+    rival: list[str] = []
+
+    def a_rival_first(*args, **kwargs):
+        if not rival:
+            rival.append(sf.hand_commit(where, {"issues/1-a.md": FILES["issues/1-a.md"].replace("state: todo\n", "state: paused\n")}))
+        return update_ref(*args, **kwargs)
+
+    monkeypatch.setattr(coduck_git, "update_ref", a_rival_first)
+
+    with pytest.raises(syncstores.Skipped, match="issue 1-a holds another state than the sync read"):
+        store.write("1-a", "state", "todo", "in progress")
+
+    assert rival == [sf.head(where)]
+    assert lf.entries() == []
+
+
+def test_a_write_of_the_value_an_issue_in_coduck_holds_in_its_one_form_makes_no_commit(isolated):
+    """Rule 711: a write of the value an issue holds already, in its one form, makes no commit, also where the file
+    of the issue writes the value in another way than CoDuck would write it: a heading with a run of blanks and a
+    closing hash, a text with other line ends, a value in quotes."""
+    where = sf.state_path(isolated)
+    first = sf.seed(isolated, sf.PRODUCTS | {"issues/1-a.md": issue_file("product: 1-coduck", 'state: "todo"', "labels: [bug, ui]", "milestone: '1.8.0'", "twin: 'acme/work#3'", body="# The \t first #\r\n\r\nIts text.\r\n\r\n")})
+    store = coduck_store()
+    (read,) = store.read()
+
+    answers = [store.write("1-a", attribute, value, value) for attribute, value in values_of(read).items()]
+    store.write_twin("1-a", "acme/work#3", "acme/work#3")
+
+    assert answers == ["The first", "Its text.", "todo", frozenset({"bug", "ui"}), frozenset(), "1.8.0"]
+    assert sf.head(where) == first
+
+
+def test_the_milestone_of_an_issue_in_coduck_is_taken_away_as_its_twin_is(isolated):
+    """Rule 711: a milestone is a text or none, so a write of none takes the field out of the issue, by the maker of
+    issue set, as that maker takes a twin away, and its entry is made again as the same commit. An issue with no
+    milestone is given one, and none written where there is none writes nothing."""
+    where, first = offline(isolated)
+    store = coduck_store()
+    store.read()
+
+    answers = [store.write("1-a", "milestone", "1.8.0", None), store.write("1-a", "milestone", None, None), store.write("3-c", "milestone", None, "2.0.0")]
+    made = ef.after(where, MAIN, first)
+    taken, given = lf.entries()
+
+    assert answers == [None, None, "2.0.0"]
+    assert [ef.subject(where, sha) for sha in made] == ["remove milestone of issue 1-a", "set milestone of issue 3-c to 2.0.0"]
+    assert {written_by(where, sha) for sha in made} == {BY_THE_SYNC}
+    assert [entry["parts"][0]["inputs"]["changes"] for entry in (taken, given)] == [
+        [{"maker": "set_value", "args": {"kind": "issue", "name": "1-a", "field": "milestone", "value": None, "over": "1.8.0"}}],
+        [{"maker": "set_value", "args": {"kind": "issue", "name": "3-c", "field": "milestone", "value": "2.0.0", "over": ""}}],
+    ]
+    assert state.replayed(where, taken, taken["parts"][0], first) == made[0]
+    assert sf.file_at(where, "issues/1-a.md") == sf.issue("A", state="todo", text=TEXT, labels=["bug", "ui"], assignees=["eva"], twin="acme/work#3", children=["3-c"])
+    assert sf.file_at(where, "issues/3-c.md") == sf.issue("C", state="proposed", milestone="2.0.0")
+
+
+def test_a_text_that_opens_with_a_heading_of_level_one_stands_below_the_title_of_an_issue_in_coduck(isolated):
+    """Rules 92, 710 and 711: the store of CoDuck writes a text that opens with a heading of level one of its own
+    below the title, as a file takes it, in a write and in a new issue, through the makers of issue text and issue
+    new with the argument that lets such a text stand below a title the file holds or is given. The text reads back
+    as it was written and the title stays the title. Each entry holds that argument, so that a replay makes the same
+    commit, while the makers as the commands and the routes call them, without it, refuse such a text as before."""
+    where, first = offline(isolated)
+    store = coduck_store()
+    store.read()
+
+    written = store.write("1-a", "text", TEXT, HEADED)
+    name = store.create(NEW | {"text": HEADED}, "acme/work#7", "1-coduck")
+    made = ef.after(where, MAIN, first)
+    entries = lf.entries()
+    with pytest.raises(issues.Unfit) as as_text:
+        issues.set_text_change("issue", "1-a", HEADED)
+    with pytest.raises(issues.Unfit) as as_new:
+        issues.create_issue_change("A title", HEADED, "1-coduck")
+
+    assert written == HEADED
+    assert sf.file_at(where, "issues/1-a.md") == FILES["issues/1-a.md"].replace(TEXT, HEADED)
+    assert sf.file_at(where, f"issues/{name}.md") == sf.issue("Read the record once", state="todo", text=HEADED, labels=["bug", "ui"], assignees=["eva"], milestone="1.8.0", twin="acme/work#7")
+    assert [(values_of(local)["title"], values_of(local)["text"]) for local in store.read() if local.key in ("1-a", name)] == [("A", HEADED), ("Read the record once", HEADED)]
+    assert [entry["parts"][0]["inputs"]["changes"][0]["args"]["headed"] for entry in entries] == [True, True]
+    assert [state.replayed(where, entry, entry["parts"][0], parent) for entry, parent in zip(entries, (first, made[0]))] == made
+    assert (as_text.value.case, as_new.value.case) == ("title in text", "two titles")
+
+
+def test_a_text_that_would_become_the_title_of_an_issue_in_coduck_without_one_is_refused(isolated):
+    """Rule 711: an issue whose file has no heading of level one holds its text as its whole body, so a text that
+    holds such a heading would read back as its title: the maker refuses it, issues.Unfit, which the store passes on
+    as it is, and nothing is written."""
+    where = sf.state_path(isolated)
+    first = sf.seed(isolated, sf.PRODUCTS | {"issues/1-a.md": sf.issue(None, state="todo", text="First.")})
+    store = coduck_store()
+    (read,) = store.read()
+
+    with pytest.raises(issues.Unfit, match="has no title, so it would become its title") as refused:
+        store.write("1-a", "text", values_of(read)["text"], HEADED)
+
+    assert (refused.value.case, sf.head(where)) == ("title in text", first)
+
+
 def test_a_text_that_changed_on_other_lines_meanwhile_is_merged_by_coduck(isolated):
     """Rule 705: a text is written over the text the sync read. Where the issue holds another by then, CoDuck
     merges the two by lines, and the write answers the merged text."""
@@ -732,9 +1030,9 @@ def test_a_new_issue_in_coduck_is_made_as_issue_new_makes_one_with_its_twin_in_t
 
 
 def test_the_entry_of_a_new_issue_holds_its_twin_and_is_made_again_as_the_same_commit(isolated, coduck, tmp_path):
-    """Rule 711: the entry of a new issue of the sync holds the fields the sync gave it with the arguments of its
-    maker, so that a replay makes the same commit of it. The entry of an issue that issue new makes holds none, as
-    before."""
+    """Rule 711: the entry of a new issue of the sync holds the fields the sync gave it, and that its text is headed,
+    with the arguments of its maker, so that a replay makes the same commit of it. The entry of an issue that issue
+    new makes holds neither, as before."""
     where, first = offline(isolated)
     name = coduck_store().create(NEW, "acme/work#7", "1-coduck")
     made = sf.head(where)
@@ -744,7 +1042,7 @@ def test_the_entry_of_a_new_issue_holds_its_twin_and_is_made_again_as_the_same_c
 
     again = state.replayed(where, ours, part, first)
 
-    assert part["inputs"]["changes"] == [{"maker": "create_issue", "args": {"title": "Read the record once", "text": "First.\n\nSecond.", "product": "1-coduck", "state": "todo", "labels": ["bug", "ui"], "projects": [], "parents": [], "source": "the text", "name": name, "fields": {"assignees": ["eva"], "milestone": "1.8.0", "twin": "acme/work#7"}}}]
+    assert part["inputs"]["changes"] == [{"maker": "create_issue", "args": {"title": "Read the record once", "text": "First.\n\nSecond.", "product": "1-coduck", "state": "todo", "labels": ["bug", "ui"], "projects": [], "parents": [], "source": "the text", "name": name, "fields": {"assignees": ["eva"], "milestone": "1.8.0", "twin": "acme/work#7"}, "headed": True}}]
     assert again == made
     assert sorted(theirs["parts"][0]["inputs"]["changes"][0]["args"]) == ["labels", "name", "parents", "product", "projects", "source", "state", "text", "title"]
 
@@ -866,3 +1164,49 @@ def test_a_sync_config_has_the_store_it_names(isolated, tmp_path):
     assert (type(of_coduck), of_coduck.key) == (syncstores.CoduckStore, "coduck:default")
     assert (type(of_files), of_files.key) == (syncstores.FilesStore, f"files:{folder}/*.md|")
     assert [local.problem is None for local in of_files.read()] == [True, True, False]
+
+
+# ==== the form of a value and the key of a store, each from one place
+
+
+def shouted(attribute: str, value: object, real=syncvalues.form) -> object:
+    """Another form of a value than the real one, which gives a title and a text in capitals and stays the same
+    when it is made again."""
+    formed = real(attribute, value)
+    return formed.upper() if attribute in ("title", "text") and isinstance(formed, str) else formed
+
+
+def test_both_stores_give_and_compare_a_title_and_a_text_in_the_form_of_syncvalues(isolated, tmp_path, monkeypatch):
+    """Rules 651 and 710: a store holds no form of a title or a text of its own. What it gives of them, a title that
+    a file takes from its name among it, what it merges, and what it compares a write with, is what syncvalues.form
+    makes, so that where that form is another, both stores give and compare that other one."""
+    body = "# The \t first #\n\nIts text.  \nSecond line.\n"
+    folder = folder_of(tmp_path, {"1-first.md": issue_file("state: todo", body=body), "2-second.md": issue_file("state: todo", body="No heading here.\n")})
+    where = sf.state_path(isolated)
+    first = sf.seed(isolated, sf.PRODUCTS | {"issues/1-a.md": issue_file("product: 1-coduck", "state: todo", body=body)})
+    files = (folder / "1-first.md").read_bytes()
+    stores = [(files_store(folder), str(folder / "1-first.md")), (coduck_store(), "1-a")]
+    monkeypatch.setattr(syncvalues, "form", shouted)
+
+    read = [[(values_of(local)["title"], values_of(local)["text"]) for local in store.read()] for store, _ in stores]
+    texts = [store.text(local) for store, local in stores]
+    answers = [store.write(local, attribute, value, value) for store, local in stores for attribute, value in (("title", "THE FIRST"), ("text", "ITS TEXT.  \nSECOND LINE."))]
+    merged = syncstores.merge_texts("One.\nTwo.\nThree.", "One, here.\nTwo.\nThree.", "One.\nTwo.\nThree, there.")
+
+    assert read == [[("THE FIRST", "ITS TEXT.  \nSECOND LINE."), ("2-SECOND", "NO HEADING HERE.")], [("THE FIRST", "ITS TEXT.  \nSECOND LINE.")]]
+    assert texts == ["ITS TEXT.  \nSECOND LINE."] * 2
+    assert answers == ["THE FIRST", "ITS TEXT.  \nSECOND LINE."] * 2
+    assert ((folder / "1-first.md").read_bytes(), sf.head(where)) == (files, first)
+    assert merged == ("ONE, HERE.\nTWO.\nTHREE, THERE.", 0)
+
+
+def test_both_stores_take_their_key_from_the_sync_config(isolated, tmp_path, monkeypatch):
+    """A store's key, which names it in the pairs cache, is the one that syncconfig.store_key gives its sync config,
+    so that a store and the cache never name one store in two ways."""
+    real = syncconfig.store_key
+    monkeypatch.setattr(syncconfig, "store_key", lambda config, repository: f"named:{real(config, repository)}")
+    files = replace(BLANK, glob=str(tmp_path / "*.md"), archive=str(tmp_path / "done"))
+
+    keys = [syncstores.store_of(CODUCK, "default").key, syncstores.store_of(files, None).key]
+
+    assert keys == ["named:coduck:default", f"named:files:{tmp_path}/*.md|{tmp_path}/done"]

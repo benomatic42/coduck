@@ -6,15 +6,18 @@ from __future__ import annotations
 
 import argparse
 import json
+import sqlite3
 import sys
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
 
-from coduck import common, syncdb, syncplan, syncrun
+from coduck import common, syncconfig, syncdb, syncplan, syncrun
 from coduck.syncconfig import Config
 
 # The version of the form of every JSON document a command of the GitHub sync prints.
 FORMAT = 1
-READS_ONLY = "It asks GitHub nothing, needs no gh, reads no screen name, and works while a sync run goes."
+READS_ONLY = "It asks GitHub nothing, needs no gh, and works while a sync run goes."
 
 
 def printed(document: dict) -> None:
@@ -30,13 +33,42 @@ def columns(rows: list[tuple[str, ...]]) -> None:
         print("  ".join([*(cell.ljust(width) for cell, width in zip(row, widths, strict=False)), row[-1]]).rstrip())
 
 
+@contextmanager
+def writing() -> Generator[None]:
+    """Rule 726: a write of the database of the GitHub sync by a command. Where another process holds a write of it
+    open for longer than the database waits, the command is refused in words, with nothing written, since the
+    write of a command is one transaction that had not begun."""
+    try:
+        yield
+    except sqlite3.OperationalError as error:
+        if error.sqlite_errorcode not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+            raise
+        raise common.Refused(f"another process is writing the database of the GitHub sync, as a sync run does, and did not end its write within {syncdb.TIMEOUT:g} seconds; nothing was written, so run this command again") from None
+
+
+def as_kept(db: syncdb.Db, row: dict) -> tuple[bytes | None, str]:
+    """Rule 627: the bytes of the file that a sync config was registered from, as it is kept beside the database,
+    read once; or None, with why in a few words, where that file is gone, cannot be read or no longer has the digest
+    it was registered with."""
+    try:
+        raw = db.file_of(row["name"]).read_bytes()
+    except FileNotFoundError:
+        return None, "its file is gone"
+    except OSError as error:
+        return None, f"its file cannot be read: {error.strerror or error}"
+    if syncconfig.digest(raw) != row["digest"]:
+        return None, "its file changed since it was registered"
+    return raw, ""
+
+
+# The functions of the commands of coduck gh sync, in the order of its help.
 # The GitHub sync: setup.
 
 
 def new_arguments(sub: argparse.ArgumentParser) -> None:
     sub.description = (
         "Register the sync config in FILE, a TOML file of format 1, under NAME, and write nothing to either side: no issue, no file and nothing on GitHub. "
-        "After the line of the registration it prints what a first sync run would do, as coduck gh sync plan does. "
+        "After the line of the registration it prints what a first sync run would do, as coduck gh sync plan does; where that plan cannot be made just then, as where gh does not reach GitHub, it says so in a line and ends with 0 all the same, since the sync config is registered. "
         "It is refused where a check fails: the file fits the format; no sync config has the name, retired or not; the product it names, and the one a new local issue gets, are products of the current state repository, "
         "or the project it names is a project there, or for files the folder that the pattern starts from exists; no other sync config of the same local issue store, not retired, maps a value of the same sync attribute to another value; "
         "gh reads the repository it names and the one in which it creates twins, each has issues, and the login of gh may push there or triage its issues; "
@@ -55,33 +87,44 @@ def new_arguments(sub: argparse.ArgumentParser) -> None:
 
 def new_command(args: argparse.Namespace) -> int:
     """Rules 715 to 721: registers the sync config in FILE under NAME."""
-    return syncrun.register(args.name, Path(args.file), args.replaces, args.public, sys.stdout)
+    with writing():
+        return syncrun.register(args.name, Path(args.file), args.replaces, args.public, sys.stdout)
 
 
 def list_arguments(sub: argparse.ArgumentParser) -> None:
     sub.description = (
         "Print every sync config of this machine, by name, a line each: whether it is a product sync or a project sync, its local side, for CoDuck with the state repository it belongs to, "
         "its side of GitHub, the time its last sync run ended, how many open items it has, and whether it is retired. "
-        f"{READS_ONLY} ISSUE is refused in this version, which does not work out the sets of a sync config yet."
+        "A sync config whose file beside the database is gone or changed since it was registered is listed too, with what is wrong in the place of its two sides. "
+        "With ISSUE, print only the sync configs that have that issue in one of their sets, each with the names of those sets: local, paired or missing_remote for a local issue, and gh or missing_local for an issue on GitHub. "
+        "The local side is read as it is and GitHub as a sync run last read it. A sync config that is retired, or whose file cannot be read, has no sets, "
+        "and a sync config for CoDuck is asked only where it belongs to the current state repository. An ISSUE that names no issue is refused. "
+        f"{READS_ONLY} Without ISSUE it reads no screen name and no state repository; with ISSUE it reads both where a sync config is for the current state repository."
     )
     sub.add_argument(
         "-j",
         dest="json",
         action="store_true",
-        help="print JSON: format, and configs, each with name, kind (product or project), store (coduck or files), local (the product, the project or the pattern), github (the repository or the GitHub Project), retired, registered, last_run, a time or null, and open_items, a number",
+        help="print JSON: format, and configs, each with name, kind (product or project), store (coduck or files), local (the product, the project or the pattern), github (the repository or the GitHub Project), "
+        "both null where its file cannot be read, retired, registered, last_run, a time or null, open_items, a number, and with ISSUE sets, the names of its sets that hold the issue",
     )
-    sub.add_argument("issue", nargs="?", metavar="ISSUE", help="an issue, to print only the sync configs that have it in one of their sets, with those sets: a local issue as coduck issue names one, or by its path for a file, or an issue on GitHub as OWNER/NAME#N")
+    sub.add_argument(
+        "issue",
+        nargs="?",
+        metavar="ISSUE",
+        help="an issue, to print only the sync configs that have it in one of their sets, with those sets: an issue on GitHub as OWNER/NAME#N, or a local issue, for CoDuck by its name, its id or its words and for files by its path",
+    )
 
 
-def entry_of(db: syncdb.Db, row: dict, config: Config) -> dict:
-    """Rule 722: one sync config as list -j gives it."""
+def entry_of(db: syncdb.Db, row: dict, config: Config | None) -> dict:
+    """Rule 722: one sync config as list -j gives it, its two sides null where its file cannot be read."""
     last = syncrun.last_run(db, row["name"])
     return {
         "name": row["name"],
-        "kind": config.root,
-        "store": config.store,
-        "local": config.glob if config.store == "files" else config.product if config.root == "product" else config.project,
-        "github": syncrun.github_side(config),
+        "kind": row["kind"],
+        "store": row["store"],
+        "local": None if config is None else config.glob if config.store == "files" else config.product if config.root == "product" else config.project,
+        "github": None if config is None else syncrun.github_side(config),
         "retired": row["retired"] is not None,
         "registered": row["registered"],
         "last_run": None if last is None else last["at"],
@@ -90,13 +133,14 @@ def entry_of(db: syncdb.Db, row: dict, config: Config) -> dict:
 
 
 def line_of(entry: dict, local: str) -> tuple[str, ...]:
-    """Rule 722: the cells of the line of one sync config, with its sets where list was given an issue."""
+    """Rule 722: the cells of the line of one sync config, with its sets where list was given an issue. `local` is
+    its local side, or what is wrong with its file."""
     items = entry["open_items"]
     return (
         entry["name"],
         f"{entry['kind']} sync",
         local,
-        entry["github"],
+        entry["github"] or "",
         "never run" if entry["last_run"] is None else f"last run {entry['last_run']}",
         "no open items" if items == 0 else "1 open item" if items == 1 else f"{items} open items",
         *(["in " + ", ".join(entry["sets"])] if "sets" in entry else []),
@@ -106,22 +150,36 @@ def line_of(entry: dict, local: str) -> tuple[str, ...]:
 
 def list_command(args: argparse.Namespace) -> int:
     """Rule 722: every sync config of the machine, by name, and with ISSUE those that have it in one of their sets,
-    each with the names of those sets."""
+    each with the names of those sets. A sync config whose file cannot be read as it was registered is a problem of
+    that sync config alone: it is listed with what is wrong, and the others are listed as ever."""
     db = syncdb.Db()
     held = None if args.issue is None else syncrun.holding(args.issue)
-    found = [db.config(row["name"]) for row in db.configs() if held is None or row["name"] in held]
-    entries = [entry_of(db, row, config) | ({} if held is None else {"sets": held[row["name"]]}) for row, config in found]
+    entries, lines = [], []
+    for row in db.configs():
+        if held is not None and row["name"] not in held:
+            continue
+        raw, wrong = as_kept(db, row)
+        config = None
+        if raw is not None:
+            try:
+                config = syncconfig.checked(syncconfig.parsed(raw.decode()), Path.home())
+            except common.Refused:
+                wrong = "its file is no sync config that this version reads"
+        entry = entry_of(db, row, config) | ({} if held is None else {"sets": held[row["name"]]})
+        entries.append(entry)
+        lines.append(line_of(entry, wrong if config is None else syncrun.local_side(config, row["repository"])))
     if args.json:
         printed({"format": FORMAT, "configs": entries})
     else:
-        columns([line_of(entry, syncrun.local_side(config, row["repository"])) for entry, (row, config) in zip(entries, found, strict=True)])
+        columns(lines)
     return 0
 
 
 def show_arguments(sub: argparse.ArgumentParser) -> None:
     sub.description = (
         "Print the sync config NAME as it was registered: its digest, the time it was registered, for CoDuck the state repository it belongs to, the sync config it took the place of, whether it is retired, "
-        f"its last sync run with the exit status it ended with, and after an empty line the file it was registered from, byte for byte. {READS_ONLY}"
+        "its last sync run with the exit status it ended with, and after an empty line the file it was registered from, byte for byte. "
+        f"It is refused for a name that is not registered, and where that file is gone or changed since. {READS_ONLY} It reads no screen name."
     )
     sub.add_argument(
         "-j",
@@ -134,12 +192,16 @@ def show_arguments(sub: argparse.ArgumentParser) -> None:
 
 def show_command(args: argparse.Namespace) -> int:
     """Rule 723: one sync config as it was registered, with its digest, when it was registered and its last sync
-    run."""
+    run. The bytes of its file are read once, held to the digest, and printed as they are."""
     db = syncdb.Db()
-    row, config = db.config(args.name)
+    row = syncrun.registered(db, args.name)
+    raw, wrong = as_kept(db, row)
+    if raw is None:
+        mend = "" if row["retired"] is not None else f"; coduck gh sync new -r {args.name} NAME FILE registers its file again, under a new name in its place"
+        raise common.Refused(f"the sync config {args.name} cannot be shown as it was registered: {wrong} ({db.file_of(args.name)}){mend}")
     last = syncrun.last_run(db, args.name)
     if args.json:
-        printed({"format": FORMAT, "name": args.name, "digest": row["digest"], "registered": row["registered"], "retired": row["retired"] is not None, "replaces": row["replaces"], "config": config.data, "last_run": last})
+        printed({"format": FORMAT, "name": args.name, "digest": row["digest"], "registered": row["registered"], "retired": row["retired"] is not None, "replaces": row["replaces"], "config": syncconfig.parsed(raw.decode()), "last_run": last})
         return 0
     lines = [
         f"sync config {args.name}",
@@ -151,7 +213,9 @@ def show_command(args: argparse.Namespace) -> int:
         "last run: never" if last is None else f"last run: {last['at']}, exit {last['status']}",
         "",
     ]
-    sys.stdout.write("\n".join(lines) + "\n" + db.file_of(args.name).read_text(encoding="utf-8"))
+    sys.stdout.write("\n".join(lines) + "\n")
+    sys.stdout.flush()
+    sys.stdout.buffer.write(raw)
     return 0
 
 
@@ -188,7 +252,7 @@ def plan_command(args: argparse.Namespace) -> int:
 
 def run_arguments(sub: argparse.ArgumentParser) -> None:
     sub.description = (
-        "Make one sync run of the sync config NAME. It first finishes what an earlier sync run of NAME began and did not complete, then reads both sides and works out its plan, as coduck gh sync plan prints it. "
+        "Make one sync run of the sync config NAME. It first finishes what an earlier sync run of NAME began and did not complete, which writes a twin field and commits a pair and nothing else, then reads both sides and works out its plan, as coduck gh sync plan prints it. "
         "Without -y it prints the plan and asks Write this? [y/N], and writes after y or yes alone, what the plan showed and no more: an issue that changed on either side after the plan was made is skipped and named, and the next sync run shows it. "
         "A plan that holds no write to either side is carried out without a question. Where standard input is no terminal, as for an agent, a script or a timer, it prints the plan, writes nothing and ends with 3 where the plan holds a write. "
         "With -y it prints no plan, asks nothing, and goes round, reading both sides again after it wrote, until a round writes nothing, three rounds at most. "
@@ -197,7 +261,8 @@ def run_arguments(sub: argparse.ArgumentParser) -> None:
         "what it skipped, what failed, and the open items it left, with the folder that holds them. "
         "Exit 0 where nothing is left, and 3 where something is: an open item, a plan that holds a write and was not carried out, a step that failed or stayed open, an issue that was skipped, or creates left for a later sync run. "
         "It is refused, exit 1, while another sync run goes on this machine, where gh cannot reach GitHub, the repository or the GitHub Project, where the product or the project that the sync config names is gone, for files where the folder that the pattern starts from is gone, "
-        "for a sync config for CoDuck while another state repository is the current one, and for a sync config that is retired. It needs gh, GitHub's command line program, on the PATH."
+        "for a sync config for CoDuck while another state repository is the current one, for a sync config that is retired, "
+        "and where an earlier sync run left a create without an answer and gh cannot list the issues its login created, to see whether GitHub made the twin. It needs gh, GitHub's command line program, on the PATH."
     )
     sub.add_argument(
         "-j",
@@ -231,7 +296,7 @@ def log_arguments(sub: argparse.ArgumentParser) -> None:
         "Print the sync log of the sync config NAME, every entry in the order it was written, or with -s those written at TIME or later. The sync log holds every step of every sync run of a sync config, and no entry of it is ever changed or removed. "
         "A step is one entry or several that share its number: the first, begun, is written before a write to GitHub or to a local issue and says what the sync run is about to do; answered follows where GitHub made a new twin, with its number; "
         "and the last says done or failed, with what GitHub answered where it failed. A step that changes neither side, as a pair found or dropped, a conflict or an issue skipped, is one entry, which says done. "
-        "A step whose last entry says neither done nor failed is open, and the next sync run of the sync config finishes it first. "
+        "A step whose last entry says neither done nor failed is open, and the next sync run of the sync config finishes it first, with entries that hold that sync run. "
         "A line holds the time, the sync run, the number of the step, the step, what its entry says of it, the local issue, the twin, the sync attribute with its value before and after, a text as the number of its lines, "
         "and for a step that puts an issue into the project of a sync config rooted in a project or takes it out, the project it changes or the path a file is moved to. "
         f"The log is on this machine, in the database of the GitHub sync, and nothing backs it up. It is printed for a retired sync config as well. {READS_ONLY}"
@@ -273,7 +338,8 @@ def log_command(args: argparse.Namespace) -> int:
 def retire_arguments(sub: argparse.ArgumentParser) -> None:
     sub.description = (
         "End the sync config NAME: no sync run is made for it any more. Its pairs stay in the pairs cache, each twin field stays in its issue, and its sync log stays; nothing is closed or deleted on either side, and the name stays taken. "
-        "It is refused for a name that is not registered and for a sync config that is retired already. It asks GitHub nothing, needs no gh and reads no screen name."
+        "It is refused for a name that is not registered and for a sync config that is retired already. It asks GitHub nothing, needs no gh and reads no screen name. "
+        "It writes the database, so while a sync run has a write of it open it waits, and is refused where that write does not end."
     )
     sub.add_argument("name", metavar="NAME", help="the sync config, by its name")
 
@@ -281,8 +347,9 @@ def retire_arguments(sub: argparse.ArgumentParser) -> None:
 def retire_command(args: argparse.Namespace) -> int:
     """Rule 724: retires the sync config NAME, whose pairs and sync log stay."""
     db = syncdb.Db()
-    if any(row["name"] == args.name and row["retired"] is not None for row in db.configs()):
+    if syncrun.registered(db, args.name)["retired"] is not None:
         raise common.Refused(f"the sync config {args.name} is retired already")
-    db.retire(args.name)
+    with writing():
+        db.retire(args.name)
     print(f"retired sync config {args.name}")
     return 0

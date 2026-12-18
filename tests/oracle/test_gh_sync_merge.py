@@ -3,8 +3,10 @@ local value, the value on GitHub and the sync base, which holds both as each sid
 equal, compares each side with its own half, and answers what to write to each side and what the base becomes; a
 conflict and a merged text that waits are written nowhere until the user's choice settles them. A text is merged by
 lines through a merger passed in, here a stand-in that answers the questions of the table and fails on any other, so
-that no git runs. The cases are the table of `tests/syncmergecases.py`; no test here needs a repository, a database
-or GitHub."""
+that no git runs. Rules 810 and 811: the names of labels and the logins of assignees are compared without regard to
+case, so a difference of case alone is written nowhere, each side keeps its own spelling, and what one side removes
+is removed on the other in the spelling it has there. The cases are the table of `tests/syncmergecases.py`; no test
+here needs a repository, a database or GitHub."""
 
 import copy
 import inspect
@@ -18,7 +20,9 @@ from coduck.syncconfig import Row
 IDS = [f"{case.rule} {case.name}" for case in mc.CASES]
 # The outcomes of a merge that write a side, with the sides they write.
 WRITES = {"push": ("github",), "pull": ("local",), "merged": ("github", "local")}
-OUTCOMES = {"equal", "both", "moved", "conflict", "waits", *WRITES}
+# The outcomes of a merge that writes nothing and leaves nothing open, by the number of halves of the base that move.
+MOVES = ("equal", "moved", "both")
+OUTCOMES = {*MOVES, "conflict", "waits", *WRITES}
 
 
 class Lines:
@@ -68,8 +72,26 @@ def after(case: mc.Case, answer: syncvalues.Merged) -> tuple[object, object]:
     return (answer.local if "local" in sides else case.local), (answer.github if "github" in sides else case.github)
 
 
+def formed(case: mc.Case, values: tuple[object, object] | None) -> tuple[object, object] | None:
+    return None if values is None else (syncvalues.form(case.attribute, values[0]), syncvalues.form(case.attribute, values[1]))
+
+
+def alone(case: mc.Case, value: object, to_github: bool) -> bool:
+    """Whether a value of one side has no counterpart on the other, by the map of the case."""
+    there = map_of(case.map)
+    return there is not None and isinstance(value, str) and (there.github_of(value) if to_github else there.local_of(value)) is None
+
+
+def folded(attribute: str, value: object) -> object:
+    """A value in its form, the names of labels and the logins of assignees without regard to case."""
+    formed = syncvalues.form(attribute, value)
+    return frozenset(name.casefold() for name in formed) if isinstance(formed, frozenset) else formed
+
+
 def test_the_table_has_a_case_for_every_rule_of_the_merge_and_every_attribute_with_a_value():
-    assert {case.rule for case in mc.CASES} >= set(range(643, 654)) - {647}
+    assert {case.rule for case in mc.CASES} >= {*range(643, 654), 810, 811} - {647}
+    assert {case.attribute for case in mc.CASES if case.rule == 810} == {"labels", "milestone"}
+    assert {case.attribute for case in mc.CASES if case.rule == 811} == {"assignees"}
     assert {case.attribute for case in mc.CASES} == set(syncconfig.ATTRIBUTES) - {"comments"}
     assert {case.merged.outcome for case in mc.CASES} == OUTCOMES
     assert {case.taken[0] for case in mc.CASES if case.taken is not None} == {"local", "github", "merged", "file"}
@@ -94,7 +116,13 @@ def test_a_merge_answers_each_case_of_the_table(case):
     is merged by lines, is a conflict only where that merge clashes, and with confirm waits where it does not. Rule
     651: a value is compared, kept and written in its form. Rule 652: the base holds both halves, each side is
     compared with its own, and a write takes the first value of its row. Rule 653: a pair with no base is equal
-    where the local value maps to the value on GitHub, and is a conflict otherwise."""
+    where the local value maps to the value on GitHub, and is a conflict otherwise. Rule 810: a local label and a
+    label on GitHub that differ only in the case of their letters are the same label: the merge writes nothing for
+    that difference, each side keeps its own spelling, which the half of its side of the base takes, and where one
+    side removes the label the spelling of the other side is removed; two local labels that differ in case alone
+    are one label for GitHub, written once, in the spelling that sorts first; a row holds for every spelling of
+    the values it names; and a milestone keeps its exact title. Rule 811: the same holds for an assignee and a
+    login, the reviewer's name among them."""
     lines = Lines()
 
     answer = merged(case, lines)
@@ -107,30 +135,42 @@ def test_a_merge_answers_each_case_of_the_table(case):
 def test_a_merge_says_by_its_outcome_which_sides_it_writes(case):
     """The outcome names the sides that are written: push GitHub, pull the local side, merged both, and every other
     outcome none. A side that is not written has no value, and the base stays as it is exactly where nothing moved
-    or the pair is left open."""
+    or the pair is left open. Of the merges that write nothing in a pair that has a base, both moves both halves of
+    the base, moved one and equal none. The merged text is the merge by lines, in its form, and nothing else, so a
+    text was merged by lines and written where an outcome that writes has it."""
     answer = merged(case, Lines())
     sides = WRITES.get(answer.outcome, ())
+    was = formed(case, case.base)
 
     assert answer.outcome in OUTCOMES
     assert "github" in sides or answer.github is None
     assert "local" in sides or answer.local is None
     assert (answer.base is None) == (answer.outcome in ("conflict", "waits") or (answer.outcome == "equal" and case.base is not None))
     assert answer.clashes == (answer.outcome == "conflict" and answer.merged_text is not None)
+    assert answer.merged_text is None or (case.asks is not None and answer.merged_text == syncvalues.form("text", mc.MERGES[case.asks][0]))
+    if was is not None and answer.outcome in MOVES:
+        halves = was if answer.base is None else (answer.base.local, answer.base.github)
+        assert answer.outcome == MOVES[sum(half != before for half, before in zip(halves, was, strict=True))]
 
 
 @pytest.mark.parametrize("case", [case for case in mc.CASES if case.merged.base is not None], ids=[f"{case.rule} {case.name}" for case in mc.CASES if case.merged.base is not None])
 def test_after_its_writes_a_merge_finds_nothing_to_do(case):
     """Rules 645 and 652: the base a merge answers is the one the pair has once its writes read back as sent, each
     half the value of its own side, so the next merge of those values on that base writes nothing, moves nothing,
-    reports no value again, and asks no merge by lines."""
+    reports no value again, and asks no merge by lines. Rule 638: one half alone is not the value of its side, that
+    of a side whose change waits behind a value with no counterpart on the other side, and it is the half there
+    was."""
     first = merged(case, Lines())
     local, github = after(case, first)
+    values, was = formed(case, (local, github)), formed(case, case.base)
     lines = Lines()
-    assert first.base is not None
+    assert first.base is not None and values is not None
+    halves = (first.base.local, first.base.github)
 
-    again = merged(case, lines, local=local, github=github, base=(first.base.local, first.base.github), taken=None)
+    again = merged(case, lines, local=local, github=github, base=halves, taken=None)
 
-    assert first.base == syncvalues.Base(syncvalues.form(case.attribute, local), syncvalues.form(case.attribute, github))
+    waits = [was is not None and halves[at] == was[at] and alone(case, values[1 - at], at == 1) for at in (0, 1)]
+    assert [at for at in (0, 1) if halves[at] != values[at] and not waits[at]] == []
     assert as_table(again) == mc.Merged("equal")
     assert lines.asked == []
 
@@ -139,7 +179,8 @@ def test_after_its_writes_a_merge_finds_nothing_to_do(case):
 def test_an_open_item_stays_open_until_a_choice_settles_it(case):
     """Rule 646: a conflict and a merged text that waits write nothing and leave the base as it is, so the next merge
     of the same values is the same open item, however often it is made; the user's choice of a side alone settles it,
-    and then the side chosen is the value of both."""
+    and then the side chosen is the value of both. Rule 810: a label that the two sides spell in different cases
+    keeps the spelling of each side through that choice."""
     first, second = merged(case, Lines()), merged(case, Lines())
     settled = merged(case, Lines(), taken=("local", None))
     local, github = after(case, settled)
@@ -151,8 +192,61 @@ def test_an_open_item_stays_open_until_a_choice_settles_it(case):
     assert local == case.local
     if isinstance(local, str) and isinstance(github, str) and there is not None:
         assert there.same(local, github)
+    elif case.rule in (810, 811):
+        assert folded(case.attribute, local) == folded(case.attribute, github)
     else:
         assert syncvalues.form(case.attribute, local) == syncvalues.form(case.attribute, github)
+
+
+@pytest.mark.parametrize("series", mc.SERIES, ids=[f"{series.rule} {series.name}" for series in mc.SERIES])
+def test_a_change_that_waits_behind_a_value_with_no_counterpart_stays_a_change(series):
+    """Rules 638 and 644: while one side holds a value with no counterpart, what the other side changes is written
+    nowhere, and the base does not take it: its half stays, so the change stays one. It is named no second time, it
+    is no change any more once that side holds its old value again, and where the value with no counterpart goes it
+    is equal to what comes after it or a conflict with it, never overwritten. So no merge after it writes over a
+    value that reached the other side nowhere, but by the user's choice."""
+    assert one_after_the_other(series) == [step.merged for step in series.steps]
+
+
+def one_after_the_other(series: mc.Series) -> list[mc.Merged]:
+    """The merges of a series, each on the base the one before answered, or on the base that one was merged on
+    where it answered none."""
+    base, answers = series.base, []
+    for step in series.steps:
+        taken = None if step.taken is None else syncvalues.Taken(*step.taken)
+        answer = syncvalues.merge(series.attribute, step.local, step.github, base_of(base), map_of(series.map), confirm=False, merger=Lines(), taken=taken)
+        answers.append(as_table(answer))
+        base = base if answer.base is None else (answer.base.local, answer.base.github)
+    return answers
+
+
+@pytest.mark.parametrize("series", mc.SPELLINGS, ids=[f"{series.rule} {series.name}" for series in mc.SPELLINGS])
+def test_a_label_and_a_login_keep_the_spelling_of_each_side_from_merge_to_merge(series):
+    """Rules 810 and 811: a label added locally that the repository on GitHub holds in another case is attached
+    there in GitHub's spelling. The next merge reads that spelling as no change: it writes nothing and moves the
+    half of GitHub of the base, the merge after it finds nothing to do, and the label taken off locally is taken
+    off GitHub. A pair with no base whose values differ in case alone is equal, and what either side changes after
+    that reaches the other, each side in its own spelling. The same holds for the login of an assignee."""
+    assert one_after_the_other(series) == [step.merged for step in series.steps]
+    assert {series.rule for series in mc.SPELLINGS} == {810, 811}
+
+
+@pytest.mark.parametrize("case", [case for case in mc.CASES if case.rule in (810, 811) and case.attribute != "milestone"], ids=[f"{case.rule} {case.name}" for case in mc.CASES if case.rule in (810, 811) and case.attribute != "milestone"])
+def test_a_merge_writes_no_spelling_of_a_name_that_its_side_holds_in_another_case(case):
+    """Rules 810 and 811: a merge never writes a difference of case alone. A set written to a side holds no name
+    in another spelling than the side held it in before the write, and a set written to GitHub holds each name
+    once without regard to case."""
+    answer = merged(case, Lines())
+    before = {"local": syncvalues.form(case.attribute, case.local), "github": syncvalues.form(case.attribute, case.github)}
+    written = {"local": answer.local, "github": answer.github}
+
+    for side in WRITES.get(answer.outcome, ()):
+        held, new = before[side], written[side]
+        assert isinstance(held, frozenset) and isinstance(new, frozenset)
+        respelled = [name for name in new if name not in held and name.casefold() in {one.casefold() for one in held}]
+        assert respelled == []
+        if side == "github":
+            assert len({name.casefold() for name in new}) == len(new)
 
 
 def test_a_merge_of_one_sync_attribute_takes_no_value_of_another():
