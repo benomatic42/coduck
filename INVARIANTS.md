@@ -418,8 +418,9 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   go, under `~/.local/state/coduck/` (`XDG_STATE_HOME` moves it), beside `write.lock`, which holds nothing, the log of
   actions, `repos`, the list of registered repos of the versions before 1.0.0, which nothing writes and only the
   migration reads, and `changed`, the signal of a change, which is no record. That folder is the machine's
-  (`common.state_dir`): the key, the folders of runs, `repos` and `current`, one line that names the current state
-  repository, `default` where there is none, are its own, and every other file is of a state repository: of `default` in
+  (`common.state_dir`): the key, the folders of runs, `repos`, the folder of the GitHub sync, `gh-sync/` (rule 675),
+  and `current`, one line that names the current state repository, `default` where there is none, are its own and of
+  no state repository, and every other file is of a state repository: of `default` in
   the folder itself, so that nothing of before moves, and of every other in `repositories/NAME/`
   (`common.repository_dir`, rules 405 to 407), from which every path of a state repository is taken, so that the log,
   the lock, the signal, the drafts, the registry and the letter of one are never read for another. Every command and the
@@ -862,7 +863,7 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   run first meets it, which never replaces a binding that exists. A registered sync config never changes (rule 627):
   `register` refuses a name that exists, retired or not, and writes the file before the row, inside the row's
   transaction, so that a stop leaves no row without its file, and `config` refuses a sync config whose file is gone or
-  no longer has the digest it was registered with. ||||||| d85d441
+  no longer has the digest it was registered with.
 
 ## `coduck upgrade`
 
