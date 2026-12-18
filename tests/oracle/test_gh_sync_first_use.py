@@ -332,6 +332,46 @@ def test_an_interrupt_at_the_question_of_a_sync_run_ends_it_with_130_and_one_lin
     assert [one.op for one in sync.github.requests()[mark:] if one.method != "GET" and one.op != "statuses"] == []
 
 
+# A child Python whose standard output is interrupted as it writes the question, before any answer is awaited.
+CUT_AT_THE_QUESTION = """class Cut:
+    def __init__(self, to):
+        self.to = to
+
+    def write(self, text):
+        if text.endswith({question!r}):
+            self.to.write(text)
+            self.to.flush()
+            raise KeyboardInterrupt
+        return self.to.write(text)
+
+    def __getattr__(self, name):
+        return getattr(self.to, name)
+
+
+sys.stdout = Cut(sys.stdout)
+"""
+
+
+def test_an_interrupt_while_the_question_of_a_sync_run_is_written_ends_it_as_one_at_the_question(sync, isolated, tmp_path):
+    """Rule 842: the interrupt can reach the command while it still writes its question, as on a slow machine. That
+    is an interrupt at the question too: exit 130, the line end, the one line on standard error and no traceback,
+    with nothing written to either side."""
+    sync.github.repo(REPO)
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents")})
+    before = (database(), sync.github.holds(), sf.main(store))
+    planned = sync.run(tmp_path, "gh", "sync", "plan", NAME)
+    terminal, slave = pty.openpty()
+    program = gh.SYNCING.format(settings=CUT_AT_THE_QUESTION.format(question=QUESTION))
+    try:
+        ran = subprocess.run([gh.syncing()[0], "-c", program, "gh", "sync", "run", NAME], cwd=tmp_path, env=environment({**sync.stand_in.env()}), stdin=slave, capture_output=True, text=True, timeout=60, check=False)
+    finally:
+        os.close(slave)
+        os.close(terminal)
+
+    assert (ran.returncode, ran.stdout, ran.stderr) == (130, planned.out + QUESTION + "\n", INTERRUPTED)
+    assert (database(), sync.github.holds(), sf.main(store)) == before
+
+
 # Rules 843 and 844: what coduck gh sync setup says at its questions.
 
 PROMPT = "> "

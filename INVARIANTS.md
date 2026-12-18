@@ -1261,8 +1261,8 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   one that its owner made. A step that makes a file holds the path of that file, which `planned` makes of the number
   and the title of the issue on GitHub, since a plan knows the pattern alone and shows the step a sync run takes.
   So does a step that moves a file of the archive of which the pairs cache holds no path, to the path of a new file.
-  An interrupt at the question (rule 842) is caught where the answer is read and nowhere else: `Run.agreed` ends
-  the line of the question and raises `syncrun.Interrupted`, and `Run.go` ends the sync run with 130, the status
+  An interrupt at the question (rule 842) is caught where the question is written and its answer is read, and
+  nowhere else: `Run.agreed` ends the line of the question and raises `syncrun.Interrupted`, and `Run.go` ends the sync run with 130, the status
   of an interrupted `coduck gh sync watch`, after one line on standard error, `syncrun.INTERRUPTED`, and with
   nothing of the plan written; a sync run that has a number by then, since it finished a step of an earlier one,
   keeps 130 as its status. `coduck gh sync setup` keeps its own end: 1 for an interrupt and for the end of its

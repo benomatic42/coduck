@@ -1566,8 +1566,8 @@ class Run:
         error, so that standard output holds one document. Rule 828: a sync run that was given -y, as one whose
         question was answered with yes, is the agreement of the user to the first creates of the sync config, whose
         time the database keeps, also where its plan holds nothing to write; a sync run without -y whose plan holds
-        no write asks nothing and is no agreement. Rule 842: an interrupt at the question ends its line and is
-        `Interrupted`, with nothing of the plan written."""
+        no write asks nothing and is no agreement. Rule 842: an interrupt at the question, while it is written or
+        while its answer is awaited, ends its line and is `Interrupted`, with nothing of the plan written."""
         how = self.asked.how
         if how == "watch" or (how != "yes" and not any(step.step in syncplan.WRITES for step in plan.steps)):
             return True
@@ -1578,9 +1578,9 @@ class Run:
             agrees = False
             if how == "terminal":
                 asking = sys.stderr if self.json_out else self.out
-                asking.write(lines + QUESTION)
-                asking.flush()
                 try:
+                    asking.write(lines + QUESTION)
+                    asking.flush()
                     agrees = sys.stdin.readline().strip().casefold() in AGREES
                 except KeyboardInterrupt:
                     asking.write("\n")
