@@ -1,5 +1,6 @@
 """A sync run of the GitHub sync, rules 715 to 800: the lock that one sync run holds at a time, finishing the steps
-that an earlier sync run of the sync config left open, the look at both sides, the plan, the agreement of the user,
+that an earlier sync run of the sync config left open, the look at both sides, with what a look of a product sync
+asks GitHub for (rules 850 to 852), the plan, the agreement of the user,
 the rounds, the execution of each step with its entries in the sync log, and the report. It also holds the
 registration of a sync config with its checks against both sides, the loop of coduck gh sync watch, and the
 recording of what the user chose for an open item or asked to try again. Its constants are read from the module at
