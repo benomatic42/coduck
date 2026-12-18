@@ -3060,7 +3060,9 @@ writes a twin that exists where it is, by its number. Before a write to a twin i
 number, with the tag of its last read, and merges the pair again where the twin changed; after a yes at a terminal
 it reads the twin of every pair that the plan holds a step of, also of one it writes locally alone, and skips the
 pair where the twin changed. A twin that GitHub answers at another place at the write moved since that read: the
-step fails, no failure is kept to wait for, and the next sync run follows the twin. It compares every answer of
+step fails, no failure is kept to wait for, and the next sync run follows the twin. An issue status reaches such a
+twin, since GitHub takes it wherever the issue is: its step is done where the twin holds the issue status at its
+new place, and the twin is followed all the same, with `-y` by the next round. It compares every answer of
 GitHub with what it sent, and what the local issue reads back with what it wrote: a step that holds another value
 after has failed. A text that both sides changed is merged by lines and written to each side that holds another
 text, and the sync log marks it, `merged`, once it is written. A request that fails in a way that goes away is

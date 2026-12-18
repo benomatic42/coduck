@@ -283,16 +283,18 @@ def maps_of(config: Config, statuses: Sequence[Status] | None, ids: Mapping[str,
 
 def as_github_holds(config: Config, statuses: Sequence[Status] | None, ids: Mapping[str, str] | None) -> Config:
     """Rule 667: the sync config with the state of its GitHub filter in the values an issue read on GitHub holds,
-    since a plan knows no issue status by its name: the id each name was bound to, or has in the list where none was
-    bound, and in a repository without issue statuses the words of syncvalues.PLAIN that the names stand for. A name
-    that the repository lacks passes no issue."""
+    since a plan knows no issue status by its name: the id each name was bound to, and for a name that is bound to
+    none the id it has in the list, since a sync config is bound to the names of its rows of states and of the
+    built-in table alone, and a filter can name any issue status of the repository; in a repository without issue
+    statuses, the words of syncvalues.PLAIN that the names stand for. A name that the repository lacks passes no
+    issue."""
     named = config.github.state
     if named is None:
         return config
     if statuses is None:
         return replace(config, github=replace(config.github, state=syncvalues.plain_of(named)))
     held = {status.id for status in statuses}
-    bound = {status.name: status.id for status in statuses} if ids is None else ids
+    bound = {status.name: status.id for status in statuses} | dict(ids or {})
     return replace(config, github=replace(config.github, state=tuple(dict.fromkeys(bound[name] for name in named if bound.get(name) in held))))
 
 
@@ -786,13 +788,16 @@ def planned(sides: Sides) -> tuple[Look, Plan, dict]:
 @dataclass
 class Paired:
     """One pair while a sync run carries out its steps: the local issue, its twin as GitHub holds it, what the pairs
-    cache holds for it, and of each sync attribute how many writes the sync run planned and how many are done."""
+    cache holds for it, of each sync attribute how many writes the sync run planned and how many are done, and
+    whether a value read back by the number of the twin came from another place, after which the database holds
+    the twin no more."""
 
     local: Local
     remote: Remote
     cached: Cached
     planned: dict[str, int] = field(default_factory=dict)
     done: dict[str, int] = field(default_factory=dict)
+    moved: bool = False
 
 
 class Run:
@@ -1342,7 +1347,13 @@ class Run:
         """Rules 695 and 696: one sync attribute written to a twin, where it is; answers the value GitHub holds
         after, read from its answer. A title and a text go as an update of the issue. A state goes as the issue
         status by its id, which is then read back by the number of the issue, and as open or closed with a reason
-        only where the repository has no issue statuses. Labels go as additions and removals."""
+        only where the repository has no issue statuses. Labels go as additions and removals.
+
+        An issue status is written by the node id of the issue, which GitHub takes wherever the issue is. So where
+        the read back answers the twin at another place, the twin moved before that write: it is taken out of what
+        the database holds of GitHub, and the value it holds at its new place is the answer. Where it cannot be
+        read there, whether it holds the issue status is not known, and the write is refused with the 301 of that
+        read."""
         address, attribute, after = str(step.github), step.attribute, step.after
         if attribute == "title":
             return self.github.update(address, {"title": after}).values["title"]
@@ -1370,7 +1381,10 @@ class Run:
             raise
         read = self.github.issue(address, None)
         if read.kind == "moved":
-            raise Refusal(301, f"the issue moved to {read.moved_to}")
+            forget(self.db, address)
+            pair.moved = True
+            if read.issue is None:
+                raise Refusal(301, f"{unread(read)} after its issue status was written")
         if read.issue is None:
             raise Refusal(read.status or 410, read.answer or f"the twin is {read.kind} after its issue status was written")
         return read.issue.values["state"]
@@ -1383,11 +1397,13 @@ class Run:
         or for the next sync run; one that stays is kept until a side changes. A later round takes an open step up
         only where it writes the value of that step over the value of that step: a write of another value is a step
         of its own, and the next sync run ends the one that stayed open. A twin that GitHub answers at another place
-        moved after it was read: nothing was written, and the twin is taken out of what the database holds of
-        GitHub, so that the next look reads it by its number and follows it; that is no failure that stays. The
-        sync base of the sync attribute moves once every write of it in this sync run is done, in the transaction of
-        the entry that says so, and a text that was merged by lines is marked there, `merged`, whether the merge
-        was written to both sides or to one."""
+        moved after it was read, and is taken out of what the database holds of GitHub, so that the next look reads
+        it by its number and follows it. An update of such a twin wrote nothing: its step has failed, which is no
+        failure that stays. An issue status reached it, since it goes by the node id of the issue: its step is done
+        where the twin holds that issue status at its new place, as any value read back, and the database is not
+        given the twin again at the place it left. The sync base of the sync attribute moves once every write of it
+        in this sync run is done, in the transaction of the entry that says so, and a text that was merged by lines
+        is marked there, `merged`, whether the merge was written to both sides or to one."""
         key, attribute = pair.local.key, str(step.attribute)
         to_github = step.step == "write-github"
         forms = (syncvalues.described(attribute, (pair.local.values or {}).get(attribute)), syncvalues.described(attribute, pair.remote.values.get(attribute)))
@@ -1424,7 +1440,7 @@ class Run:
             pair.remote = replace(pair.remote, values={**pair.remote.values, attribute: back})
         with self.db.transaction():
             self.db.note(step_id, "done")
-            if to_github:
+            if to_github and not pair.moved:
                 self.db.keep_remote(pair.remote, None)
             if pair.done[attribute] == pair.planned.get(attribute, 1) and step.base is not None:
                 pair.cached = replace(pair.cached, base={**pair.cached.base, attribute: step.base})

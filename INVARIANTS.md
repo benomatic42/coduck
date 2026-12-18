@@ -1109,7 +1109,11 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   that sync run was agreed to: a look at both sides (`looked`) keeps nothing, not what it read of GitHub, not the
   time it read up to, and it binds no issue status; only `Run.keep` does, after the agreement, or where the plan
   holds no step of `syncplan.WRITES`, which needs none. So `plan_of` writes nothing anywhere, the database of the
-  GitHub sync among it. A step that makes a file holds the path of that file, which `planned` makes of the number
+  GitHub sync among it. The World of a look holds the sync config with the state of its GitHub filter in the values
+  an issue read on GitHub holds (`syncrun.as_github_holds`, rule 667): the id that a status name was bound to, and
+  for a name that is bound to none the id it has in the list of the repository, since only the names of the rows of
+  states and of the built-in table are bound, and a filter can name any issue status that the repository has, as
+  one that its owner made. A step that makes a file holds the path of that file, which `planned` makes of the number
   and the title of the issue on GitHub, since a plan knows the pattern alone and shows the step a sync run takes.
   After a yes at a terminal a sync run makes one round and writes no more than the plan held: a local issue of the
   plan that changed since is skipped (`Run.held_to`), and so is a pair whose twin reads otherwise just before a
@@ -1174,11 +1178,16 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   issues of a repository from there, and an issue that is no longer of the repository would get a local issue. So
   is a twin that GitHub answers at another place when it is written, a `Refusal` of 301: nothing was written, the
   step has failed, and no failure is kept to wait for a change, so that the next look reads the twin by its number
-  and follows it. The report of a sync run is made from the entries of the sync log that the sync run wrote
-  (`syncplan.report_json`, rule 751), and so is its text: a value is in both as the log keeps it, a text as the
-  number of its lines and its digest. The rows of `runs`, the time `configs.agreed` and the issues taken out of
-  `github_issues` are written by the sync run through `Db.transaction`, for which `syncdb.Db` has no method of its
-  own.
+  and follows it. An issue status is the one write that reaches a twin which moved, since it goes by the node id of
+  the issue, which GitHub takes wherever the issue is (`Run.send`): where its read back by the number answers the
+  twin at another place, the twin is forgotten as well, and the value it holds there is compared as every answer
+  is, so that the step is done where GitHub holds what was sent; the database is then not given the twin again at
+  the place it left (`Paired.moved`). Where the twin cannot be read at its new place, nobody knows whether it holds
+  the issue status, and the step has failed with the 301 of that read, with no failure kept either. The report of
+  a sync run is made from the entries of the sync log that the sync run wrote (`syncplan.report_json`, rule 751),
+  and so is its text: a value is in both as the log keeps it, a text as the number of its lines and its digest. The
+  rows of `runs`, the time `configs.agreed` and the issues taken out of `github_issues` are written by the sync run
+  through `Db.transaction`, for which `syncdb.Db` has no method of its own.
 
 ## `coduck upgrade`
 
