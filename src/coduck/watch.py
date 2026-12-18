@@ -32,7 +32,8 @@ KINDS = ("issue", "project", "review")
 # The kinds whose file on main is watched, in the order of their lines of one commit, rule 595.
 FILED = ("issue", "project")
 ISSUE_COMMENTS = f"{issues.COMMENTS}issues/"
-COMMENT_EVENTS = ("comment", "reply", "resolve", "reopen")
+# The first words of the commits on a comments ref that name an action on a thread, rules 392 and 612.
+COMMENT_EVENTS = ("comment", "reply", "resolve", "reopen", "mirror", "receive", "edit")
 # The actions of a review that are on one thread: a new thread, named comment by the command, and those that name one.
 THREADED = frozenset({"thread", "comment", *(kind for kind, needed in review.FIELDS.items() if "thread" in needed)})
 # What a watch whose output was closed answers, and one that was interrupted, rule 203.

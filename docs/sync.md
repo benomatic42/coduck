@@ -50,7 +50,10 @@ written with local values; the local filter, under `coduck` or `files`; and the 
 can name `state` and `milestone`, with a list of values of which an issue must hold one, and `labels` and
 `assignees`, with `{ all = [...] }` or `{ any = [...] }`. The local filter for CoDuck can also name `projects`,
 and the GitHub filter `projects` and `author`. Where the local filter for CoDuck names no `state`, it passes every
-state but `inbox` and `proposed`.
+state but `inbox` and `proposed`. A `state` of the GitHub filter names issue statuses by their names: any that the
+repository has, also one that no row of `sync.value_mappings.state` and no row of the built-in table names, as one
+that its owner made. Where the repository has no issue statuses, a name stands for open or closed as it does in a
+row.
 
 **What is synced, and how.** `[sync]` can hold `fields`, the sync attributes that are synced, and
 `excluded_fields`, those that are not; `value_mappings`, rows that say which local values and which values on
@@ -398,7 +401,9 @@ and a set of labels is a sorted list.
   follows it; where it was deleted, the pair is left alone and is an open item. After a yes at a terminal it reads
   the twin of every pair that the plan holds a step of, also of one that it writes locally alone, and skips the
   pair where the twin changed. A twin that moves between that read and the write is not written: the step fails,
-  nothing is kept to wait for, and the next sync run follows the twin.
+  nothing is kept to wait for, and the next sync run follows the twin. An issue status is the one write that
+  reaches such a twin, since GitHub takes it wherever the issue is: its step is done where the twin holds the
+  issue status at its new place, and the twin is followed all the same, with `-y` by the next round.
 - Every answer of GitHub is compared with what was sent, and so is what the local issue reads back after a write.
   Where a side holds another value after, the step has failed.
 - A text that both sides changed is merged by lines and written to each side that holds another text. The sync log

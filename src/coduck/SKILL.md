@@ -484,13 +484,25 @@ ones too.
    good, as what was decided, goes into its text with `issue text`.
 3. Wait with that version, run so that you are told when it ends, as on a review:
    `coduck -n NAME issue wait -s <id> 447`. It wakes on a comment, a reply, a resolve or a reopen under another
-   name, and never on a change of the issue's file: a new state or text is no news. Without `-s` it counts from
+   name, and in a mirrored thread also on its mark, on a comment that arrived and on an edit of a message, and never
+   on a change of the issue's file: a new state or text is no news. Without `-s` it counts from
    your own last write there, and before the first comment it waits for one. Then go back to step 1.
 
 `-w` on `issue comment` and `issue reply` posts for the reviewer, as on a review: only when the reviewer told you
 to, and only what they confirmed. Leave resolving to the reviewer unless you are asked
 (`coduck -n NAME issue resolve 447 THREAD`, and `issue reopen`). The page's address of a thread is
 `/issues/NAME/thread/ID`, NAME being the issue's full name.
+
+**The mirrored thread.** An issue that has a twin on GitHub may have one thread whose first line says `mirrored`, as
+`thread 5be07d21 on the issue, mirrored, open` (`"mirrored": true` with `-j`), and in the news of `issue wait` as
+`thread 5be07d21 on the issue, mirrored`. It shows its messages by their times, but it waits on you by the message
+that came in last: a comment that arrives with an earlier time than your reply is still news. Every message in it
+is posted to GitHub as a comment, with its text as it is and under the login the GitHub sync runs as, and the
+comments of the twin arrive in it as messages under the GitHub logins of their authors. Leave that thread alone
+unless you are told to write in it: read it, and answer in another thread or start one, which stays local. When you
+are told to write there, reply as in any thread, and say who you are in the text where the user wants that. You
+cannot start a mirrored thread, since only the reviewer marks one, on the page, and you cannot resolve it: a
+mirrored thread does not resolve.
 
 ## A project
 
@@ -523,7 +535,9 @@ coduck -n NAME watch -p PRODUCT -k issue
 
 It runs until it is stopped and prints one line of JSON for each change of an issue of the product made under
 another name than yours: `event` is `comment`, `reply`, `resolve` or `reopen` for a write in the issue's comments,
-with `thread`, and `file` for a change of its file, its header or its text, with `action`. Each line names the
+and `mirror`, `receive` or `edit` for the mark of its mirrored thread, a comment that arrived there from GitHub and
+an edit of a message, each with `thread`, and `file` for a change of its file, its header or its text, with
+`action`. Each line names the
 issue (`name`), who made the change (`by`), the commit (`commit`) and its time (`at`), and the issue's `state`,
 `product` and `labels`. On a `comment` or a `reply`, read the comments with `coduck -n NAME issue show -u ISSUE`
 and answer them as above; on a `file` event, read the issue with `coduck issue show ISSUE`. `-l LABEL` and

@@ -7,6 +7,11 @@ section of the version installed, and `coduck changes -s X.Y.Z` every section af
 
 `coduck gh sync` keeps a set of local issues, those of a product or of a project in CoDuck or those in a folder of
 Markdown files, equal to a set of issues on GitHub, those of a repository or of a GitHub Project, in both directions.
+It compares the names of labels and the logins of assignees without regard to case, as GitHub does: a local label
+`Kind-Docs` and a label `kind-docs` on GitHub are the same label, nothing is written for that difference, and each
+side keeps its own spelling. The filters and the checks of a sync config compare them so too: a filter that names
+the label `Bug` selects an issue labelled `bug`, and two rows of an attribute value mapping that name `bug` and
+`Bug` on one side are refused, as one value in two rows.
 
 The form of the header that opens an issue's file is a specification of its own now, the Issue File Header
 Specification, which `coduck docs headers` prints: where a header is, what each of its lines reads as, every error,
@@ -46,6 +51,33 @@ hold for them, `-i PROJECT` keeps the lines of that project, and the changes mad
 A watch with no `-k` prints them too: where you read its output and know only issues and reviews, pass over the
 lines whose `kind` is `project`, or type `coduck watch -k issue -k review`. A line is now known by its `commit`,
 `kind`, `name`, `event` and `asset` together, since one commit can change an issue and a project of one name.
+
+**The comments on issues and projects** are kept in format 3, and `coduck state migrate`, which `coduck upgrade`
+runs, brings every ref of comments to it. A version before 1.8.0 reads none of them from then on, so upgrade every
+machine that shares the state repository through its remote, and run no server of a version before beside one of
+1.8.0. The migration adds one commit to each ref of comments, so the `version` that `coduck issue comments` and
+`coduck project comments` print is another one after the upgrade, and with `-j` the `digest` of the comments too.
+
+- An issue that has a twin can have one mirrored thread, whose messages are also the comments of the twin; every
+  other thread stays local. `coduck issue comments` and `coduck issue show -u` say which thread it is, as `thread
+  5be07d21 on the issue, mirrored, open`, and `"mirrored": true` with `-j`. Leave it alone unless you are told to
+  write in it: what is written there is posted to GitHub as it is.
+- No command starts a mirrored thread. The reviewer does, on the page: with "Mirror this thread" under the field of
+  a new comment, or with Mirror in the foot of an open thread on the whole issue. The page shows the mirrored thread
+  in a block of its own above the other threads, says "not synced" on a message that was not posted yet, and shows
+  the earlier versions of a message that was edited on the twin.
+- Refused now: `coduck issue resolve` of the mirrored thread, as `thread 5be07d21 of issue NAME is mirrored, and a
+  mirrored thread does not resolve`, and `coduck issue reply` in it while the issue has no twin, as `issue NAME has
+  no twin, so its mirrored thread 5be07d21 takes no message`.
+- With `-j`, and in what `GET /api/issues/NAME/comments` answers, every message has `id`, `number`, its place among
+  the messages of its thread, `comment`, the address of its comment on the twin or null, and `versions`, its earlier
+  texts; a thread has `mirrored`, and the view `twinned`. The mirrored thread gives its messages in the order of
+  their times, and waits on whoever did not write the message that came in last, whatever its time. `coduck watch`
+  names three more events of an issue: `mirror`, `receive` and `edit`, and `coduck issue wait` wakes on them, its
+  news headed `thread 5be07d21 on the issue, mirrored` where they are in the mirrored thread.
+- `coduck issue comments` prints an edit of a message where the log holds it, as `NAME edited the message of AUTHOR
+  at WRITTEN at TIME, which said:` with the text the edit replaced; the message's own line holds the text it has
+  now. `coduck issue wait` prints it as `..., which now says:` with the new text.
 
 **`coduck gh sync`**, which `coduck docs sync` explains:
 

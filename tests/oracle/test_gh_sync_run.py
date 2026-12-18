@@ -27,7 +27,7 @@ import sqlite3
 import subprocess
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import pytest
@@ -651,14 +651,22 @@ def test_the_documents_of_plan_and_run_with_j(sync, isolated, tmp_path):
 # Rule 667, as a sync run holds it: the GitHub filter on a state.
 
 
-@pytest.mark.parametrize(("statuses", "named", "held"), [(True, "Todo", {"status": "Todo"}), (False, "Done", {"state": "closed:completed"})])
-def test_a_github_filter_on_a_state_selects_the_issues_that_hold_it(sync, isolated, tmp_path, statuses: bool, named: str, held: dict):
+@pytest.mark.parametrize(
+    ("statuses", "named", "held", "state"),
+    [(True, "Todo", {"status": "Todo"}, "todo"), (True, "Blocked", {"status": "Blocked"}, "inbox"), (False, "Done", {"state": "closed:completed"}, "complete")],
+)
+def test_a_github_filter_on_a_state_selects_the_issues_that_hold_it(sync, isolated, tmp_path, statuses: bool, named: str, held: dict, state: str):
     """A GitHub filter names issue statuses, while an issue read on GitHub holds the id of its issue status, or
     open or closed with a reason where the repository has no issue statuses. A sync run gives its plan the filter
     in those values: with a filter on Todo, the issue in Todo arrives and the one in Backlog does not; and in a
     repository without issue statuses a filter on Done, which stands for closed as completed there, takes the issue
-    that was closed so and leaves the open one."""
+    that was closed so and leaves the open one. A filter can also name an issue status that the owner of the
+    repository made, Blocked, which no row of states and no row of the built-in table names: the sync config is
+    bound to no id for that name, so the filter goes by the id the name has in the list of the repository, and the
+    issue in Blocked arrives, as inbox, since it is open and no row names its issue status."""
     sync.github.repo(REPO, statuses=statuses)
+    if named not in syncvalues.STATUSES:
+        sync.github.add_status(REPO, named, "planned")
     wanted = sync.github.issue(REPO, "Search is slow", **held)
     sync.github.issue(REPO, "Export to PDF")
     store = started(sync, isolated, {}, gs.coduck_config(more=f'[product.github.filters]\nstate = ["{named}"]\n'))
@@ -669,7 +677,26 @@ def test_a_github_filter_on_a_state_selects_the_issues_that_hold_it(sync, isolat
     assert (planned["sets"]["gh"], [(step["step"], step["github"]) for step in planned["steps"]]) == ([{"github": wanted}], [("create-local", wanted)])
     assert found["created"] == {"local": [{"local": "1-search-is-slow", "github": wanted, "where": PRODUCT}], "github": []}
     assert [name for name in sf.files_at(store) if name.startswith("issues/")] == ["issues/1-search-is-slow.md"]
-    assert f"state: {'todo' if statuses else 'complete'}\n" in text_of(store, "1-search-is-slow")
+    assert f"state: {state}\n" in text_of(store, "1-search-is-slow")
+
+
+def test_a_github_filter_on_a_state_keeps_the_id_its_name_was_bound_to(sync, isolated, tmp_path):
+    """Rule 679, for the GitHub filter: the name of an issue status that the built-in table names is bound to its
+    id when the sync config is registered. After the repository renamed Todo to Next, a filter on Todo still takes
+    the issue in that issue status, by the id, though the list of the repository, which the sync run reads anew for
+    the issue in a status made since, names no Todo any more. That other issue is left."""
+    store = started(sync, isolated, {}, gs.coduck_config(more='[product.github.filters]\nstate = ["Todo"]\n'))
+    sync.github.rename_status(REPO, "Todo", "Next")
+    sync.github.add_status(REPO, "Blocked", "planned")
+    wanted = sync.github.issue(REPO, "Search is slow", status="Next")
+    sync.github.issue(REPO, "Export to PDF", status="Blocked")
+
+    planned = json.loads(sync.run(tmp_path, "gh", "sync", "plan", "-j", NAME).out)
+    found = report(sync, tmp_path, status=(0,))
+
+    assert (planned["sets"]["gh"], [(step["step"], step["github"]) for step in planned["steps"]]) == ([{"github": wanted}], [("create-local", wanted)])
+    assert found["created"] == {"local": [{"local": "1-search-is-slow", "github": wanted, "where": PRODUCT}], "github": []}
+    assert "state: todo\n" in text_of(store, "1-search-is-slow")
 
 
 # Rule 736: the rounds.
@@ -1161,6 +1188,87 @@ def test_a_write_that_finds_its_twin_moved_is_no_failure_that_stays_and_the_twin
     assert (found["open_items"], syncdb.Db().failures("coduck:default"), kept_twin) == ([], [], None)
     assert (later["moved"], [(one["github"], one["to"]) for one in later["pushed"]]) == ([{"local": "1-fold-accents", "from": twin, "to": moved}], [(moved, "Fold all accents")])
     assert (text_of(store, "1-fold-accents"), sync.github.state_of(moved)["title"]) == (issue("Fold all accents", twin=moved), "Fold all accents")
+
+
+def moving_at_the_status(sync: gs.Sync, monkeypatch: pytest.MonkeyPatch, twin: str, then: Callable[[str], object] | None = None) -> list[str]:
+    """Has the twin transferred to the other repository just before the sync run of this process writes an issue
+    status, with what `then` does to the new place after GitHub took that write; answers the list that will hold
+    the new place."""
+    for name, value in sync.stand_in.env().items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(syncrun, "WRITE_PAUSE", 0)
+    set_status = syncgithub.GitHub.set_status
+    places: list[str] = []
+
+    def moved_first(self: syncgithub.GitHub, node_id: str, status_id: str) -> None:
+        first = not places
+        if first:
+            places.append(sync.github.transfer(twin, OTHER, raw=then is not None))
+        set_status(self, node_id, status_id)
+        if first and then is not None:
+            then(places[0])
+
+    monkeypatch.setattr(syncgithub.GitHub, "set_status", moved_first)
+    return places
+
+
+def test_an_issue_status_that_reaches_a_twin_which_moved_is_done_and_the_twin_is_followed(sync, isolated, tmp_path, monkeypatch, capsys):
+    """An issue status is written by the node id of the issue, which GitHub takes wherever the issue is. Here the
+    twin is transferred after the sync run read it again and before it writes the issue status: GitHub writes it at
+    the new place, and the read back by the number answers the twin there, with what was sent. So the step is done
+    and the sync base moves, as rule 745 has it for any value read back, and the twin is taken out of what the
+    database holds of GitHub at its old address. The next round therefore reads it by its number and follows it,
+    nothing is left, and the sync run after it writes nothing."""
+    sync.github.repo(REPO)
+    sync.github.repo(OTHER)
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents")})
+    report(sync, tmp_path, status=(0,))
+    twin = f"{REPO}#1"
+    edited(store, "1-fold-accents", issue("Fold accents", "in progress", twin=twin))
+    places = moving_at_the_status(sync, monkeypatch, twin)
+
+    status = cli.main(["gh", "sync", "run", "-j", "-y", NAME])
+
+    found = json.loads(capsys.readouterr().out)
+    kept_twin, (pair,) = syncdb.Db().remote(twin), syncdb.Db().pairs("coduck:default")
+    before = len(sync.github.requests())
+    later = report(sync, tmp_path, status=(0,))
+    (moved,) = places
+    assert (status, found["failures"], found["open_items"]) == (0, [], [])
+    assert found["pushed"] == [{"local": "1-fold-accents", "github": twin, "attribute": "state", "from": STATUS_IDS["Todo"], "to": STATUS_IDS["In progress"]}]
+    assert found["moved"] == [{"local": "1-fold-accents", "from": twin, "to": moved}]
+    assert [entry["result"] for entry in syncdb.Db().log(NAME) if (entry["run"], entry["step"], entry["attribute"]) == (found["run"], "write-github", "state")] == ["begun", "done"]
+    assert (kept_twin, pair.twin, pair.base["state"]) == (None, moved, syncvalues.Base("in progress", STATUS_IDS["In progress"]))
+    assert (text_of(store, "1-fold-accents"), sync.github.state_of(moved)["status"]) == (issue("Fold accents", "in progress", twin=moved), "In progress")
+    assert (later["pushed"], later["pulled"], later["moved"], writes(sync.github, before)) == ([], [], [], [])
+
+
+def test_an_issue_status_whose_twin_moved_out_of_reach_has_failed_and_no_failure_stays(sync, isolated, tmp_path, monkeypatch, capsys):
+    """Where the twin moved as its issue status was written and cannot be read at its new place, here since it was
+    deleted there, nobody knows whether it holds the issue status: GitHub answers the read back by the number with
+    301 and where the twin went. The step has failed with that answer and the sync base stays, nothing is kept as
+    a failure that stays, and the twin is taken out of what the database holds of GitHub, so that the next sync
+    run reads it by its number and names it as a twin that cannot be read."""
+    sync.github.repo(REPO)
+    sync.github.repo(OTHER)
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents")})
+    report(sync, tmp_path, status=(0,))
+    twin = f"{REPO}#1"
+    edited(store, "1-fold-accents", issue("Fold accents", "in progress", twin=twin))
+    places = moving_at_the_status(sync, monkeypatch, twin, sync.github.delete)
+
+    status = cli.main(["gh", "sync", "run", "-j", "-y", NAME])
+
+    found = json.loads(capsys.readouterr().out)
+    kept_twin, (pair,) = syncdb.Db().remote(twin), syncdb.Db().pairs("coduck:default")
+    later = report(sync, tmp_path, status=(3,))
+    (moved,) = places
+    said = f"GitHub answered 301: the twin moved to {moved}, where it cannot be read after its issue status was written"
+    assert (status, [(one["step"], one["attribute"], one["answer"]) for one in found["failures"]]) == (3, [("write-github", "state", said)])
+    assert (found["pushed"], found["open_items"], syncdb.Db().failures("coduck:default"), kept_twin) == ([], [], [], None)
+    assert (pair.twin, pair.base["state"]) == (twin, syncvalues.Base("todo", STATUS_IDS["Todo"]))
+    assert [(one["kind"], one["local"], one["github"], one["attribute"]) for one in later["open_items"]] == [("failure", "1-fold-accents", twin, None)]
+    assert (later["pushed"], later["moved"], text_of(store, "1-fold-accents")) == ([], [], issue("Fold accents", "in progress", twin=twin))
 
 
 def test_a_local_issue_that_the_store_refuses_to_create_is_planned_again_by_the_next_sync_run(sync, isolated, tmp_path):

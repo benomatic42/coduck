@@ -57,7 +57,7 @@ ONE_LINES = {
     (): {"gh": "work with pull requests and issues on GitHub through gh", "herdr": "show reviews in herdr and discuss a thread in a new tab"},
     ("gh",): {"pr": "check out, link and watch pull requests", "sync": "keep local issues equal to issues on GitHub"},
     ("gh", "pr"): {"checkout": "check out a pull request with gh and open its review", "link": "print the address that opens a pull request filled in", "watch": "say how a branch's pull request stands, or wait for news on it"},
-    # The one lines of the commands of coduck gh sync, in the order of its help.
+    # The one lines of the commands of coduck gh sync, all in the entry of their one group, in the order of its help.
     ("gh", "sync"): {
         "setup": "build a sync config by questions and register it",
         "new": "register a sync config",

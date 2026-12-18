@@ -39,11 +39,12 @@ def says(reason: str | None, expected: str | lc.Naming | None) -> bool:
     return reason == expected
 
 
-def judged(model: ModuleType, made: dict, now: dict) -> tuple[str, str | None]:
-    """What the landing rule answers for a part on a review, the two as the table gives them; it must change neither,
-    since a replay judges every part on the review it has built so far and keeps the part in the log."""
+def judged(model: ModuleType, made: dict, now: dict, kind: str = "Review") -> tuple[str, str | None]:
+    """What the landing rule answers for a part on a review, or on the comments of a thing where kind names them, the
+    two as the table gives them; it must change neither, since a replay judges every part on the review it has built
+    so far and keeps the part in the log."""
     kept = copy.deepcopy((made, now))
-    landing = model.lands(model.Part(**made), model.Review(**now))
+    landing = model.lands(model.Part(**made), getattr(model, kind)(**now))
     assert (made, now) == kept
     return verdict_of(model, landing), landing.reason
 
@@ -70,6 +71,58 @@ def test_each_kind_of_write_lands_or_is_held_back_by_its_rule(model, case):
 
     assert verdict == case.verdict, reason
     assert says(reason, case.reason), reason
+
+
+@pytest.mark.parametrize("case", lc.COMMENT_LANDINGS, ids=[case.name for case in lc.COMMENT_LANDINGS])
+def test_each_kind_of_write_of_comments_lands_or_is_held_back_by_its_rule(model, case):
+    """Rules 392 and 603 to 608, as rule 612 has them: the landing rules of a new thread, a reply, a resolve and a
+    reopen, and of mirror, receive and edit, are rows of the model's table: the mark of a mirrored thread lands only on
+    an open thread on the whole issue, of an issue that has a twin, while no other thread carries it; a mirrored thread
+    does not resolve and takes no message while the issue has no twin; a comment whose address a message of the thread
+    holds, and an edit that changes nothing, write nothing."""
+    verdict, reason = judged(model, case.part, case.now, "Comments")
+
+    assert verdict == case.verdict, reason
+    assert says(reason, case.reason), reason
+
+
+@pytest.mark.parametrize("step", lc.MIRRORED_ELSEWHERE, ids=[f"{n} {step.part['kind']}" for n, step in enumerate(lc.MIRRORED_ELSEWHERE, start=1)])
+def test_a_landing_rule_of_comments_judges_a_write_as_it_is_made_and_on_replay_alike(model, step):
+    """Rule 612 on rule 369: the same rows judge a part on the comments when it is made and in a replay, on the
+    comments as the replay has built them. Made offline, a mark, a reply, a resolve, a comment that arrives and an
+    edit land on the local ref; replayed on comments whose mirrored thread another instance marked, the second mark,
+    the resolve of the thread mirrored there and the comment that names a thread not mirrored are held with their
+    words, and the others land again."""
+    made = judged(model, step.part, step.local, "Comments")
+    replayed = judged(model, step.part, step.built, "Comments")
+
+    assert made[0] == step.made[0] and says(made[1], step.made[1]), made
+    assert replayed[0] == step.replayed[0] and says(replayed[1], step.replayed[1]), replayed
+
+
+@pytest.mark.parametrize("step", lc.CHANGED_ELSEWHERE, ids=[f"{n} {step.part['kind']}" for n, step in enumerate(lc.CHANGED_ELSEWHERE, start=1)])
+def test_a_write_of_format_3_is_judged_again_on_the_comments_another_instance_changed(model, step):
+    """Rule 612 on rule 369: each refusal of rules 603 to 605 and each write that changes nothing, judged made now,
+    where it lands, and in a replay. A mark made on a thread that another instance resolved is held, and so is every
+    write that needs a twin, a mark, a new mirrored thread, a message and a comment that arrives, where on main the
+    twin was emptied, while an edit lands; a mark, a comment and an edit that the other instance made too are
+    nothing; and where a comment that opened a thread here lands in the mirrored thread marked there, what was
+    written next in the thread it had opened is held as every write to a thread whose opening did not land."""
+    made = judged(model, step.part, step.local, "Comments")
+    replayed = judged(model, step.part, step.built, "Comments")
+
+    assert made[0] == step.made[0] and says(made[1], step.made[1]), made
+    assert replayed[0] == step.replayed[0] and says(replayed[1], step.replayed[1]), replayed
+    assert step.made == (lc.LANDS, None)
+
+
+def test_the_rows_of_mirror_receive_and_edit_are_rows_of_the_models_table(model):
+    """Rule 612: the three kinds of write that format 3 of comments brings have their rows in model.RULES, keyed by the
+    comments of a thing, and every row of the comments has a case in the table."""
+    rows = {kind for found, kind in model.RULES if found is model.Comments}
+
+    assert rows == {"comment", "reply", "resolve", "reopen", "mirror", "receive", "edit"}
+    assert {case.part["kind"] for case in lc.COMMENT_LANDINGS} == rows
 
 
 def combination(model: ModuleType, rows: list[lc.Combination], request) -> list[tuple]:

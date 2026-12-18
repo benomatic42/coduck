@@ -12,9 +12,16 @@ start whose arguments are none that the GitHub sync gives gh api, which ends wit
 request it fails on for an error of its own are noted too, each with why under `failed`, so that the check after
 the test finds them: the side of GitHub reads a gh that printed no answer as a failure that goes away. It
 refuses what GitHub was seen to refuse: a condition on a write, a create with an assignee who cannot be assigned, a
-milestone that does not exist, and the issue status Duplicate. A read with the tag of what it would answer is
-answered 304 with no body and is not counted against the requests left. The clock moves a second with every
-request and every change, and never runs behind the machine's.
+milestone that does not exist, the issue status Duplicate, and a query of the issue statuses that names their
+number, a field that GitHub's GraphQL type of an issue status does not have. It knows a label and a login without
+regard to case, as GitHub does, rule 814: a label added to an issue in another case than the repository has it in
+is the repository's label, one that the repository has in no case is created with the spelling given, and a login
+is answered as its account spells it. Of that, GitHub was seen to attach the repository's label for a name in
+another case and to answer a read of a label by its name in another case; that a label is taken off an issue by
+its name in another case follows from that read and was not seen, and nothing of a login in another case was seen.
+A read with the tag of what it would answer is answered 304 with no body and
+is not counted against the requests left. The clock moves a second with every request and every change, and never
+runs behind the machine's.
 
 The side of the test, ghfixtures.GitHub, makes and changes what the hub holds through the same functions."""
 
@@ -51,6 +58,10 @@ CLOSES = {"completed": "completed", "not_planned": "not_planned", "duplicate": "
 CONDITIONS = ("if-match", "if-unmodified-since", "if-none-match")
 CONDITIONAL = {"message": "Bad Request", "errors": ["Conditional request headers are not allowed in unsafe requests unless supported by the endpoint"], "status": "400"}
 UNKNOWN = {"message": "The stand-in for GitHub does not know this request", "status": "400"}
+# The field of the number of an issue status, which GitHub's GraphQL type of one does not have, and the error that
+# answers a query that names it.
+NUMBER = "databaseId"
+NO_NUMBER = {"path": ["query SyncStatuses", "repository", "planningStatuses", "nodes", NUMBER], "extensions": {"code": "undefinedField", "typeName": "PlanningStatus", "fieldName": NUMBER}, "message": f"Field '{NUMBER}' doesn't exist on type 'PlanningStatus'"}
 REASONS = {200: "OK", 201: "Created", 204: "No Content", 301: "Moved Permanently", 304: "Not Modified", 400: "Bad Request", 403: "Forbidden", 404: "Not Found", 410: "Gone", 422: "Unprocessable Entity", 429: "Too Many Requests", 500: "Internal Server Error", 502: "Bad Gateway", 503: "Service Unavailable"}
 # The query of each list the GitHub sync asks for, but its page, its time and its creator.
 CHANGED = {"state": "all", "per_page": str(PAGE), "sort": "updated", "direction": "asc"}
@@ -165,6 +176,33 @@ def make_repo(hub: dict, name: str, statuses: bool | Sequence[str] = True, priva
     }
 
 
+def spelled(known: Sequence[str], name: str) -> str | None:
+    """Rule 814: the name among those known that differs from the one given in case at most, None where there is
+    none: GitHub knows a label and a login without regard to case."""
+    return next((one for one in known if one.casefold() == name.casefold()), None)
+
+
+def labels_of(repo: dict, names: Sequence[str], create: bool) -> list[str]:
+    """Rule 814: the labels of the repository that the names stand for, each once: the label that the repository
+    has for a name in any case, in the repository's spelling, and for a name it has in no case a label made with
+    the spelling given, or none where create says no."""
+    found: list[str] = []
+    for name in names:
+        label = spelled(repo["labels"], name)
+        if label is None and create:
+            repo["labels"].append(name)
+            label = name
+        if label is not None and label not in found:
+            found.append(label)
+    return found
+
+
+def logins_of(repo: dict, logins: Sequence[str]) -> list[str]:
+    """Rule 814: the logins as their accounts spell them, each once, where the repository knows the account as one
+    that can be assigned, and as given otherwise."""
+    return list(dict.fromkeys(spelled(repo["assignable"], login) or login for login in logins))
+
+
 def status_named(repo: dict, name: str) -> dict:
     return next(one for one in repo["statuses"] if one["name"] == name)
 
@@ -201,12 +239,12 @@ def put_state(repo: dict, issue: dict, state: str, reason: str | None) -> None:
 
 def make_issue(hub: dict, repo: str, title: str, body: str = "", status: str | None = None, state: str = "open", labels: Sequence[str] = (), assignees: Sequence[str] = (), milestone: str | None = None, author: str = LOGIN, pull_request: bool = False) -> str:
     """A new issue, as someone made it on GitHub. In a repository with issue statuses it is in Backlog, in the one
-    named, or in none for an empty name; state is open, closed, or closed with its reason after a colon. While a lag
-    is set, the next lists of its repository lack it."""
+    named, or in none for an empty name; state is open, closed, or closed with its reason after a colon. Its labels
+    are those of the repository, made where it has none of a name in any case. While a lag is set, the next lists
+    of its repository lack it."""
     held = hub["repos"][repo]
     number, held["next"] = held["next"], held["next"] + 1
     now, address = tick(hub), f"{repo}#{number}"
-    held["labels"] += [label for label in labels if label not in held["labels"]]
     if milestone is not None and all(one["title"] != milestone for one in held["milestones"]):
         held["milestones"].append({"number": len(held["milestones"]) + 1, "title": milestone})
     made = numbered(hub)
@@ -220,8 +258,8 @@ def make_issue(hub: dict, repo: str, title: str, body: str = "", status: str | N
         "state": "open",
         "state_reason": None,
         "status": None,
-        "labels": list(labels),
-        "assignees": list(assignees),
+        "labels": labels_of(held, labels, True),
+        "assignees": logins_of(held, assignees),
         "milestone": milestone,
         "user": author,
         "created_at": now,
@@ -257,7 +295,7 @@ def edit_issue(hub: dict, address: str, changes: Mapping[str, object]) -> None:
             put_state(held, issue, word, reason or None)
         else:
             issue[key] = list(value) if isinstance(value, list | tuple | set | frozenset) else value
-    held["labels"] += [label for label in issue["labels"] if label not in held["labels"]]
+    issue["labels"], issue["assignees"] = labels_of(held, issue["labels"], True), logins_of(held, issue["assignees"])
     now = tick(hub)
     if "updated_at" not in changes:
         issue["updated_at"] = now
@@ -296,8 +334,7 @@ def transfer(hub: dict, address: str, repo: str, raw: bool) -> str:
     held = hub["repos"][repo]
     number, held["next"] = held["next"], held["next"] + 1
     moved = f"{repo}#{number}"
-    hub["issues"][moved] = dict(issue, repo=repo, number=number, updated_at=tick(hub))
-    held["labels"] += [label for label in issue["labels"] if label not in held["labels"]]
+    hub["issues"][moved] = dict(issue, repo=repo, number=number, updated_at=tick(hub), labels=labels_of(held, issue["labels"], True))
     issue.update(moved_to=moved, moved_raw=raw, comments=[])
     for project in hub["projects"].values():
         for item in project["items"]:
@@ -425,7 +462,7 @@ def listed(hub: dict, repo: str, query: Mapping[str, str]) -> tuple[int, object,
     found = [
         (address, issue)
         for address, issue in hub["issues"].items()
-        if issue["repo"] == repo and not issue["deleted"] and issue["moved_to"] is None and address not in late and (since is None or seconds(issue["updated_at"]) >= since) and query.get("creator", issue["user"]) == issue["user"]
+        if issue["repo"] == repo and not issue["deleted"] and issue["moved_to"] is None and address not in late and (since is None or seconds(issue["updated_at"]) >= since) and query.get("creator", issue["user"]).casefold() == issue["user"].casefold()
     ]
     if query.get("page", "1") == "1":
         for address in late:
@@ -439,14 +476,14 @@ def listed(hub: dict, repo: str, query: Mapping[str, str]) -> tuple[int, object,
 
 def created(hub: dict, repo: str, body: dict) -> tuple[int, object, dict]:
     held = hub["repos"][repo]
-    unassignable = [login for login in body.get("assignees", []) if login not in held["assignable"]]
+    unassignable = [login for login in body.get("assignees", []) if spelled(held["assignable"], login) is None]
     if unassignable:
         return invalid("assignees", unassignable[0])
     milestone = body.get("milestone")
     title = next((one["title"] for one in held["milestones"] if one["number"] == milestone), None)
     if milestone is not None and title is None:
         return invalid("milestone", milestone)
-    labels = [label for label in body.get("labels", []) if label in held["labels"] or held["labels_created"]]
+    labels = labels_of(held, body.get("labels", []), held["labels_created"])
     address = make_issue(hub, repo, body["title"], body.get("body") or "", labels=labels, assignees=body.get("assignees", []), milestone=title, author=hub["login"])
     return 201, issue_json(hub, address), {"Location": f"{API}/repos/{repo}/issues/{hub['issues'][address]['number']}"}
 
@@ -470,20 +507,19 @@ def updated(hub: dict, address: str, body: dict) -> tuple[int, object, dict]:
 def labelled(hub: dict, address: str, names: list[str]) -> tuple[int, object, dict]:
     issue = hub["issues"][address]
     held = hub["repos"][issue["repo"]]
-    for name in names:
-        if name not in held["labels"] and held["labels_created"]:
-            held["labels"].append(name)
-        if name in held["labels"] and name not in issue["labels"]:
-            issue["labels"].append(name)
+    issue["labels"] += [label for label in labels_of(held, names, held["labels_created"]) if label not in issue["labels"]]
     issue["updated_at"] = tick(hub)
     return 200, [{"name": label} for label in issue["labels"]], {}
 
 
 def unlabelled(hub: dict, address: str, name: str) -> tuple[int, object, dict]:
+    """Takes a label off an issue by its name in any case, as GitHub reads a label by its name; the removal itself
+    was not seen on GitHub in another case."""
     issue = hub["issues"][address]
-    if name not in issue["labels"]:
+    label = spelled(issue["labels"], name)
+    if label is None:
         return 404, {"message": "Label does not exist", "documentation_url": DOCS, "status": "404"}, {}
-    issue["labels"].remove(name)
+    issue["labels"].remove(label)
     issue["updated_at"] = tick(hub)
     return 200, [{"name": label} for label in issue["labels"]], {}
 
@@ -493,9 +529,9 @@ def assigned(hub: dict, address: str, logins: list[str], add: bool) -> tuple[int
     issue = hub["issues"][address]
     held = hub["repos"][issue["repo"]]
     if add:
-        issue["assignees"] += [login for login in logins if login in held["assignable"] and login not in issue["assignees"]]
+        issue["assignees"] += [login for login in logins_of(held, logins) if login in held["assignable"] and login not in issue["assignees"]]
     else:
-        issue["assignees"] = [login for login in issue["assignees"] if login not in logins]
+        issue["assignees"] = [login for login in issue["assignees"] if spelled(logins, login) is None]
     issue["updated_at"] = tick(hub)
     return (201 if add else 200), issue_json(hub, address), {}
 
@@ -524,13 +560,13 @@ def graphql(hub: dict, op: str, name: str, query: str, given: Mapping[str, objec
     if op in ("project", "items", "items-of", "add-item", "archive-item", "unarchive-item") and not needed & set(scopes):
         return graphql_error("INSUFFICIENT_SCOPES", f"Your token has not been granted the required scopes to execute this query. The 'projectV2' field requires one of the following scopes: ['read:project'], but your token has only been granted the: {scopes} scopes.", None)
     if op == "statuses":
+        if NUMBER in query:
+            return 200, {"errors": [NO_NUMBER]}, {}
         repo = hub["repos"].get(f"{given.get('owner')}/{given.get('name')}")
         if repo is None or repo["hidden"]:
             return graphql_error("NOT_FOUND", f"Could not resolve to a Repository with the name '{given.get('owner')}/{given.get('name')}'.", {"repository": None})
         states = {category: ("CLOSED", reason.upper()) for category, reason in CLOSES.items()}
-        nodes = [{"id": one["id"], "databaseId": one["number"], "name": one["name"], "category": {"key": one["category"], "state": states.get(one["category"], ("OPEN", None))[0], "stateReason": states.get(one["category"], ("OPEN", None))[1]}} for one in repo["statuses"]]
-        if "databaseId" not in query:
-            nodes = [{key: value for key, value in node.items() if key != "databaseId"} for node in nodes]
+        nodes = [{"id": one["id"], "name": one["name"], "category": {"key": one["category"], "state": states.get(one["category"], ("OPEN", None))[0], "stateReason": states.get(one["category"], ("OPEN", None))[1]}} for one in repo["statuses"]]
         return 200, {"data": {"repository": {"planningStatuses": {"nodes": nodes}}}}, {}
     if op == "set-status":
         address = node_issue(hub, given.get("issue"))
@@ -675,7 +711,7 @@ def answered(hub: dict, request: Mapping) -> tuple[int, object, dict]:
     if op == "milestones":
         return paged([{"number": one["number"], "title": one["title"], "state": "open"} for one in repo["milestones"]], request["query"], f"repos/{name}/milestones")
     if op == "assignable":
-        return (204, None, {}) if parts[4] in repo["assignable"] else missing()
+        return (204, None, {}) if spelled(repo["assignable"], parts[4]) is not None else missing()
     if op in ("issues", "created"):
         return listed(hub, name, request["query"])
     if op == "create":
