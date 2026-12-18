@@ -481,10 +481,9 @@ def check_current(kind: str, name: str, anchor: dict, main: str) -> None:
 def act(by: common.Writer, kind: str, name: str, action: dict, cat: issues.Catalog | None = None) -> dict:
     """Writes one action, as action_of gives it, on the comments of a thing named in full, by the writer, in one
     commit, and answers the new version of the ref and the id of the thread a new thread or a comment that arrives
-    was written in. A thread on lines is checked against main as it is when the write is
-    made, as write checks the thing's file. Rule 606: the mark of the mirrored thread, on a thread or with a new one,
-    is the reviewer's own, made in the page: a writer of the agent's side, and a command that writes for the reviewer,
-    is refused."""
+    was written in. A thread on lines is checked against main as it is when the write is made, as write checks the
+    thing's file. Rule 606: the mark of the mirrored thread, on a thread or with a new one, is the reviewer's own,
+    made in the page: a writer of the agent's side, and a command that writes for the reviewer, is refused."""
     cat = catalog(cat)
     thing = issues.found_thing(cat, kind, name)
     if (action["kind"] == "mirror" or action.get("mirrored")) and (by.role != common.REVIEWER or by.through is not None):
