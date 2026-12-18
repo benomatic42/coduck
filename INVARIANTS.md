@@ -1257,8 +1257,8 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   so that no issue ever gets a second counterpart. A create in doubt names no twin, so a look would take the issue
   that GitHub may have made for one without a local issue: where the lookup cannot be made, the sync run ends
   before it plans anything, with 1 (`Run.unfinished`, rule 824), and a sync run whose own create stays without an
-  answer creates no further twin and makes no further round: `Run.doubt` says each of the two, and nothing else
-  keeps a sync run from a plan. Never send a create again without that
+  answer creates no further twin and makes no further round: `Run.doubt` says each of the two, and no open step
+  of another kind that could not be finished keeps a sync run from its plan. Never send a create again without that
   lookup, and never plan while a create of the sync config is in doubt. The report counts as a failure a step that
   failed or stayed open, but for a step of an earlier sync run that this one ended as one that never happened,
   whose entries of this sync run do not start with `begun`: the plan takes up anew what is left of it

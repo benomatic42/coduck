@@ -3237,9 +3237,9 @@ new -r NAME` retires NAME as well and is refused alike: once before it asks GitH
 transaction that registers and retires.
 
 A sync config whose file in `configs/` is gone or no longer has its digest gets no sync run, so nothing can finish
-an open step of it. `retire` and `new -r` are not refused for such a step: they retire the sync config, which is
-the way on from it, and the step stays open in the sync log, where it keeps every sync config from creating a
-counterpart for the issue it names.
+an open step of it. `retire`, and `new` with `-r`, are not refused for such a step: they retire the sync config,
+which is the way on from it, and the step stays open in the sync log, where it keeps every sync config from
+creating a counterpart for the issue it names.
 
 ## Runnable blocks and their outputs
 
