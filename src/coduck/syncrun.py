@@ -677,7 +677,8 @@ def looked(sides: Sides) -> Look:
     such a step gets a second counterpart and no comment that such a post made is brought in as a message of its
     own; and for a sync config that syncs the comments, the mirrored thread of each pair and the comments of the
     twins that changed. A post that GitHub refused stays a failure while the message it was of is the first of its
-    thread that holds no address (rule 796), whether a sync run merges the pair of its issue in this look or not."""
+    thread that holds no address (rule 796), whether a sync run merges the pair of its issue in this look or not,
+    until the user asks to try it again, as any failure that stays."""
     config, db, github, store = sides.config, sides.db, sides.github, sides.store
     sides.found.clear()
     locals_ = tuple(store.read())

@@ -355,7 +355,7 @@ def status_arguments(sub: argparse.ArgumentParser) -> None:
         "Print what waits for you in the sync config NAME: each open item that its last sync run left, a line each, with its mark, the local issue, its twin, the sync attribute, or a hyphen, and since when it waits; "
         "then the folder of open items, which that sync run wrote, or that there is none where no sync run wrote one, and how each kind among them is settled. "
         "The marks: C, a conflict, a sync attribute that both sides changed to different values or that differs in a pair with no sync base; W, a text that merged by lines and waits, with text_merge = \"confirm\"; "
-        "F, a failure that stays, a write that GitHub or the local issue store refused, or a twin that gh may not read; G, a twin that is gone; "
+        "F, a failure that stays, a write that GitHub or the local issue store refused, a message of a mirrored thread that GitHub refused to take, or a twin that gh may not read; G, a twin that is gone; "
         "H, a paired file that is no issue file any more, or an issue with a twin that CoDuck cannot read; and T, a twin that two or more local issues name. "
         "The folder holds the file STATUS, a line for each open item and for each thing that sync run wrote or created, and for each pair whose text is open a folder with local.md, github.md, base.md and merged.md. "
         f"Exit 3 while an open item remains, and 0 otherwise. {READS_ONLY}"
@@ -481,8 +481,8 @@ def take_command(args: argparse.Namespace) -> int:
 
 def retry_arguments(sub: argparse.ArgumentParser) -> None:
     sub.description = (
-        "Make the next sync run try again what failed for good for the pair of ISSUE, or with ATTRIBUTE for that sync attribute alone: a write that GitHub or the local issue store refused, a twin that GitHub refused to create, and a twin that gh could not read. "
-        "A failure that stays is otherwise tried again only once one of the two sides changes. Take the cause of the failure away first, as a right the login of gh lacks. "
+        "Make the next sync run try again what failed for good for the pair of ISSUE, or with ATTRIBUTE for that sync attribute alone: a write that GitHub or the local issue store refused, a twin that GitHub refused to create, a message of a mirrored thread that GitHub refused to take, which is a failure of the sync attribute comments, and a twin that gh could not read. "
+        "A failure that stays is otherwise tried again only once one of the two sides changes, and a message that was refused not before it is tried again. Take the cause of the failure away first, as a right the login of gh lacks. "
         "A choice of coduck gh sync take for the same sync attribute stays, so a choice whose write was refused is sent again. "
         f"It is refused where nothing failed for good for the pair, or for ATTRIBUTE. {RECORDS_ONLY}"
     )

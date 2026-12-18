@@ -1106,7 +1106,6 @@ def test_a_refused_post_stays_refused_while_its_pair_is_in_no_sync_set(sync, ser
     assert (len(sent(sync.github, "post")), said(sync.github, twin), [one.comment for one in mirrored().messages]) == (1, [], [None])
 
 
-@pytest.mark.xfail(strict=True, reason="waits for coduck gh sync retry, which makes the next sync run try again what failed for good")
 def test_retry_posts_a_refused_message_again(sync, server, isolated, tmp_path):
     """Rule 796: after coduck gh sync retry of the issue, the next sync run posts the message that GitHub refused,
     and those behind it."""
@@ -1119,6 +1118,22 @@ def test_retry_posts_a_refused_message_again(sync, server, isolated, tmp_path):
     assert said(sync.github, twin) == [("mallard", "Seen on the board as well."), (gh.LOGIN, "Does it fold the cedilla too?"), (gh.LOGIN, "And the ogonek?")]
     assert [one["message"] for one in found["posted"]] == [one.id for one in held.messages if one.author == REVIEWER]
     assert (found["open_items"], found["status"]) == ([], 0)
+
+
+def test_retry_of_the_comments_alone_posts_a_refused_message_again_and_the_sync_log_names_the_try(sync, server, isolated, tmp_path):
+    """Rules 760 and 796: the failure of a post is one of the sync attribute comments of its issue. So retry takes
+    that sync attribute and says what the next sync run tries again, is refused for a sync attribute of which
+    nothing failed, and the sync run that posts the message names the try in its sync log."""
+    twin, _, held = refused_post(sync, server, isolated, tmp_path)
+
+    other = sync.run(tmp_path, "gh", "sync", "retry", FOLD, "title")
+    asked = sync.run(tmp_path, "gh", "sync", "retry", FOLD, "comments")
+    found = report(sync, tmp_path)
+
+    assert (other.status, other.out, f"nothing failed for good for the title of {FOLD}" in other.err) == (1, "", True)
+    assert (asked.status, asked.out, asked.err) == (0, f"the next sync run tries again what failed for {FOLD}: comments\n", "")
+    assert [(entry["local"], entry["github"], entry["attribute"], entry["result"]) for entry in syncdb.Db().log(NAME) if entry["step"] == "retry"] == [(FOLD, twin, "comments", "done")]
+    assert ([one["message"] for one in found["posted"]], found["open_items"], found["status"]) == ([one.id for one in held.messages if one.author == REVIEWER], [], 0)
 
 
 # Rule 797.

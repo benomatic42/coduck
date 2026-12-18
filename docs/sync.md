@@ -533,8 +533,9 @@ mark that the sync prints for it:
   with `text_merge = "confirm"` under `[sync]`. You settle it with `coduck gh sync take ISSUE text merged`, with
   `local` or `github`, or with a file of your own.
 - `F`, **a failure that stays**: a write that GitHub or the local issue store refused, a twin that GitHub refused
-  to create, or a twin that the login of gh may not read. A write that was refused is not sent again until one of
-  the two sides changes. Take the cause away, then `coduck gh sync retry ISSUE`.
+  to create, a message of a mirrored thread that GitHub refused to take, or a twin that the login of gh may not
+  read. A write that was refused is not sent again until one of the two sides changes, and a message that was
+  refused not before you ask. Take the cause away, then `coduck gh sync retry ISSUE`.
 - `G`, **a twin that is gone**: a twin that was deleted on GitHub. Empty the `twin` field of the local issue to
   get a new twin, or write another issue into it.
 - `H`, **a paired file that is no issue file any more**: a file that has a twin and whose header does not comply

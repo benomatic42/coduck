@@ -3216,8 +3216,9 @@ kinds, each with its mark:
 - `C`, `conflict`: a sync attribute that both sides changed to different values, or that differs in a pair with no
   sync base;
 - `W`, `waits`: a text that both sides changed and that merged by lines, with `text_merge = "confirm"`;
-- `F`, `failure`: a write that GitHub or the local issue store refused, a twin that GitHub refused to create, or a
-  twin that the login of gh may not read;
+- `F`, `failure`: a write that GitHub or the local issue store refused, a twin that GitHub refused to create, a
+  message of a mirrored thread that GitHub refused to take, under the sync attribute `comments`, or a twin that the
+  login of gh may not read;
 - `G`, `gone`: a twin that was deleted;
 - `H`, `not-issue-file`: a file that has a twin and is no issue file any more, or an issue in CoDuck with a twin
   that CoDuck cannot read;
@@ -3317,11 +3318,12 @@ database, so it waits for the write of another process, as said above.
 `coduck gh sync retry ISSUE [ATTRIBUTE]` makes the next sync run try again what failed for good for the pair of
 ISSUE, or for ATTRIBUTE alone, and prints `the next sync run tries again what failed for LOCAL`, with the sync
 attributes after a colon where the failures name any. A failure that stays, as a write that GitHub refused, is
-otherwise tried again only once one of the two sides changes. ISSUE may be a local issue that has no pair yet, as
-one whose twin GitHub refused to create. It is refused, with exit 1, where nothing failed for good for the pair,
-or for ATTRIBUTE. It only records and waits for the write of another process, as `take` does, and the failure stays
-an open item until that sync run. A choice of `take` for the same sync attribute stays, so a choice whose write was
-refused is sent again.
+otherwise tried again only once one of the two sides changes. A message of a mirrored thread that GitHub refused to
+take is a failure of the sync attribute `comments`, and is posted again only after this command, with the messages
+behind it. ISSUE may be a local issue that has no pair yet, as one whose twin GitHub refused to create. It is
+refused, with exit 1, where nothing failed for good for the pair, or for ATTRIBUTE. It only records and waits for
+the write of another process, as `take` does, and the failure stays an open item until that sync run. A choice of
+`take` for the same sync attribute stays, so a choice whose write was refused is sent again.
 
 #### `coduck gh sync log`
 

@@ -1396,7 +1396,8 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   GitHub refused is a failure of `comments` of its issue, kept with the id of its message: while that message is
   the first of the thread without an address, the failure stays and nothing of the thread is posted, and comments
   still arrive; the look judges it on the thread of its issue whether a sync run merges the pair or not, as it
-  judges every failure that stays.
+  judges every failure that stays. `coduck gh sync retry` takes it out of the failures that stay as it takes any
+  (`Look.retried`), and the plan then posts the message and those behind it.
 - What the database adds to the comments is only when to read: under the source `syncrun.comments_of` of a twin,
   `reads` keeps for a sync config the update time of the twin at which its comments were read and every step they
   gave was done, and a look reads the comments of a twin whose update time is another (rule 698); so a sync run
