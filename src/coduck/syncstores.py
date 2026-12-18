@@ -427,8 +427,9 @@ class FilesStore:
 
     def parsed(self, path: str, data: bytes) -> File:
         """Rules 707, 708 and 710: what the bytes of the file at the path read as. Its header is read by
-        tasks.parse_header and by nothing else. A file that is no text, whose header has an error, or whose header
-        does not hold what that of an issue file holds, is no issue file, and says the first thing wrong with it."""
+        tasks.parse_header and by nothing else, and its state, its milestone and its twin as CoDuck reads a field of
+        one value (value_in). A file that is no text, whose header has an error, or whose header does not hold what
+        that of an issue file holds, is no issue file, and says the first thing wrong with it."""
         why = tasks.why_no_text(data)
         if why is not None:
             return File(None, tasks.Header(), None, None, f"the file is no text: {why}")
