@@ -770,6 +770,7 @@ each with `local`, `github`, `comment`, the address of the comment, and `message
 sync run 4 of client
   posted             1-fold-accents  acme/client-work#1  message 5be07d21 as https://github.com/acme/client-work/issues/1#issuecomment-31
   received           1-fold-accents  acme/client-work#1  https://github.com/acme/client-work/issues/1#issuecomment-30 as message 9c1f0a2e
+folder: /home/ada/.local/state/coduck/gh-sync/open/client
 Nothing is left.
 ```
 

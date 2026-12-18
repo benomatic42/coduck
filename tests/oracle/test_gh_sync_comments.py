@@ -1228,6 +1228,7 @@ def test_the_report_holds_what_was_posted_and_received_and_the_sync_log_a_step_f
         f"sync run {found['run'] - 1} of {NAME}\n"
         f"  posted             {FOLD}  {twin}  message {ours.id} as {ours.comment}\n"
         f"  received           {FOLD}  {twin}  {theirs.comment} as message {theirs.id}\n"
+        f"folder: {found['folder']}\n"
         "Nothing is left.\n"
     )
     assert found["posted"] == [{"local": FOLD, "github": twin, "comment": made["And the ogonek?"], "message": later.id}]
