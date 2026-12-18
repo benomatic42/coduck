@@ -579,17 +579,28 @@ def test_a_move_that_cannot_take_the_file_from_its_old_path_leaves_one_file(tmp_
     assert path.read_text() == FIRST
 
 
-def test_a_move_that_stopped_half_way_is_finished(tmp_path):
+@pytest.mark.parametrize("copied", [False, True], ids=["a second name of the file", "a copy of the file"])
+def test_a_move_that_stopped_half_way_is_finished(tmp_path, copied):
     """Rule 776: a move that was cut off once the file stood at its new path and before it left the old one is
-    finished by the same move made again: the file is one file, at its new path."""
+    finished by the same move made again: the file is one file, at its new path, with its bytes, its mode and the
+    time it was modified. That holds where the move put a second name of the file there, and where the system links
+    none and the move made a copy, which it was cut off before it gave the mode and the time of the file."""
     folder, archive = folders(tmp_path)
     archive.mkdir()
-    (folder / "1-first.md").write_text(FIRST)
-    os.link(folder / "1-first.md", archive / "1-first.md")
+    path, moved = folder / "1-first.md", archive / "1-first.md"
+    path.write_text(FIRST)
+    os.chmod(path, 0o640)
+    os.utime(path, ns=(1_780_000_000_000_000_000, 1_780_000_000_000_000_000))
+    if copied:
+        moved.write_text(FIRST)
+    else:
+        os.link(path, moved)
     store = files_store(folder, archive)
 
-    assert store.put(str(folder / "1-first.md"), False) is False
+    assert store.put(str(path), False) is False
     assert sorted(str(found.relative_to(folder)) for found in folder.rglob("*.md")) == ["archive/1-first.md"]
+    assert (moved.read_text(), moved.stat().st_mode & 0o777, moved.stat().st_mtime_ns) == (FIRST, 0o640, 1_780_000_000_000_000_000)
+    assert [(local.key, local.archived, local.twin) for local in store.read()] == [(str(moved), True, "acme/work#3")]
 
 
 # ==== a project sync, end to end against the stand-in for GitHub

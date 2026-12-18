@@ -560,7 +560,8 @@ class FilesStore:
         place is a fault of the caller. The file is moved whole, with the bytes, the mode and the time it had, only
         to a path that is free, a folder on the way that is missing made, and only while it is as the store read
         it: a file that changed since, or is gone, is skipped. A move that an earlier one began, so that the file
-        stands at both paths, is finished, and one that cannot take the file from its old path leaves no second
+        stands at both paths, is finished: the file at the new path is then a second name of the file, or, where
+        the system links none, a copy of its bytes. One that cannot take the file from its old path leaves no second
         file at the new one. Answers whether the file is out of the archive after, read back."""
         source = Path(os.path.abspath(local))
         if self.config.archive is None or inside != self.archived(str(source)) or (inside and to is None):
@@ -582,7 +583,7 @@ class FilesStore:
         missing = [folder for folder in (target.parent, *target.parent.parents) if not folder.exists()]
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
-            begun = target.exists() and os.path.samefile(source, target)
+            begun = target.is_file() and not target.is_symlink() and (os.path.samefile(source, target) or self.copy_of(target, found, status))
             if not begun:
                 self.linked(source, target, found, status)
             try:
@@ -615,6 +616,16 @@ class FilesStore:
             except OSError:
                 target.unlink(missing_ok=True)
                 raise
+
+    def copy_of(self, target: Path, data: bytes, status: os.stat_result) -> bool:
+        """Whether the file at the target holds exactly the bytes given, as the copy does that a move leaves where
+        it stopped before it took the file from its old path. Such a copy gets the mode and the times of the file,
+        which that move may not have given it yet."""
+        if looked(target)[0] != data:
+            return False
+        os.chmod(target, stat.S_IMODE(status.st_mode))
+        os.utime(target, ns=(status.st_atime_ns, status.st_mtime_ns))
+        return True
 
     def basis(self, local: str) -> tuple[bytes, int]:
         """The bytes of the file as the store read them last and the time the file was modified then; of a file it
