@@ -1088,6 +1088,42 @@ def test_a_pair_made_by_hand_with_one_issue_in_the_project_is_put_in_on_both_sid
     assert (found["created"], found["conflicts"], [(one["local"], one["github"]) for one in found["edits"]]) == ({"local": [], "github": []}, [], [("1-fold-accents", outside), ("2-sort-by-date", inside)])
 
 
+@pytest.mark.parametrize("left", [False, True], ids=["a proposed issue on the board", "a pair that left the project and whose item is restored"])
+def test_a_twin_that_was_transferred_is_followed_and_gets_no_second_local_issue(sync, isolated, tmp_path, left):
+    """Rules 662 and 688, for a project sync: an issue that is transferred to another repository stays an item of
+    the GitHub Project, by the address it has then, which no twin field names. A look knows it again by its node
+    id, which the database keeps, with no request: the twin field follows the twin, and the twin gets no second
+    local issue. That holds where no read by number asks for the twin, since its local issue is in no sync set: one
+    that is proposed and stands on the board, and one that left the project with its twin, whose item a colleague
+    restores after the transfer, so that the issue is put back onto the board."""
+    hub(sync)
+    twin = sync.github.issue(WORK, "Fold accents", status="Todo" if left else "Draft")
+    sync.github.item(SPEC, twin)
+    file = issue("Fold accents", "todo" if left else "proposed", twin=twin)
+    store = started(sync, isolated, {"1-fold-accents": file}, ("1-fold-accents",))
+    report(sync, tmp_path)
+    if left:
+        edited(store, {BOARD_FILE: board()})
+        archived(sync, twin, True)
+        report(sync, tmp_path)
+
+    moved = sync.github.transfer(twin, NOTES)
+    if left:
+        archived(sync, moved, False)
+    asked = len(sync.github.requests())
+    found = report(sync, tmp_path)
+
+    assert (found["created"], found["moved"]) == ({"local": [], "github": []}, [{"local": "1-fold-accents", "from": twin, "to": moved}])
+    assert membership(found) == ([], [{"local": "1-fold-accents", "github": moved, "attribute": "projects", "from": False, "to": True}] if left else [])
+    assert [name for name in sf.files_at(store) if name.startswith("issues/")] == ["issues/1-fold-accents.md"]
+    assert (sf.file_at(store, "issues/1-fold-accents.md"), sf.file_at(store, BOARD_FILE)) == (file.replace(twin, moved), board("1-fold-accents"))
+    held_pair = pair_of("1-fold-accents")
+    assert held_pair is not None and (held_pair.twin, held_pair.base[SLOT]) == (moved, Base(True, True))
+    assert (held(sync), ops(sync, asked, "issue", *ITEM_WRITES), syncdb.Db().remote(twin)) == ({moved: False}, ["issue", "issue"], None)
+    again = report(sync, tmp_path)
+    assert (found["status"], again["status"], again["created"], again["moved"]) == (0, 0, {"local": [], "github": []}, [])
+
+
 def test_pull_requests_and_drafts_of_the_github_project_are_left_out_with_no_report(sync, isolated, tmp_path):
     """Rule 771: a pull request and a draft among the items of the GitHub Project get no local issue, and neither
     the plan nor the report of a sync run names them. The same holds for a redacted item, which is what GitHub

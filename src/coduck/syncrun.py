@@ -634,7 +634,14 @@ def read_items(sides: Sides, look: Look, remotes: dict[str, Remote]) -> dict[str
     and answers, for each, the issues that are items of it now, by their addresses. An archived item is in no such
     list, and pull requests and drafts are left out, with no report. Of the GitHub Project that a project sync is
     rooted in it gives each issue to the look: as the database holds it where its update time is the one the sync
-    last read it with, and else read by its number. A GitHub Project that gh cannot read refuses the look."""
+    last read it with, and else read by its number. A GitHub Project that gh cannot read refuses the look.
+
+    Rule 662: an issue that was transferred to another repository is an item still, by the address it has now, which
+    no twin field names yet. Where a twin field names an address that is no item, and the node id that the database
+    keeps for that address is the node id of an item, that item is the twin at its new place: the look holds it
+    under the address its field names too, as it holds a twin that a read by its number found moved, so that the
+    plan follows it and gives it no second local issue, also where no read by number asks for the twin because its
+    local issue is in no sync set. That costs no request."""
     config, db, github = sides.config, sides.db, sides.github
     members: dict[str, frozenset[str]] = {}
     for spec in named_projects(config):
@@ -644,7 +651,9 @@ def read_items(sides: Sides, look: Look, remotes: dict[str, Remote]) -> dict[str
         except Refusal as refusal:
             raise Unreachable(f"gh cannot read the GitHub Project {spec}, which answered {refusal.status}: {refusal.answer}") from None
         members[spec] = frozenset(str(item.address) for item in found)
-        for item in found if spec == config.github_project else ():
+        if spec != config.github_project:
+            continue
+        for item in found:
             address = str(item.address)
             held = db.remote(address)
             if held is not None and item.updated is not None and common.seconds(held["updated"]) == common.seconds(item.updated):
@@ -653,6 +662,12 @@ def read_items(sides: Sides, look: Look, remotes: dict[str, Remote]) -> dict[str
             read = attempt(lambda address=address: github.issue(address, None))
             if read.kind == "ok" and read.issue is not None:
                 remotes[address], look.read[address], look.tags[address] = read.issue, (read.issue, read.etag), read.etag
+        named = {local.twin for local in look.world.locals if local.twin is not None}
+        unnamed = {item.node_id: str(item.address) for item in found if str(item.address) in remotes and str(item.address) not in named}
+        for twin in sorted(named - set(remotes)) if unnamed else ():
+            held = db.remote(twin)
+            if held is not None and held["node_id"] in unnamed:
+                remotes[twin] = remotes[unnamed[held["node_id"]]]
     return members
 
 
@@ -1229,7 +1244,9 @@ class Run:
 
     def follow(self, pair: Paired, step: Step) -> bool:
         """Rule 688: follows a twin that moved to another repository: the twin field of the local issue takes the
-        new place, and the pair is committed with it."""
+        new place, and the pair is committed with it. The place it left is then taken out of what the database holds
+        of GitHub, where a look that knew the twin again among the items of a GitHub Project had left it until the
+        field followed."""
         key = pair.local.key
         step_id = self.begin(step)
         try:
@@ -1245,6 +1262,7 @@ class Run:
         with self.db.transaction():
             self.db.note(step_id, "done")
             self.db.keep_pair(self.store.key, pair.cached)
+            forget(self.db, str(step.before))
         self.expected[key], self.pairs[key], self.wrote = str(step.after), pair.cached, True
         return True
 
