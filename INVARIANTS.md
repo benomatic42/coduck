@@ -1171,7 +1171,9 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   (`GitHub.answers`, `next_page`, rule 691). The first request of a list carries its query and names no page, and
   each one after it carries the query of the address that the `Link` header of the answer before it marks
   `rel="next"`, as GitHub wrote it, with the path of the first request, since the address names the repository by
-  its number. `syncgithub.py` counts no pages and builds no cursor. That holds for every list it reads: the issues
+  its number. `syncgithub.py` counts no pages and builds no cursor, so only that address moves a read on: an answer
+  whose next address holds a query already sent in the same read of the list, as a cursor that does not move, is
+  a `Refusal`, where it would otherwise be asked for without end. That holds for every list it reads: the issues
   that changed, the issues a login created, the milestones, the logins that can be assigned and the comments of an
   issue. GitHub names the next page of the list of a repository's issues by a cursor, `after`, and writes a page
   number beside it that it counts on from the request: `page=2` in the first answer, the number after the

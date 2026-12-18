@@ -314,12 +314,17 @@ class GitHub:
         request carries the query and the headers given and names no page. Each one after it carries the query of
         the address that the answer before it named as the next page, with the same path: GitHub names the next
         page of some lists by a cursor and refuses a page number deep into a long one, so no page is counted
-        here."""
+        here. An answer that names as the next page a request already sent for this list is refused, since nothing
+        else would end the read."""
         asked: str | None = urllib.parse.urlencode(query)
+        before: set[str] = set()
         while asked is not None:
             answer = self.sent("GET", f"{path}?{asked}", None, headers, taken)
             yield answer
+            before.add(asked)
             asked, headers = next_page(answer), None
+            if asked in before:
+                raise Refusal(answer.status, "the answer of GitHub cannot be read: it names as the next page one that was asked for already")
 
     def pages(self, path: str, query: Mapping[str, str]) -> list:
         """Every entry of a list, page by page."""

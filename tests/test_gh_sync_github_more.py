@@ -21,7 +21,8 @@ request.
 The side of GitHub: which failure goes away and which stays, with GitHub's words; the state of an issue without an
 issue status; the issue statuses of a repository, read when first needed and again where an issue names one the
 list lacks, each known by its name; the login and its scopes, asked once;
-a list whose pages moved while it was read, which is read again; a twin named in another case than GitHub's, one
+a list whose pages moved while it was read, which is read again, one whose answer names as the next page a request
+already sent, which is refused, and the address marked next among several; a twin named in another case than GitHub's, one
 that is a pull request, and a write answered with the issue at another place; what is read of a repository, a
 milestone, an assignee and a GitHub Project with its items; and gh.api reading an answer that gh printed after
 another line, with a header twice and with a body that is no JSON."""
@@ -868,6 +869,46 @@ def test_a_list_whose_pages_keep_moving_is_a_failure_that_goes_away(hub):
 
     assert passing.value.answer == f"the issues of {REPO} changed on GitHub while their list was read, {syncgithub.READS} times in a row"
     assert ["after" in one.query for one in sent(hub, "issues")] == [False, True] * syncgithub.READS
+
+
+def repeating(carried: list[str]) -> Callable[..., coduck_gh.ApiAnswer]:
+    """gh.api, whose every answer but the first names as the next page the request it answers; it carries five
+    requests and fails on the sixth, so that a read without end ends the test."""
+
+    def call(method: str, path: str, body: object | None = None, headers: Mapping[str, str] | None = None) -> coduck_gh.ApiAnswer:
+        assert len(carried) < 5, "the list is read without end"
+        carried.append(path)
+        answer = coduck_gh.api(method, path, body, headers)
+        if len(carried) == 1:
+            return answer
+        return coduck_gh.ApiAnswer(answer.status, {**answer.headers, "link": f'<{ghapi.API}/{path}>; rel="next"'}, answer.body)
+
+    return call
+
+
+def test_an_answer_that_names_as_the_next_page_a_request_already_sent_is_refused(hub):
+    """Only the address that an answer names moves the read of a list on, so one that names a request already
+    sent, as a cursor that does not move, would be asked for without end: it is refused, for a list paged by
+    cursors and for one paged by number alike."""
+    for number in range(1, 131):
+        hub.issue(REPO, f"Issue {number}")
+    hub.repo(OTHER, milestones=[f"1.{number}.0" for number in range(1, 121)])
+
+    for read, named in ((lambda github: github.changed(REPO, None, None), "after="), (lambda github: github.milestones(OTHER), "page=2")):
+        carried: list[str] = []
+        with pytest.raises(syncgithub.Refusal) as refusal:
+            read(syncgithub.GitHub(repeating(carried)))
+
+        assert (refusal.value.status, refusal.value.answer) == (200, "the answer of GitHub cannot be read: it names as the next page one that was asked for already")
+        assert [named in one for one in carried] == [False, True]
+
+
+def test_the_next_page_is_the_address_marked_next_wherever_it_stands_in_the_header():
+    """GitHub's documented header for a middle page of a list paged by number names the page before first."""
+    there = f"{ghapi.API}/repositories/1/milestones?state=all&per_page=100"
+    link = f'<{there}&page=1>; rel="prev", <{there}&page=3>; rel="next", <{there}&page=5>; rel="last", <{there}&page=1>; rel="first"'
+
+    assert syncgithub.next_page(coduck_gh.ApiAnswer(200, {"link": link}, [])) == "state=all&per_page=100&page=3"
 
 
 # The side of GitHub: a twin in another case, a twin that is a pull request, and a write answered from another place.
