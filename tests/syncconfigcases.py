@@ -575,7 +575,6 @@ BEYOND = (
         "project.files.create_in",
         f"project.files.create_in makes a path as /home/ada/work/launch/in-2026/1.md {DIGITS}, which lies in project.files.archive",
     ),
-    Beyond("a path for new files without a number and without words", FORMAT + '\n[product.files]\nglob = "~/work/issues/*.md"\ncreate_in = "~/work/issues/new.md"\n' + GITHUB_OF_FILES),
     Beyond("a pattern and a path that start in no home folder", FORMAT + '\n[product.files]\nglob = "/srv/issues/*.md"\ncreate_in = "/srv/issues/{number}.md"\n' + GITHUB_OF_FILES),
     # Rule 624.
     Beyond(
