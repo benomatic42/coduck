@@ -4,6 +4,7 @@ config is held to so that they can.
 A document that a command prints with -j names an issue status as the lines do, by its name, while the sync knows
 it by its id (820). The line of the log for a step that writes nothing ends with its sync attribute (821). Sync runs
 and steps are numbered for the machine, over all its sync configs, and the docs say so (822).
+The step merged, which marks a text that was merged by lines (741), is in the lists of steps of the docs.
 
 Every command runs in the child Python of tests/ghsyncfixtures.py, with no pause after a write, against the stand-in
 for GitHub of tests/ghapi.py; no test reaches GitHub."""
@@ -184,3 +185,18 @@ def test_sync_runs_and_steps_are_numbered_over_all_sync_configs_and_the_docs_say
     assert [(entry["run"], entry["step_id"]) for entry in logged(sync, tmp_path, "notes")] == [(2, 3)] * 3 + [(2, 4)] * 2
     assert [name for name in ("sync.md", "reference.md") if "numbered over all sync configs of the machine" not in said(DOCS / name)] == []
     assert re.findall(r"sync run 1 of|run 1  step 1\b", (DOCS / "sync.md").read_text()) == []
+
+
+# Rule 741, as the docs hold it: the step merged.
+
+
+def test_the_docs_and_the_help_of_log_list_the_step_merged_with_what_it_means(sync, tmp_path):
+    """The sync log marks a text that both sides changed and that was merged by lines and written, by a step merged.
+    The page on the GitHub sync and the reference name that step in their lists of the steps, each in a sentence
+    that says what it means, and the help of log names it among the steps that change neither side."""
+    helped = sync.run(tmp_path, "gh", "sync", "log", "-h")
+
+    for name in ("sync.md", "reference.md"):
+        sentences = [sentence for sentence in said(DOCS / name).split(". ") if "`merged`" in sentence and "`conflict`" in sentence]
+        assert [sentence for sentence in sentences if "a text that both sides changed" in sentence and "merged by lines" in sentence] != [], name
+    assert (helped.status, "a text that both sides changed and that was merged by lines" in " ".join(helped.out.split())) == (0, True)

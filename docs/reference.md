@@ -3156,9 +3156,10 @@ step is one entry or several that share its number: `begun`, written before a wr
 is one entry, which says `done`. A step whose last entry says neither `done` nor `failed` is open, and the next
 sync run of the sync config finishes it first, with entries that hold that sync run. The steps are
 `create-github`, `create-local`, `write-github`, `write-local` and `follow`, which write, and `found`, `renamed`,
-`drop`, `conflict`, `waits`, `merged`, `gone`, `skip`, `left` and `back`, which do not. `left` says that a pair is
-in no sync set of the sync config any more, and `back` that it came into one: after it had left, or, for a pair
-that the sync config did not make, the first time the sync config merges it.
+`drop`, `conflict`, `waits`, `merged`, which marks a text that both sides changed and that was merged by lines and
+written, to each side that held another text, `gone`, `skip`, `left` and `back`, which do not. `left` says that a
+pair is in no sync set of the sync config any more, and `back` that it came into one: after it had left, or, for a
+pair that the sync config did not make, the first time the sync config merges it.
 
 With `-j`: `format`, `config`, and `entries`, a list with for each entry `at`, `run`, `digest`, the digest of the
 sync config, `step`, `step_id`, `local`, `github`, `attribute`, `from`, `to`, `login`, the login a write to GitHub

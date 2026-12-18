@@ -475,13 +475,13 @@ commits the first entry, `begun`, which says what it is about to do. For a creat
 made the twin, with its number. The last entry says `done`, or `failed` with what GitHub answered. A step that
 changes neither side is one entry, which says `done`: a pair found (`found`) or dropped (`drop`), a file under a
 new path (`renamed`), a conflict (`conflict`), a twin that is gone (`gone`), an issue skipped (`skip`), a text that
-was merged by lines and written (`merged`), and a pair that left every sync set of the sync config (`left`) or came
-into one (`back`): one that had left, and one that the sync config did not make, as a pair made by hand, the first
-time it merges it. A step whose last entry says neither `done` nor `failed` is open. Each entry holds the sync run
-that wrote it, so the entries of a step that one sync run began and the next finished name both. The line of a
-write ends with the sync attribute and its value before and after. A step that writes nothing, as a conflict and
-the mark of a merged text, holds no value: its line ends with the sync attribute alone, as `title`, and with `-j`
-its `from` and its `to` are null.
+both sides changed and that was merged by lines and written, to each side that held another text (`merged`), and a
+pair that left every sync set of the sync config (`left`) or came into one (`back`): one that had left, and one
+that the sync config did not make, as a pair made by hand, the first time it merges it. A step whose last entry
+says neither `done` nor `failed` is open. Each entry holds the sync run that wrote it, so the entries of a step that
+one sync run began and the next finished name both. The line of a write ends with the sync attribute and its value
+before and after. A step that writes nothing, as a conflict and the mark of a merged text, holds no value: its line
+ends with the sync attribute alone, as `title`, and with `-j` its `from` and its `to` are null.
 
 With `-j`, `log` prints `format`, `config`, and `entries`, a list with for each entry `at`, `run`, `digest`, the
 digest of the sync config, `step`, `step_id`, which the entries of one step share, `local`, `github`, `attribute`,
