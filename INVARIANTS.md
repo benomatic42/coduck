@@ -1319,13 +1319,13 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   which is not done, as for an issue that was skipped. It is never left to wait once nothing of that is left, as where
   the two sides came to hold the same or the pair left the sync sets, since it would settle a later conflict that the
   user never saw. A try again takes its failure out of those that stay, with an entry `retry`, once a sync run may
-  write. ISSUE is read in one place, `syncrun.located`: a path that a sync config for files selects, and else an issue
-  of the current state repository. A pattern names its files under the path it was written with, symbolic links and
-  all, and a folder that was reached through a symbolic link has two names, so a path from the folder the command
-  runs in is read under both (`syncrun.spelled`): first under the folder as the user reached it (`syncrun.here`),
-  then under the folder as the system names it, and the one that a pattern selects is the key of the local issue.
-  With `-j`, `diff` gives an issue status by its name, as its text does: the id that GitHub knows it by says nothing
-  to a reader.
+  write. The ISSUE of `diff`, `take` and `retry` is read in one place, `syncrun.located`: a path that a sync config
+  for files selects, and else an issue of the current state repository. A pattern names its files under the path it
+  was written with, symbolic links and all, and a folder that was reached through a symbolic link has two names, so
+  a path from the folder the command runs in is read under both (`syncrun.spelled`): first under the folder as the
+  user reached it (`syncrun.here`), then under the folder as the system names it, and the one that a pattern selects
+  is the key of the local issue. With `-j`, `diff` gives an issue status by its name, as its text does: the id that
+  GitHub knows it by says nothing to a reader.
 
 ## `coduck upgrade`
 
