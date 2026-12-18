@@ -36,6 +36,7 @@ def columns(rows: list[tuple[str, ...]]) -> None:
 def new_arguments(sub: argparse.ArgumentParser) -> None:
     sub.description = (
         "Register the sync config in FILE, a TOML file of format 1, under NAME, and write nothing to either side: no issue, no file and nothing on GitHub. "
+        "After the line of the registration it prints what a first sync run would do, as coduck gh sync plan does. "
         "It is refused where a check fails: the file fits the format; no sync config has the name, retired or not; the product it names, and the one a new local issue gets, are products of the current state repository, "
         "or for files the folder that the pattern starts from exists; no other sync config of the same local issue store, not retired, maps a value of the same sync attribute to another value; "
         "gh reads the repository it names and the one in which it creates twins, each has issues, and the login of gh may push there or triage its issues; "

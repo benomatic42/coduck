@@ -983,6 +983,55 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   retiring keeps the pairs and the sync log. `gh sync list`, `gh sync show` and `gh sync retire` run no gh, read no
   screen name and take no lock, so that they work while a sync run goes (rule 725), and every command of
   `coduck gh sync` but `run`, `status` and `watch` ends with 0, 1 or 2 (rule 726).
+- One sync run goes at a time on a machine (`syncrun.run`, rules 730 to 738): it holds `syncdb.lock` for as long as
+  it goes, and `plan_of`, which `coduck gh sync plan` and `coduck gh sync new` call, takes none. A sync run writes
+  nothing before the user agreed, but for finishing the open steps of an earlier sync run of its sync config, which
+  that sync run was agreed to: a look at both sides (`looked`) keeps nothing, not what it read of GitHub, not the
+  time it read up to, and it binds no issue status; only `Run.keep` does, after the agreement, or where the plan
+  holds no step of `syncplan.WRITES`, which needs none. So `plan_of` writes nothing anywhere, the database of the
+  GitHub sync among it. After a yes at a terminal a sync run makes one round and writes no more than the plan held:
+  a local issue of the plan that changed since is skipped (`Run.held_to`), and so is a pair whose twin reads
+  otherwise just before a write to it. With the agreement given beforehand it goes round until a round wrote
+  nothing, `MAX_ROUNDS` at most. The twin field is the truth for as long as a sync run goes: the sync run keeps the
+  field of each local issue as it read it when it started or wrote it since (`Run.expected`), reads the field
+  again before each pair and each create (`Run.changed`), and skips for all its rounds an issue whose field reads
+  otherwise. The exit status is read from the report (`syncplan.left_over`): 3 where an open item remains, a step
+  failed or stayed open, an issue was skipped or creates are left, and where a plan that holds a write was not
+  carried out. `MAX_ROUNDS`, `CREATES_PER_HOUR`, `WRITE_PAUSE`, `DOUBT_SECONDS`, `MARGIN_SECONDS` and `ORIGIN` are
+  read from the module each time they are used and copied nowhere while it loads: a test sets them on the module in
+  the child Python that runs the command.
+- A step of a sync run is in the sync log before it is taken (rules 739 to 744). Before a write to GitHub or to a
+  local issue, the first entry of the step, `begun`, is committed. For a create on GitHub the second, `answered`,
+  holds the number of the new twin once GitHub answered; then the twin field of the local issue is written; and
+  only then, in one transaction, the entry that says `done` and the pair with its sync base (`Run.commit`). A local
+  issue is created with its twin field at once. A step that changes neither side is one entry, which says `done`.
+  A write that got no answer has not failed: its step stays open, for a later round of the same sync run, which
+  takes it up under the same step, or for the next sync run; `failed` is said of a write that GitHub or the local
+  issue store refused, of one whose answer holds another value than was sent (rule 745), and of a step that an
+  earlier sync run left open and that did not happen. What finishing an open step does is the table
+  `syncplan.recovery`, and the next sync run of the same sync config follows it before its plan: a create whose
+  step holds the twin is given its field and its pair, one in doubt is looked up among the issues the login created
+  since, once its first entry is `DOUBT_SECONDS` old, and created anew only where the list holds none, and a write
+  is ended, so that the plan merges its pair again. A create whose lookup cannot be made stays open, and
+  `World.held` holds the issues of the open creates of the sync config itself beside what the open steps of other
+  sync configs name, so that no issue ever gets a second counterpart. Never send a create again without that
+  lookup.
+- The sync base of a sync attribute moves only once both sides hold the value, read back (rule 741): in the
+  transaction of the entry that says the last write of that sync attribute in the sync run is done (`Run.write`),
+  after the value that GitHub answered or that the local issue store read back was compared with what was sent. A
+  sync base that moves without a write, which `syncplan.merges` gives, is committed after the steps of its pair. A
+  new pair has the sync base of each sync attribute in which the twin holds what the local issue holds; where a
+  new twin holds another value, as the state of a twin that GitHub made open, its sync base is what the twin was
+  made with (`syncrun.as_made`), so that the local value reads as changed and is written by a step of its own, also
+  by the next sync run where this one stops first, and never reads as a conflict. Just before a write to a twin
+  the sync run reads the twin by its number, with the tag of its last read (`Run.read_again`, rule 746), and merges
+  the pair again where it changed. A twin that moved, was deleted or cannot be read is taken out of what the
+  database holds of GitHub (`syncrun.forget`), since a look takes the issues of a repository from there, and an
+  issue that is no longer of the repository would get a local issue. The report of a sync run is made from the
+  entries of the sync log that the sync run wrote (`syncplan.report_json`, rule 751), and so is its text: a value
+  is in both as the log keeps it, a text as the number of its lines and its digest. The rows of `runs`, the time
+  `configs.agreed` and the issues taken out of `github_issues` are written by the sync run through
+  `Db.transaction`, for which `syncdb.Db` has no method of its own.
 
 ## `coduck upgrade`
 
