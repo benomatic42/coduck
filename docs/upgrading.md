@@ -23,11 +23,11 @@ uvx coduck@latest upgrade
 ```
 
 From 1.6.0, 1.6.1 or 1.7.0, installed from a tag of a clone: fetch in the clone as above, and type this line, with
-the clone's full path in place of `CLONE` and the newest tag in place of `v1.8.2`. uv names the source of the
+the clone's full path in place of `CLONE` and the newest tag in place of `v1.8.3`. uv names the source of the
 command it runs with a long option, which has no short form:
 
 ```sh
-uvx --from "git+file://CLONE@v1.8.2" coduck upgrade
+uvx --from "git+file://CLONE@v1.8.3" coduck upgrade
 ```
 
 From 1.6.0 on, installed from a wheel file or a folder: run the upgrade from the new file or folder, with its path in
@@ -45,7 +45,7 @@ coduck server run
 ```
 
 From 1.7.1 on, `coduck upgrade VERSION` upgrades to that version rather than to the newest, as
-`coduck upgrade 1.8.2`.
+`coduck upgrade 1.8.3`.
 
 ## What it does
 
