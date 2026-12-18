@@ -1311,12 +1311,16 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   sync run that leaves creates for a later one, and only a sync run that the user agreed to sets `agreed`. The
   watch ends with 130 on an interrupt, and by a refusal, exit 1, once a sync run of it is refused for another
   reason than `Away`, a gh that got no answer from GitHub, which it waits out: until the next poll it starts no
-  sync run, whatever changed meanwhile, since the sync run of the poll reads all of it. It ends by a refusal as
-  well once its output is closed, which it learns between two sync runs as `coduck watch` does (`watch.closed`) and
-  during one from the write that fails (`syncrun.Output`): such a write is turned to the null device, which reads as
-  open ever after, so the watch must keep that it failed, and ends once the sync run is over. No module of the
-  GitHub sync may look a program up (rule 580), so the watch learns that gh is gone from its row: before each sync
-  run it runs again what the row checks first (`Command.first`), which `synccommands.watch_command` hands it.
+  sync run, whatever changed meanwhile, since the sync run of the poll reads all of it. `Away` is the refusal of
+  a sync run for a request that failed in a way that goes away (`Passing`), wherever a sync run is refused for a
+  request: in `reached`, in `planned`, and in `Run.finish_creates`, where a create in doubt cannot be looked up;
+  where GitHub refused the request (`Refusal`), the refusal is `Unreachable` alone and ends the watch. It ends by a
+  refusal as well once its output is closed, which it learns between two sync runs as `coduck watch` does
+  (`watch.closed`) and during one from the write that fails (`syncrun.Output`): such a write is turned to the null
+  device, which reads as open ever after, so the watch must keep that it failed, and ends once the sync run is over.
+  No module of the GitHub sync may look a program up (rule 580), so the watch learns that gh is gone from its row:
+  before each sync run it runs again what the row checks first (`Command.first`), which `synccommands.watch_command`
+  hands it.
 
 ## `coduck upgrade`
 

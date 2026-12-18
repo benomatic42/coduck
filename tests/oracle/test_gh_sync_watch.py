@@ -50,6 +50,7 @@ QUIET = 5
 # The seconds between two polls of a watch that is to start no sync run for a poll while a test goes.
 NEVER = 3600
 INTERRUPTED = 130
+KILLED = -9
 NO_GH = "coduck: coduck gh sync watch runs gh, GitHub's command line program, which is not on the PATH; install it from https://cli.github.com and log in with gh auth login\n"
 NOT_AGREED = "coduck: no sync run of the sync config work was agreed to yet, so coduck gh sync watch creates no issue on either side; run coduck gh sync run work and agree to a plan that writes something\n"
 CLOSED = "coduck: the output of coduck gh sync watch was closed, so it ended\n"
@@ -94,6 +95,14 @@ def agreed(sync: gs.Sync, cwd: Path) -> None:
     counterpart after it."""
     ran = sync.run(cwd, "gh", "sync", "run", "-y", NAME, timeout=WAIT)
     assert ran.status == 0, (ran.status, ran.out, ran.err)
+
+
+def cut_off_at_its_create(sync: gs.Sync, cwd: Path) -> None:
+    """One sync run that the user agreed to beforehand and that is killed after GitHub took its create and before
+    it read the answer, so that the step of the create stays open and nobody knows whether GitHub made the twin."""
+    sync.github.cut("create", "after")
+    ran = sync.run(cwd, "gh", "sync", "run", "-y", NAME, timeout=WAIT)
+    assert ran.status == KILLED, (ran.status, ran.out, ran.err)
 
 
 def synced(sync: gs.Sync, isolated, cwd: Path, issues: dict[str, str] = TWO) -> Path:
@@ -873,6 +882,53 @@ def test_watch_waits_out_a_failure_that_goes_away(sync, isolated, watch, tmp_pat
     assert [asked[at + 1].at - asked[at].at >= SLOW for at in (failed[2], failed[5])] == [True, True]
     assert (["write-github" in line for line in carried], sync.github.state_of(FIRST)["title"], sync.github.state_of(SECOND)["title"]) == ([True, True], "Fold accents and case", "Sort by day")
     assert (stopped.status, stopped.err.splitlines()) == (INTERRUPTED, said)
+
+
+def test_watch_waits_out_a_create_in_doubt_that_cannot_be_looked_up_for_now(sync, isolated, watch, tmp_path):
+    """A sync run that was cut off left a create without an answer, and a sync run is refused while gh cannot list
+    the issues that its login created, to see whether GitHub made the twin. Where that list fails in a way that
+    goes away, the watch says so in one line and makes no sync run before its next poll. The sync run of the poll
+    at which the list comes finishes the step as any sync run does, with entries that hold that sync run: it takes
+    the twin that GitHub made, so that one issue was created in all, and the watch prints the line of the entry
+    that ends the step."""
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents")})
+    cut_off_at_its_create(sync, tmp_path)
+    before = len(sync.github.requests())
+    sync.github.refuse("created", 500, "Server Error", times=3)
+
+    running = watch(poll=SLOW)
+    said = running.says().splitlines()
+    taken_up = running.until("create-github")
+    ended(1)
+    stopped = running.interrupt()
+
+    asked = sync.github.requests()[before:]
+    unlisted = [at for at, one in enumerate(asked) if one.op == "created" and one.status == 500]
+    creates = [(entry["step_id"], entry["run"], entry["result"]) for entry in logged() if entry["step"] == "create-github"]
+    words = f"coduck: an earlier sync run began to create the twin of 1-fold-accents in {REPO} and got no answer, and gh cannot list the issues that {gh.LOGIN} created there to see whether GitHub made it: GitHub answered 500: Server Error"
+    assert said == [f"{words}; coduck gh sync watch goes on at its next poll"]
+    assert (len(unlisted), asked[unlisted[-1] + 1].at - asked[unlisted[-1]].at >= SLOW) == (3, True)
+    assert creates == [(1, 1, "begun"), (1, 3, "answered"), (1, 3, "done")]
+    assert taken_up == next(line for line in log_lines(sync, tmp_path) if "create-github  done" in line)
+    assert (pairs(), text_of(store, "1-fold-accents"), sorted(sync.github.holds()["issues"])) == ({"1-fold-accents": FIRST}, issue("Fold accents", twin=FIRST), [FIRST])
+    assert (stopped.status, stopped.err.splitlines()) == (INTERRUPTED, said)
+
+
+def test_watch_ends_with_1_once_github_refuses_the_lookup_of_a_create_in_doubt(sync, isolated, watch, tmp_path):
+    """Where GitHub refuses gh the list of the issues that its login created, a failure that stays, nobody can find
+    out whether the create that an earlier sync run left without an answer made its twin. The watch ends with 1 and
+    says what GitHub answered; the step stays open, for a sync run that can list them, and nothing is created."""
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents")})
+    cut_off_at_its_create(sync, tmp_path)
+    sync.github.refuse("created", 403, "Resource not accessible by personal access token")
+
+    running = watch()
+    stopped = running.ends()
+
+    words = f"coduck: an earlier sync run began to create the twin of 1-fold-accents in {REPO} and got no answer, and gh cannot list the issues that {gh.LOGIN} created there to see whether GitHub made it: GitHub answered 403: Resource not accessible by personal access token\n"
+    assert (stopped.status, stopped.out, stopped.err) == (1, "", words)
+    assert [(entry["step"], entry["result"]) for entry in logged()] == [("create-github", "begun")]
+    assert (pairs(), text_of(store, "1-fold-accents"), sorted(sync.github.holds()["issues"]), lock_is_free()) == ({}, issue("Fold accents"), [FIRST], True)
 
 
 def test_watch_works_on_the_state_repository_it_started_on(sync, isolated, watch, tmp_path):

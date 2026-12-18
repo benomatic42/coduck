@@ -3182,12 +3182,15 @@ and no line for an open item.
 An open item does not end the watch, and a sync run that ends with 3 does not. The watch ends with 130 on an
 interrupt. It ends with 1, with the reason on standard error, where a sync run of it is refused for another reason
 than a gh that got no answer from GitHub: gh is not on the PATH any more, which the watch looks at before each sync
-run; GitHub refuses gh the repository or the GitHub Project; the product or the project that the sync config names
+run; GitHub refuses gh the repository or the GitHub Project, or, where an earlier sync run left a create without
+an answer, the list of the issues that its login created; the product or the project that the sync config names
 is gone; the sync config is retired; and where its standard output was closed, which it finds between two sync
 runs, or at a line it prints during one, and then it ends once that sync run has ended. Where gh got no answer,
 as a gh that is off the network or one that is not logged in, it prints `coduck: gh cannot reach GitHub: WORDS;
 coduck gh sync watch goes on at its next poll` on standard error, once until a sync run went through again, and
-starts no sync run before that poll, also not for a change of an issue or a choice.
+starts no sync run before that poll, also not for a change of an issue or a choice. Where it is the list of the
+issues that its login created which got no answer, the line holds the words that `run` is refused with then, before
+`; coduck gh sync watch goes on at its next poll`, and the sync run of a later poll finishes that create.
 
 The watch works on the state repository that was current when it started, as every command does. It is refused
 at once, with exit 1, for a sync config for files, in words that say to run `run` at an interval or from a watcher

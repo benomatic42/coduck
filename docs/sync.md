@@ -587,7 +587,10 @@ is gone; the sync config was retired, also while the watch waited for its turn; 
 the program that read it is gone. Where the output is closed while a sync run goes, the watch carries that sync run
 to its end first. A gh that got no answer from GitHub, as one that is off the network or one that is not logged
 in, is no reason to end: the watch says so in one line on standard error, with what gh said, starts no sync run
-before its next poll, whatever changes meanwhile, and goes on then.
+before its next poll, whatever changes meanwhile, and goes on then. The same holds where an earlier sync run left
+a create without an answer and gh gets no answer when it lists the issues that its login created: the watch waits
+for a poll at which the list comes, and its sync run then finishes that create. It ends with 1 only where GitHub
+refuses that list.
 
 The watch works on the state repository that was current when it started, whatever `coduck state switch` makes
 current later.

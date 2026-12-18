@@ -405,7 +405,8 @@ class Unreachable(common.Refused):
 
 
 class Away(Unreachable):
-    """A sync run or a plan that is refused because gh did not reach GitHub: a failure that goes away."""
+    """A sync run or a plan that is refused because a request it must make failed in a way that goes away, as where
+    gh did not reach GitHub."""
 
 
 def stamp(when: float) -> str:
@@ -889,7 +890,8 @@ class Run:
         written is committed. A create that never happened is ended and left to the plan. A step whose local issue
         cannot be read now stays open with its twin, so that the issue gets no second twin once it is mended. And
         where the issues that the login created cannot be listed, nobody knows whether GitHub made the twin: the
-        sync run is refused before it plans anything, since its plan would hold a local issue for that twin."""
+        sync run is refused before it plans anything, since its plan would hold a local issue for that twin, as
+        `Away` where the list failed in a way that goes away, which a watch waits out."""
         steps = [step for step in self.db.open_steps(self.name) if step[0]["step"] in CREATES]
         if not steps:
             return
@@ -920,7 +922,7 @@ class Run:
                 try:
                     found = self.looked_up(common.seconds(first["at"]), str(first["where"]), str(first["after"]["title"]))
                 except (Passing, Refusal) as unlisted:
-                    raise Unreachable(
+                    raise (Away if isinstance(unlisted, Passing) else Unreachable)(
                         f"an earlier sync run began to create the twin of {first['local']} in {first['where']} and got no answer, "
                         f"and gh cannot list the issues that {self.sides.login} created there to see whether GitHub made it: {unlisted}"
                     ) from None
@@ -1675,8 +1677,9 @@ def watch(name: str, json_out: bool, out: TextIO, present: Callable[[], None] = 
     name, as a comment under the login of its author; at every poll, `POLL_SECONDS` or else the poll_interval of
     the sync config after the last sync run ended; and at once for a choice of the user for one of the local issues
     of its last plan that was recorded since the last sync run started. A gh that does not reach GitHub is waited
-    out and said once: until the next poll no sync run starts, whatever changes meanwhile, since the sync run of
-    the poll reads all of it.
+    out and said once, and so is any request that a sync run is refused for and that failed in a way that goes
+    away, as the lookup of a create in doubt: until the next poll no sync run starts, whatever changes meanwhile,
+    since the sync run of the poll reads all of it.
 
     Each sync run waits for the lock, writes without asking, and makes no create while no sync run of the sync
     config was agreed to, which is said once as the watch starts. An open item does not stop the watch. It works on
