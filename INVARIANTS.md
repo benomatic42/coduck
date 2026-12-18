@@ -1052,9 +1052,10 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   thing the two answers share (rule 813). A rename breaks no row of an attribute value mapping, since the list
   that lacks the new name is read again and the node id stays; until it is read again, a new issue status that
   took the name of a renamed one is taken for that one. The stand-in refuses a query that names the field as
-  GitHub does. An issue without an issue status has a word of `syncvalues.PLAIN`. `paced` wraps the call so that the request
-  after a write starts no sooner than the pause, a query of GraphQL being no write (rule 694); `syncgithub.py`
-  stands before `syncrun.py` in the order, so the pause comes as a function and no constant is imported.
+  GitHub does. An issue without an issue status has a word of `syncvalues.PLAIN`. `paced` wraps the call so that
+  the request after a write starts no sooner than the pause, a query of GraphQL being no write (rule 694);
+  `syncgithub.py` stands before `syncrun.py` in the order, so the pause comes as a function and no constant is
+  imported.
 - The list of the issues that changed comes oldest change first, so a change puts its issue at the end of the
   list, and `changed` holds the two things that follow from that (rules 691 and 692). A first page that is full
   stays as it is whatever changes after it, and its tag would be answered 304 for a list that changed: a `Listing`
