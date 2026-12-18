@@ -184,11 +184,13 @@ function whenHtml(m, o) {
 const numberAttrs = (o) => (o.number ? ` data-number="${o.number}"` : "");
 const addressed = (thread, number) => (S.mark && S.mark.thread === thread && S.mark.message === number ? " addressed" : "");
 
-// A thread's messages are numbered from 1 in the order the page shows them, a verdict's summary among them.
+// A thread's messages are numbered from 1 in the order the page shows them, a verdict's summary among them. A message
+// that says its number keeps it: the comments of an issue give each its place in the thread's log, so that the
+// address of a message of the mirrored thread, which stands in the order of the times, names it whatever arrives.
 function messageNumbers(t) {
   const out = new Map();
   (t ? t.events : []).forEach((e, i) => {
-    if (e.type === "message" || (e.type === "verdict" && e.summary)) out.set(i, out.size + 1);
+    if (e.type === "message" || (e.type === "verdict" && e.summary)) out.set(i, e.number || out.size + 1);
   });
   return out;
 }

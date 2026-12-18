@@ -6,9 +6,9 @@ value it read. The store of files is the files that the pattern of a sync config
 tasks.parse_header, writes a header with tasks.with_field, and writes a file whole, skipping the write where the
 file changed since it was read. A text is merged by lines through git.py.
 
-Both give each value in one form, rule 710: a title with each run of blanks made one, a text as everything below
-the title without the blank lines at its two ends and with its line ends made equal, labels and assignees as sets,
-and a milestone as a text or None. A write names the value it was made over in that form."""
+Both give each value in the one form that syncvalues.form makes, rule 651, of what rule 710 bounds: a title as its
+heading holds it, and a text as everything below the title. A write names the value it was made over in that form,
+and a store's key is the one that syncconfig.store_key gives its sync config."""
 
 from __future__ import annotations
 
@@ -21,20 +21,19 @@ from contextlib import suppress
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, cast
 
-from coduck import common, git, issues, state, tasks
+from coduck import common, git, issues, state, syncconfig, syncvalues, tasks
 from coduck.syncconfig import Config
 from coduck.syncplan import Local
-from coduck.syncvalues import STATES
+from coduck.syncvalues import SETS, STATES
 
 # The screen name under which the GitHub sync writes into CoDuck.
 WRITER = "gh-sync"
 # The labels of the local text, the sync base and the text on GitHub on git's markers around a clash.
 SIDES = ("local", "sync base", "GitHub")
-# The sync attributes a store gives and writes, and those among them that are sets.
+# The sync attributes a store gives and writes.
 VALUES = ("title", "text", "state", "labels", "assignees", "milestone")
-SETS = ("labels", "assignees")
 
 
 class Skipped(Exception):
@@ -62,33 +61,25 @@ class Store(Protocol):
     def text(self, local: str) -> str: ...
 
 
-def title_form(title: str) -> str:
-    """A title in its one form, as syncvalues compares one: each run of blanks made one blank, and none at its
-    ends."""
-    return " ".join(title.split())
-
-
-def text_form(text: str) -> str:
-    """Rule 710: a text in its one form, as syncvalues compares one: its line ends made equal, and without the
-    blank lines at its two ends, a line of blanks alone being one. Blanks at the end of a line stay, since two of
-    them are a line break."""
-    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
-    first = next((at for at, line in enumerate(lines) if line.strip(tasks.BLANK)), len(lines))
-    last = next((at for at in range(len(lines), first, -1) if lines[at - 1].strip(tasks.BLANK)), first)
-    return "\n".join(lines[first:last])
-
-
 def text_of(raw: str, header: tasks.Header) -> str:
     """Rule 710: the text of an issue, in its one form: everything after the line of its title, or after its header
     where it has no heading of level one. Lines between the header and the title are no part of it."""
     found = issues.title_line(raw, header)
-    return text_form(issues.split_lines(raw, header.body if found is None else found[0] + 1)[1])
+    return cast(str, syncvalues.form("text", issues.split_lines(raw, header.body if found is None else found[0] + 1)[1]))
 
 
-def twin_of(found: tasks.Field | None) -> str | None:
-    """The twin that the field twin of the header of a file names: its one value, where that is an issue on GitHub
-    as OWNER/NAME#N; None for a field that is not there or holds anything else."""
-    return found.value if found is not None and found.value is not None and issues.TWIN.fullmatch(found.value) else None
+def value_in(header: tasks.Header, key: str) -> str | None:
+    """Rule 707: the one value of a field of a header as CoDuck reads it (issues.held): a list of one item on its own
+    line gives that item, and an empty value, in quotes too, is none; None as well for a list where one value goes."""
+    found = issues.held(header.get(key))
+    return None if found is None else found[1]
+
+
+def twin_in(header: tasks.Header) -> str | None:
+    """The twin that the header of an issue names, in CoDuck or in a file: its one value, read as value_in reads one,
+    where that is an issue on GitHub as OWNER/NAME#N; None where it names none, or cannot be read."""
+    found = value_in(header, "twin")
+    return found if found is not None and issues.TWIN.fullmatch(found) else None
 
 
 def said(line: int | None, words: str) -> str:
@@ -109,12 +100,24 @@ def many(attribute: str, value: object) -> list[str]:
     return sorted(value)
 
 
+def formed(attribute: str, value: object) -> object:
+    """A sync attribute or a twin as a write is given it, checked, in the one form in which a store gives what an
+    issue holds; a twin as it is given."""
+    if attribute in ("title", "text"):
+        checked: object = one(attribute, value)
+    elif attribute in SETS:
+        checked = many(attribute, value)
+    else:
+        checked = None if value is None else one(attribute, value)
+    return checked if attribute == "twin" else syncvalues.form(attribute, checked)
+
+
 def merge_texts(base: str, ours: str, theirs: str) -> tuple[str, int]:
     """Rule 650: the local text and the text on GitHub, both changed from the sync base, merged by lines as git
     merges a file, each given and answered in its one form: the merged text, with git's markers around each clash,
     and the number of clashes."""
     merged, clashes = git.merge_texts(issues.lined(base), issues.lined(ours), issues.lined(theirs), SIDES)
-    return text_form(merged), clashes
+    return cast(str, syncvalues.form("text", merged)), clashes
 
 
 def store_of(config: Config, repository: str | None) -> Store:
@@ -131,22 +134,14 @@ def store_of(config: Config, repository: str | None) -> Store:
 # ==== the store of CoDuck
 
 
-def twin_in(header: tasks.Header) -> str | None:
-    """The twin that the header of an issue of CoDuck names, read as CoDuck reads the one value of a field, which a
-    list on lines of one item gives as well; None where it names none, or cannot be read."""
-    found = issues.held(header.get("twin"))
-    return found[1] if found is not None and issues.TWIN.fullmatch(found[1]) else None
-
-
 def held_by(thing: issues.Thing, attribute: str) -> object:
     """The value of a sync attribute, or the twin, that a usable issue of CoDuck holds, in its one form."""
-    if attribute == "title":
-        return title_form(thing.title)
+    if attribute == "twin":
+        return twin_in(thing.header)
     if attribute == "text":
         return text_of(thing.raw or "", thing.header)
-    if attribute in SETS:
-        return frozenset(thing.items(attribute))
-    return twin_in(thing.header) if attribute == "twin" else thing.value(attribute)
+    held = thing.title if attribute == "title" else thing.items(attribute) if attribute in SETS else thing.value(attribute)
+    return syncvalues.form(attribute, held)
 
 
 def nothing(snapshot: state.Snapshot) -> None:
@@ -156,12 +151,14 @@ def nothing(snapshot: state.Snapshot) -> None:
 class CoduckStore:
     """Rules 705 and 710 to 712: the issues of one state repository, which must be the current one. It reads them
     from the catalog of main as it is now, and changes main only by the makers of issues.py, as the commands issue
-    new, set, text, add and remove do, under the name `WRITER` on the agent's side."""
+    new, set, text, add and remove do, under the name `WRITER` on the agent's side. It gives the makers of a text
+    the argument `headed`, so that a text that opens with a heading of level one stands below the title, as it does
+    in a file."""
 
     def __init__(self, repository: str, config: Config) -> None:
         self.repository = repository
         self.config = config
-        self.key = f"coduck:{repository}"
+        self.key = syncconfig.store_key(config, repository)
 
     @cached_property
     def writer(self) -> common.Writer:
@@ -221,6 +218,7 @@ class CoduckStore:
             None if state_word is None else one("state", state_word),
             many("labels", values.get("labels", ())),
             fields=fields,
+            headed=True,
         )
         return self.written([change])["results"][0]["name"]
 
@@ -236,17 +234,17 @@ class CoduckStore:
             self.written(self.set_changes(local, attribute, over, frozenset(many(attribute, value))))
         elif attribute == "text":
             text, base = one(attribute, value), one(attribute, over)
-            self.written([self.made_over(local, attribute, over, lambda thing: issues.set_text_change("issue", local, text, over=(thing.text or "") if held_by(thing, "text") == base else base))])
+            self.written([self.made_over(local, attribute, over, text, lambda thing: issues.set_text_change("issue", local, text, over=(thing.text or "") if held_by(thing, "text") == base else base, headed=True))])
         else:
             new = None if value is None else one(attribute, value)
-            self.written([self.made_over(local, attribute, over, lambda thing: issues.set_value_change("issue", local, attribute, new, over=(thing.title if attribute == "title" else thing.value(attribute)) or ""))])
+            self.written([self.made_over(local, attribute, over, new, lambda thing: issues.set_value_change("issue", local, attribute, new, over=(thing.title if attribute == "title" else thing.value(attribute)) or ""))])
         return held_by(issues.changeable(self.catalog(), "issue", local), attribute)
 
     def write_twin(self, local: str, over: str | None, twin: str | None) -> None:
         """Rules 705 and 711: the twin of an issue written by the maker of issue set, or taken away, over the twin
         the sync read; skipped where the issue names another by then."""
         self.here()
-        self.written([self.made_over(local, "twin", over, lambda thing: issues.set_value_change("issue", local, "twin", twin, over=thing.value("twin") or ""))])
+        self.written([self.made_over(local, "twin", over, twin, lambda thing: issues.set_value_change("issue", local, "twin", twin, over=thing.value("twin") or ""))])
 
     # The GitHub sync: an issue put onto the board of the project of a project sync and taken off it.
     def put(self, local: str, inside: bool) -> None:
@@ -262,16 +260,19 @@ class CoduckStore:
         except issues.Stale as stale:
             raise Skipped(str(stale)) from stale
 
-    def made_over(self, local: str, attribute: str, over: object, make: Callable[[issues.Thing], state.Change]) -> state.Change:
+    def made_over(self, local: str, attribute: str, over: object, value: object, make: Callable[[issues.Thing], state.Change]) -> state.Change:
         """The change that `make` gives for the issue as main holds it when the change is made, under the lock of
         its write, made over what the issue holds then; skipped where that is another value than `over` in its one
-        form. A text is not compared here: its maker merges it."""
+        form, and a change of nothing where it is the value of the write in that form. A text is not compared with
+        `over` here: its maker merges it."""
+        wanted = formed(attribute, value)
 
         def change(snapshot: state.Snapshot) -> state.Made | None:
             thing = issues.changeable(issues.change_catalog(snapshot), "issue", local)
-            if attribute != "text" and held_by(thing, attribute) != over:
+            held = held_by(thing, attribute)
+            if attribute != "text" and held != over:
                 raise Skipped(f"issue {local} holds another {attribute} than the sync read")
-            return make(thing)(snapshot)
+            return None if held == wanted else make(thing)(snapshot)
 
         return change
 
@@ -289,7 +290,7 @@ class CoduckStore:
             gone = [item for item in held if item not in wanted]
             return issues.remove_items_change("issue", local, field, gone, over=held)(snapshot) if gone else None
 
-        return [self.made_over(local, field, over, adding), removing]
+        return [self.made_over(local, field, over, wanted, adding), removing]
 
 
 # ==== the store of files
@@ -316,30 +317,31 @@ def there(found: tasks.Field | None) -> tasks.Field | None:
     return None if found is None or (found.items is not None and not found.items) else found
 
 
-def value_in(header: tasks.Header, key: str) -> str | None:
-    found = there(header.get(key))
-    return None if found is None else found.value
-
-
 def items_in(header: tasks.Header, key: str) -> tuple[str, ...]:
     found = there(header.get(key))
     return () if found is None or found.items is None else found.items
 
 
+def several(header: tasks.Header, key: str) -> tasks.Field | None:
+    """A field that takes one value and holds a list instead, as CoDuck tells one (issues.several): in brackets, or
+    on two item lines or more."""
+    found = header.get(key)
+    return found if found is not None and issues.several(found) else None
+
+
 def field_problems(header: tasks.Header, known: frozenset[str]) -> Iterator[tuple[int | None, str]]:
-    """Rule 708: what the header of a file lacks to be the header of an issue file, each with its line: a state
-    that is one word of those the sync knows, labels and assignees that are lists of items that are not empty, none
-    of them twice, a milestone that is one value and not empty, and a twin that is one issue on GitHub. Any other
-    field is the user's own."""
-    state_field = there(header.get("state"))
-    if state_field is None:
+    """Rules 707 and 708: what the header of a file lacks to be the header of an issue file, each with its line,
+    its state, its milestone and its twin read as CoDuck reads a field of one value (value_in) and then held to the
+    schema: a state that is one word of those the sync knows, labels and assignees that are lists of items that are
+    not empty, none of them twice, a milestone and a twin that are no list, and a twin that is one issue on GitHub.
+    Any other field is the user's own."""
+    state_found = issues.held(header.get("state"))
+    if (listed := several(header, "state")) is not None:
+        yield listed.line, "state takes one value"
+    elif state_found is None:
         yield None, "the header has no state"
-    elif state_field.value is None:
-        yield state_field.line, "state takes one value"
-    elif not state_field.value:
-        yield state_field.line, "state holds no value"
-    elif state_field.value not in known:
-        yield state_field.line, f'"{state_field.value}" is no state the sync config knows; its states are {", ".join(sorted(known))}'
+    elif state_found[1] not in known:
+        yield state_found[0], f'"{state_found[1]}" is no state the sync config knows; its states are {", ".join(sorted(known))}'
     for key in SETS:
         found = there(header.get(key))
         if found is not None and found.items is None:
@@ -353,13 +355,11 @@ def field_problems(header: tasks.Header, known: frozenset[str]) -> Iterator[tupl
                     yield line, f"{key} names {item} twice"
                 seen.add(item)
     for key in ("milestone", "twin"):
-        found = there(header.get(key))
-        if found is not None and found.value is None:
-            yield found.line, f"{key} takes one value"
-        elif found is not None and key == "milestone" and not found.value:
-            yield found.line, "milestone holds no value"
-        elif found is not None and key == "twin" and twin_of(found) is None:
-            yield found.line, issues.no_twin(found.value)
+        found = issues.held(header.get(key))
+        if (listed := several(header, key)) is not None:
+            yield listed.line, f"{key} takes one value"
+        elif key == "twin" and found is not None and not issues.TWIN.fullmatch(found[1]):
+            yield found[0], issues.no_twin(found[1])
 
 
 def looked(path: str | Path) -> tuple[bytes, os.stat_result]:
@@ -370,10 +370,10 @@ def looked(path: str | Path) -> tuple[bytes, os.stat_result]:
         return file.read(), found
 
 
-def made(path: Path, data: bytes) -> None:
-    """A new file of the data at a path that must be free, made durable; taken away again where it cannot be
-    written whole."""
-    with open(path, "xb") as file:
+def made(path: Path, data: bytes, mode: int = 0o666) -> None:
+    """A new file of the data at a path that must be free, made durable, which from its first byte on is open to no
+    more than the mode says, less what the umask takes; taken away again where it cannot be written whole."""
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode), "wb") as file:
         try:
             file.write(data)
             file.flush()
@@ -383,10 +383,11 @@ def made(path: Path, data: bytes) -> None:
             raise
 
 
-def written_beside(target: Path, data: bytes) -> Path:
-    """The data in a new file beside the target, made durable, which a rename then puts in the target's place."""
+def written_beside(target: Path, data: bytes, mode: int) -> Path:
+    """The data in a new file of the mode beside the target, made durable, which a rename then puts in the target's
+    place."""
     new = target.with_name(f".{target.name}.{secrets.token_hex(8)}.new")
-    made(new, data)
+    made(new, data, mode)
     return new
 
 
@@ -407,7 +408,7 @@ class FilesStore:
     def __init__(self, config: Config, known: frozenset[str]) -> None:
         self.config = config
         self.known = known
-        self.key = f"files:{config.glob or ''}|{config.archive or ''}"
+        self.key = syncconfig.store_key(config, None)
         self.kept: dict[str, tuple[bytes, int]] = {}
 
     def paths(self) -> list[str]:
@@ -426,26 +427,27 @@ class FilesStore:
 
     def parsed(self, path: str, data: bytes) -> File:
         """Rules 707, 708 and 710: what the bytes of the file at the path read as. Its header is read by
-        tasks.parse_header and by nothing else. A file that is no text, whose header has an error, or whose header
-        does not hold what that of an issue file holds, is no issue file, and says the first thing wrong with it."""
+        tasks.parse_header and by nothing else, and its state, its milestone and its twin as CoDuck reads a field of
+        one value (value_in). A file that is no text, whose header has an error, or whose header does not hold what
+        that of an issue file holds, is no issue file, and says the first thing wrong with it."""
         why = tasks.why_no_text(data)
         if why is not None:
             return File(None, tasks.Header(), None, None, f"the file is no text: {why}")
         raw = data.decode()
         header = tasks.parse_header(raw)
         problem = next(iter(tasks.header_problems(header, "an issue file")), None) or next(field_problems(header, self.known), None)
-        twin = twin_of(header.get("twin"))
+        twin = twin_in(header)
         if problem is not None:
             return File(raw, header, twin, None, said(*problem))
         title = issues.title_line(raw, header)
-        values = {
-            "title": title_form(title[1]) if title is not None and title[1] else Path(path).name.removesuffix(".md"),
-            "text": text_of(raw, header),
+        held = {
+            "title": title[1] if title is not None and title[1] else Path(path).name.removesuffix(".md"),
             "state": value_in(header, "state"),
-            "labels": frozenset(items_in(header, "labels")),
-            "assignees": frozenset(items_in(header, "assignees")),
+            "labels": items_in(header, "labels"),
+            "assignees": items_in(header, "assignees"),
             "milestone": value_in(header, "milestone"),
         }
+        values = {attribute: text_of(raw, header) if attribute == "text" else syncvalues.form(attribute, held[attribute]) for attribute in VALUES}
         return File(raw, header, twin, values, None)
 
     def read(self) -> list[Local]:
@@ -561,14 +563,16 @@ class FilesStore:
     def rewritten(self, local: str, attribute: str, over: object, value: object) -> File:
         """Rules 705, 708 and 709: the file at the path written with one sync attribute or its twin changed, from
         the bytes the store read: refused for a file that is no issue file or would be none after, and skipped
-        where the file holds another value than `over` or changed since it was read. A value the file holds already
-        writes nothing. Answers the file as it reads after."""
+        where the file holds another value than `over` or changed since it was read. A value the file holds already,
+        in its one form, writes nothing, however the file writes it. Answers the file as it reads after."""
         was = self.basis(local)
         file = self.parsed(local, was[0])
         if file.raw is None or file.problem is not None:
             raise common.Refused(f"{local} is no issue file: {file.problem}")
         if file.held(attribute) != over:
             raise Skipped(f"{local} holds another {attribute} than the sync read")
+        if file.held(attribute) == formed(attribute, value):
+            return file
         try:
             raw = self.changed(file, file.raw, attribute, value)
             data = raw.encode()
@@ -584,9 +588,10 @@ class FilesStore:
         return after
 
     def replaced(self, local: str, was: tuple[bytes, int], data: bytes) -> None:
-        """Rule 705: the file at the path replaced by one of the data, with the mode it had, by a new file beside it
-        and a rename. The store looks at the file before it writes the new one and once more after, and skips the
-        write, taking the new file away, where its bytes or the time it was modified are not those it read."""
+        """Rule 705: the file at the path replaced by one of the data, with the mode it had, by a new file beside it,
+        made with that mode, and a rename. The store looks at the file before it writes the new one and once more
+        after, and skips the write, taking the new file away, where its bytes or the time it was modified are not
+        those it read."""
         target = Path(os.path.realpath(local))
 
         def unchanged() -> os.stat_result:
@@ -598,9 +603,9 @@ class FilesStore:
                 raise Skipped(f"{local} changed since the sync read it")
             return status
 
-        unchanged()
+        mode = stat.S_IMODE(unchanged().st_mode)
         try:
-            new = written_beside(target, data)
+            new = written_beside(target, data, mode)
             try:
                 os.chmod(new, stat.S_IMODE(unchanged().st_mode))
                 os.replace(new, target)

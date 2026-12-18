@@ -432,6 +432,9 @@ class Handler(BaseHTTPRequestHandler):
                     raise Failure(409, str(refused), {"digest": refused.digest}) from None
             case "POST", ["api", folder, name, "comments"] if folder in comments.FOLDERS:
                 action = comments.action_of(json_object(data))
+                # Rule 606: the page starts the mirrored thread, and brings in nothing of what the twin holds.
+                if action["kind"] in comments.BROUGHT:
+                    raise common.Malformed(f"a request writes no {action['kind']} action on comments: it brings in what the twin of an issue holds")
                 return written(comments.act(state.reviewer(), comments.FOLDERS[folder], name, action, issues.current()))
             case "GET", ["api", folder] if folder in issues.KIND_OF:
                 return reply(issues.listing(issues.KIND_OF[folder], issues.current()))
@@ -688,12 +691,12 @@ def changed_value(kind: str, name: str, field: str, fields: dict) -> dict:
 
 def value_of(kind: str, field: str, fields: dict) -> tuple[str | None, str | None]:
     """Rules 96, 391 and 589: what a change of one value of a thing takes from the fields of its request: the value,
-    text, or null for a value that can be taken away (issues.EMPTIED, the origin of a product and the twin of an
-    issue), and the value it was made over, None where it names none."""
+    text, or null for a value that a user can take away (issues.EMPTIED_BY_USERS, the origin of a product and the
+    twin of an issue), and the value it was made over, None where it names none."""
     overs = "over" in fields
     over = fields.pop("over") if overs else None
     value = fields.get("value")
-    emptied = field in issues.EMPTIED[kind]
+    emptied = field in issues.EMPTIED_BY_USERS[kind]
     if set(fields) != {"value"} or not (isinstance(value, str) or (value is None and emptied)):
         raise common.Malformed(f"a change of the {field} of {issues.ARTICLE[kind]} takes its value, text" + (", or null to take it away" if emptied else ""))
     if overs and not isinstance(over, str):

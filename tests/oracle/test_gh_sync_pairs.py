@@ -98,17 +98,60 @@ def test_the_table_has_a_case_of_each_row():
 @pytest.mark.parametrize("case", pc.CASES, ids=[case.name for case in pc.CASES])
 def test_every_field_and_every_pair_of_the_pairs_cache_is_read_once(case):
     """Every field that names an issue falls under one of rows 1 to 4. Every pair of the pairs cache that rows 2 and 3
-    did not take falls under one of rows 5 to 7, but for the pairs of a twin that is named twice and of the local
-    issues that name it, for which nothing of the pairs cache changes."""
+    did not take falls under one of rows 5 to 7, but for a pair that holds a twin named twice with a local issue
+    whose field names it or that is not there, for which nothing of the pairs cache changes."""
     reading = syncplan.read_pairs(locals_of(case), cached_of(case))
+    fields = {key: twin for key, twin, _ in case.locals if twin is not None}
+    there = {key for key, _, _ in case.locals}
     twice = {key for keys in reading.named_twice.values() for key in keys}
-    fields = sorted(key for key, twin, _ in case.locals if twin is not None)
-    by_field = sorted([*twice, *reading.known, *reading.renamed.values(), *reading.unseen])
-    left_alone = sorted(key for key, twin in case.cached if key in twice or twin in reading.named_twice)
-    by_pair = sorted([*(key for key in reading.known if key not in twice), *reading.renamed, *(pair.local for pair in (*reading.unpaired, *reading.gone, *reading.broken)), *left_alone])
+    by_field = sorted([*(key for key in twice if key in fields), *reading.known, *reading.renamed.values(), *reading.unseen])
+    left_alone = [key for key, twin in case.cached if twin in reading.named_twice and (fields.get(key) == twin or key not in there)]
+    by_pair = sorted([*reading.known, *reading.renamed, *(pair.local for pair in (*reading.unpaired, *reading.gone, *reading.broken)), *left_alone])
 
-    assert by_field == fields
+    assert by_field == sorted(fields)
     assert by_pair == sorted(key for key, _ in case.cached)
+
+
+def after_the_edits(plan: syncplan.Plan) -> list[tuple[object, object]]:
+    """The pairs of the pairs cache once a sync run took the edits of a plan in their order and followed each twin
+    that moved: each with its local issue and its twin."""
+    pairs: list[tuple[object, object]] = [(pair.local, pair.twin) for pair in plan.world.cached]
+    for found in plan.steps:
+        if found.step == "drop":
+            pairs.remove((found.local, found.github))
+        elif found.step == "renamed":
+            pairs[pairs.index((found.before, found.github))] = (found.local, found.github)
+        elif found.step == "found":
+            pairs.append((found.local, found.github))
+        elif found.step == "follow":
+            pairs[pairs.index((found.local, found.before))] = (found.local, found.after)
+    return pairs
+
+
+def holds_each_once(plan: syncplan.Plan) -> bool:
+    """Whether the pairs cache holds no local issue and no twin in two pairs once the edits of a plan are taken, and
+    no create of the plan is for a local issue or a twin that a pair holds then."""
+    pairs = after_the_edits(plan)
+    locals, twins = [local for local, _ in pairs], [twin for _, twin in pairs]
+    twins_made = {found.local for found in plan.steps if found.step == "create-github"}
+    issues_made = {found.github for found in plan.steps if found.step == "create-local"}
+    return len(set(locals)) == len(locals) and len(set(twins)) == len(twins) and not twins_made & set(locals) and not issues_made & set(twins)
+
+
+@pytest.mark.parametrize("case", pc.CASES, ids=[case.name for case in pc.CASES])
+def test_the_plan_of_each_case_leaves_no_local_issue_and_no_twin_in_two_pairs(case):
+    """The pairs cache holds a local issue once and an issue on GitHub once for a local issue store. With every local
+    issue and every twin of a case in a sync set, so that each one without a counterpart gets a create, the edits of
+    the plan, the drops, the new paths and the pairs not seen, leave no local issue and no twin in two pairs, and no
+    create is for an issue that a pair still holds."""
+    locals, cached = locals_of(case), cached_of(case)
+    files = any(key.startswith("/") for key in (*(local.key for local in locals), *(pair.local for pair in cached)))
+    twins = sorted({local.twin for local in locals if local.twin is not None} | {pair.twin for pair in cached})
+
+    plan = syncplan.plan(pc.world(pc.files_config() if files else pc.coduck_config(), locals, [pc.remote(twin) for twin in twins], cached))
+
+    assert holds_each_once(plan)
+    assert read(plan.reading) == expected(case)
 
 
 @pytest.mark.parametrize("case", pc.CASES, ids=[case.name for case in pc.CASES])
@@ -162,6 +205,51 @@ def test_local_issues_that_name_one_twin_are_in_no_set_and_are_an_open_item():
     assert (plan.sets.gh, plan.sets.local, dict(plan.sets.paired)) == ({H, J}, {C, D}, {D: H})
     assert pc.shown(plan.steps) == [pc.step("create-github", C, where=REPO), pc.step("create-local", github=J, where=PRODUCT)]
     assert pc.items(plan) == [("named-twice", A, G, None), ("named-twice", B, G, None)]
+
+
+def test_a_pair_that_no_field_names_is_dropped_also_where_its_twin_or_its_issue_is_named_twice():
+    """Rules 656 and 657: nothing of the pairs cache changes for the pair of a twin named twice that one of its
+    fields names. A pair that no field names any more is dropped as ever, also where it holds the twin named twice
+    or a local issue that names it, so that its two issues are free: the local issue gets a new twin or is found
+    with the twin it names now, and the twin a new local issue or the local issue that names it now. So no local
+    issue and no twin is left in two pairs."""
+    twice = [pc.local(A, G), pc.local(B, G)]
+    remotes = [pc.remote(G), pc.remote(H)]
+    named = [("named-twice", A, G, None), ("named-twice", B, G, None)]
+    config = pc.coduck_config()
+
+    kept = syncplan.plan(pc.world(config, twice, remotes[:1], [pc.cached(A, G)]))
+    emptied = syncplan.plan(pc.world(config, [*twice, pc.local(C)], remotes[:1], [pc.cached(C, G)]))
+    renamed = syncplan.plan(pc.world(config, [*twice, pc.local(C, H, title=f"Title of {H}")], remotes, [pc.cached(C, G)]))
+    other = syncplan.plan(pc.world(config, twice, remotes, [pc.cached(A, H)]))
+    taken = syncplan.plan(pc.world(config, [*twice, pc.local(D, H, title=f"Title of {H}")], remotes, [pc.cached(A, H)]))
+
+    assert kept.steps == ()
+    assert pc.shown(emptied.steps) == [pc.step("drop", C, G, after="unpaired"), pc.step("create-github", C, where=REPO)]
+    assert pc.shown(renamed.steps) == [pc.step("drop", C, G, after="unpaired"), pc.step("found", C, H)]
+    assert pc.shown(other.steps) == [pc.step("drop", A, H, after="unpaired"), pc.step("create-local", github=H, where=PRODUCT)]
+    assert pc.shown(taken.steps) == [pc.step("drop", A, H, after="unpaired"), pc.step("found", D, H)]
+    assert [pc.items(plan) for plan in (kept, emptied, renamed, other, taken)] == [named] * 5
+    assert all(map(holds_each_once, (kept, emptied, renamed, other, taken)))
+
+
+def test_a_field_that_names_the_twin_of_a_kept_file_names_that_twin_twice():
+    """Rule 656, with row 7 of the table: a file that is there, is no issue file and has no twin field that can be
+    read keeps its pair, so it still holds its twin. Where the field of another file names that twin, the two name
+    one twin: both and the twin are in no set, the pairs cache keeps the pair as it is and takes no second one, no
+    step names them though the other file differs from the twin, and each is an open item."""
+    broken, other = pc.local(FILE, issue=False), pc.local(OTHER_FILE, G, title="Changed here")
+    pair = pc.cached(FILE, G, title=("An older title", "An older title"))
+
+    plan = syncplan.plan(pc.world(pc.files_config(), [broken, other], [pc.remote(G)], [pair]))
+
+    assert dict(plan.reading.named_twice) == {G: (FILE, OTHER_FILE)}
+    assert plan.reading.broken == (pair,)
+    assert in_sets(plan.sets) == set()
+    assert plan.steps == ()
+    assert pc.items(plan) == [("named-twice", FILE, G, None), ("not-issue-file", FILE, G, None), ("named-twice", OTHER_FILE, G, None)]
+    assert list(plan.not_issue_files) == [{"path": FILE, "problem": broken.problem, "github": G}]
+    assert holds_each_once(plan)
 
 
 # Rule 657.
