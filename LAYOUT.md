@@ -19,6 +19,8 @@ page file or fixtures file an entry of its own.
   bare; and what one operation, a command or one request of the server, reads once (`operation`, rule 427): the refs
   of each repository and the configuration of each git directory.
 - `src/coduck/common.py`: what every module shares: the refusals, the state folder of the machine (`state_dir`),
+  found once as a command starts where the variable `CODUCK_STATE_HOME` or CoDuck's config file names it
+  (`state_place`, `config_path`, `tool_config`),
   its state repositories (`repositories`, `is_repository`), the current one, read once as a command starts
   (`current`, `chosen`, `make_current`), the folder of each (`repository_dir`, `located`) and the path of the state
   repository in it, the signal of a change there, written and read (`signal`, `signalled`), the settings, read there

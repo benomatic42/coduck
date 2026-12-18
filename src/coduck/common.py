@@ -191,28 +191,35 @@ def tool_config() -> dict:
         raise Refused(f"CoDuck's config file {where} is no TOML: {error}") from None
 
 
-def state_dir(name: str = "coduck") -> Path:
-    """Rule 405: the state folder of the machine, which holds the key of runs, the folders of runs, current, the list
-    repos and the state repositories: the folder that CODUCK_STATE_HOME names, for one process and those it starts,
-    else the one the key folder of the table state in config.toml names, for every process of the user, else
+def state_place() -> tuple[Path, str]:
+    """Rule 405: the state folder of the machine as the environment and the config file name it now, and which named
+    it: env, the folder that CODUCK_STATE_HOME names, for one process and those it starts; else config, the one the
+    key folder of the table state in config.toml names, for every process of the user; else default,
     $XDG_STATE_HOME/coduck, else ~/.local/state/coduck. A ~ at the start of the key is the home folder. Refused where
-    either names no absolute path. Any other NAME is found under XDG_STATE_HOME alone, as before."""
-    xdg = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / name
-    if name != "coduck":
-        return xdg
+    either names no absolute path."""
     named = os.environ.get(STATE_HOME)
     if named:
         if not Path(named).is_absolute():
             raise Refused(f"{STATE_HOME} names {named!r}, which is no absolute path; name the state folder by its full path")
-        return Path(named)
+        return Path(named), "env"
     table = tool_config().get("state", {})
     folder = table.get("folder") if isinstance(table, dict) else None
     if folder is None:
-        return xdg
+        return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "coduck", "default"
     given = (Path(folder).expanduser() if folder.startswith("~") else Path(folder)) if isinstance(folder, str) and folder else None
     if given is None or not given.is_absolute():
         raise Refused(f"the key folder of the table state in {config_path()} is {folder!r}, which is no absolute path; write the full path of the state folder there")
-    return given
+    return given, "config"
+
+
+def state_dir(name: str = "coduck") -> Path:
+    """Rule 405: the state folder of the machine, which holds the key of runs, the folders of runs, current, the list
+    repos and the state repositories. A command and the server find it once, as they start (chosen), and keep it
+    until they end, whatever the config file says meanwhile; outside one it is where state_place finds it now. Any
+    other NAME is found under XDG_STATE_HOME alone, as before."""
+    if name != "coduck":
+        return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / name
+    return CHOSEN[0][0] if CHOSEN else state_place()[0]
 
 
 # The state repository a command or the server works on, read from current as it started (rule 407): the state
@@ -267,10 +274,10 @@ def current() -> str:
 
 @contextmanager
 def chosen(name: str | None = None) -> Generator[None]:
-    """Rules 407 and 410: reads current once, as a command or the server starts, so that it works on that state
-    repository alone until it ends, whatever a switch writes meanwhile, or on the one a command names, as state backup
-    DIR NAME does, rule 412. Where that is none of this machine, what needs a state repository is refused and the rest
-    runs."""
+    """Rules 405, 407 and 410: finds the state folder and reads current once, as a command or the server starts, so
+    that it works in that folder and on that state repository alone until it ends, whatever the config file or a
+    switch says meanwhile, or on the one a command names, as state backup DIR NAME does, rule 412. Where that is none
+    of this machine, what needs a state repository is refused and the rest runs."""
     home = state_dir()
     if name is None:
         CHOSEN[:] = [(home, *current_named(home))]

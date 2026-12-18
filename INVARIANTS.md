@@ -506,7 +506,8 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   (`common.repository_dir`, rules 405 to 407), from which every path of a state repository is taken, so that the log,
   the lock, the signal, the drafts, the registry and the letter of one are never read for another. Every command and the
   server read `current` once as they start (`common.chosen`, which `cli.main` enters) and work on that one alone, a
-  server for its life, whatever `coduck state switch` writes meanwhile; `state backup DIR NAME` works on NAME, and
+  server for its life, whatever `coduck state switch` writes meanwhile, and they find the state folder then, once
+  (`common.state_place`), whatever the config file says meanwhile; `state backup DIR NAME` works on NAME, and
   leaves in DIR of the files of a state repository's folder only those NAME holds, taking out the `pins.json` a backup
   of a version before 1.5.0 copied, so that DIR holds one state repository of one moment whatever an earlier backup
   wrote there, and a join that builds a folder before it renames it into place points every path at it
@@ -771,9 +772,10 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   layers (its own configuration, the user's, the machine's, and git's environment over all of them), never the
   configuration of a clone or of the folder a command runs in, by the server, the commands and the runs alike. Within
   one operation, a command or one request of the server, git reads that configuration once, so that a change of any
-  of its layers reaches the next command and the next request (rule 425). It has no environment variables of its
-  own. The remote of the state repository is git's own key `remote.origin.url`, in the
-  state repository's own configuration alone.
+  of its layers reaches the next command and the next request (rule 425). Its one environment variable,
+  `CODUCK_STATE_HOME`, and its config file, `config.toml`, are no settings: they say where the state folder is and
+  nothing that is written into the data, and are read in one place, `common.state_place`. The remote of the state
+  repository is git's own key `remote.origin.url`, in the state repository's own configuration alone.
 - Addresses are compared in one place: `issues.origin_key` reads an address of a host as its host and path, without
   regard to case and without the scheme, a user, a password, a port, the query and the fragment of a URL with a
   scheme, the slashes at either end and a closing `.git`, so that an address and what `issues.without_secrets` keeps

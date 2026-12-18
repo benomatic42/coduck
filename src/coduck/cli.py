@@ -1549,10 +1549,8 @@ def state_repositories(args: argparse.Namespace) -> int:
 def state_folder(args: argparse.Namespace) -> int:
     """Rule 405: the state folder of this machine, and what put it there, so that a script, as deploy/backup.sh, and a
     person find it as every command does. It reads no screen name."""
-    folder = common.state_dir()
+    folder, source = common.state_place()
     if args.json:
-        table = common.tool_config().get("state")
-        source = "env" if os.environ.get(common.STATE_HOME) else "config" if isinstance(table, dict) and "folder" in table else "default"
         print_json({"folder": str(folder), "from": source})
     else:
         print(folder)

@@ -4859,8 +4859,10 @@ and so is a config file that cannot be read or is no TOML. The config file confi
 never what is written into the data, which the settings above say; a key or a table it does not know is left alone.
 The config file wins over `XDG_STATE_HOME`, which many setups set for other programs, so a scratch run that must not
 touch the real state sets `CODUCK_STATE_HOME`. `coduck state folder` prints the folder, and with `-j` also where it
-came from: `env`, `config` or `default`. To move an existing state folder, stop the server, move the folder, set the
-key and start the server again.
+came from: `env`, `config` or `default`. A command and the server find the folder once, as they start, and keep it until
+they end: a change of the config file reaches the next command and the next start of the server, and a file that is no
+TOML for a moment, while it is saved, stops no server that runs. To move an existing state folder, stop the server, move
+the folder, set the key and start the server again.
 
 ## How a review is stored
 

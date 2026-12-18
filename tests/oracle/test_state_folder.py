@@ -44,6 +44,42 @@ def test_the_config_file_moves_the_state_folder_for_every_command_and_the_server
     assert not (isolated.state / "coduck" / "state.git").exists()
 
 
+def test_the_config_file_is_found_under_xdg_config_home_where_that_is_set(coduck, isolated, tmp_path):
+    config_file(isolated, f'[state]\nfolder = "{tmp_path / "of-the-home"}"\n')
+    named = tmp_path / "named" / "coduck" / "config.toml"
+    named.parent.mkdir(parents=True)
+    named.write_text(f'[state]\nfolder = "{tmp_path / "of-the-named"}"\n')
+
+    found = folder_of(coduck, tmp_path, env={"XDG_CONFIG_HOME": str(tmp_path / "named")})
+
+    assert found == {"folder": str(tmp_path / "of-the-named"), "from": "config"}
+    assert folder_of(coduck, tmp_path)["folder"] == str(tmp_path / "of-the-home")
+
+
+def test_a_server_keeps_the_state_folder_it_started_in_whatever_the_config_file_says_meanwhile(coduck, isolated, start_server, tmp_path):
+    """Rules 405 and 407: a server finds the state folder once, as it starts, as it reads current once, so a config
+    file that is changed, or is no TOML for a moment while it is saved, reaches the next start and never a server
+    that runs."""
+    first, second = tmp_path / "first" / "coduck", tmp_path / "second" / "coduck"
+    where = config_file(isolated, f'[state]\nfolder = "{first}"\n')
+    assert coduck(tmp_path, "product", "new", "-t", "CoDuck").status == 0
+    server = start_server()
+    assert server.get("/api/state").expect_ok().json["path"] == str(first / "state.git")
+
+    where.write_text("[state\n")
+    while_broken = server.get("/api/state")
+    refused = coduck(tmp_path, "state", "folder")
+    where.write_text(f'[state]\nfolder = "{second}"\n')
+    after = server.get("/api/state")
+
+    assert (while_broken.status, while_broken.json["path"]) == (200, str(first / "state.git"))
+    assert refused.status == 1
+    assert (after.status, after.json["path"]) == (200, str(first / "state.git"))
+    assert [product["title"] for product in server.get("/api/products").expect_ok().json["products"]] == ["CoDuck"]
+    assert not second.exists()
+    assert folder_of(coduck, tmp_path) == {"folder": str(second), "from": "config"}
+
+
 def test_a_tilde_at_the_start_of_the_folder_is_the_home_folder(coduck, isolated, tmp_path):
     config_file(isolated, '[state]\nfolder = "~/kept/coduck"\n')
 
