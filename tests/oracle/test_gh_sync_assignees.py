@@ -365,6 +365,7 @@ def test_the_filter_of_both_sides_reads_the_reviewers_name_as_the_login_it_stand
     assert found["created"] == {"local": [{"local": "3-search-is-slow", "github": mine, "where": PRODUCT}], "github": [{"local": "1-fold-accents", "github": f"{REPO}#3", "where": REPO}]}
     assert sorted(path for path in sf.files_at(store) if path.startswith("issues/")) == ["issues/1-fold-accents.md", "issues/2-sort-by-date.md", "issues/3-search-is-slow.md"]
     assert (sorted(sync.github.holds()["issues"]), "twin:" in sf.file_at(store, "issues/2-sort-by-date.md")) == ([f"{REPO}#{number}" for number in (1, 2, 3)], False)
+    assert refused(sync) == []
 
 
 def test_the_local_filter_and_the_github_filter_name_the_values_of_their_own_side(sync, isolated, tmp_path):
@@ -382,6 +383,7 @@ def test_the_local_filter_and_the_github_filter_name_the_values_of_their_own_sid
     assert found["created"] == {"local": [{"local": "3-search-is-slow", "github": mine, "where": PRODUCT}], "github": [{"local": "1-fold-accents", "github": f"{REPO}#3", "where": REPO}]}
     assert (on_github(sync, f"{REPO}#3"), held(store, "3-search-is-slow")) == (([], MILESTONE), ([REVIEWER], None))
     assert (sorted(sync.github.holds()["issues"]), "twin:" in sf.file_at(store, "issues/2-sort-by-date.md")) == ([f"{REPO}#{number}" for number in (1, 2, 3)], False)
+    assert refused(sync) == []
 
 
 # Rule 781: the sync asks whether a login can be assigned before it sends it, and one that cannot stays local.
