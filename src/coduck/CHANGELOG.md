@@ -105,10 +105,11 @@ machine that shares the state repository through its remote, and run no server o
   failed or creates beyond the 400 of an hour, and is refused, with 1, while another sync run goes on the machine,
   where gh cannot reach the repository, where the product or the folder of the files is gone, and while another
   state repository is the current one. `coduck gh sync plan [-j] NAME` prints what a sync run would do, with a
-  link to look at the issues it would create, and writes nothing. `coduck gh sync log [-j] [-s TIME] NAME` prints
-  the sync log, every step of every sync run; a sync run that was cut off is finished from it by the next one, so
-  that no issue is created twice. `coduck gh sync new` prints the plan of a first sync run after the line of the
-  registration, or, where that plan cannot be made just then, a line that says so, and ends with 0 either way.
+  link to look at the issues it would create and the open items it would leave, as a conflict, and writes nothing.
+  `coduck gh sync log [-j] [-s TIME] NAME` prints the sync log, every step of every sync run; a sync run that was
+  cut off is finished from it by the next one, so that no issue is created twice. `coduck gh sync new` prints the
+  plan of a first sync run after the line of the registration, or, where that plan cannot be made just then, a line
+  that says so, and ends with 0 either way.
 
 ## 1.7.2, 2026-12-17
 

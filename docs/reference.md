@@ -3059,6 +3059,11 @@ twin that this list cannot hold read by its number, and prints:
   the list of the repository's issues with a search text: `is:issue`, the labels of the filter of both sides and of
   the GitHub filter, and its author and its milestone where it names one. Files have no link;
 - a line `not an issue file: PATH: PROBLEM` for each file under the pattern that is no issue file;
+- `A sync run would leave N open items:` and the open items that a sync run would leave, a line each as the report
+  of a sync run prints one, `MARK LOCAL GITHUB ATTRIBUTE`, with `-` where it has no sync attribute: `C` for a
+  conflict, `W` for a merged text that waits, `F` for a failure that stays, `G` for a twin that is gone, `H` for a
+  paired file that is no issue file and `T` for a twin that is named twice. A conflict and a text that waits are
+  no steps, so without these lines a plan would say of them only that a sync run writes nothing;
 - how many creates on GitHub are left for a later sync run, where the limit of an hour leaves any.
 
 With `-j`: `format`; `config`; `sets`, with `gh`, `local`, `paired`, `missing_remote` and `missing_local`, each a
@@ -3066,11 +3071,13 @@ list of issues, a local issue as `local` and an issue on GitHub as `github`, and
 a list with for each step its `step` (`found`, `renamed`, `drop`, `follow`, `create-github`, `create-local`,
 `write-github` or `write-local`), `local`, `github`, `attribute`, `from`, `to` and `where`; `links`, with `local`
 and `github`, each an address or null, and `shown_too_many`; `not_issue_files`, each with `path`, `problem` and
-`github`; and `creates_left`. A text in `from` and `to` is `{"lines": N, "digest": SHA-256}`, and a set a sorted
-list. An issue status is its name, as `Todo`, as the lines print it, and not the id by which the sync knows it.
+`github`; `open_items`, each with `kind`, `local`, `github`, `attribute` and `since`, as in the report of a sync run,
+with `since` null; and `creates_left`. A text in `from` and `to` is `{"lines": N, "digest": SHA-256}`, and a set a
+sorted list. An issue status is its name, as `Todo`, as the lines print it, and not the id by which the sync knows
+it.
 
-It is refused as `coduck gh sync run` is, but that it takes no lock: it works while a sync run goes. It needs gh on
-the PATH.
+It ends with 0 also where it lists open items. It is refused as `coduck gh sync run` is, but that it takes no lock:
+it works while a sync run goes. It needs gh on the PATH.
 
 #### `coduck gh sync run`
 

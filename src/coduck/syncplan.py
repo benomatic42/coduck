@@ -666,7 +666,9 @@ def plan_json(plan: Plan, links: Mapping[str, object]) -> dict:
     local issue by its key and an issue on GitHub by its address; every step of the plan in its order, with where a
     create creates; the links to look at the issues a sync run would create, with how many issues the local link
     shows that it would not create; the files that are no issue files; and how many creates on GitHub the plan
-    leaves for a later sync run."""
+    leaves for a later sync run. Rule 823: it holds the open items that a sync run would leave as well, each as
+    the report of a sync run gives one, with since null, since a plan keeps nothing: a conflict and a text that
+    waits are no steps, and a plan of the steps alone would say of them that a sync run writes nothing."""
     found = plan.sets
     return {
         "format": DOCUMENT,
@@ -681,6 +683,7 @@ def plan_json(plan: Plan, links: Mapping[str, object]) -> dict:
         "steps": [{"step": step.step, "local": step.local, "github": step.github, "attribute": step.attribute, "from": shown(step.attribute, step.before), "to": shown(step.attribute, step.after), "where": step.where} for step in plan.steps],
         "links": {"local": links.get("local"), "github": links.get("github"), "shown_too_many": links.get("shown_too_many", 0)},
         "not_issue_files": [dict(file) for file in plan.not_issue_files],
+        "open_items": [dict(item) for item in plan.open_items],
         "creates_left": plan.creates_left,
     }
 
@@ -806,7 +809,8 @@ def step_words(step: Mapping[str, object], names: Mapping[str, str]) -> str:
 
 def plan_lines(document: Mapping, names: Mapping[str, str]) -> list[str]:
     """Rule 733: the document of a plan as the lines coduck gh sync plan prints: the sets by their sizes, every step,
-    where a sync run would create, the links to look at those issues first, and the files that are no issue files."""
+    where a sync run would create, the links to look at those issues first, the files that are no issue files, and
+    the open items a sync run would leave, each in the line that the report of a sync run prints for it (rule 823)."""
     sets, steps, links = document["sets"], document["steps"], document["links"]
     twins = [step for step in steps if step["step"] == "create-github"]
     arriving = [step for step in steps if step["step"] == "create-local"]
@@ -827,6 +831,9 @@ def plan_lines(document: Mapping, names: Mapping[str, str]) -> list[str]:
         if links["github"]:
             lines.append(f"  on GitHub        {links['github']}")
     lines += [f"not an issue file: {file['path']}: {file['problem']}" for file in document["not_issue_files"]]
+    if document["open_items"]:
+        lines.append(f"A sync run would leave {counted(len(document['open_items']), 'open item')}:")
+        lines += [f"  {MARKS.get(item['kind'], '?')} {item['local']} {item['github']} {item['attribute'] or '-'}" for item in document["open_items"]]
     if document["creates_left"]:
         lines.append(f"{counted(document['creates_left'], 'create')} on GitHub {'is' if document['creates_left'] == 1 else 'are'} left for a later sync run.")
     return lines

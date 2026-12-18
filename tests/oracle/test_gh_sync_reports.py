@@ -5,6 +5,7 @@ A document that a command prints with -j names an issue status as the lines do, 
 it by its id (820). The line of the log for a step that writes nothing ends with its sync attribute (821). Sync runs
 and steps are numbered for the machine, over all its sync configs, and the docs say so (822).
 The step merged, which marks a text that was merged by lines (741), is in the lists of steps of the docs.
+A plan lists the open items that a sync run would leave (823).
 
 Every command runs in the child Python of tests/ghsyncfixtures.py, with no pause after a write, against the stand-in
 for GitHub of tests/ghapi.py; no test reaches GitHub."""
@@ -200,3 +201,42 @@ def test_the_docs_and_the_help_of_log_list_the_step_merged_with_what_it_means(sy
         sentences = [sentence for sentence in said(DOCS / name).split(". ") if "`merged`" in sentence and "`conflict`" in sentence]
         assert [sentence for sentence in sentences if "a text that both sides changed" in sentence and "merged by lines" in sentence] != [], name
     assert (helped.status, "a text that both sides changed and that was merged by lines" in " ".join(helped.out.split())) == (0, True)
+
+
+# Rule 823: a plan lists the open items a sync run would leave.
+
+
+def test_plan_lists_the_open_items_that_a_sync_run_would_leave(sync, isolated, tmp_path):
+    """A conflict and a merged text that waits are no steps, so a plan that held the steps alone said of a pair with
+    a conflict only that a sync run would write nothing. plan prints the open items that a sync run would leave,
+    after its steps, in the lines that the report of a sync run prints for them, and plan -j holds them in
+    open_items, each with the fields that the report gives an open item, since null, as a plan keeps nothing. plan
+    ends with 0 all the same, and the database holds no open item until a sync run left it."""
+    base = "One.\n\nTwo.\n\nThree."
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents"), "2-sort-by-date": issue("Sort by date", text=base)}, gs.coduck_config(more='[sync]\ntext_merge = "confirm"\n'))
+    first, second = f"{REPO}#1", f"{REPO}#2"
+    report(sync, tmp_path, status=(0,))
+    sync.github.edit(first, title="Fold accents and case")
+    edited(store, "1-fold-accents", issue("Fold all accents", twin=first))
+    sync.github.edit(second, body="One.\n\nTwo.\n\nThree, on GitHub.")
+    edited(store, "2-sort-by-date", issue("Sort by date", text="One, locally.\n\nTwo.\n\nThree.", twin=second))
+
+    printed = sync.run(tmp_path, "gh", "sync", "plan", NAME)
+    found = planned(sync, tmp_path)
+    kept = syncdb.Db().open_items(NAME)
+    left = report(sync, tmp_path, status=(3,))
+
+    items = [{"kind": "conflict", "local": "1-fold-accents", "github": first, "attribute": "title", "since": None}, {"kind": "waits", "local": "2-sort-by-date", "github": second, "attribute": "text", "since": None}]
+    assert sf.outcome(printed) == (
+        0,
+        (
+            "sync config work: 2 issues on GitHub and 2 local issues in its sync sets, 2 pairs\n"
+            "A sync run would write nothing to either side.\n"
+            "A sync run would leave 2 open items:\n"
+            f"  C 1-fold-accents {first} title\n"
+            f"  W 2-sort-by-date {second} text\n"
+        ),
+        "",
+    )
+    assert (list(found), found["steps"], found["open_items"], kept) == (["format", "config", "sets", "steps", "links", "not_issue_files", "open_items", "creates_left"], [], items, [])
+    assert [item | {"since": None} for item in left["open_items"]] == items and all(item["since"] for item in left["open_items"])

@@ -376,6 +376,13 @@ with the repository of a new twin and the product or the path of a new local iss
 would write, with its value before and after. It writes nothing: not to GitHub, not locally, and not to the
 database of the sync or its log. It takes no lock, so it also works while a sync run goes.
 
+After the steps, `plan` lists the open items that a sync run would leave, each in the line that the report of a
+sync run prints for it: a mark, the local issue, the twin and the sync attribute. The mark is `C` for a conflict,
+`W` for a merged text that waits for you, `F` for a write that failed for good, `G` for a twin that is gone, `H` for
+a paired file that is no issue file, and `T` for a twin that two local issues name. A conflict is no step, so a pair
+with a conflict and nothing to write shows here, under `A sync run would write nothing to either side.` `plan` ends
+with 0 also where it lists open items: only `run` ends with 3 for them.
+
 Where a sync run would create issues, `plan` prints a link for each side that they would be created from, to look
 at those issues first. For issues in CoDuck that is the Issues list of CoDuck's page, at `http://localhost:8090`,
 with the product and the labels that the filters ask all of. That list leaves out the inbox and knows nothing of a
@@ -389,10 +396,12 @@ With `-j`, `plan` prints one JSON document: `format`, 1; `config`; `sets`, with 
 `github`; `steps`, a list with for each step its `step` (`found`, `renamed`, `drop`, `follow`, `create-github`,
 `create-local`, `write-github` or `write-local`), `local`, `github`, `attribute`, `from`, `to`, and for a create
 `where`; `links`, with `local` and `github`, each an address or null, and `shown_too_many`; `not_issue_files`, the
-files under the pattern that are no issue files, each with `path`, `problem` and `github`; and `creates_left`. A
-text in `from` and `to` is the number of its lines and its digest, `{"lines": 2, "digest": "..."}`, never the text,
-and a set of labels is a sorted list. An issue status is its name, as `Todo`, in every document that `plan`, `run`
-and `log` print, as in their lines: the id by which the sync knows an issue status stays inside the sync.
+files under the pattern that are no issue files, each with `path`, `problem` and `github`; `open_items`, the open
+items a sync run would leave, each with `kind`, `local`, `github`, `attribute` and `since`, as in the report, with
+`since` null, since a plan keeps nothing; and `creates_left`. A text in `from` and `to` is the number of its lines
+and its digest, `{"lines": 2, "digest": "..."}`, never the text, and a set of labels is a sorted list. An issue
+status is its name, as `Todo`, in every document that `plan`, `run` and `log` print, as in their lines: the id by
+which the sync knows an issue status stays inside the sync.
 
 **What is written, and how.**
 

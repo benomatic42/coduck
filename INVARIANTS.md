@@ -1304,6 +1304,10 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   document holds its `from` and its `to` as null. The number of a sync run, the row of `runs`, and the number of a
   step, its `step_id`, count for the machine, over all its sync configs (rule 822): the docs say so where they first
   show such a number, and no example of theirs shows the first sync run or the first step of a sync config as number 1.
+  A conflict and a merged text that waits are no steps, so a plan shows its open items as well (rule 823):
+  `syncplan.plan_json` holds them in `open_items`, each as the report of a sync run gives one, with `since` null,
+  since a plan keeps nothing, and `syncplan.plan_lines` prints them after the steps, in the lines of the report.
+  `coduck gh sync plan` ends with 0 all the same: only a sync run ends with 3 for an open item.
 
 ## `coduck upgrade`
 

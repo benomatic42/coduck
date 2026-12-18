@@ -45,7 +45,7 @@ NAME = "work"
 QUESTION = "Write this? [y/N] "
 NO_GH = "coduck: coduck gh sync run runs gh, GitHub's command line program, which is not on the PATH; install it from https://cli.github.com and log in with gh auth login\n"
 # The keys of the documents that plan -j and run -j print, rule 734.
-PLAN_KEYS = ["format", "config", "sets", "steps", "links", "not_issue_files", "creates_left"]
+PLAN_KEYS = ["format", "config", "sets", "steps", "links", "not_issue_files", "open_items", "creates_left"]
 REPORT_KEYS = ["format", "config", "run", "status", "pushed", "pulled", "created", "posted", "received", "conflicts", "left", "edits", "moved", "renamed", "dropped", "skipped", "not_issue_files", "open_items", "failures", "creates_left", "folder"]
 # What the stand-in takes the queries of GraphQL for, which read alone.
 QUERIES = ("statuses", "project", "items", "items-of")
@@ -614,6 +614,7 @@ def test_the_documents_of_plan_and_run_with_j(sync, isolated, tmp_path):
         ],
         "links": {"local": f"http://localhost:8090/issues?product={PRODUCT}&state=all", "github": f"https://github.com/{REPO}/issues?q=is%3Aissue", "shown_too_many": 1},
         "not_issue_files": [],
+        "open_items": [],
         "creates_left": 0,
     }
     assert (was, digest) == (hashlib.sha256(b"When a note is searched.").hexdigest(), hashlib.sha256(b"When a note is searched.\nOr sorted.").hexdigest())
