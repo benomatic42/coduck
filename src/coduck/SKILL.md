@@ -605,6 +605,13 @@ program, where that is installed, and the rest of CoDuck works without it.
   from a sync run means that something is left, as a conflict or a write that failed, and its report says what;
   exit 1 means that it was refused. `-j` gives the plan or the report as JSON, and `coduck gh sync log NAME` prints
   every step the sync runs took.
+- Exit 3 from `coduck gh sync status NAME` means that open items wait for the user: a conflict, a merged text that
+  waits, a failure that stays, a twin that is gone, a paired file that is no issue file any more, or a twin that is
+  named twice. `status` lists them, and `coduck gh sync diff ISSUE [ATTRIBUTE]` prints both values and the sync base
+  of a pair; both only read. Read them, and tell the user what waits and how each is settled.
+  `coduck gh sync take ISSUE ATTRIBUTE SIDE` chooses the value that the next sync run writes to both sides, and
+  `coduck gh sync retry ISSUE` makes it try a failure again: settle an open item only where the user told you which
+  side to take, or to try again.
 - An issue names its twin on GitHub in the field `twin` of its header, and the sync pairs issues by that field
   alone, so leave it as it is unless the user asks.
 
@@ -672,6 +679,8 @@ one thread. These rules stand for as long as the discussion runs:
 - Give `coduck gh sync new` its `-y`, which agrees to a public repository, where anyone can read what is synced,
   give `coduck gh sync run` its `-y`, which writes to GitHub and to the local issues without asking, or run
   `coduck gh sync retire`, which ends a sync config, unless the user asks you to.
+- Run `coduck gh sync take`, which chooses the value that the next sync run writes to both sides, or
+  `coduck gh sync retry`, unless the user told you which side to take, or to try again.
 - Run `coduck server key`, or start, read or stop a run of a code block. The key it prints lets whoever holds it run
   code as the user, and it is the reviewer's, for the page alone. A run happens only when the reviewer presses Run
   in the page.

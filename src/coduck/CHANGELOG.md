@@ -109,6 +109,17 @@ machine that shares the state repository through its remote, and run no server o
   the sync log, every step of every sync run; a sync run that was cut off is finished from it by the next one, so
   that no issue is created twice. `coduck gh sync new` prints the plan of a first sync run after the line of the
   registration, or, where that plan cannot be made just then, a line that says so, and ends with 0 either way.
+- A sync run finishes every pair before it asks anything, and leaves an open item for what only you can settle: a
+  conflict, a text that merged by lines and waits, with `text_merge = "confirm"`, a failure that stays, a twin that
+  is gone, a paired file that is no issue file any more, and a twin that two local issues name.
+  `coduck gh sync status [-j] NAME` lists them, with the folder that the last sync run wrote, `gh-sync/open/NAME/`
+  in the state folder: its file `STATUS`, and for each pair whose text is open the local text, the text on GitHub,
+  the text of the sync base and their merge by lines. It ends with 3 while an open item remains, as `run` does.
+  `coduck gh sync diff [-j] ISSUE [ATTRIBUTE]` prints the two values and the sync base of a pair.
+  `coduck gh sync take ISSUE ATTRIBUTE SIDE` settles a conflict or a merged text, SIDE being `local`, `github`,
+  `merged` or a file of your own, and the next sync run writes the choice to both sides.
+  `coduck gh sync retry ISSUE [ATTRIBUTE]` makes the next sync run try a failure again. The four ask GitHub
+  nothing, need no gh and read no screen name.
 
 ## 1.7.2, 2026-12-17
 

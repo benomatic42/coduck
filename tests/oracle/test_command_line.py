@@ -682,7 +682,9 @@ def test_every_command_that_prints_a_thing_takes_j_and_prints_json(repo, coduck,
     (tmp_path / "issue-files").mkdir()
     gy.kept("notes", gy.files_config(tmp_path / "issue-files"))
     named: dict[tuple[str, ...], tuple[str, ...]] = {("issue", "show"): (ISSUE,), ("issue", "comments"): (ISSUE,), ("project", "show"): (PROJECT,), ("project", "comments"): (PROJECT,), ("product", "show"): (PRODUCT,)}
-    named |= dict.fromkeys((("gh", "sync", "show"), ("gh", "sync", "plan"), ("gh", "sync", "log")), ("notes",))
+    named |= dict.fromkeys((("gh", "sync", "show"), ("gh", "sync", "plan"), ("gh", "sync", "status"), ("gh", "sync", "log")), ("notes",))
+    gy.paired("notes", tmp_path / "issue-files" / "1-fold.md", f"{gy.REPO}#1")
+    named[("gh", "sync", "diff")] = (str(tmp_path / "issue-files" / "1-fold.md"),)
 
     ran = {words: coduck(repo.worktree, *words, "-j", *named.get(words, ()), env={**sync.stand_in.env()}) for words in cc.READS}
     plain = {words: coduck(repo.worktree, *words, *named.get(words, ())) for words in (("state", "list"), ("state", "remote", "show"))}

@@ -530,7 +530,8 @@ class Look:
     """What one look at both sides read: the World a plan is made from; the tag of the last answer for each issue on
     GitHub that was read by its number; the issues read anew, each with the tag of its answer, None for one a list
     held; the time up to which each source was read, with the tag of that answer; the failures that stay no more,
-    since a side changed; and the issues on GitHub that are no longer where the database holds them."""
+    since a side changed or the user asked to try again; the issues on GitHub that are no longer where the database
+    holds them; and what the user asked to try again, by local issue and sync attribute."""
 
     world: World
     tags: dict[str, str | None]
@@ -538,6 +539,7 @@ class Look:
     since: dict[str, tuple[str, str | None]]
     mended: list[tuple[str, str | None]]
     forgotten: list[str]
+    retried: list[tuple[str, str | None]] = field(default_factory=list)
 
 
 def kept_issues(db: Db, repo: str) -> dict[str, tuple[Remote, str | None]]:
@@ -643,8 +645,9 @@ def looked(sides: Sides) -> Look:
     those the database holds, with each twin that this list cannot hold read by its number: one in another
     repository, and one the database does not hold. The World it gives holds the sync config with the state of its
     GitHub filter in the values an issue read on GitHub holds (rule 667), the choices of the user, the failures that
-    stay while neither side changed, and what the open steps of other sync configs name, with the creates of this
-    one that are open still, so that no issue of such a step gets a second counterpart."""
+    stay while neither side changed and the user did not ask to try them again (rule 760), and what the open steps
+    of other sync configs name, with the creates of this one that are open still, so that no issue of such a step
+    gets a second counterpart."""
     config, db, github, store = sides.config, sides.db, sides.github, sides.store
     sides.found.clear()
     locals_ = tuple(store.read())
@@ -686,6 +689,7 @@ def looked(sides: Sides) -> Look:
         elif twin not in remotes:
             failed[(local.key, "twin")] = unread(read)
     maps = {repo: sides.maps(repo) for repo in sorted({config.create_repo, *(syncplan.repository(remote.address) for remote in remotes.values())})}
+    look.retried = retried(db, store.key)
     for failure in db.failures(store.key):
         key, attribute = failure["local"], failure["attribute"]
         local = by_key.get(key)
@@ -695,7 +699,7 @@ def looked(sides: Sides) -> Look:
         elif local is not None and local.values is not None and local.twin in remotes and attribute in local.values:
             remote = remotes[local.twin]
             stays = same_shape(attribute, failure["local_form"], syncvalues.described(attribute, local.values[attribute])) and same_shape(attribute, failure["github_form"], syncvalues.described(attribute, remote.values[attribute]))
-        if stays:
+        if stays and (key, attribute) not in look.retried:
             failed[(key, attribute)] = failure["answer"]
         else:
             look.mended.append((key, attribute))
@@ -822,6 +826,11 @@ class Run:
         self.unanswered: dict[tuple[str, str, str], tuple[int, object, object]] = {}
         # Whether a create of this sync run got no answer, so that nobody knows whether GitHub made its issue.
         self.doubt = False
+        # The choices of the user that the plan being carried out read, until each is written.
+        self.taken: dict[tuple[str, str], Taken] = {}
+        # The local text, the text on GitHub and the sync base of each text that merged by lines, as they were before
+        # the first write of the merge.
+        self.merging: dict[str, tuple[object, object, Base | None]] = {}
 
     # The sync log.
 
@@ -1032,7 +1041,7 @@ class Run:
     def keep(self, look: Look) -> None:
         """Rules 693 and 737: keeps in the database what a look read, once the sync run may write: the issues read
         anew, the time each source was read up to, and the issue statuses listed; and takes out the failures that
-        stay no more."""
+        stay no more, with an entry of the sync log for each that the user asked to try again."""
         self.numbered()
         with self.db.transaction():
             for address in look.forgotten:
@@ -1044,12 +1053,14 @@ class Run:
             self.sides.kept_statuses()
             for local, attribute in look.mended:
                 self.db.drop_failure(self.store.key, local, attribute)
+            tried_again(self, look)
 
     def carry(self, look: Look, plan: Plan) -> None:
         """Rules 735, 737 and 738: carries out one plan: the edits of the pairs cache, the creates on GitHub, the
         creates of local issues, and then pair by pair the twin that moved, the writes and the sync bases that move
         without a write. A step that fails ends by itself, and the sync run goes on with the next."""
         world = look.world
+        self.taken = dict(world.taken)
         for local in world.locals:
             if local.key in self.expected and self.expected[local.key] != local.twin:
                 self.skip(local.key, f"its twin field changed while the sync run went, from {self.expected[local.key] or 'none'} to {local.twin or 'none'}")
@@ -1402,11 +1413,13 @@ class Run:
         failure that stays. An issue status reached it, since it goes by the node id of the issue: its step is done
         where the twin holds that issue status at its new place, as any value read back, and the database is not
         given the twin again at the place it left. The sync base of the sync attribute moves once every write of it
-        in this sync run is done, in the transaction of the entry that says so, and a text that was merged by lines
-        is marked there, `merged`, whether the merge was written to both sides or to one."""
+        in this sync run is done, in the transaction of the entry that says so; a text that was merged by lines is
+        marked there, `merged`, whether the merge was written to both sides or to one, and a choice of the user for
+        the sync attribute is over with that (rule 759)."""
         key, attribute = pair.local.key, str(step.attribute)
         to_github = step.step == "write-github"
         forms = (syncvalues.described(attribute, (pair.local.values or {}).get(attribute)), syncvalues.described(attribute, pair.remote.values.get(attribute)))
+        merge_noted(self, pair, step)
         said = (kept_form(attribute, step.before), kept_form(attribute, step.after))
         left_open = self.unanswered.pop((key, step.step, attribute), None)
         step_id = left_open[0] if left_open is not None and left_open[1:] == said else self.begin(step)
@@ -1447,6 +1460,7 @@ class Run:
                 self.db.keep_pair(self.store.key, pair.cached)
                 if step.merged_text is not None:
                     self.begin(Step("merged", key, step.github, attribute, None, None, None, None), "done")
+                choice_written(self, pair, step)
         self.pairs[key] = pair.cached
         return True
 
@@ -1457,11 +1471,11 @@ class Run:
             connection.execute("UPDATE runs SET ended = ?, status = ? WHERE run = ?", (common.now(), status, self.numbered()))
 
     def report(self, plan: Plan) -> int:
-        """Rules 730 and 751: ends the sync run: the open items it leaves are kept, with an entry of the sync log for
-        each conflict, merged text that waits and twin that is gone which arose in it, and the report is made from
-        the entries of the sync log of this sync run and printed. The sync run ends with 0 where nothing is left,
-        and with 3 where an open item remains, a step failed or stayed open, an issue was skipped, or creates are
-        left for a later sync run."""
+        """Rules 730, 751 and 755: ends the sync run: the open items it leaves are kept, with an entry of the sync
+        log for each conflict, merged text that waits and twin that is gone which arose in it, the folder of open
+        items is written anew (rule 756), and the report is made from the entries of the sync log of this sync run
+        and printed. The sync run ends with 0 where nothing is left, and with 3 where an open item remains, a step
+        failed or stayed open, an issue was skipped, or creates are left for a later sync run."""
         run = self.numbered()
         had = {(item["kind"], item["local"], item["github"], item["attribute"]) for item in self.db.open_items(self.name)}
         items = [item for item in plan.open_items if item["local"] not in self.remerged or item["kind"] not in syncplan.OPEN]
@@ -1471,10 +1485,11 @@ class Run:
         for item in items:
             if item["kind"] in ("conflict", "waits", "gone") and (item["kind"], item["local"], item["github"], item["attribute"]) not in had:
                 self.begin(Step(item["kind"], item["local"], item["github"], item["attribute"], None, None, None, None), "done")
-        self.db.keep_open_items(self.name, items)
-        # The GitHub sync: the folder of open items, written here.
-        folder = str(syncdb.home() / "open" / self.name)
+        with self.db.transaction():
+            self.db.keep_open_items(self.name, items)
+            choices_dropped(self, plan)
         entries = [entry for entry in self.db.log(self.name, self.began) if entry["run"] == run]
+        folder = folder_written(self, plan, items, entries)
         left = replace(plan, open_items=tuple(self.db.open_items(self.name)))
         report = syncplan.report_json(self.name, run, 0, entries, left, folder)
         report["status"] = 3 if syncplan.left_over(report) else 0
@@ -1499,4 +1514,274 @@ def run(name: str, asked: Asked, json_out: bool, out: TextIO) -> int:
 # The parts of this module that are yet to come, each where it will stand.
 # The GitHub sync: the checks of assignable logins and milestones.
 # The GitHub sync: the loop of watch.
-# The GitHub sync: the open items, take and retry.
+
+
+# The open items: the issue that diff, take and retry are given, what diff shows of its pair, and the choices that
+# take and retry record for the next sync run.
+
+# The kinds of open item that take settles, and those for which a choice of take waits: the two it settles, and the
+# failure of its write, which a try again sends once more.
+SETTLED = ("conflict", "waits")
+HOLDS = (*SETTLED, "failure")
+NO_ITEM = "coduck gh sync status NAME lists what waits"
+
+
+@dataclass(frozen=True)
+class Difference:
+    """One sync attribute of a pair as coduck gh sync diff shows it: the local value as it is, the value on GitHub
+    as the GitHub sync last read it, and the sync base, None for a pair that has none; for a text also the merge by
+    lines of the two, and whether they clash."""
+
+    attribute: str
+    local: object
+    github: object
+    base: Base | None
+    merged: str | None = None
+    clashes: bool = False
+
+
+def syncing(db: syncdb.Db, store_key: str) -> list[str]:
+    """The sync configs of a local issue store that are not retired, by name."""
+    return [row["name"] for row in db.configs() if row["store_key"] == store_key and row["retired"] is None]
+
+
+def here() -> str:
+    """The folder the command runs in, as the user reached it: the one the shell names in PWD, where that is this
+    folder, and else the folder as the system names it, with every symbolic link on the way to it followed."""
+    named = os.environ.get("PWD", "")
+    try:
+        if os.path.isabs(named) and os.path.samefile(named, os.curdir):
+            return named
+    except OSError:
+        pass
+    return os.getcwd()
+
+
+def spelled(issue: str) -> list[Path]:
+    """The paths that ISSUE names as a file. A sync config names its files under the path its pattern was written
+    with, and a folder that was reached through a symbolic link has two names, so a path from it is read under
+    both: first under the folder as the user reached it (`here`), then under the folder as the system names it. An
+    absolute path is one path, as given."""
+    return [Path(one) for one in issues.unique(os.path.normpath(os.path.join(folder, issue)) for folder in (here(), os.getcwd()))]
+
+
+def located(issue: str) -> tuple[str, str]:
+    """The local issue store and the local issue that ISSUE names, with no request. A path, absolute or from the
+    folder the command runs in, names the file of a sync config for files, not retired, whose pattern selects it or
+    whose archive holds it, under the first of its spellings (`spelled`) that one of them selects, which is the key
+    of the local issue; one that the sync configs of two local issue stores select names no one issue and is refused
+    with both. Anything else names an issue of the current state repository as coduck issue does, in full, by its id
+    or by its words, read after the recovery of its log of actions."""
+    db = syncdb.Db()
+    paths = spelled(issue)
+    for path in paths:
+        stores: dict[str, str] = {}
+        for row in db.configs():
+            if row["store"] == "files" and row["retired"] is None and row["store_key"] not in stores:
+                config = db.config(row["name"])[1]
+                if syncconfig.selects(config, path) or syncconfig.in_archive(config, path):
+                    stores[row["store_key"]] = row["name"]
+        if len(stores) > 1:
+            raise common.Refused(f"{path} is a file of more than one local issue store, {issues.joined([f'that of the sync config {name}' for name in stores.values()])}, so it names no one local issue")
+        if stores:
+            return next(iter(stores)), str(path)
+    try:
+        repository = common.current()
+        actions.started()
+        name = issues.lookup(issues.catalog(state.read(), stamps=False), "issue", issue)
+    except issues.Ambiguous:
+        raise
+    except common.Refused as refused:
+        raise common.Refused(f"{issue} names no local issue of a sync config: no sync config for files selects the file {issues.joined([str(path) for path in paths], 'or')}, and {refused}") from None
+    return f"coduck:{repository}", name
+
+
+def found(issue: str) -> tuple[str, str, str]:
+    """The local issue store, the local issue and the twin of the pair that ISSUE names, as `located` reads it. An
+    issue of which the pairs cache holds no pair is refused."""
+    store_key, local = located(issue)
+    twin = next((pair.twin for pair in syncdb.Db().pairs(store_key) if pair.local == local), None)
+    if twin is None:
+        raise common.Refused(f"the GitHub sync holds no pair of {local}: a sync run pairs an issue with the twin that its twin field names")
+    return store_key, local, twin
+
+
+def differences(issue: str, attribute: str | None) -> tuple[str, str, list[Difference]]:
+    """Rule 758: the local issue and the twin of the pair that ISSUE names, with each sync attribute in which the
+    two differ, or the one named, in the order of the sync attributes. The local side is read as it is and GitHub as
+    the database holds it since the GitHub sync last read it, so no request is sent and no lock taken. Two values
+    differ where they do not mean the same by the attribute value mappings of the sync configs of the store, which
+    map alike; the sync attributes are those that one of them syncs."""
+    store_key, local, twin = found(issue)
+    db = syncdb.Db()
+    names = syncing(db, store_key)
+    if not names:
+        raise common.Refused(f"no sync config that is not retired syncs {local}")
+    configs = [db.config(name) for name in names]
+    row, config = configs[0]
+    here = next((one for one in syncstores.store_of(config, row["repository"]).read() if one.key == local), None)
+    if here is None or here.values is None:
+        raise common.Refused(f"{local} is gone" if here is None else f"{local} cannot be read as an issue: {here.problem}")
+    there = db.remote(twin)
+    if there is None:
+        raise common.Refused(f"the GitHub sync has not read {twin}, the twin of {local}; a sync run reads it")
+    base = next(pair.base for pair in db.pairs(store_key) if pair.local == local)
+    repo = syncplan.repository(twin)
+    statuses, ids = db.statuses(repo), db.bound(row["name"], repo)
+    fields = frozenset().union(*(one.fields for _, one in configs))
+    differing: list[Difference] = []
+    for one in syncplan.VALUED:
+        if one not in fields or one not in here.values or one not in there["values"] or attribute not in (None, one):
+            continue
+        ours, theirs = syncvalues.form(one, here.values[one]), syncvalues.form(one, there["values"][one])
+        vmap = syncvalues.value_map(one, config.rows.get(one, ()), statuses=statuses, registered=ids) if one in syncconfig.MAPPED else None
+        if attribute is None and syncvalues.merge(one, ours, theirs, None, vmap, confirm=False, merger=syncstores.merge_texts).outcome != "conflict":
+            continue
+        if one == "text":
+            texts, clashes = syncplan.text_sides(ours, theirs, base.get(one), syncstores.merge_texts)
+            differing.append(Difference(one, ours, theirs, base.get(one), texts["merged"], clashes))
+        else:
+            differing.append(Difference(one, ours, theirs, base.get(one)))
+    if attribute is not None and not differing:
+        raise common.Refused(f"the GitHub sync holds no {attribute} of both {local} and {twin}: no sync config that is not retired syncs it for them")
+    return local, twin, differing
+
+
+def waits_for(db: syncdb.Db, store_key: str, local: str, kinds: Sequence[str]) -> list[tuple[str, dict]]:
+    """The open items of these kinds that the last sync run of each sync config of the store left for a local
+    issue, each with the name of its sync config."""
+    return [(name, item) for name in syncing(db, store_key) for item in db.open_items(name) if item["local"] == local and item["kind"] in kinds]
+
+
+def take(issue: str, attribute: str, side: str) -> None:
+    """Rule 759: records what the user chose for an open item of one sync attribute of the pair that ISSUE names,
+    for the next sync run to write to both sides: `local` or `github` for the value of that side, and for a text
+    also `merged`, the merge by lines of a text that waits, or the path of a file, whose text is read as UTF-8 and
+    kept whole with the choice. It writes neither side, sends no request and takes no lock, so it also works while
+    a sync run goes. It is refused where the last sync run left no conflict and no merged text that waits for that
+    sync attribute of the pair, and for the merge of two texts that clash."""
+    store_key, local, twin = found(issue)
+    db = syncdb.Db()
+    items = [(name, item) for name, item in waits_for(db, store_key, local, SETTLED) if item["attribute"] == attribute]
+    if not items:
+        raise common.Refused(f"there is no open item to settle for the {attribute} of {local}: no conflict, and no merged text that waits; {NO_ITEM}")
+    if side in ("local", "github"):
+        db.wait(store_key, local, attribute, "take", side, None)
+        return
+    if attribute != "text":
+        raise common.Refused(f"{'merged' if side == 'merged' else 'a file'} is taken for a text alone: for the {attribute}, take local or github")
+    if side == "merged":
+        name = next((name for name, item in items if item["kind"] == "waits"), None)
+        if name is None:
+            raise common.Refused(f"the text of {local} and that of {twin} clash, so there is no merge to take: take local or github, or mend a copy of {syncdb.open_folder(items[0][0]) / syncdb.pair_folder(local) / 'merged.md'} and give that file")
+        db.wait(store_key, local, attribute, "take", side, None)
+        return
+    try:
+        text = Path(side).read_bytes().decode("utf-8")
+    except OSError as error:
+        raise common.Refused(f"the text cannot be read from {side}: {error.strerror or error}") from None
+    except UnicodeDecodeError:
+        raise common.Refused(f"{side} is no text in UTF-8") from None
+    db.wait(store_key, local, attribute, "take", "file", text)
+
+
+def failed_for(issue: str, attribute: str | None) -> tuple[str, str, list[str | None]]:
+    """Rule 760: the local issue store and the local issue that ISSUE names, with the sync attributes of what
+    failed for good for it, None for a failure of the pair as a whole, in the order of the sync attributes: the
+    failures that stay and the open items of that kind which the last sync run left, for one sync attribute where
+    one is named."""
+    store_key, local = located(issue)
+    db = syncdb.Db()
+    failed = {failure["attribute"] for failure in db.failures(store_key) if failure["local"] == local} | {item["attribute"] for _, item in waits_for(db, store_key, local, ("failure",))}
+    places = {one: at for at, one in enumerate((None, *syncconfig.ATTRIBUTES))}
+    return store_key, local, sorted((one for one in failed if attribute in (None, one)), key=lambda one: places.get(one, len(places)))
+
+
+def retry(issue: str, attribute: str | None) -> None:
+    """Rule 760: records that the next sync run tries again what failed for good for the pair that ISSUE names, or
+    for one sync attribute of it. It writes neither side, sends no request and takes no lock, and the failure stays
+    where it is until that sync run. It is refused where nothing failed."""
+    store_key, local, failed = failed_for(issue, attribute)
+    if not failed:
+        raise common.Refused(f"nothing failed for good for {local if attribute is None else f'the {attribute} of {local}'}, so there is nothing to try again; {NO_ITEM}")
+    db = syncdb.Db()
+    with db.transaction():
+        for one in failed:
+            db.wait(store_key, local, one, "retry", None, None)
+
+
+# What a sync run does with the choices, and the folder of open items it leaves.
+
+def retried(db: Db, store_key: str) -> list[tuple[str, str | None]]:
+    """Rule 760: what the user asked a sync run to try again, in the order asked, each by its local issue and its
+    sync attribute, None for a failure of the pair as a whole."""
+    return [(choice["local"], choice["attribute"]) for choice in db.waiting(store_key) if choice["kind"] == "retry"]
+
+
+def tried_again(run: Run, look: Look) -> None:
+    """Rule 760: names in the sync log each try again that the look read, and takes it out of the choices that wait;
+    the failure it names stays no more, and the plan merges its sync attribute again. A choice of take for the same
+    sync attribute stays: the write that failed may be the write of that very choice."""
+    twins = {local.key: local.twin for local in look.world.locals}
+    for local, attribute in look.retried:
+        with run.db.transaction():
+            run.begin(Step("retry", local, twins.get(local), attribute, None, None, None, None), "done")
+            run.db.drop_waiting(run.store.key, local, attribute, "retry")
+
+
+def merge_noted(run: Run, pair: Paired, step: Step) -> None:
+    """Rule 756: before the first write of a text that merged by lines, keeps the two texts and the sync base as
+    they are, for the folder of open items."""
+    if step.attribute == "text" and step.merged_text is not None:
+        run.merging.setdefault(pair.local.key, ((pair.local.values or {}).get("text"), pair.remote.values.get("text"), pair.cached.base.get("text")))
+
+
+def choice_written(run: Run, pair: Paired, step: Step) -> None:
+    """Rule 759: once every write of a sync attribute is done and its sync base moved, the choice that the user
+    made for it is over: it is named in the sync log, with the side taken as the value after, and taken out of the
+    choices that wait, in the transaction that moves the sync base. The side stands in a mapping, since the sync
+    log keeps a text of the sync attribute text as its lines and its digest."""
+    choice = run.taken.pop((pair.local.key, str(step.attribute)), None)
+    if choice is not None:
+        run.begin(Step("take", pair.local.key, step.github, step.attribute, None, {"side": choice.side}, None, None), "done")
+        run.db.drop_waiting(run.store.key, pair.local.key, step.attribute, "take")
+
+
+def choices_dropped(run: Run, plan: Plan) -> None:
+    """Rule 759: at the end of a sync run, once its open items are kept, drops each choice of take that has nothing
+    left to settle. A choice waits while a sync config of its local issue store has an open item for its local
+    issue and its sync attribute that it settles, a conflict or a merged text that waits, or the failure of its
+    write, which a try again sends once more; and while the plan of this sync run holds a write of that sync
+    attribute which is not done, as for an issue that was skipped and a write that got no answer. Any other choice
+    lost its open item: the two sides came to hold the same, the pair left the sync sets, its twin is gone, or its
+    file is no issue file any more. It would wait for good and settle a later conflict that the user never saw, so
+    it is taken out, and the sync log names it with the side in the value before and none after. The open items of
+    another sync config of the store are those its last sync run left."""
+    key = run.store.key
+    held = {(item["local"], item["attribute"]) for name in syncing(run.db, key) for item in run.db.open_items(name) if item["kind"] in HOLDS}
+    held |= {(step.local, step.attribute) for step in plan.steps if step.step in ("write-github", "write-local")}
+    twins = {local.key: local.twin for local in plan.world.locals}
+    for choice in run.db.waiting(key):
+        local, attribute = choice["local"], choice["attribute"]
+        if choice["kind"] == "take" and (local, attribute) not in held:
+            with run.db.transaction():
+                run.begin(Step("take", local, twins.get(local), attribute, {"side": choice["side"]}, None, None, None), "done")
+                run.db.drop_waiting(key, local, attribute, "take")
+
+
+def folder_written(run: Run, plan: Plan, items: Sequence[Mapping], entries: Sequence[Mapping]) -> str:
+    """Rule 756: writes the folder of open items of the sync config after a sync run, and answers its path: STATUS,
+    made from the open items the sync run left and the entries of the sync log it wrote, and the four texts of each
+    pair whose text has a conflict, waits, or merged by lines and was written."""
+    locals_ = {local.key: local for local in plan.world.locals}
+    bases = {pair.local: pair.base for pair in run.db.pairs(run.store.key)}
+    texts: dict[str, dict[str, str]] = {}
+    for item in items:
+        local = locals_.get(item["local"])
+        there = run.db.remote(item["github"]) if item["attribute"] == "text" and item["kind"] in SETTLED else None
+        if local is not None and local.values is not None and there is not None:
+            texts[local.key] = syncplan.text_sides(local.values.get("text"), there["values"].get("text"), bases.get(local.key, {}).get("text"), syncstores.merge_texts)[0]
+    for entry in entries:
+        if entry["step"] == "merged" and entry["result"] == "done" and entry["local"] in run.merging:
+            texts[entry["local"]] = syncplan.text_sides(*run.merging[entry["local"]], syncstores.merge_texts)[0]
+    return str(syncdb.write_open_folder(run.name, syncplan.status_lines(items, entries), texts))

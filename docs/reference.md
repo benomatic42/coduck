@@ -2743,7 +2743,8 @@ command line program, and `coduck herdr` works with herdr, the terminal workspac
 neither. A command that runs its program checks its own words first, a usage error exiting 2, and then refuses
 without its program, before it does anything else, with exit 1 and the words
 `coduck WORDS runs PROGRAM, WHAT IT IS, which is not on the PATH; install it from ADDRESS`, and everything else works
-as before; `coduck gh pr link`, `coduck gh sync list`, `coduck gh sync show`, `coduck gh sync retire` and
+as before; `coduck gh pr link`, `coduck gh sync list`, `coduck gh sync show`, `coduck gh sync status`,
+`coduck gh sync diff`, `coduck gh sync take`, `coduck gh sync retry`, `coduck gh sync retire` and
 `coduck herdr marks line` run no program and need none. Only you or an agent run
 these commands, and the server never reaches them. `gh pr link`, `gh pr watch` and the three commands of
 `herdr marks` read no state repository and no name, and never take the lock of the log of actions, so that a status
@@ -2920,19 +2921,20 @@ you gave gh, and CoDuck holds no credential; the server has no part in the sync 
 
 What the sync keeps is in `gh-sync/` of CoDuck's state folder, `$XDG_STATE_HOME/coduck/gh-sync/`, else
 `~/.local/state/coduck/gh-sync/`, in no state repository, backup or migration: the database `sync.db`, each sync
-config as it was registered in `configs/NAME.toml`, and `lock`, which one sync run holds at a time.
+config as it was registered in `configs/NAME.toml`, `lock`, which one sync run holds at a time, and `open/NAME/`,
+the folder of open items of each sync config.
 
 A command of `coduck gh sync` exits 0 when it did what was asked, 1 when it was refused, with the reason on
-standard error, and 2 when it was not typed as a command; `coduck gh sync run` exits 3 when it did what was asked
-and something is left. Each command that prints what it found takes `-j`, and
+standard error, and 2 when it was not typed as a command; `coduck gh sync run` and `coduck gh sync status` exit 3
+when they did what was asked and something is left. Each command that prints what it found takes `-j`, and
 then prints one JSON document in the place of its text, whose `format` is 1; a time in it is written as
 `2026-12-15T16:03:35+00:00`.
 
-`gh sync list` and `gh sync show` only read, and work while a sync run goes. `gh sync new` and `gh sync retire`
-write the database, each in one transaction: while another process holds a write of the database open, as a sync
-run does at each of its steps, the command waits, and where that write does not end within 30 seconds it is refused
-with nothing written, in the words `another process is writing the database of the GitHub sync, ...; nothing was
-written, so run this command again`.
+`gh sync list` and `gh sync show` only read, and work while a sync run goes. `gh sync new`, `gh sync retire`,
+`gh sync take` and `gh sync retry` write the database, each in one transaction: while another process holds a write
+of the database open, as a sync run does at each of its steps, the command waits, and where that write does not end
+within 30 seconds it is refused with nothing written, in the words `another process is writing the database of the
+GitHub sync, ...; nothing was written, so run this command again`.
 
 #### `coduck gh sync new`
 
@@ -3117,9 +3119,11 @@ of the sync run. A conflict or a failure does not stop it.
 It then prints its report, made from the sync log: `sync run N of NAME`, a line for each issue created, each sync
 attribute written to GitHub (`pushed`) and locally (`pulled`), each conflict that arose, each pair found, followed
 to another repository, renamed, dropped or left, each issue skipped and each step that failed or stayed open, the
-files that are no issue files, the open items with the folder that holds them, the creates left, and `Nothing is
-left.` or `Something is left: this sync run ends with 3.` A step that an earlier sync run began and this one
-finished is in this report, where it is done; one that this sync run found had never happened is no failure of it.
+files that are no issue files, the open items under their count, each as its line of `STATUS`, then `folder:
+PATH`, the folder of open items that the sync run wrote, also where no open item is left, the creates left, and
+`Nothing is left.` or `Something is left: this sync run ends with 3.` A step that an earlier sync run began and
+this one finished is in this report, where it is done; one that this sync run found had never happened is no
+failure of it.
 
 With `-j` it prints one document. Where it printed its plan and wrote nothing, that is the document of `plan -j`.
 Else it is the report: `format`, `config`, `run`, `status`, `pushed` and `pulled`, each with `local`, `github`,
@@ -3139,6 +3143,122 @@ or for files the folder that the pattern starts from; where gh cannot reach GitH
 earlier sync run left a create without an answer and gh cannot list the issues its login created, to see whether
 GitHub made the twin; and for a sync config that is retired or not registered. It needs gh on the PATH.
 
+#### `coduck gh sync status`
+
+`coduck gh sync status [-j] NAME` prints what waits for you in the sync config NAME: the open items that its last
+sync run left. An open item is something a sync run could not settle by itself and that you can. There are six
+kinds, each with its mark:
+
+- `C`, `conflict`: a sync attribute that both sides changed to different values, or that differs in a pair with no
+  sync base;
+- `W`, `waits`: a text that both sides changed and that merged by lines, with `text_merge = "confirm"`;
+- `F`, `failure`: a write that GitHub or the local issue store refused, a twin that GitHub refused to create, or a
+  twin that the login of gh may not read;
+- `G`, `gone`: a twin that was deleted;
+- `H`, `not-issue-file`: a file that has a twin and is no issue file any more, or an issue in CoDuck with a twin
+  that CoDuck cannot read;
+- `T`, `named-twice`: an issue on GitHub that the `twin` fields of two or more local issues name, one item for each
+  of those local issues.
+
+It prints `sync config NAME: N open items`, or `1 open item`, or `no open items`; a line for each open item, in
+columns: its mark, the local issue, its twin, the sync attribute, each a hyphen where there is none, and `since
+TIME`, the time it arose; `folder: PATH`, the folder of open items, or `folder: none: no sync run of NAME has
+written one` where there is none, as for a sync config that never ran; and for each kind among them a line that
+says how it is settled. It exits 3 while an open item remains, and 0 otherwise. A name that is not registered is
+refused; a retired sync config prints what its last sync run left.
+
+With `-j`: `format`, `config`, `folder`, the path of the folder of open items, or null where no sync run wrote
+one, and `open_items`, a list with for each one its `kind`, `local`, `github`, `attribute` and `since`, in the order
+the sync run left them.
+
+The folder of open items is `open/NAME/` among the files of the sync. Every sync run of NAME writes it anew, whole,
+at its end, but for one that printed its plan and wrote nothing: it is built beside its place and renamed into it,
+so it never holds a part of one. It holds the file `STATUS`, a line for each open item and for each thing the sync
+run did, as the mark, a blank, the local issue, a blank, the twin, a blank, and the sync attribute, with a hyphen
+where there is none: the six marks above, and `M` for a text that merged by lines and was written, to both sides or
+to the one that held another text, which has no line of its writes, `>` for a sync attribute written to GitHub, `<`
+for one written locally, and `+` for an issue created. The lines stand pair by pair in the order of the local
+issues. For each pair with a `C`, a `W` or an `M` on its text the folder holds a folder with `local.md`,
+`github.md`, `base.md` and `merged.md`: the local text, the text on GitHub, the text of the sync base, empty for a
+pair that has none, and the merge by lines of the two over that base, with git's markers around each clash. That
+folder is named by the name of an issue in CoDuck, and for a file by its stem, a hyphen and the first 8 hex digits
+of the SHA-256 of its path.
+
+The command asks GitHub nothing, needs no gh, reads no screen name, and works while a sync run goes.
+
+#### `coduck gh sync diff`
+
+`coduck gh sync diff [-j] ISSUE [ATTRIBUTE]` prints, for the pair of ISSUE, each sync attribute in which the local
+issue and its twin differ, or ATTRIBUTE alone, whether it differs or not: first `LOCAL and GITHUB`, then for each
+sync attribute its name and the lines `local`, `github` and `base`, with the local value, the value on GitHub and
+the sync base, what each side held when the two were last equal. An issue status is printed by its name, a set by
+its values, and no value as `none`; a sync base whose two halves read differently is printed as `X locally, Y on
+GitHub`, and a sync attribute that has no sync base says so. For a text the three lines hold the number of lines
+of each, and a line `merged` follows with the merge by lines of the two over the sync base, indented, with the
+marks of git where the two sides clash. Where nothing differs it prints `LOCAL and GITHUB: no sync attribute
+differs`.
+
+Two values differ where they do not mean the same by the attribute value mappings of the sync configs of the local
+issue store. The local issue is read as it is now, and its twin as the database holds it since the sync last read
+it: the command sends no request.
+
+With `-j`: `format`, `local`, `github`, and `attributes`, a list with for each one its `attribute`, the values
+`local` and `github` in full, a set as a sorted list and an issue status by its name, as the text gives it, and
+`base`, null or its `local` and its `github`; a text also holds `merged`, the merge by lines, and `clashes`, true or
+false. A state with no issue status is `open`, or `closed` with its reason after a colon.
+
+ISSUE names the local issue of the pair, here and for `take` and `retry`: a path, absolute or from the folder the
+command runs in, names the file of a sync config for files, not retired, whose pattern matches it or whose archive
+holds it; anything else names an issue of the current state repository as `coduck issue` does, in full, by its id
+or by its words. The folder the command runs in is the one your shell names: where you reached it through a
+symbolic link, a path from it is read under that link first, and where no sync config for files selects it there,
+under the folder the link leads to, since the pattern of a sync config names its files with the path it was written
+with; the path that a pattern selects is the one the command prints. A path that no sync config selects under
+either is refused with both. A file that the sync configs of two local issue stores select is refused, with both.
+The command is refused for an issue of which the sync holds no pair, for a twin that the sync has not read, and for
+a local issue that cannot be read. It needs no gh, reads no screen name, and works while a sync run goes.
+
+#### `coduck gh sync take`
+
+`coduck gh sync take ISSUE ATTRIBUTE SIDE` settles an open item of one sync attribute of the pair of ISSUE, a
+conflict or a merged text that waits, by recording which value the next sync run writes to both sides. SIDE is:
+
+- `local` or `github`, the value of that side;
+- `merged`, for a text that merged by lines and waits, the merge by lines, as the next sync run makes it of the two
+  texts as they are then;
+- the path of a file, for a text, which holds the text you made of the two, as a copy of the pair's `merged.md`
+  that you mended: the folder of open items is written anew by every sync run, so mend a copy. It is read as UTF-8
+  when the command runs and kept with the choice, as it is, so the file may be removed after. A file named `local`,
+  `github` or `merged` is given with its folder, as `./merged`.
+
+It prints `the next sync run writes the local ATTRIBUTE of LOCAL to GITHUB`, `the next sync run writes the
+ATTRIBUTE of GITHUB to LOCAL`, or `the next sync run writes the merge by lines`, or `the text of FILE`, `to the
+text of LOCAL and of GITHUB`. A later choice for the same sync attribute of the pair takes the place of the first.
+The next sync run that merges the pair reads the choice where the merge would leave the open item, writes the
+value to the side or sides that hold another, and drops the choice once both hold it. A choice whose write GitHub
+or the local issue store refused stays with its failure, for `coduck gh sync retry`. A choice that has nothing left
+to settle at the end of a sync run is dropped and writes nothing: one whose open item is gone, since the two sides
+came to hold the same, the pair left the sync sets, its twin is gone or its file is no issue file any more, so that
+it never settles a later conflict that you did not see. The sync log names each with an entry `take`.
+
+It is refused, with exit 1 and nothing recorded: where the last sync run left no conflict and no merged text that
+waits for ATTRIBUTE of the pair; for `merged` where the two texts clash, with the path of the pair's `merged.md`,
+to mend a copy of; for `merged` or a file where ATTRIBUTE is no text; for a file that cannot be read or is no text
+in UTF-8; and for an issue of which the sync holds no pair. It only records: it writes neither side, asks GitHub
+nothing, needs no gh, reads no screen name and takes no lock, so it also works while a sync run goes. It writes the
+database, so it waits for the write of another process, as said above.
+
+#### `coduck gh sync retry`
+
+`coduck gh sync retry ISSUE [ATTRIBUTE]` makes the next sync run try again what failed for good for the pair of
+ISSUE, or for ATTRIBUTE alone, and prints `the next sync run tries again what failed for LOCAL`, with the sync
+attributes after a colon where the failures name any. A failure that stays, as a write that GitHub refused, is
+otherwise tried again only once one of the two sides changes. ISSUE may be a local issue that has no pair yet, as
+one whose twin GitHub refused to create. It is refused, with exit 1, where nothing failed for good for the pair,
+or for ATTRIBUTE. It only records and waits for the write of another process, as `take` does, and the failure stays
+an open item until that sync run. A choice of `take` for the same sync attribute stays, so a choice whose write was
+refused is sent again.
+
 #### `coduck gh sync log`
 
 `coduck gh sync log [-j] [-s TIME] NAME` prints the sync log of the sync config NAME, a line for each entry in the
@@ -3153,9 +3273,13 @@ step is one entry or several that share its number: `begun`, written before a wr
 is one entry, which says `done`. A step whose last entry says neither `done` nor `failed` is open, and the next
 sync run of the sync config finishes it first, with entries that hold that sync run. The steps are
 `create-github`, `create-local`, `write-github`, `write-local` and `follow`, which write, and `found`, `renamed`,
-`drop`, `conflict`, `waits`, `merged`, `gone`, `skip`, `left` and `back`, which do not. `left` says that a pair is
-in no sync set of the sync config any more, and `back` that it came into one: after it had left, or, for a pair
-that the sync config did not make, the first time the sync config merges it.
+`drop`, `conflict`, `waits`, `merged`, `gone`, `skip`, `left`, `back`, `take` and `retry`, which do not. `left`
+says that a pair is in no sync set of the sync config any more, and `back` that it came into one: after it had left,
+or, for a pair that the sync config did not make, the first time the sync config merges it. An entry `take` names a
+choice of `coduck gh sync take` that the sync run took out of those that wait: it holds the side as
+`{"side": SIDE}`, SIDE being `local`, `github`, `merged` or `file`, in `to` where the choice was written, and in
+`from` where it was dropped because it had nothing left to settle. An entry `retry` names a failure that
+`coduck gh sync retry` had the sync run try again.
 
 With `-j`: `format`, `config`, and `entries`, a list with for each entry `at`, `run`, `digest`, the digest of the
 sync config, `step`, `step_id`, `local`, `github`, `attribute`, `from`, `to`, `login`, the login a write to GitHub
@@ -4133,8 +4257,8 @@ command but `review list`, `issue list`, `issue inbox`, `issue show`, `issue com
 `project comments`, `product list`, `product show`, `server key`, `state list`, `state switch`, `state join`, `state
 remote show`, `state remote set`, `state remote remove`, `state backup`, `state migrate`, `state problems`, `held list`,
 `held retry`, `held drop`, `link`, `changes`, `skill`, `docs`, `version`, `upgrade`, `gh pr link`, `gh pr watch`,
-`gh sync show`, `gh sync log`, `gh sync retire`, `herdr marks watch`, `herdr marks once` and `herdr marks line`,
-which read no names (`issue show` and `project
+`gh sync show`, `gh sync status`, `gh sync diff`, `gh sync take`, `gh sync retry`, `gh sync log`, `gh sync retire`,
+`herdr marks watch`, `herdr marks once` and `herdr marks line`, which read no names (`issue show` and `project
 show` read them with `-u`, and `state migrate` for a review in format 1 alone), refuse to run when they are equal, since
 one thread could then show the same name on both sides. For the same reason a command refuses a name from `-n` that is
 the reviewer's (see [Names](#names)). `gh sync new` and `gh sync list` read the names only for a sync config for

@@ -66,7 +66,10 @@ ONE_LINES = {
         "plan": "print what a sync run would do, and write nothing",
         "run": "make one sync run of a sync config",
         # The GitHub sync: watch.
-        # The GitHub sync: status, diff, take and retry.
+        "status": "list what waits for you",
+        "diff": "show both values and the sync base of a pair",
+        "take": "choose a side for an open item",
+        "retry": "try again what failed for a pair",
         "log": "print the sync log of a sync config",
         "retire": "end a sync config",
     },
