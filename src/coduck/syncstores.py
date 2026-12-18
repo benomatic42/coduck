@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import glob
 import os
+import re
 import secrets
 import stat
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -35,6 +36,7 @@ SIDES = ("local", "sync base", "GitHub")
 # The sync attributes a store gives and writes, and those among them that are sets.
 VALUES = ("title", "text", "state", "labels", "assignees", "milestone")
 SETS = ("labels", "assignees")
+BLANK_RUN = re.compile(f"[{tasks.BLANK}]+")
 
 
 class Skipped(Exception):
@@ -64,8 +66,8 @@ class Store(Protocol):
 
 def title_form(title: str) -> str:
     """A title in its one form, as syncvalues compares one: each run of blanks made one blank, and none at its
-    ends."""
-    return " ".join(title.split())
+    ends. The space and the tab alone are blanks, so any other white space stays as it is written."""
+    return " ".join(word for word in BLANK_RUN.split(title) if word)
 
 
 def text_form(text: str) -> str:
@@ -107,6 +109,18 @@ def many(attribute: str, value: object) -> list[str]:
     if not isinstance(value, (frozenset, set, list, tuple)) or not all(isinstance(item, str) for item in value):
         raise common.Malformed(f"the {attribute} of an issue are a set of texts: {value!r}")
     return sorted(value)
+
+
+def formed(attribute: str, value: object) -> object:
+    """A sync attribute or a twin as a write is given it, in the one form in which a store gives what an issue
+    holds."""
+    if attribute == "title":
+        return title_form(one(attribute, value))
+    if attribute == "text":
+        return text_form(one(attribute, value))
+    if attribute in SETS:
+        return frozenset(many(attribute, value))
+    return None if value is None else one(attribute, value)
 
 
 def merge_texts(base: str, ours: str, theirs: str) -> tuple[str, int]:
@@ -236,17 +250,17 @@ class CoduckStore:
             self.written(self.set_changes(local, attribute, over, frozenset(many(attribute, value))))
         elif attribute == "text":
             text, base = one(attribute, value), one(attribute, over)
-            self.written([self.made_over(local, attribute, over, lambda thing: issues.set_text_change("issue", local, text, over=(thing.text or "") if held_by(thing, "text") == base else base))])
+            self.written([self.made_over(local, attribute, over, text, lambda thing: issues.set_text_change("issue", local, text, over=(thing.text or "") if held_by(thing, "text") == base else base))])
         else:
             new = None if value is None else one(attribute, value)
-            self.written([self.made_over(local, attribute, over, lambda thing: issues.set_value_change("issue", local, attribute, new, over=(thing.title if attribute == "title" else thing.value(attribute)) or ""))])
+            self.written([self.made_over(local, attribute, over, new, lambda thing: issues.set_value_change("issue", local, attribute, new, over=(thing.title if attribute == "title" else thing.value(attribute)) or ""))])
         return held_by(issues.changeable(self.catalog(), "issue", local), attribute)
 
     def write_twin(self, local: str, over: str | None, twin: str | None) -> None:
         """Rules 705 and 711: the twin of an issue written by the maker of issue set, or taken away, over the twin
         the sync read; skipped where the issue names another by then."""
         self.here()
-        self.written([self.made_over(local, "twin", over, lambda thing: issues.set_value_change("issue", local, "twin", twin, over=thing.value("twin") or ""))])
+        self.written([self.made_over(local, "twin", over, twin, lambda thing: issues.set_value_change("issue", local, "twin", twin, over=thing.value("twin") or ""))])
 
     # The GitHub sync: an issue put onto the board of the project of a project sync and taken off it.
     def put(self, local: str, inside: bool) -> None:
@@ -262,16 +276,19 @@ class CoduckStore:
         except issues.Stale as stale:
             raise Skipped(str(stale)) from stale
 
-    def made_over(self, local: str, attribute: str, over: object, make: Callable[[issues.Thing], state.Change]) -> state.Change:
+    def made_over(self, local: str, attribute: str, over: object, value: object, make: Callable[[issues.Thing], state.Change]) -> state.Change:
         """The change that `make` gives for the issue as main holds it when the change is made, under the lock of
         its write, made over what the issue holds then; skipped where that is another value than `over` in its one
-        form. A text is not compared here: its maker merges it."""
+        form, and a change of nothing where it is the value of the write in that form. A text is not compared with
+        `over` here: its maker merges it."""
+        wanted = formed(attribute, value)
 
         def change(snapshot: state.Snapshot) -> state.Made | None:
             thing = issues.changeable(issues.change_catalog(snapshot), "issue", local)
-            if attribute != "text" and held_by(thing, attribute) != over:
+            held = held_by(thing, attribute)
+            if attribute != "text" and held != over:
                 raise Skipped(f"issue {local} holds another {attribute} than the sync read")
-            return make(thing)(snapshot)
+            return None if held == wanted else make(thing)(snapshot)
 
         return change
 
@@ -289,7 +306,7 @@ class CoduckStore:
             gone = [item for item in held if item not in wanted]
             return issues.remove_items_change("issue", local, field, gone, over=held)(snapshot) if gone else None
 
-        return [self.made_over(local, field, over, adding), removing]
+        return [self.made_over(local, field, over, wanted, adding), removing]
 
 
 # ==== the store of files
@@ -370,10 +387,10 @@ def looked(path: str | Path) -> tuple[bytes, os.stat_result]:
         return file.read(), found
 
 
-def made(path: Path, data: bytes) -> None:
-    """A new file of the data at a path that must be free, made durable; taken away again where it cannot be
-    written whole."""
-    with open(path, "xb") as file:
+def made(path: Path, data: bytes, mode: int = 0o666) -> None:
+    """A new file of the data at a path that must be free, made durable, which from its first byte on is open to no
+    more than the mode says, less what the umask takes; taken away again where it cannot be written whole."""
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode), "wb") as file:
         try:
             file.write(data)
             file.flush()
@@ -383,10 +400,11 @@ def made(path: Path, data: bytes) -> None:
             raise
 
 
-def written_beside(target: Path, data: bytes) -> Path:
-    """The data in a new file beside the target, made durable, which a rename then puts in the target's place."""
+def written_beside(target: Path, data: bytes, mode: int) -> Path:
+    """The data in a new file of the mode beside the target, made durable, which a rename then puts in the target's
+    place."""
     new = target.with_name(f".{target.name}.{secrets.token_hex(8)}.new")
-    made(new, data)
+    made(new, data, mode)
     return new
 
 
@@ -561,14 +579,16 @@ class FilesStore:
     def rewritten(self, local: str, attribute: str, over: object, value: object) -> File:
         """Rules 705, 708 and 709: the file at the path written with one sync attribute or its twin changed, from
         the bytes the store read: refused for a file that is no issue file or would be none after, and skipped
-        where the file holds another value than `over` or changed since it was read. A value the file holds already
-        writes nothing. Answers the file as it reads after."""
+        where the file holds another value than `over` or changed since it was read. A value the file holds already,
+        in its one form, writes nothing, however the file writes it. Answers the file as it reads after."""
         was = self.basis(local)
         file = self.parsed(local, was[0])
         if file.raw is None or file.problem is not None:
             raise common.Refused(f"{local} is no issue file: {file.problem}")
         if file.held(attribute) != over:
             raise Skipped(f"{local} holds another {attribute} than the sync read")
+        if file.held(attribute) == formed(attribute, value):
+            return file
         try:
             raw = self.changed(file, file.raw, attribute, value)
             data = raw.encode()
@@ -584,9 +604,10 @@ class FilesStore:
         return after
 
     def replaced(self, local: str, was: tuple[bytes, int], data: bytes) -> None:
-        """Rule 705: the file at the path replaced by one of the data, with the mode it had, by a new file beside it
-        and a rename. The store looks at the file before it writes the new one and once more after, and skips the
-        write, taking the new file away, where its bytes or the time it was modified are not those it read."""
+        """Rule 705: the file at the path replaced by one of the data, with the mode it had, by a new file beside it,
+        made with that mode, and a rename. The store looks at the file before it writes the new one and once more
+        after, and skips the write, taking the new file away, where its bytes or the time it was modified are not
+        those it read."""
         target = Path(os.path.realpath(local))
 
         def unchanged() -> os.stat_result:
@@ -598,9 +619,9 @@ class FilesStore:
                 raise Skipped(f"{local} changed since the sync read it")
             return status
 
-        unchanged()
+        mode = stat.S_IMODE(unchanged().st_mode)
         try:
-            new = written_beside(target, data)
+            new = written_beside(target, data, mode)
             try:
                 os.chmod(new, stat.S_IMODE(unchanged().st_mode))
                 os.replace(new, target)
