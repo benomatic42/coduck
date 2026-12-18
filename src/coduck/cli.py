@@ -449,7 +449,7 @@ POSTED = f"Only a message can be posted for the reviewer, and only where git nam
 
 # Rule 610: what the help of the verbs of comments says of the mirrored thread, which only an issue has.
 MIRRORED_SAID = {"issue": " The mirrored thread of an issue, whose messages are also the comments of the issue's twin, says so after where it is, and gives its messages in the order of their times.", "project": ""}
-MIRRORED_REPLY = {"issue": " A message in the mirrored thread of an issue is posted to the issue's twin as it is, and is refused while the issue has no twin.", "project": ""}
+MIRRORED_REPLY = {"issue": " A message in the mirrored thread of an issue is posted to the issue's twin as it is, and is refused while the issue has no twin, and where it holds more than 65536 characters, since GitHub takes no longer comment.", "project": ""}
 MIRRORED_RESOLVE = {"issue": " The mirrored thread of an issue does not resolve.", "project": ""}
 
 

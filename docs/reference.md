@@ -1461,7 +1461,8 @@ thing's latest activity.
   arrived: the post is then refused in the server's words, and a post without the tick makes a local thread. A
   project has no twin and no mirrored thread. While the issue has no twin, as after `twin` was emptied, the thread
   keeps its place, its mark and its messages, and a reply sent to it is refused in the server's words, which its
-  field shows with what you wrote.
+  field shows with what you wrote. So is a message of more than 65536 characters, in the mirrored thread or as the
+  first message of one, and Mirror on a thread that holds such a message: GitHub takes no longer comment.
 - **A long text** of an issue, of more than 2,400 characters, is folded, so that its comments stay in reach: "Show
   the whole text, N lines" shows it, and "Fold the text" folds it again. A text that holds an open composer, of a
   passage or of a reply to a thread under a block, is shown whole and offers no fold.
@@ -2221,7 +2222,10 @@ kept](#how-comments-are-kept) for what they write.
 - `coduck issue reply [-w] ISSUE THREAD FILE` adds a message to a thread and prints
   `reply in thread 5be07d21 of issue NAME`. A reply in the mirrored thread is posted to the twin by the GitHub
   sync, as it is; while the issue has no twin it is refused, as `issue NAME has no twin, so its mirrored thread
-  5be07d21 takes no message`. No verb, and no `-w`, marks a thread as mirrored.
+  5be07d21 takes no message`. A reply of more than 65536 characters is refused there as well, since GitHub takes no
+  longer comment, as `thread 5be07d21 of issue NAME is mirrored, and a mirrored thread takes no message of more than
+  65536 characters, since GitHub takes no longer comment: this one holds 70000`; every other thread takes a message
+  of any length. No verb, and no `-w`, marks a thread as mirrored.
 - `coduck issue resolve ISSUE THREAD` and `coduck issue reopen ISSUE THREAD` print
   `thread 5be07d21 of issue NAME: resolved`, or `: open`. Resolving a resolved thread, or reopening an open one,
   writes its event again. A resolve of the mirrored thread is refused, as `thread 5be07d21 of issue NAME is
@@ -3376,6 +3380,8 @@ For each pair that a sync run merges, after every other step, in this order:
 - `post`: each message of the mirrored thread that holds no address of a comment is posted to the twin, in the
   order of the thread, one request at a time, with its text as it is and nothing in front of it, under the login of
   gh. The message then gets the address of its comment by an `edit` event, written as `gh-sync` on the agent's side.
+  GitHub takes no comment of more than 65536 characters, so a longer message is refused where it is written into
+  the mirrored thread, and none waits there to be posted.
 - `receive`: each comment of the twin whose address no message of the thread holds is written as a message, under
   the GitHub login of its author, at the time of the comment, on the agent's side, with the address of the comment.
   `coduck watch` prints a line for it under that login.
@@ -3908,7 +3914,15 @@ thing's latest activity.
   issue has one mirrored thread`); a mark on a thread of an issue that has no twin (`issue NAME has no twin, so no
   thread of it is mirrored`), which is what a project always answers; and a message in the mirrored thread of an
   issue that has no twin (`issue NAME has no twin, so its mirrored thread ID takes no message`). Where `twin` is
-  emptied, the thread keeps its mark and its messages. The mark is the reviewer's, made on the page: a command, and
+  emptied, the thread keeps its mark and its messages. What GitHub cannot take is refused where it is written:
+  GitHub takes no comment of more than 65536 characters, so a longer message is refused as a reply in the mirrored
+  thread (`thread ID of issue NAME is mirrored, and a mirrored thread takes no message of more than 65536
+  characters, since GitHub takes no longer comment: this one holds N`) and as the first message of a thread that
+  starts as the mirrored one, and the mark is refused on a thread that holds such a message without the address of
+  a comment (`thread ID of issue NAME holds a message of N characters, and a mirrored thread takes ...`). That is
+  checked when the message or the mark is written and by no replay, every other thread takes a message of any
+  length, and a comment that arrives, or an edit of one, is never refused for its length. The mark is the
+  reviewer's, made on the page: a command, and
   a command that writes for the reviewer, is refused with `a thread is marked as mirrored by the reviewer alone, in
   the page: no command starts a mirrored thread`.
 - **What the GitHub sync writes there.** Two actions have no command and no route, and are made by the code that

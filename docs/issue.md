@@ -48,7 +48,8 @@ A resolved thread folds to one row that says where it is, "Resolved", and the fi
 click unfolds it. An open thread folds the same way from its chat icon, which shows the arrow of a fold under the
 pointer. The rows of the inbox and of a board show "N open threads" and "N waiting for you", a row of
 Issues "N threads waiting". An issue that has a twin on GitHub can have one mirrored thread, whose messages are also
-the comments of the twin; it stands in a block of its own above the other threads.
+the comments of the twin; it stands in a block of its own above the other threads, and takes no message of more
+than 65536 characters, since GitHub takes no longer comment.
 [Comments](comments.md#on-issues-and-project-briefs) says more.
 
 ## Its states

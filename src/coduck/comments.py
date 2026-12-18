@@ -60,6 +60,9 @@ MESSAGE = re.compile(r"[0-9a-f]{8}|#[1-9][0-9]*")
 ADDRESS = re.compile(r"[^\s\x00-\x1f\x7f]+")
 # The verbs whose commit adds a message, which gets an id, rule 601.
 SAID = ("comment", "reply", "receive")
+# Rule 830: the most characters GitHub takes in a comment, so the most a message written into a mirrored thread holds.
+COMMENT_LENGTH = 65536
+NO_LONGER = f"a mirrored thread takes no message of more than {COMMENT_LENGTH} characters, since GitHub takes no longer comment"
 
 
 def ref(kind: str, name: str) -> str:
@@ -584,7 +587,8 @@ def judged(kind: str, name: str, verb: str, inputs: dict, current: review.Snapsh
     or None before the first, and main: the id of a new thread, also of the one a comment that arrives opens where no
     thread is mirrored, made fresh, and a new thread's lines checked against main; the id of the message it adds, one
     no message of the comments has; a resolve's and a reopen's number of messages; refused where the thread or the
-    message it names is missing or its landing rule does not hold, and None where it lands as nothing."""
+    message it names is missing or its landing rule does not hold, and None where it lands as nothing. Rule 830: it
+    is also refused where it would leave in the mirrored thread a message that GitHub cannot take (`unpostable`)."""
     now = now_of(kind, name, current, True, has_twin(store.path(), main, kind, name))
     made: dict = {}
     over: dict = {}
@@ -603,7 +607,30 @@ def judged(kind: str, name: str, verb: str, inputs: dict, current: review.Snapsh
     landing = model.lands(model.Part(verb, inputs, over, made), now)
     if landing.verdict == model.HELD:
         raise common.Refused(landing.reason or "")
-    return None if landing.verdict == model.NOTHING else {"ref": ref(kind, name), "inputs": inputs, "over": over, "made": made}
+    if landing.verdict == model.NOTHING:
+        return None
+    too_long = unpostable(verb, inputs, now)
+    if too_long is not None:
+        raise common.Refused(too_long)
+    return {"ref": ref(kind, name), "inputs": inputs, "over": over, "made": made}
+
+
+def unpostable(verb: str, inputs: Mapping[str, Any], now: model.Comments) -> str | None:
+    """Rule 830: why a write that is made now would leave in the mirrored thread a message that GitHub cannot take
+    as a comment, None where it leaves none: a reply in the mirrored thread, or the message of a new thread that
+    starts as the mirrored one, of more than COMMENT_LENGTH characters, or the mark on a thread that holds such a
+    message without the address of a comment. A comment that arrives and an edit hold what the twin holds and are
+    never refused for their length, every other thread takes a message of any length, and a replay judges no
+    length, so that a message written before stays."""
+    thread = now.threads.get(inputs.get("thread", ""), {})
+    if verb == "mirror":
+        longest = max((len(body) for message, body in thread["bodies"].items() if message not in thread["comments"]), default=0)
+        return f"thread {inputs['thread']} of {now.name} holds a message of {longest} characters, and {NO_LONGER}" if longest > COMMENT_LENGTH else None
+    written = (verb == "reply" and thread.get("mirrored")) or (verb == "comment" and inputs.get("mirrored"))
+    if not written or len(inputs["body"]) <= COMMENT_LENGTH:
+        return None
+    where = f"thread {inputs['thread']} of {now.name} is mirrored, and " if verb == "reply" else ""
+    return f"{where}{NO_LONGER}: this one holds {len(inputs['body'])}"
 
 
 def on_main(where: Path, main: str, path: str) -> bool:
