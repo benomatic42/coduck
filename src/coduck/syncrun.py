@@ -535,6 +535,7 @@ def looked(sides: Sides) -> Look:
             newest = since if listing.newest is None else stamp(common.seconds(listing.newest) - MARGIN_SECONDS)
             if newest is not None and (newest, listing.etag) != (since, tag):
                 look.since[config.repo] = (newest, listing.etag if newest == since else None)
+    # The GitHub sync: the items of the GitHub Project of a project sync, read here.
     failed: dict[tuple[str, str | None], str] = {}
     reads: dict[str, Read] = {}
     for local in locals_:

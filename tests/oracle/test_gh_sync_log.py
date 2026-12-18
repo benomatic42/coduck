@@ -67,7 +67,7 @@ def started(sync: gs.Sync, isolated, issues: dict[str, str], config: str | None 
 
 
 def run(sync: gs.Sync, cwd: Path, *args: object, name: str = NAME) -> Result:
-    return sync.run(cwd, "gh", "sync", "run", *args, name)
+    return sync.run(cwd, "gh", "sync", "run", *args, name, timeout=120)
 
 
 def report(sync: gs.Sync, cwd: Path, name: str = NAME, status: tuple[int, ...] = (0, 3)) -> dict:
