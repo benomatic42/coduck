@@ -97,7 +97,8 @@ page file or fixtures file an entry of its own.
   with them; the tests do. This folder holds the formats of a review and nothing else.
 - `src/coduck/stored/<what>/<format>/`: the JSON Schemas of what CoDuck stores besides reviews, as
   `stored/pins/1/pins.schema.json`, `stored/pins/2/pins.schema.json` and `stored/pins/3/pins.schema.json` for the
-  three formats of `pins.json` in the pins ref, and
+  three formats of `pins.json` in the pins ref, `stored/syncconfig/1/syncconfig.schema.json` for a sync config of the
+  GitHub sync in format 1, and
   `stored/comments/1/` and `stored/comments/2/`, each with `comments.schema.json` and
   `event.schema.json`, for the `comments.json` of a comments ref and one event of a thread's log there in the two
   formats of comments, 2 the current one. The package
