@@ -884,6 +884,27 @@ def test_watch_ends_with_1_once_its_sync_config_is_retired(sync, isolated, watch
     assert (stopped.status, stopped.out, stopped.err) == (1, "", RETIRED)
 
 
+def test_watch_ends_with_1_once_gh_has_no_login(sync, isolated, watch, tmp_path):
+    """Rule 827: a gh that has no login for GitHub is no failure that goes away, as a gh that did not reach GitHub
+    is, so the watch does not wait it out. At the sync run that meets it the watch ends with 1, in the words that
+    name gh auth login, and that sync run has no end. The help of watch says so, and no longer that a gh which is
+    not logged in is waited out. Here gh loses its login while the watch goes."""
+    synced(sync, isolated, tmp_path)
+    logged_out = sync.stand_in.program.with_name("gh-without-login")
+    logged_out.write_text(f"#!{sys.executable} -sS\nimport sys\nsys.stderr.write('To get started with GitHub CLI, please run:  gh auth login\\n')\nsys.exit(4)\n")
+    logged_out.chmod(0o755)
+
+    running = watch(poll=1)
+    ended(1 + 1)
+    os.replace(logged_out, sync.stand_in.program)
+    stopped = running.ends()
+    helped = " ".join(sync.run(tmp_path, "gh", "sync", "watch", "-h").out.split())
+
+    assert (stopped.status, stopped.out, stopped.err) == (1, "", "coduck: gh is not logged in to GitHub, so it asked GitHub nothing: log in with gh auth login, and run this command again\n")
+    assert (set(runs()), lock_is_free()) == ({0}, True)
+    assert ("has no login for GitHub" in helped, "not logged in" in helped) == (True, False)
+
+
 def test_watch_waits_out_a_failure_that_goes_away(sync, isolated, watch, tmp_path):
     """A gh that does not reach GitHub is a failure that goes away: the watch says so in one line, however many of
     its sync runs find it so, and starts no sync run before its next poll, also not for a change of a local issue

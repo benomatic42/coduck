@@ -2734,9 +2734,10 @@ def heard(config: Config, repository: str, synced: frozenset[str] | None, lines:
 def watch(name: str, json_out: bool, out: TextIO, present: Callable[[], None] = lambda: None) -> int:
     """Rules 785 to 790: makes a sync run of the sync config NAME, which is one for issues in CoDuck, whenever
     something changed, until it is interrupted, which answers 130, or can no longer work, which is refused and so
-    ends the command with 1: gh is gone, which `present` refuses, GitHub refuses gh, the product or the project of
-    the sync config is gone, the sync config is retired, or the output is closed, which the watch finds between two
-    sync runs or at a line that it prints during one, and then ends once that sync run is over.
+    ends the command with 1: gh is gone, which `present` refuses, gh has no login for GitHub (`gh.NoLogin`, rule
+    827), which is no failure that goes away and is not waited out, GitHub refuses gh, the product or the project
+    of the sync config is gone, the sync config is retired, or the output is closed, which the watch finds between
+    two sync runs or at a line that it prints during one, and then ends once that sync run is over.
 
     A sync run starts as the watch starts; for a line that coduck watch gives for a change of a local issue or of
     the board that the sync config syncs, read in this process as coduck watch reads them, without the changes made

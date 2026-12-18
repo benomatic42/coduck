@@ -1475,7 +1475,9 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   sync run that leaves creates for a later one, and only a sync run that the user agreed to sets `agreed`. The
   watch ends with 130 on an interrupt, and by a refusal, exit 1, once a sync run of it is refused for another
   reason than `Away`, a gh that got no answer from GitHub, which it waits out: until the next poll it starts no
-  sync run, whatever changed meanwhile, since the sync run of the poll reads all of it. `Away` is the refusal of
+  sync run, whatever changed meanwhile, since the sync run of the poll reads all of it. A gh that has no login
+  (`gh.NoLogin`, rule 827) is no kind of `Away`, so the watch ends with 1 for it, in its words. `Away` is the
+  refusal of
   a sync run for a request that failed in a way that goes away (`Passing`), wherever a sync run is refused for a
   request: in `reached`, in `planned`, and in `Run.finish_creates`, where a create in doubt cannot be looked up;
   where GitHub refused the request (`Refusal`), the refusal is `Unreachable` alone and ends the watch. It ends by a
@@ -1593,9 +1595,9 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   which alone tells whether the step was made, where that lookup fails: the list of the issues the login created,
   for a create in doubt (`Run.finish_creates`), the comments of the twin for the post of a comment
   (`Run.finish_comments`), and the items of the twin for a step of the project, where it gets no answer
-  (`Run.finish_memberships`). It is not every request that fails over an open step. A create whose twin is known
-  and cannot be read stays open with the twin and what GitHub answered, and its sync run ends with 3 (`Run.adopt`); an open
-  write whose twin the look could not read is ended as one that never happened, since its pair is merged again
+  (`Run.finish_memberships`). It is not every request that fails over an open step. A create whose twin is known and
+  cannot be read stays open with the twin and what GitHub answered, and its sync run ends with 3 (`Run.adopt`); an
+  open write whose twin the look could not read is ended as one that never happened, since its pair is merged again
   (`Run.close_writes`). Over a create that it could not look up a sync run plans nothing
   (rule 743): its report then holds the open items as the sync run before left them. That is said by `Run.doubt`
   and not by `Run.stuck`, so a step of another kind that could not be finished, as the post of a comment, is named

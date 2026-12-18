@@ -521,7 +521,8 @@ for the same, but for the lock.
 
 Where gh has no login for GitHub, `run`, `plan` and `new` are refused in words that name it: `gh is not logged in
 to GitHub, so it asked GitHub nothing: log in with gh auth login, and run this command again`. That is no failure
-that goes away, as a GitHub that gh did not reach is: no request is sent again for it, and a sync run that loses
+that goes away, as a GitHub that gh did not reach is: no request is sent again for it, a watch does not wait it
+out and ends with 1 in those words, and a sync run that loses
 the login while it writes ends there, with its step open for the next sync run. It is refused as any command is,
 so it prints no report, with `-j` no document either: what it wrote until then is in the sync log, which `coduck
 gh sync log NAME` prints, and `list` and `show` still give the sync run before it as the last one.
@@ -1015,13 +1016,14 @@ turn. It holds the lock only while it makes a sync run, so `coduck gh sync run` 
 of its sync runs.
 
 **How it ends.** Stop the watch with an interrupt, Ctrl-C at a terminal, which ends it with 130. It ends by itself
-with 1, and the reason on standard error, once it can no longer work: gh is no longer on the PATH; GitHub refuses
-gh the repository or the GitHub Project of the sync config; the product or the project that the sync config names
-is gone; the sync config was retired, also while the watch waited for its turn; or its output was closed, as when
-the program that read it is gone. Where the output is closed while a sync run goes, the watch carries that sync run
-to its end first. A gh that got no answer from GitHub, as one that is off the network or one that is not logged
-in, is no reason to end: the watch says so in one line on standard error, with what gh said, starts no sync run
-before its next poll, whatever changes meanwhile, and goes on then. The same holds where an earlier sync run left
+with 1, and the reason on standard error, once it can no longer work: gh is no longer on the PATH; gh has no
+login for GitHub, which the watch says in the words that name `gh auth login`, as `run` does; GitHub refuses gh the
+repository or the GitHub Project of the sync config; the product or the project that the sync config names is
+gone; the sync config was retired, also while the watch waited for its turn; or its output was closed, as when the
+program that read it is gone. Where the output is closed while a sync run goes, the watch carries that sync run to
+its end first. A gh that got no answer from GitHub, as one that is off the network, is no reason to end: the watch
+says so in one line on standard error, with what gh said, starts no sync run before its next poll, whatever
+changes meanwhile, and goes on then. The same holds where an earlier sync run left
 a create without an answer and gh gets no answer when it lists the issues that its login created: the watch waits
 for a poll at which the list comes, and its sync run then finishes that create. It ends with 1 only where GitHub
 refuses that list.
@@ -1100,9 +1102,9 @@ the step is 15 seconds old, as for a create in doubt, and reads the comments tha
 since the step began. Where one of them has the text of the message and is the comment of no other message, that is
 its comment, and its address is written into the message; where none has, the message is posted as usual; and where
 the comments cannot be read, the post stays open, and the sync run names it in its report and ends with 1, as for a
-create that it cannot look up, once it carried out its plan. So no message is posted twice. A comment that was
-brought in and whose step was cut off is brought in again, which writes nothing where its message is there, and an edit whose step
-was cut off is followed again where its message does not have the text of its comment.
+create that it cannot look up, once it carried out its plan. So no message is posted twice. A comment that was brought
+in and whose step was cut off is brought in again, which writes nothing where its message is there, and an edit whose
+step was cut off is followed again where its message does not have the text of its comment.
 
 The answer of a post is compared with the text that was sent, as every answer is. Where GitHub keeps another text,
 the post is done all the same, since its comment is there and a step that failed would have the message posted
