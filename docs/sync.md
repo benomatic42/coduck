@@ -593,7 +593,8 @@ its words, in the current state repository; a file by its path, absolute or from
 reached that folder through a symbolic link, a path from it is read under the link first, as your shell names the
 folder, and then under the folder the link leads to: the pattern of a sync config may name its files with either.
 `status` and `diff` only read, and `take` and `retry` only record: none of the four needs gh, and all work while a
-sync run goes.
+sync run goes. `take` and `retry` write the database of the sync, so they wait for a write of another process and
+are refused where it does not end, as `retire` and `new` are.
 
 **Settle a conflict, and approve a merged text.** A colleague renamed an issue on GitHub while you renamed it
 locally, and both of you edited the text of another, in a sync config with `text_merge = "confirm"`. The sync run

@@ -1307,7 +1307,9 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   which a write names by its `merged_text`: the text of a file that the user gave is none, and shows as its writes.
   `coduck gh sync take` and `coduck gh sync retry` record and never write either side (`syncrun.take`,
   `syncrun.retry`): each is a row of the table `waiting`, made with no request and no lock, so that it works while a
-  sync run goes, and `status` and `diff` send no request and take no lock either. A take and a retry of one sync
+  sync run goes, and `status` and `diff` send no request and take no lock either. `take` and `retry` each write the
+  database in one transaction, and are refused in words, with nothing recorded, where the database stayed busy for
+  longer than it waits, as `new` and `retire` are (`synccommands.writing`, rule 726). A take and a retry of one sync
   attribute are two rows, and a sync run that carried one out takes out that one alone (`Db.drop_waiting` with its
   kind): the write that failed may be the write of the choice. A look reads a choice into its World, where the merge
   reads it only where it would leave the open item. The sync run takes it out of `waiting` in the transaction that

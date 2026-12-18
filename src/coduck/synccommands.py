@@ -286,7 +286,10 @@ def run_command(args: argparse.Namespace) -> int:
 
 # What waits for the user: status, diff, take and retry.
 
-RECORDS_ONLY = "It only records the choice: it writes neither side, asks GitHub nothing, needs no gh, reads no screen name and takes no lock, so it also works while a sync run goes."
+RECORDS_ONLY = (
+    "It only records the choice: it writes neither side, asks GitHub nothing, needs no gh, reads no screen name and takes no lock, so it also works while a sync run goes. "
+    "It writes the database, so while a sync run has a write of it open it waits, and is refused where that write does not end."
+)
 ISSUE = "the local issue of the pair: an issue of the current state repository as coduck issue names one, in full, by its id or by its words, or a file by its path, absolute or from this folder"
 # How each kind of open item is settled, after its mark.
 SETTLES = {
@@ -423,7 +426,8 @@ def take_arguments(sub: argparse.ArgumentParser) -> None:
 def take_command(args: argparse.Namespace) -> int:
     """Rule 759: records the side taken for an open item, which the next sync run writes to both sides."""
     _, local, twin = syncrun.found(args.issue)
-    syncrun.take(args.issue, args.attribute, args.side)
+    with writing():
+        syncrun.take(args.issue, args.attribute, args.side)
     if args.side == "local":
         print(f"the next sync run writes the local {args.attribute} of {local} to {twin}")
     elif args.side == "github":
@@ -447,7 +451,8 @@ def retry_arguments(sub: argparse.ArgumentParser) -> None:
 def retry_command(args: argparse.Namespace) -> int:
     """Rule 760: records that the next sync run tries again what failed for the pair that ISSUE names."""
     _, local, failed = syncrun.failed_for(args.issue, args.attribute)
-    syncrun.retry(args.issue, args.attribute)
+    with writing():
+        syncrun.retry(args.issue, args.attribute)
     named = [one for one in failed if one is not None]
     print(f"the next sync run tries again what failed for {local}" + (f": {issues.joined(named)}" if named else ""))
     return 0

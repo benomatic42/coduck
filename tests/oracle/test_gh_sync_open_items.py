@@ -839,6 +839,28 @@ def test_take_and_retry_record_while_another_process_holds_the_lock_and_send_no_
     assert (sync.github.requests(), sync.stand_in.starts()) == ([], [])
 
 
+def test_take_and_retry_are_refused_in_words_while_another_process_holds_a_write_of_the_database_open(isolated, typed, monkeypatch):
+    """Rule 726: take and retry write the database, each its rows of the choices that wait in one transaction: where
+    another writer holds a transaction of it open for longer than the database waits, each is refused with exit 1
+    and its reason on standard error, and nothing is recorded; once that transaction ended each records its choice."""
+    db = paired(isolated)
+    db.fail(STORE, SECOND, "labels", "GitHub answered 422: Validation Failed", [], ["ui"])
+    db.keep_open_items("work", [item("conflict", FIRST, TWINS[FIRST], "title"), item("failure", SECOND, TWINS[SECOND], "labels")])
+    monkeypatch.setattr(syncdb, "TIMEOUT", 0.2)
+    said = "coduck: another process is writing the database of the GitHub sync, as a sync run does, and did not end its write within 0.2 seconds; nothing was written, so run this command again\n"
+
+    with syncdb.Db().transaction() as connection:
+        connection.execute("INSERT INTO runs (config, started) VALUES (?, ?)", ("work", common.now()))
+        waiting = [typed("gh", "sync", "take", FIRST, "title", "local"), typed("gh", "sync", "retry", SECOND)]
+        meanwhile = db.waiting(STORE)
+    after = [typed("gh", "sync", "take", FIRST, "title", "local"), typed("gh", "sync", "retry", SECOND)]
+
+    assert [sf.outcome(ran) for ran in waiting] == [(1, "", said), (1, "", said)]
+    assert meanwhile == []
+    assert [(ran.status, ran.err) for ran in after] == [(0, ""), (0, "")]
+    assert [(one["local"], one["attribute"], one["kind"], one["side"]) for one in db.waiting(STORE)] == [(FIRST, "title", "take", "local"), (SECOND, "labels", "retry", None)]
+
+
 # What a sync run leaves and writes, through the command against the stand-in for GitHub.
 
 

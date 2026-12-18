@@ -2930,11 +2930,11 @@ when they did what was asked and something is left. Each command that prints wha
 then prints one JSON document in the place of its text, whose `format` is 1; a time in it is written as
 `2026-12-15T16:03:35+00:00`.
 
-`gh sync list` and `gh sync show` only read, and work while a sync run goes. `gh sync new` and `gh sync retire`
-write the database, each in one transaction: while another process holds a write of the database open, as a sync
-run does at each of its steps, the command waits, and where that write does not end within 30 seconds it is refused
-with nothing written, in the words `another process is writing the database of the GitHub sync, ...; nothing was
-written, so run this command again`.
+`gh sync list` and `gh sync show` only read, and work while a sync run goes. `gh sync new`, `gh sync retire`,
+`gh sync take` and `gh sync retry` write the database, each in one transaction: while another process holds a write
+of the database open, as a sync run does at each of its steps, the command waits, and where that write does not end
+within 30 seconds it is refused with nothing written, in the words `another process is writing the database of the
+GitHub sync, ...; nothing was written, so run this command again`.
 
 #### `coduck gh sync new`
 
@@ -3245,7 +3245,8 @@ It is refused, with exit 1 and nothing recorded: where the last sync run left no
 waits for ATTRIBUTE of the pair; for `merged` where the two texts clash, with the path of the pair's `merged.md`,
 to mend a copy of; for `merged` or a file where ATTRIBUTE is no text; for a file that cannot be read or is no text
 in UTF-8; and for an issue of which the sync holds no pair. It only records: it writes neither side, asks GitHub
-nothing, needs no gh, reads no screen name and takes no lock, so it also works while a sync run goes.
+nothing, needs no gh, reads no screen name and takes no lock, so it also works while a sync run goes. It writes the
+database, so it waits for the write of another process, as said above.
 
 #### `coduck gh sync retry`
 
@@ -3254,8 +3255,9 @@ ISSUE, or for ATTRIBUTE alone, and prints `the next sync run tries again what fa
 attributes after a colon where the failures name any. A failure that stays, as a write that GitHub refused, is
 otherwise tried again only once one of the two sides changes. ISSUE may be a local issue that has no pair yet, as
 one whose twin GitHub refused to create. It is refused, with exit 1, where nothing failed for good for the pair,
-or for ATTRIBUTE. It only records, as `take` does, and the failure stays an open item until that sync run. A
-choice of `take` for the same sync attribute stays, so a choice whose write was refused is sent again.
+or for ATTRIBUTE. It only records and waits for the write of another process, as `take` does, and the failure stays
+an open item until that sync run. A choice of `take` for the same sync attribute stays, so a choice whose write was
+refused is sent again.
 
 #### `coduck gh sync log`
 
