@@ -784,10 +784,11 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   for the user and reads CoDuck as the page and the command do, so nothing the server, the stored state or any other
   command does depends on whether that program is installed. An integration may have more modules beside that one,
   as the GitHub sync has beside `gh.py`: they take no dependency either, start no program of their own, and reach
-  the integration's program through the module named after it alone (rule 580, under "The GitHub sync"). No module
-  the server imports reaches either, or a module of the GitHub sync (rules 548 and 581, `tests/test_seam.py`). A
-  command that runs its program refuses without it, exit 1, after its own usage errors, exit 2, and before anything
-  else (rule 549); `gh pr link` and `herdr marks line` run none and need none.
+  the integration's program through the module named after it alone (rule 580, under "The GitHub sync"), for gh
+  through `gh.api`, one request to GitHub's API that `gh api` carries, read from what gh printed whatever gh ends
+  with. No module the server imports reaches either, or a module of the GitHub sync (rules 548 and 581,
+  `tests/test_seam.py`). A command that runs its program refuses without it, exit 1, after its own usage errors,
+  exit 2, and before anything else (rule 549); `gh pr link` and `herdr marks line` run none and need none.
   `gh pr link`, `gh pr watch` and the three commands
   of `herdr marks` read no state repository and no screen name and run with `recovers=False`, so that a status line
   that runs `herdr marks line` at each refresh never takes the lock of the log (rule 550). What the integration with
@@ -886,6 +887,49 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   leave such an open item; labels and assignees merge as sets, one value at a time, and never conflict in a pair that
   has a base. The module runs no git: a text is merged by lines through the `Merger` passed in, asked only where both
   sides changed the text of a pair that has a base.
+- Every request of the GitHub sync is one call of `gh.api` (rule 685): `gh api` with its option `-i`, the method,
+  each header and the body as JSON on standard input, run as the user's own gh with the user's environment and
+  stopped with its group after `API_SECONDS`. It answers what GitHub answered, the status of the status line, the
+  headers and the body, whatever gh ends with, since gh ends with 1 for an answer of 304 and for one of 400 or more
+  and prints the answer all the same; only a gh that could not run, ran out of its time or printed no status line
+  got no answer (`Unreached`). `syncgithub.GitHub` builds every request and reads every answer, and sends nothing
+  but the requests its methods name (rule 697). None deletes an issue, a comment or an item of a GitHub Project,
+  the only removals being those of a label and of assignees of an issue, and none transfers an issue (rules 686 and
+  687). Labels and assignees go as additions and removals and never in an update (rule 695). A create names no
+  issue status and no state, and an issue status is written by its node id in a request of its own, which
+  `set_status` sends only for one that the issue statuses it read or was given with `known` name: one of the
+  category duplicate, and one that no list names, whose category it cannot tell, are refused before they are sent
+  (rule 696). That list of requests is kept twice, built in `syncgithub.py` and answered in `tests/ghapi.py`,
+  which answers anything else 400 and notes it as unknown, and notes as well a start of `gh api` whose arguments
+  it does not take and a request it fails on, which the side of GitHub would read as a failure that goes away;
+  after every test, each request that came to a stand-in for GitHub must be one the GitHub sync may send, and
+  none of those two (`ghfixtures.checked`). Change the two together, and give a new request its place in both.
+- A request that fails is `Passing` where the failure goes away by itself, a gh that got no answer, a status of
+  500 or more, 429, and a 403 or an error of GraphQL that names a rate limit, and a `Refusal` with the status and
+  GitHub's words for any other. An answer that a method reads is neither: the 304 of a tag (`changed`, `issue`),
+  the 301, 403, 404 and 410 of a read by number, which `issue` answers as `moved`, `unreadable` and `gone` (rules
+  688 to 690), and the 404 of a login that cannot be assigned. A transfer shows as a 301 or, since gh follows
+  GitHub, as an issue of another repository than the one asked for; two addresses that differ in case alone are
+  one issue, since GitHub reads an owner and a repository without regard to case. A write whose answer is the
+  issue at another place wrote nothing and is a `Refusal` of 301, as GitHub's own 301 for a write is; whether gh
+  follows that answer for a write as it does for a read was never seen. A pull request, which GitHub answers
+  where an issue is asked for by its number, is `unreadable`: the GitHub sync reads and writes none. The state of
+  an issue on GitHub is the node id
+  of its issue status, which GitHub's GraphQL API names, while the answer for an issue names it by a number or a
+  name: `GitHub` keeps the issue statuses of each repository, which `known` seeds, reads them the first time an
+  issue names one and once more for each one the list lacks, and gives what it read anew with `listed` (rule 679);
+  an issue without an issue status has a word of `syncvalues.PLAIN`. `paced` wraps the call so that the request
+  after a write starts no sooner than the pause, a query of GraphQL being no write (rule 694); `syncgithub.py`
+  stands before `syncrun.py` in the order, so the pause comes as a function and no constant is imported.
+- The list of the issues that changed comes oldest change first, so a change puts its issue at the end of the
+  list, and `changed` holds the two things that follow from that (rules 691 and 692). A first page that is full
+  stays as it is whatever changes after it, and its tag would be answered 304 for a list that changed: a `Listing`
+  names a tag only where its first page held fewer issues than a page takes, and the look after a longer list
+  sends none and reads every page. And an issue of a page already read that changes before the last page is read
+  moves the first issue of the next page into a page that is not read again: the issue that changed then comes
+  twice, and the list is read again from its first page with no tag, `READS` times at most, after which the look
+  is `Passing`. An issue that is deleted or transferred away between two pages moves the list in the same way and
+  comes twice nowhere, which nothing catches.
 
 ## `coduck upgrade`
 
