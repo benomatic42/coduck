@@ -810,7 +810,8 @@ def report_json(name: str, run: int, status: int, entries: Sequence[dict], plan:
     one finished it with: it is reported where they say done, as a twin that was created or a message that was
     posted, and is a failure where they leave it open; where they say that it never happened, it is none, since the
     plan takes up anew what is left of it. A message posted and a comment brought in are each named with the local
-    issue, its twin, the address of the comment and the id of the message. The plan gives what the log does not
+    issue, its twin, the address of the comment and the id of the message. Rule 832: so is an edit of a comment that
+    was taken into its message, in `edits`, after the pairs found, which hold no message. The plan gives what the log does not
     hold: the files that are no issue files, the open items the sync run left, and how many creates it leaves for a
     later one."""
     done: dict[str, list[dict]] = {}
@@ -839,7 +840,7 @@ def report_json(name: str, run: int, status: int, entries: Sequence[dict], plan:
         "received": listed("receive", **pair, comment="before", message="after"),
         "conflicts": listed("conflict", **pair, attribute="attribute"),
         "left": listed("left", **pair),
-        "edits": listed("found", **pair),
+        "edits": [*listed("found", **pair), *listed("edit-message", **pair, comment="after", message="before")],
         "moved": listed("follow", local="local", **{"from": "before", "to": "after"}),
         "renamed": listed("renamed", **{"from": "before", "to": "after"}, github="github"),
         "dropped": listed("drop", **pair, why="after"),
@@ -953,8 +954,9 @@ def plan_lines(document: Mapping, names: Mapping[str, str]) -> list[str]:
 
 
 def report_lines(report: Mapping, names: Mapping[str, str]) -> list[str]:
-    """Rules 751, 756 and 799: the report of a sync run as the lines coduck gh sync run prints: what it wrote to
-    each side, what it created, the messages it posted and the comments it brought in, the changes of the pairs
+    """Rules 751, 756, 799 and 832: the report of a sync run as the lines coduck gh sync run prints: what it wrote
+    to each side, what it created, the messages it posted, the comments it brought in and the edits of comments it
+    took into their messages, the changes of the pairs
     cache, what it skipped, what failed, the open items it left under their count, and the folder of open items,
     which the sync run wrote, in a line of its own as status prints it: also where no open item is left, since the
     folder alone holds the mark and the texts of a text that merged by lines and was written."""
@@ -969,8 +971,9 @@ def report_lines(report: Mapping, names: Mapping[str, str]) -> list[str]:
     lines += [f"  pulled             {pair(one)}  {change_words(one, names)}" for one in report["pulled"]]
     lines += [f"  posted             {pair(one)}  message {one['message']} as {one['comment']}" for one in report["posted"]]
     lines += [f"  received           {pair(one)}  {one['comment']} as message {one['message']}" for one in report["received"]]
+    lines += [f"  edit taken         {pair(one)}  {one['comment']} into message {one['message']}" for one in report["edits"] if "message" in one]
     lines += [f"  conflict           {pair(one)}  {one['attribute']}" for one in report["conflicts"]]
-    lines += [f"  pair found         {pair(one)}" for one in report["edits"]]
+    lines += [f"  pair found         {pair(one)}" for one in report["edits"] if "message" not in one]
     lines += [f"  twin moved         {one['local']}  from {one['from']} to {one['to']}" for one in report["moved"]]
     lines += [f"  renamed            from {one['from']} to {one['to']}  {one['github']}" for one in report["renamed"]]
     lines += [f"  pair dropped       {pair(one)}  ({one['why']})" for one in report["dropped"]]

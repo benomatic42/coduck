@@ -3129,7 +3129,7 @@ Last it carries the comments, as [Comments in a sync run](#comments-in-a-sync-ru
 
 It then prints its report, made from the sync log: `sync run N of NAME`, a line for each issue created, each sync
 attribute written to GitHub (`pushed`) and locally (`pulled`), each message posted and each comment brought in,
-each conflict that arose, each pair found, followed
+each edit of a comment taken into its message, each conflict that arose, each pair found, followed
 to another repository, renamed, dropped or left, each issue skipped and each step that failed or stayed open, the
 files that are no issue files, the open items under their count, each as its line of `STATUS`, then `folder:
 PATH`, the folder of open items that the sync run wrote, also where no open item is left, the creates left, and
@@ -3141,7 +3141,9 @@ With `-j` it prints one document. Where it printed its plan and wrote nothing, t
 Else it is the report: `format`, `config`, `run`, `status`, `pushed` and `pulled`, each with `local`, `github`,
 `attribute`, `from` and `to`; `created`, with `local` and `github`, each a list with `local`, `github` and `where`;
 `posted` and `received`, each with `local`, `github`, `comment` and `message`; `conflicts`, with `local`, `github`
-and `attribute`; `left` and `edits`, with `local` and `github`; `moved`, with `local`, `from` and `to`; `renamed`,
+and `attribute`; `left`, with `local` and `github`; `edits`, the pairs found, with `local` and `github`, and after
+them the edits of comments taken into their messages, each with `comment` and `message` too; `moved`, with `local`,
+`from` and `to`; `renamed`,
 with `from`, `to` and `github`; `dropped`, with `local`, `github` and `why`; `skipped`, with `local` and `why`;
 `not_issue_files`; `open_items`, each with `kind`, `local`, `github`, `attribute` and `since`; `failures`, with
 `local`, `github`, `attribute`, `step` and `answer`; `creates_left`; and `folder`. At a terminal the plan and the
@@ -3405,12 +3407,16 @@ open item of the kind `failure` for its `comments`, and the next sync run reads 
 A step of the comments is in the sync log as every step is, and holds no text of a message: a `post` holds the id
 of the message in `from` and, once GitHub answered, the address of the comment in `to`; a `receive` the address in
 `from` and, once it is done, the id of the message in `to`; an `edit-message` the id in `from` and the address in
-`to`. The report names what was posted and what was brought in, as `posted` and `received`, and in its text:
+`to`. The report names what was posted and what was brought in, as `posted` and `received`, and each edit of a
+comment that was taken into its message, in `edits`, with `comment` and `message` as those two, and in its text:
 
 ```
   posted             LOCAL  GITHUB  message ID as ADDRESS
   received           LOCAL  GITHUB  ADDRESS as message ID
+  edit taken         LOCAL  GITHUB  ADDRESS into message ID
 ```
+
+So a sync run that took an edit does not print `nothing to write`.
 
 GitHub has no way to make a post safe to repeat. The first entry of a post is committed before the request, and a
 post that got no answer is not sent again by that sync run: its step stays open. While a post of a thread is open,

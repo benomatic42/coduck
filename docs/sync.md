@@ -426,7 +426,8 @@ and `shown_too_many`; `not_issue_files`, the files under the pattern that are no
 - A conflict or a failure does not stop a sync run: every other sync attribute and every other pair is carried.
 
 **The report.** A sync run prints what it did: what it created on each side and where, what it wrote to GitHub
-(`pushed`) and locally (`pulled`), the messages it posted and the comments it brought in, the conflicts it found,
+(`pushed`) and locally (`pulled`), the messages it posted, the comments it brought in and the edits of comments
+that it took into their messages, the conflicts it found,
 the pairs it found in a `twin` field and had not seen, the twins it followed to another repository, the files it
 found under a new path, the pairs it dropped from the pairs cache, the pairs that are in no sync set any more, the
 issues it skipped, the steps that failed or stayed open, the files that are no issue files, the open items it left,
@@ -441,7 +442,9 @@ With `-j`, `run` prints one JSON document. Where it printed its plan and wrote n
 `pushed` and `pulled`, each a list with `local`, `github`, `attribute`, `from` and `to`; `created`, with `local` and
 `github`, each a list with `local`, `github` and `where`; `posted` and `received`, each a list with `local`,
 `github`, `comment` and `message`; `conflicts`, with `local`, `github` and `attribute`, the conflicts that arose in
-this sync run; `left` and `edits`, with `local` and `github`; `moved`, with `local`, `from` and `to`; `renamed`,
+this sync run; `left`, with `local` and `github`; `edits`, the pairs found, with `local` and `github`, and after
+them the edits of comments taken into their messages, each with `comment` and `message` too; `moved`, with `local`,
+`from` and `to`; `renamed`,
 with `from`, `to` and `github`; `dropped`, with `local`, `github` and `why`, which is `unpaired` or `gone`;
 `skipped`, with `local` and `why`; `not_issue_files`; `open_items`, every open item that waits, each with `kind`,
 `local`, `github`, `attribute` and `since`; `failures`, with `local`, `github`, `attribute`, `step` and `answer`;
@@ -770,12 +773,14 @@ be read is an open item of that sync run, which then takes no step on its thread
 
 **The plan, the report and the log.** `plan` names each step: `post` with the id of the message, `receive` with
 the address of the comment, and `edit-message` with both. The report of a sync run holds `posted` and `received`,
-each with `local`, `github`, `comment`, the address of the comment, and `message`, the id of the message:
+each with `local`, `github`, `comment`, the address of the comment, and `message`, the id of the message, and
+names each edit of a comment that it took into its message the same way, in `edits`:
 
 ```
 sync run 4 of client
   posted             1-fold-accents  acme/client-work#1  message 5be07d21 as https://github.com/acme/client-work/issues/1#issuecomment-31
   received           1-fold-accents  acme/client-work#1  https://github.com/acme/client-work/issues/1#issuecomment-30 as message 9c1f0a2e
+  edit taken         1-fold-accents  acme/client-work#1  https://github.com/acme/client-work/issues/1#issuecomment-12 into message 41d0c7be
 folder: /home/ada/.local/state/coduck/gh-sync/open/client
 Nothing is left.
 ```

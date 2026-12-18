@@ -1,10 +1,11 @@
-"""Rules 830 and 831: what the sync of comments does not leave behind. What GitHub cannot take is refused where
+"""Rules 830 to 832: what the sync of comments does not leave behind, and what it says of an edit. What GitHub cannot take is refused where
 it is written: what is written into the mirrored thread of an issue is posted to its twin as it is, and GitHub takes
 no comment of more than 65536 characters, so a longer message is refused in the mirrored thread, by the command and
 by the route of the page alike, and so is the mark on a thread that holds one; every other thread takes a message of
 any length, and a comment that arrives is never refused for its length (830). And the failures of a pair go with
 the pair: a sync run that drops a pair from the pairs cache takes out the failures kept for it, in the same
-transaction, and leaves no open item of them (831).
+transaction, and leaves no open item of them (831). Rule 832: the report of a sync run names each edit of a comment
+that it took into a message, and such a sync run does not say that it had nothing to write.
 
 The tests of the mirrored thread make their actions as tests/oracle/test_mirrored_threads.py does, on its state
 repository, and those of a sync run are the command as tests/oracle/test_gh_sync_comments.py runs it, against the
@@ -12,6 +13,7 @@ stand-in for GitHub."""
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 import pytest
@@ -20,7 +22,7 @@ import test_mirrored_threads as mt
 
 import ghsyncfixtures as gs
 import statefixtures as sf
-from coduck import comments, syncdb
+from coduck import comments, syncdb, syncplan
 
 LIMIT = 65536
 TOO_LONG = "a" * (LIMIT + 1)
@@ -148,3 +150,80 @@ def test_the_database_takes_out_every_failure_of_a_local_issue_in_the_transactio
     db.drop_failures(STORE, sc.FOLD)
 
     assert (undone, failures()) == (kept, [("2-sort-by-date", "labels")])
+
+
+# ==== rule 832: the report names an edit that was taken
+
+
+def test_the_report_names_each_edit_of_a_comment_that_the_sync_run_took(sync, server, isolated, tmp_path):
+    """Rule 832: a sync run that took an edit of a comment into its message names it in its report, with the local
+    issue, its twin, the address of the comment and the id of the message: in `edits` with -j, and in a line of
+    the text, with which the sync run does not say that it had nothing to write. A sync run that takes none holds
+    none."""
+    _, twin = sc.paired(sync, isolated, tmp_path)
+    number = sync.github.comment(twin, "Seen on the board.", by="mallard")
+    arrived = sc.report(sync, tmp_path)
+    (first,) = sc.mirrored().messages
+    sync.github.edit_comment(number, "Seen on the board, and on the wall.")
+
+    found = sc.report(sync, tmp_path)
+    sync.github.edit_comment(number, "Seen on the wall.")
+    printed = sc.run(sync, tmp_path, "-y")
+    nothing = sc.run(sync, tmp_path, "-y")
+
+    assert (arrived["edits"], [one["message"] for one in arrived["received"]]) == ([], [first.id])
+    assert found["edits"] == [{"local": sc.FOLD, "github": twin, "comment": first.comment, "message": first.id}]
+    assert (found["received"], found["posted"], found["failures"], found["status"]) == ([], [], [], 0)
+    assert (printed.status, printed.err, nothing.status, nothing.err) == (0, "", 0, "")
+    assert printed.out == (
+        f"sync run {found['run'] + 1} of {sc.NAME}\n"
+        f"  edit taken         {sc.FOLD}  {twin}  {first.comment} into message {first.id}\n"
+        f"folder: {found['folder']}\n"
+        "Nothing is left.\n"
+    )
+    assert nothing.out == f"sync run {found['run'] + 2} of {sc.NAME}\n  nothing to write\nfolder: {found['folder']}\nNothing is left.\n"
+    assert [one.body for one in sc.mirrored().messages] == ["Seen on the wall."]
+
+
+def test_the_report_names_an_edit_that_the_sync_run_finished(sync, isolated, tmp_path):
+    """Rule 832: the report is made from the entries of the sync log that the sync run wrote. So an edit that an
+    earlier sync run began and wrote, and that this one ended once it had read both sides, is named in the report
+    of this one, as a message that it finished posting is."""
+    _, twin = sc.paired(sync, isolated, tmp_path)
+    number = sync.github.comment(twin, "Seen on the board.", by="mallard")
+    sc.report(sync, tmp_path)
+    (first,) = sc.mirrored().messages
+    sync.github.edit_comment(number, "Seen on the board, and on the wall.")
+    sc.coduck_store().edited(sc.FOLD, first.id, "Seen on the board, and on the wall.")
+    db = syncdb.Db()
+    db.begin(1, sc.NAME, db.config(sc.NAME)[0]["digest"], syncplan.Step("edit-message", sc.FOLD, twin, "comments", first.id, first.comment, None, None), None)
+    db.close()
+
+    found = sc.report(sync, tmp_path)
+
+    assert found["edits"] == [{"local": sc.FOLD, "github": twin, "comment": first.comment, "message": first.id}]
+    assert (sc.written_by_run(found["run"]), found["failures"], found["status"]) == ([("edit-message", "done")], [], 0)
+
+
+def test_the_edits_of_a_report_hold_the_pairs_found_and_then_the_edits_taken(sync, isolated, tmp_path):
+    """Rule 832: `edits` holds the pairs that the sync run found in a twin field and had not seen, each with its
+    local issue and its twin alone, and after them the edits of comments that it took, each with the address of its
+    comment and the id of its message too; the text has a line `pair found` for the first and `edit taken` for the
+    second. Here everything that the GitHub sync keeps is removed between two sync runs, so the second finds the
+    pair anew and, since it reads the comments of the twin as never read, takes the edit."""
+    _, twin = sc.paired(sync, isolated, tmp_path)
+    number = sync.github.comment(twin, "Seen on the board.", by="mallard")
+    sc.report(sync, tmp_path)
+    (first,) = sc.mirrored().messages
+    sync.github.edit_comment(number, "Seen on the board, and on the wall.")
+    shutil.rmtree(syncdb.home())
+    sync.registered(sc.NAME, gs.coduck_config())
+
+    printed = sc.run(sync, tmp_path, "-y")
+    shutil.rmtree(syncdb.home())
+    sync.registered(sc.NAME, gs.coduck_config())
+    sync.github.edit_comment(number, "Seen on the wall.")
+    found = sc.report(sync, tmp_path)
+
+    assert printed.out.splitlines()[1:3] == [f"  edit taken         {sc.FOLD}  {twin}  {first.comment} into message {first.id}", f"  pair found         {sc.FOLD}  {twin}"]
+    assert found["edits"] == [{"local": sc.FOLD, "github": twin}, {"local": sc.FOLD, "github": twin, "comment": first.comment, "message": first.id}]
