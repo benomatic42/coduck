@@ -15,8 +15,11 @@ from __future__ import annotations
 
 import json
 import os
+import pty
+import select
 import subprocess
 import sys
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -27,7 +30,7 @@ import ghfixtures as gh
 import ghsyncfixtures as gs
 import statefixtures as sf
 import syncpaircases as pc
-from coduck import common, syncdb, syncplan, syncstores, syncvalues
+from coduck import common, syncdb, syncplan, syncrun, syncstores, syncvalues
 from coduck.syncvalues import Base
 from conftest import Result, environment
 from syncpaircases import (
@@ -693,6 +696,37 @@ def cut_at_store(sync: gs.Sync, cwd: Path, write: str, when: str) -> None:
     before the store made it, or after."""
     done = subprocess.run([sys.executable, "-c", STORE_CUT.format(write=write, before=when == "before"), "gh", "sync", "run", "-y", NAME], cwd=cwd, env=environment({**sync.stand_in.env()}), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120, check=False)
     assert done.returncode == KILLED, (done.returncode, done.stdout, done.stderr)
+
+
+class Terminal:
+    """A sync run whose standard input is a terminal, with -j: the plan and the question it printed on standard
+    error, and then the answer typed."""
+
+    def __init__(self, sync: gs.Sync, cwd: Path) -> None:
+        self.typed, slave = pty.openpty()
+        self.proc = subprocess.Popen(gh.syncing("gh", "sync", "run", "-j", NAME), cwd=cwd, env=environment({**sync.stand_in.env()}), stdin=slave, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        os.close(slave)
+
+    def asked(self, timeout: float = 60) -> str:
+        """What the command printed up to its question, once it asked."""
+        assert self.proc.stderr is not None
+        shown, end = b"", time.monotonic() + timeout
+        while not shown.decode().endswith(syncrun.QUESTION):
+            ready, _, _ = select.select([self.proc.stderr], [], [], max(end - time.monotonic(), 0))
+            read = os.read(self.proc.stderr.fileno(), 65536) if ready else b""
+            assert read, f"the sync run asked nothing: it printed {shown.decode()!r}"
+            shown += read
+        return shown.decode()
+
+    def answer(self, line: str, timeout: float = 120) -> Result:
+        """Types the answer; answers the exit status of the command and what it printed after its question."""
+        os.write(self.typed, f"{line}\n".encode())
+        try:
+            out, err = self.proc.communicate(timeout=timeout)
+        finally:
+            self.proc.kill()
+            os.close(self.typed)
+        return Result(self.proc.returncode, out.decode(), err.decode())
 
 
 def edited(store: Path, files: dict[str, str | None]) -> None:
@@ -1488,6 +1522,32 @@ def test_two_project_syncs_keep_their_failures_of_one_issue_apart(sync, isolated
     assert kept_twice == [("1-fold-accents", f"projects {PROJECT} {SPEC}"), ("1-fold-accents", f"projects 2-other {OTHER_SPEC}")]
     assert [(one["local"], one["attribute"]) for one in syncdb.Db().failures("coduck:default")] == [("1-fold-accents", f"projects 2-other {OTHER_SPEC}")]
     assert (ops(sync, asked, *ITEM_WRITES), held(sync), held(sync, OTHER_SPEC)) == ([], {}, {})
+
+
+def test_after_a_yes_an_issue_whose_place_on_the_board_changed_since_the_plan_is_skipped(sync, isolated, tmp_path):
+    """Rule 732, for a project sync: after a yes at the terminal a sync run writes what its plan showed and no
+    more. An issue that the plan would take out of the GitHub Project, since it was taken off the board, and that
+    the user put back onto the board before answering, changed since the plan was made: it is skipped and named,
+    its twin stays an item, and the next sync run finds nothing to do."""
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents")}, ("1-fold-accents",))
+    report(sync, tmp_path)
+    twin = f"{WORK}#1"
+    edited(store, {BOARD_FILE: board()})
+    asked = len(sync.github.requests())
+
+    terminal = Terminal(sync, tmp_path)
+    shown = terminal.asked()
+    edited(store, {BOARD_FILE: board("1-fold-accents")})
+    ended = terminal.answer("y")
+
+    found = json.loads(ended.out)
+    assert f"  take out of {SPEC}  1-fold-accents  {twin}" in shown.splitlines()
+    assert (ended.status, found["skipped"], membership(found)) == (3, [{"local": "1-fold-accents", "why": "it changed after the plan was made"}], ([], []))
+    assert (ops(sync, asked, *ITEM_WRITES), held(sync)) == ([], {twin: False})
+    later = report(sync, tmp_path)
+    assert (later["status"], membership(later), held(sync)) == (0, ([], []), {twin: False})
+
+
 # Rule 777: what new checks of a project sync.
 
 

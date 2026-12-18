@@ -960,12 +960,14 @@ class Run:
 
     def held_to(self, plan: Plan) -> None:
         """Rule 732: after a yes at the terminal the sync run writes what its plan showed, and no more: a local issue
-        of the plan that changed since the plan was made is skipped and named, and the next sync run shows it."""
+        of the plan that changed since the plan was made is skipped and named, and the next sync run shows it. For
+        a project sync, an issue that was put onto the board or taken off it since has changed too."""
         now = {local.key: local for local in self.store.read()}
         named = {step.local for step in plan.steps if step.step in syncplan.WRITES} | set(plan.sets.paired)
         for local in plan.world.locals:
             found = now.get(local.key)
-            if local.key in named and (found is None or (found.twin, found.values) != (local.twin, local.values)):
+            read = (local.twin, local.values, syncplan.inside(self.config, local))
+            if local.key in named and (found is None or (found.twin, found.values, syncplan.inside(self.config, found)) != read):
                 self.skip(local.key, "it changed after the plan was made")
 
     def keep(self, look: Look) -> None:
