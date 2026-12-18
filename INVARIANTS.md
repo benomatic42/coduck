@@ -248,7 +248,8 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   `comment`, `reply`, `resolve`, `reopen`, `mirror`, `receive` or `edit`, or `migrate` for the migration's step to
   format 2 or to format 3, and no such commit is ever made on `main`; `watch.COMMENT_EVENTS` holds the seven, and
   `state.ACTIONS`, the first words on `main`, none of them. The first word of a commit on the pins ref is `pin`,
-  `unpin`, `rename`, `star` or `unstar`, the kind of its entry, the migration's included, which brings a pins file of before in as pins.
+  `unpin`, `rename`, `star` or `unstar`, the kind of its entry, the migration's included, which brings a pins file
+  of before in as pins.
 
 ## Comments on issues and projects
 
@@ -276,8 +277,12 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
 - From format 3 a message holds an id, eight hex digits that no message of the comments has, made with its entry
   (`made.message`), and a message written before is named `#N` by its place among the messages of its thread,
   counted from 1 (rule 601). An `edit` event names its message by that id and changes its body, gives it `comment`,
-  the address of its comment, or both: the log of a thread still only grows, and `comments.messages_read` gives the
-  body a message has now with its earlier ones, which the view shows as `versions` (rule 602). The address is a
+  the address of its comment, or both: the log of a thread still only grows, and `comments.events_read` gives the
+  body a message has now with its earlier ones, which the view shows as `versions`, and each edit with `of`, the
+  name and the time of its message, and `was`, the body it replaced (rule 602). The command names an edited message
+  by that name and time, which the line of the message shows, and prints each text of a message once: in a listing
+  the message's line holds the text it has now and the edit's the text it replaced, and in the news of `wait`, which
+  holds the edit alone, the edit's line holds the text it gave. The address is a
   text that CoDuck keeps as it is given and never takes apart, and nothing of the stored form, neither the mark of
   a thread nor a message's address, names a forge or reaches one: `comments.py` talks to no twin, and the actions
   `receive` and `edit`, which bring in what a twin holds, are for the code that does (rule 607).
@@ -291,13 +296,23 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   it is held while the issue has no twin, the thread keeping its mark and its messages (rule 605); a comment that
   arrives (`receive`) is a message in the mirrored thread, the one it names or else the one the comments hold, under
   the name and at the time it was written under and on the agent's side, whatever the entry's writer and time, opens
-  that thread where the issue has none, and is NOTHING where a message of the thread holds its address, as is an
-  `edit` that changes nothing or gives an address that another message of the thread holds (rule 608); an `edit`
-  needs its thread and its message alone. `comments.act` refuses the mark from every writer but the reviewer's own,
+  that thread where the issue has none, and is NOTHING where a message of the thread holds its address; an address
+  is one message's, so an `edit` gives its message none that another message of the thread holds
+  (`model.address_held`), changes the body alone where it gives one beside such an address, and is NOTHING where it
+  changes nothing (rule 608); an `edit` needs its thread and its message alone. Where a replay writes a comment
+  that had opened a thread here into the mirrored thread another instance marked, the thread it had opened is not
+  built, and a later part that names it is held as every part whose thread did not land (rule 392); no message
+  lands in another thread than the one its part names but that comment, which holds its address, so none is left
+  to be posted twice. `comments.act` refuses the mark from every writer but the reviewer's own,
   one on the reviewer's side with no `through`, and the route refuses `receive` and `edit`, so that no command
   starts a mirrored thread and no request brings anything in (rule 606). The view gives the messages of the
-  mirrored thread in the order of their times, every other event at its place in the log (rule 609), and the mark
-  and an edit are no one's word in a thread: who a thread waits on is read from its messages.
+  mirrored thread in the order of their times, every other event at its place in the log (rule 609). That order is
+  the reader's alone: each message of the view holds `number`, its place among the messages of the log, by which
+  the page's address of a message names it and `comments.logged` gives the log's order back, and who a thread
+  waits on, in the view's `waiting`, in the summary's counts and in `show -u`, is who did not write the message that
+  came in last, read from the log. The mark and an edit are no one's word in a thread. The news of `wait`
+  (`comments.news`) says of each thread whether it is the mirrored one, read from its whole log at the commit of
+  the news, so that its heading says so as that of a listing does (rule 610).
 
 ## Pins and stars
 
@@ -1119,6 +1134,12 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   `not-synced`, and a message with `versions` its earlier texts in `message-versions`. It offers the two ways to
   start the mirror, `mirror-new` in the composer of a new comment and `mirror-thread` in the foot of an open thread
   on the whole issue, only while the view says `twinned` and no thread is mirrored, and never decides itself
-  whether a write lands: a refusal shows in the server's words. The toast of a mark, or of a new thread posted as
-  the mirrored one, is the confirmation of the request, `mirror-confirm`, which counts the messages of the thread
-  as the comments read after the write hold them.
+  whether a write lands: a refusal shows in the server's words. So `mirror-new`, once the reader ticked it, stays
+  drawn, ticked, where the page offers the mirror no more, as once a comment that arrived opened the mirrored
+  thread, and a post sends the tick as it stands; the page never posts a local thread in the place of the mirrored
+  one the reader asked for. The toast of a mark, or of a new thread posted as the mirrored one, is the confirmation
+  of the request, `mirror-confirm`, which counts the messages of the thread as the comments read after the write
+  hold them. The order of the messages of the mirrored thread, by their times,
+  is for the eye alone: a message is numbered by the `number` the view gives it, its place in the thread's log
+  (`messageNumbers` of `threads.js`), on its element and in its address, so that an address keeps its message
+  whatever arrives, and what came in since the reader folded the thread is told by those numbers too.

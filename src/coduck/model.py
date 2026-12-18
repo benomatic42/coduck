@@ -500,16 +500,23 @@ def arrived(part: Part, now: Comments) -> bool:
     return thread is not None and part.inputs["comment"] in thread["comments"].values()
 
 
+def address_held(part: Part, now: Comments) -> bool:
+    """Rule 608: whether another message of the thread than the one an edit names holds the address the edit gives,
+    so that the edit gives its message none: an address is one message's."""
+    thread = thread_of(part, now)
+    address = part.inputs.get("comment")
+    return thread is not None and address is not None and any(held == address for other, held in thread["comments"].items() if other != part.inputs["message"])
+
+
 def unchanged(part: Part, now: Comments) -> bool:
     """Rules 602 and 608: an edit writes nothing where its message has the body it gives and holds the address it
-    gives, each where it gives one, and where another message of the thread holds the address it gives."""
+    gives, each where it gives one; an address that another message of the thread holds it does not give, so an edit
+    of that address alone writes nothing, and one with a body beside it changes the body alone."""
     thread = thread_of(part, now)
     message = part.inputs["message"]
     if thread is None or message not in thread["messages_ids"]:
         return False
-    address = part.inputs.get("comment")
-    if address is not None and any(held == address for other, held in thread["comments"].items() if other != message):
-        return True
+    address = None if address_held(part, now) else part.inputs.get("comment")
     return ("body" not in part.inputs or thread["bodies"].get(message) == part.inputs["body"]) and (address is None or thread["comments"].get(message) == address)
 
 

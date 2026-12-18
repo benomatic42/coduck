@@ -41,7 +41,7 @@ BETWEEN = "1.7.0"
 # star standing for every item of a list. Rule 600: 1.8.0 keeps comments in format 3, so its migration adds a commit
 # to each ref of comments, which is their version from then on, and the view of comments has the fields of format 3.
 MIGRATED = "The migration adds one commit to each ref of comments, so the `version` that `coduck issue comments` and `coduck project comments` print is another one after the upgrade, and with `-j` the `digest` of the comments too."
-FIELDS_OF_3 = "With `-j`, and in what `GET /api/issues/NAME/comments` answers, every message has `id`, `comment`, the address of its comment on the twin or null, and `versions`, its earlier texts; a thread has `mirrored`, and the view `twinned`."
+FIELDS_OF_3 = "With `-j`, and in what `GET /api/issues/NAME/comments` answers, every message has `id`, `number`, its place among the messages of its thread, `comment`, the address of its comment on the twin or null, and `versions`, its earlier texts; a thread has `mirrored`, and the view `twinned`."
 CHANGED: dict[tuple[str, str], str] = {
     (read, path): sentence
     for read in ("issue comments -j", "project comments -j")
@@ -51,6 +51,7 @@ CHANGED: dict[tuple[str, str], str] = {
         ("twinned", FIELDS_OF_3),
         ("threads.*.mirrored", FIELDS_OF_3),
         ("threads.*.events.*.id", FIELDS_OF_3),
+        ("threads.*.events.*.number", FIELDS_OF_3),
         ("threads.*.events.*.comment", FIELDS_OF_3),
         ("threads.*.events.*.versions", FIELDS_OF_3),
     )

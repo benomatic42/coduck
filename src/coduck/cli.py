@@ -1094,7 +1094,11 @@ def indented(text: str, by: str) -> list[str]:
     return [f"{by}{line}" if line else "" for line in text.rstrip("\n").split("\n")]
 
 
-def event_lines(item: dict) -> list[str]:
+def event_lines(item: dict, news: bool = False) -> list[str]:
+    """The lines of one event of a thread. Rule 602: an edit names its message by the name and the time it was
+    written under, which the line of that message shows, where the event says them, else by its id; in a listing,
+    where the line of the message holds the text it has now, the edit gives the text it replaced, and as news, which
+    holds the edit alone, the text it gave."""
     kind, at = item["type"], item["at"]
     who = item["author"] + (f" (through {item['through']})" if "through" in item else "")
     if kind == "message":
@@ -1125,8 +1129,10 @@ def event_lines(item: dict) -> list[str]:
     if kind == "mirror":
         return [f"  {who} marked it as mirrored at {at}"]
     if kind == "edit":
-        changed = [f"  {who} edited message {item['message']} at {at}:", *indented(item["body"], "    ")] if "body" in item else []
-        return [*changed, *([f"  {who} recorded {item['comment']} as the comment of message {item['message']} at {at}"] if "comment" in item else [])]
+        named = f"the message of {item['of']['author']} at {item['of']['at']}" if "of" in item else f"message {item['message']}"
+        said, text = ("which now says", item.get("body")) if news else ("which said", item.get("was"))
+        changed = [] if text is None else [f"  {who} edited {named} at {at}, {said}:", *indented(text, "    ")]
+        return [*changed, *([f"  {who} recorded {item['comment']} as the comment of {named} at {at}"] if "comment" in item else [])]
     return [f"  {who} {'resolved' if kind == 'resolve' else 'reopened'} it at {at}"]
 
 
@@ -1220,10 +1226,12 @@ def head_lines(view: dict) -> list[str]:
     ]
 
 
-def waiting_threads(threads: list[dict], caller: str, answered: set[str]) -> list[dict]:
+def waiting_threads(threads: list[dict], caller: str, answered: set[str], logged: Callable[[list[dict]], list[dict]] = list) -> list[dict]:
     """Rules 152 to 154: what waits on the caller among the threads, in their order: those waits_on passes, and the
-    resolved ones that review.answered gives, each marked answered."""
-    return [thread | {"answered": True} if thread["id"] in answered else thread for thread in threads if waits_on(thread, caller) or thread["id"] in answered]
+    resolved ones that review.answered gives, each marked answered. logged gives the events of a thread in the order
+    of its log, where the threads give them in another, as the mirrored thread of an issue gives its messages by
+    their times, rule 609: its last word is the one that came in last."""
+    return [thread | {"answered": True} if thread["id"] in answered else thread for thread in threads if waits_on(thread | {"events": logged(thread["events"])}, caller) or thread["id"] in answered]
 
 
 def show(view: dict, caller: str | None, as_json: bool, answered: set[str]) -> None:
@@ -1251,7 +1259,7 @@ def with_version(out: list[str], blocks: list[list[str]], version: str) -> str:
 def news_lines(item: dict, head: Callable[[dict], str] = heading) -> list[str]:
     out = [item["subject"]]
     for thread in item["threads"]:
-        out += [f"  {head(thread)}", *[f"  {line}" for e in thread["events"] for line in event_lines(e)]]
+        out += [f"  {head(thread)}", *[f"  {line}" for e in thread["events"] for line in event_lines(e, True)]]
     for edit in item["edits"]:
         out += [f"  {line}" for line in edit_lines(edit)]
     if item["description"] is not None:
@@ -1626,7 +1634,7 @@ def comments_shown(kind: str, args: argparse.Namespace, caller: str | None) -> i
     name = issues.lookup(cat, kind, args.name)
     view = comments.view(kind, name, cat)
     answered = set() if caller is None or view["version"] is None else review.answered(state.path(), comments.ref(kind, name), view["version"], view["threads"], caller)
-    shown = view if caller is None else view | {"threads": waiting_threads(view["threads"], caller, answered)}
+    shown = view if caller is None else view | {"threads": waiting_threads(view["threads"], caller, answered, comments.logged)}
     if args.json:
         print_json(shown)
         return 0

@@ -25,10 +25,15 @@ machine that shares the state repository through its remote, and run no server o
 - Refused now: `coduck issue resolve` of the mirrored thread, as `thread 5be07d21 of issue NAME is mirrored, and a
   mirrored thread does not resolve`, and `coduck issue reply` in it while the issue has no twin, as `issue NAME has
   no twin, so its mirrored thread 5be07d21 takes no message`.
-- With `-j`, and in what `GET /api/issues/NAME/comments` answers, every message has `id`, `comment`, the address of
-  its comment on the twin or null, and `versions`, its earlier texts; a thread has `mirrored`, and the view
-  `twinned`. `coduck watch` names three more events of an issue: `mirror`, `receive` and `edit`, and `coduck issue
-  wait` wakes on them.
+- With `-j`, and in what `GET /api/issues/NAME/comments` answers, every message has `id`, `number`, its place among
+  the messages of its thread, `comment`, the address of its comment on the twin or null, and `versions`, its earlier
+  texts; a thread has `mirrored`, and the view `twinned`. The mirrored thread gives its messages in the order of
+  their times, and waits on whoever did not write the message that came in last, whatever its time. `coduck watch`
+  names three more events of an issue: `mirror`, `receive` and `edit`, and `coduck issue wait` wakes on them, its
+  news headed `thread 5be07d21 on the issue, mirrored` where they are in the mirrored thread.
+- `coduck issue comments` prints an edit of a message where the log holds it, as `NAME edited the message of AUTHOR
+  at WRITTEN at TIME, which said:` with the text the edit replaced; the message's own line holds the text it has
+  now. `coduck issue wait` prints it as `..., which now says:` with the new text.
 
 ## 1.7.2, 2026-12-17
 

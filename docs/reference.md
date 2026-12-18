@@ -1451,10 +1451,15 @@ thing's latest activity.
   a mirrored thread does not resolve. A message in it says "not synced" until it holds the address of its comment,
   which the GitHub sync writes once it has posted the message. A comment that arrived from the twin is a message
   under the GitHub login of its author, at the time it was written there, and the messages of the thread stand in
-  the order of their times. A message that an edit changed shows "Edited: 1 earlier version", or the number of
-  them, which unfolds its earlier texts, the oldest first. A project has no twin and no mirrored thread. While the
-  issue has no twin, as after `twin` was emptied, the thread keeps its place, its mark and its messages, and a
-  reply sent to it is refused in the server's words, which its field shows with what you wrote.
+  the order of their times. That order is for reading alone: the thread waits for you when the message that came in
+  last is the agent side's, whatever its time, and the address of a message names it by its place in the order the
+  messages came in, so it leads to the same message whatever arrives later. A message that an edit changed shows
+  "Edited: 1 earlier version", or the number of them, which unfolds its earlier texts, the oldest first. "Mirror
+  this thread", once ticked, stays ticked when a mirrored thread appears before you post, as after a comment
+  arrived: the post is then refused in the server's words, and a post without the tick makes a local thread. A
+  project has no twin and no mirrored thread. While the issue has no twin, as after `twin` was emptied, the thread
+  keeps its place, its mark and its messages, and a reply sent to it is refused in the server's words, which its
+  field shows with what you wrote.
 - **A long text** of an issue, of more than 2,400 characters, is folded, so that its comments stay in reach: "Show
   the whole text, N lines" shows it, and "Fold the text" folds it again. A text that holds an open composer, of a
   passage or of a reply to a thread under a block, is shown whole and offers no fold.
@@ -2184,14 +2189,19 @@ kept](#how-comments-are-kept) for what they write.
   line says where it is and its state, as `thread 5be07d21 on the issue, open`, `thread 0c9a4e17 on lines 7 to 8,
   open, now lines 9 to 10`, or for a thread whose lines changed `..., outdated` and `..., outdated, placed at line
   9`; its events follow as `review show` prints a review's. The mirrored thread of an issue says so after where it
-  is, as `thread 5be07d21 on the issue, mirrored, open`; its messages come in the order of their times, a message
-  shows the text it has now, and the lines `NAME marked it as mirrored at TIME`, `NAME edited message ID at TIME:`
-  with the new text, and `NAME recorded ADDRESS as the comment of message ID at TIME` stand where the log holds
-  them. `-j` prints the JSON the server answers, with `"mirrored": true` on that thread and false on every other.
+  is, as `thread 5be07d21 on the issue, mirrored, open`; its messages come in the order of their times, and the
+  line `NAME marked it as mirrored at TIME` stands where the log holds it. A message shows the text it has now. An
+  edit of a message stands where the log holds it and names its message as the line of that message does, by the
+  name and the time it was written under: `NAME edited the message of AUTHOR at WRITTEN at TIME, which said:` with
+  the text the edit replaced, so that each text of a message is printed once, and `NAME recorded ADDRESS as the
+  comment of the message of AUTHOR at WRITTEN at TIME`. `-j` prints the JSON the server answers, with `"mirrored":
+  true` on that thread and false on every other.
 - `coduck issue show -u [-j] ISSUE` prints what `comments` prints, but of the threads only the open ones whose last
   word is another name's, a message the caller posted for the reviewer being the caller's own word, and the resolved
   ones another name answered in after the caller's last write to the comments ref, marked as `review show -u` marks
-  them; a caller who never wrote there is shown none. Its last line is the version of the comments ref, as that of
+  them; a caller who never wrote there is shown none. The last word of a thread is the one that came in last: in
+  the mirrored thread, which shows its messages by their times, a comment that arrived with an earlier time than a
+  message written here after it is still the last word. Its last line is the version of the comments ref, as that of
   `comments`. `-j` prints the JSON the server answers with those threads alone, the answered ones with `"answered":
   true`.
 - `coduck issue comment [-w] [-l N[-M]] ISSUE FILE` starts a thread and prints `thread 5be07d21 on issue NAME`: on
@@ -2209,8 +2219,12 @@ kept](#how-comments-are-kept) for what they write.
   mirrored, and a mirrored thread does not resolve`.
 - `coduck issue wait [-s VERSION] [-t SECONDS] ISSUE` returns as soon as a name other than the caller's has written
   to the comments on the issue after VERSION, a version that `comments` or `show -u` printed: a thread, a reply, a
-  resolve or a reopen. It prints each new commit's subject with its events and then `version: <id>`, and exits 0. A
-  change of the issue's file is no news. Without `-s` it counts from the caller's own last write there, or else from
+  resolve or a reopen, and on an issue also the mark of the mirrored thread, a comment that arrived from the twin
+  and an edit of a message. It prints each new commit's subject with its events and then `version: <id>`, and
+  exits 0. Each thread is headed by where it is, as `thread 5be07d21 on the issue`, and the mirrored thread as
+  `thread 5be07d21 on the issue, mirrored`; an edit of a message says what the message says now, as `NAME edited
+  the message of AUTHOR at WRITTEN at TIME, which now says:` with that text. A change of the issue's file is no
+  news. Without `-s` it counts from the caller's own last write there, or else from
   the first comment, and waits for one when there is none yet. Without `-t` it has no time limit; with `-t`, after
   SECONDS it prints `no news on issue NAME since <id>`, without `since` when it counted from the first comment, and
   exits 1. It never reads standard input. It sees a comment within a quarter of a second, and a change of the
@@ -3343,9 +3357,15 @@ thing's latest activity.
   agent's side, in the mirrored thread; where the issue has none it opens that thread, whose `open` and `mirror`
   bear that name and time too. It lands only while no message of the thread holds that address, and otherwise
   writes nothing, so a comment that two machines bring in ends as one message. An edit is one commit `edit message
-  ID in thread ID of issue NAME`; it needs its thread and its message alone, and writes nothing where it changes
-  nothing or where another message of the thread holds the address it gives. The view gives the messages of the
-  mirrored thread in the order of their times.
+  ID in thread ID of issue NAME`; it needs its thread and its message alone. An address is one message's: an edit
+  gives its message no address that another message of the thread holds, so with a new text beside such an address
+  it changes the text alone, and it writes nothing where it changes nothing. The view gives the messages of the
+  mirrored thread in the order of their times; that order is the reader's alone, and who a thread waits on and the
+  number of a message in its address are read from the log. Where two instances write the mirrored thread of one
+  issue at once, the one whose writes are replayed keeps to the thread marked on the other: a comment that had
+  opened a thread on it lands in that mirrored thread, the thread it had opened is not built, and what the instance
+  wrote next in that thread is held back as every write to a thread whose opening did not land, to be dropped; a
+  comment among it, brought in again, lands in the mirrored thread, since no message holds its address.
 - Every write is one commit on the ref, the first with no parent, set on the condition of the ref's old value and
   made again when another writer moved it first, so a thread's log only grows and no comment is lost. Its message
   names the action, as `comment on issue 448-keep-the-anchor`, `reply to thread 5be07d21 of issue
@@ -4498,12 +4518,15 @@ names in full, as the routes of things take them. Every write is one commit on t
   the watch told; and each thread, in the order of the ids, as `{"id", "anchor", "position", "place", "outdated",
   "state", "mirrored", "waiting", "events"}`, with `quote` on a thread opened with one. On a thread on the whole
   thing `anchor`, `position` and `place` are null; `state` is `open` or `resolved`; `mirrored` is true on the
-  mirrored thread of an issue; and `waiting` is true on an open thread whose last word is the agent side's. Each
-  event has `type`, `author`, `role` and `at`, and `through`, `body`, `anchor`, `lines`, `quote` and `message` where
-  they apply. A message also has `id`, its own or `#N` by its place for one written before format 3; `body`, the
-  text it has now; `comment`, the address of its comment, null while it holds none; and `versions`, its earlier
-  texts, the oldest first. The messages of the mirrored thread stand in the order of their times, every other event
-  at its place in the log. A thing whose file is not on `main` answers 404, as "there is no issue NAME".
+  mirrored thread of an issue; and `waiting` is true on an open thread whose last word, the one that came in last,
+  is the agent side's. Each event has `type`, `author`, `role` and `at`, and `through`, `body`, `anchor`, `lines`,
+  `quote` and `message` where they apply. A message also has `id`, its own or `#N` by its place for one written
+  before format 3; `number`, its place among the messages of the thread's log, from 1, which its address on the
+  page names; `body`, the text it has now; `comment`, the address of its comment, null while it holds none; and
+  `versions`, its earlier texts, the oldest first. An edit also has `of`, `{"author", "at"}` of the message it
+  names, and, where it replaced a text, `was`, that text. The messages of the mirrored thread stand in the order of
+  their times, every other event at its place in the log. A thing whose file is not on `main` answers 404, as
+  "there is no issue NAME".
 - `POST` to the same path writes one action and answers `{"version"}`, the new version of the ref, and for a new
   thread also `thread`, its id: `{"kind": "thread", "body"}` on the whole thing, with
   `"anchor": {"startLine", "endLine", "blob"}` on lines of its file, `blob` being the `blob` the view gave, the id

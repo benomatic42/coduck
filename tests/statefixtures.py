@@ -596,10 +596,11 @@ def untimed(events: Sequence[dict]) -> list[dict]:
 
 def as_viewed(events: Sequence[dict]) -> list[dict]:
     """The events of a thread that holds no edit as the view of the comments gives them, rules 602 and 607: each
-    message with the address of its comment, None while it holds none, and no earlier bodies; a message written
-    before format 3, which has no id, under the id of its place among the thread's messages, #1 for the first."""
+    message with its number, its place among the thread's messages from 1, the address of its comment, None while it
+    holds none, and no earlier bodies; a message written before format 3, which has no id, under the id of its
+    place, #1 for the first."""
     said = [event for event in events if event["type"] == "message"]
-    return [event | {"id": event.get("id") or f"#{said.index(event) + 1}", "comment": event.get("comment"), "versions": []} if event["type"] == "message" else dict(event) for event in events]
+    return [event | {"id": event.get("id") or f"#{said.index(event) + 1}", "number": said.index(event) + 1, "comment": event.get("comment"), "versions": []} if event["type"] == "message" else dict(event) for event in events]
 
 
 # One action on the comments of a thing by a writer, as the code that brings in what a twin holds makes it, rule 612:

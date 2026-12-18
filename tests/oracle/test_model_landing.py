@@ -100,6 +100,22 @@ def test_a_landing_rule_of_comments_judges_a_write_as_it_is_made_and_on_replay_a
     assert replayed[0] == step.replayed[0] and says(replayed[1], step.replayed[1]), replayed
 
 
+@pytest.mark.parametrize("step", lc.CHANGED_ELSEWHERE, ids=[f"{n} {step.part['kind']}" for n, step in enumerate(lc.CHANGED_ELSEWHERE, start=1)])
+def test_a_write_of_format_3_is_judged_again_on_the_comments_another_instance_changed(model, step):
+    """Rule 612 on rule 369: each refusal of rules 603 to 605 and each write that changes nothing, judged made now,
+    where it lands, and in a replay. A mark made on a thread that another instance resolved is held, and so is every
+    write that needs a twin, a mark, a new mirrored thread, a message and a comment that arrives, where on main the
+    twin was emptied, while an edit lands; a mark, a comment and an edit that the other instance made too are
+    nothing; and where a comment that opened a thread here lands in the mirrored thread marked there, what was
+    written next in the thread it had opened is held as every write to a thread whose opening did not land."""
+    made = judged(model, step.part, step.local, "Comments")
+    replayed = judged(model, step.part, step.built, "Comments")
+
+    assert made[0] == step.made[0] and says(made[1], step.made[1]), made
+    assert replayed[0] == step.replayed[0] and says(replayed[1], step.replayed[1]), replayed
+    assert step.made == (lc.LANDS, None)
+
+
 def test_the_rows_of_mirror_receive_and_edit_are_rows_of_the_models_table(model):
     """Rule 612: the three kinds of write that format 3 of comments brings have their rows in model.RULES, keyed by the
     comments of a thing, and every row of the comments has a case in the table."""

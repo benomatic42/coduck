@@ -243,31 +243,46 @@ def text_line(thing: issues.Thing) -> int | None:
 
 
 def waiting(thread: dict) -> bool:
-    """Whether a thread is open and its last word is the agent side's, so that it waits on the reviewer."""
+    """Whether a thread is open and its last word is the agent side's, so that it waits on the reviewer; its events
+    are those of its log, in its order."""
     said = review.words(thread["events"])
     return thread["state"] == "open" and bool(said) and said[-1].get("role") == common.AGENT
 
 
-def messages_read(events: list[dict]) -> list[dict]:
-    """Rules 601, 602 and 607: the messages of a thread's log in its order, each as its id, the one it was written
-    with or, written before format 3, #N by its place from 1; the body it has now; the address of its comment, None
-    while it holds none; and its earlier bodies, oldest first. An edit event changes the first message of its id, and
-    one that names no message of the log changes nothing."""
+def events_read(events: list[dict]) -> list[dict]:
+    """Rules 601, 602 and 607: the events of a thread's log in its order, as the view and the news of wait give them.
+    A message with its id, the one it was written with or, written before format 3, #N by its place from 1; its
+    number, that place among the messages of the log; the body it has now; the address of its comment, None while it
+    holds none; and its earlier bodies, oldest first. An edit event changes the first message of its id, and says of,
+    the name and the time that message was written under, and was, the body it replaced, where it replaced one; an
+    edit that names no message of the log changes nothing and says neither. Every other event as it is."""
     found: list[dict] = []
     by_id: dict[str, dict] = {}
+    number = 0
     for event in events:
         if event["type"] == "message":
-            message = {"id": event.get("id") or f"#{len(found) + 1}", "body": event["body"], "comment": event.get("comment"), "versions": []}
-            found.append(message)
+            number += 1
+            message: dict[str, Any] = event | {"id": event.get("id") or f"#{number}", "number": number, "comment": event.get("comment"), "versions": []}
             by_id.setdefault(message["id"], message)
+            found.append(message)
         elif event["type"] == "edit" and event["message"] in by_id:
             message = by_id[event["message"]]
+            told: dict[str, Any] = event | {"of": {"author": message["author"], "at": message["at"]}}
             if "body" in event and event["body"] != message["body"]:
+                told["was"] = message["body"]
                 message["versions"].append(message["body"])
                 message["body"] = event["body"]
             if "comment" in event:
                 message["comment"] = event["comment"]
+            found.append(told)
+        else:
+            found.append(event)
     return found
+
+
+def messages_read(events: list[dict]) -> list[dict]:
+    """The messages of a thread's log in its order, as events_read reads them."""
+    return [event for event in events_read(events) if event["type"] == "message"]
 
 
 def is_mirrored(events: list[dict]) -> bool:
@@ -283,20 +298,29 @@ def moment(at: str) -> int:
         return 0
 
 
+def messages_by(events: list[dict], key: Callable[[dict], int]) -> list[dict]:
+    """The events with their messages in the order of the key, those of one key in the order they stand in, and
+    every other event at its place."""
+    placed = list(events)
+    places = [at for at, event in enumerate(placed) if event["type"] == "message"]
+    for at, event in zip(places, sorted((placed[at] for at in places), key=key), strict=True):
+        placed[at] = event
+    return placed
+
+
 def shown_events(events: list[dict]) -> list[dict]:
-    """Rules 602, 607 and 609: the events of a thread as the view gives them: each message with its id, the body it
-    has now, the address of its comment and its earlier bodies, as messages_read reads them, and every other event as
-    it is. In the mirrored thread the messages stand in the order of their times, those of one second in the order of
-    the log, each other event at its place in the log, since a comment that arrives carries the time it was written
-    at."""
-    read = iter(messages_read(events))
-    shown = [event | next(read) if event["type"] == "message" else event for event in events]
-    if is_mirrored(events):
-        places = [at for at, event in enumerate(shown) if event["type"] == "message"]
-        ordered = sorted((shown[at] for at in places), key=lambda event: moment(event["at"]))
-        for at, event in zip(places, ordered, strict=True):
-            shown[at] = event
-    return shown
+    """Rules 602, 607 and 609: the events of a thread as the view gives them, those of events_read. In the mirrored
+    thread the messages stand in the order of their times, those of one second in the order of the log, each other
+    event at its place in the log, since a comment that arrives carries the time it was written at. That order is the
+    reader's alone: who wrote in a thread last, and the number of a message, are those of the log."""
+    read = events_read(events)
+    return messages_by(read, lambda event: moment(event["at"])) if is_mirrored(events) else read
+
+
+def logged(events: list[dict]) -> list[dict]:
+    """The events of a thread as the view gives them, in the order of its log again, by the numbers of its
+    messages."""
+    return messages_by(events, lambda event: event["number"])
 
 
 def has_twin(where: Path, main: str | None, kind: str, name: str) -> bool:
@@ -320,8 +344,9 @@ def view(kind: str, name: str, cat: issues.Catalog | None = None) -> dict:
     reviewer, and its events; and the digest of every comments ref, as the watch tells it, from the same listing of
     the refs as the version, so that a page can tell a view older than what the watch told. A refusal of the ref
     carries that digest too. Rules 602, 607, 609 and 610: each thread says whether it is the mirrored one, and its
-    events are those of shown_events; twinned says whether the thing has a twin at that main, so that the page knows
-    where a mirrored thread can start."""
+    events are those of shown_events, while whether it waits on the reviewer is read from its log, by who wrote in it
+    last; twinned says whether the thing has a twin at that main, so that the page knows where a mirrored thread can
+    start."""
     cat = catalog(cat)
     thing = issues.found_thing(cat, kind, name)
     where = store.repository()
@@ -339,8 +364,7 @@ def view(kind: str, name: str, cat: issues.Catalog | None = None) -> dict:
             opening = thread["events"][0] if thread["events"] else {}
             quote = {"quote": opening["quote"]} if "quote" in opening else {}
             sits = {key: thread[key] for key in ("position", "place", "outdated", "state")}
-            events = shown_events(thread["events"])
-            shown.append({"id": thread["id"], "anchor": thread["anchor"], **quote, **sits, "mirrored": is_mirrored(events), "waiting": waiting(thread | {"events": events}), "events": events})
+            shown.append({"id": thread["id"], "anchor": thread["anchor"], **quote, **sits, "mirrored": is_mirrored(thread["events"]), "waiting": waiting(thread), "events": shown_events(thread["events"])})
     version = None if current is None else store.version_at(store.path(), current.commit)
     twinned = where is not None and has_twin(where, cat.version, kind, name)
     return {"version": version, "main": cat.main_version, "path": thing.path, "blob": blob, "textLine": text_line(thing), "twinned": twinned, "digest": digest, "threads": shown}
@@ -661,8 +685,9 @@ def written(where: Path, kind: str, name: str, part: model.Part, now: model.Comm
     before made none. A new thread that starts as the mirrored one holds the mark between its opening and its
     message. A comment that arrives is a message under the name and at the time it was written under on the twin,
     on the agent's side, with its address, in the thread model.receiving names; where there is none it opens the
-    mirrored thread, whose opening and mark bear that name and time too. The mark, an edit, a resolve and a reopen
-    record no session they came through, since their events take none."""
+    mirrored thread, whose opening and mark bear that name and time too. Rule 608: an edit records no address that
+    another message of the thread holds. The mark, an edit, a resolve and a reopen record no session they came
+    through, since their events take none."""
     verb, inputs = part.kind, part.inputs
     own = common.Writer(by.name, by.role)
     first = {} if now.exists else {"comments.json": review.dump(record(kind, name))}
@@ -683,7 +708,8 @@ def written(where: Path, kind: str, name: str, part: model.Part, now: model.Comm
             return review.appended(files, tid, message)
         return first | review.appended(files, part.made["thread"], review.event("open", sender, when=when), review.event("mirror", sender, when=when), message)
     if verb == "edit":
-        return review.appended(files, inputs["thread"], review.event("edit", own, when=at, **{key: inputs[key] for key in ("message", "body", "comment") if key in inputs}))
+        given = [key for key in ("message", "body", "comment") if key in inputs and not (key == "comment" and model.address_held(part, now))]
+        return review.appended(files, inputs["thread"], review.event("edit", own, when=at, **{key: inputs[key] for key in given}))
     return review.appended(files, inputs["thread"], review.event(verb, own, when=at))
 
 
@@ -725,7 +751,7 @@ def summary(cat: issues.Catalog | None = None) -> dict:
             continue
         for path, data in sorted(texts[refname].items()):
             if path != "comments.json":
-                events = shown_events(review.parse_events(data))
+                events = review.parse_events(data)
                 state = review.thread_state(events)
                 counts = found[issues.FOLDERS[kind]].setdefault(name, {"open": 0, "resolved": 0, "waiting": 0})
                 counts[state] += 1
@@ -753,9 +779,20 @@ def check_version(kind: str, name: str, version: str) -> str:
 def news(kind: str, name: str, since: str | None, caller: str) -> tuple[str | None, list[dict]]:
     """The version of the thing's comments ref, None while there is none, and each commit after since, a commit, or
     every one without since, that another name than caller wrote, as review.news reads them; refused as read refuses
-    the ref, at every poll of wait. A change of the thing's file on main is no news."""
+    the ref, at every poll of wait. A change of the thing's file on main is no news. Rules 602 and 610: each thread
+    of a commit says whether it is the mirrored one, and gives the events the commit added as events_read reads
+    them, both from the whole log of the thread at that commit, by one read of the logs."""
     current = read(kind, name)
     if current is None:
         return None, []
+    where = store.path()
     found = review.news(place(kind, name), since, caller, current.commit)
-    return (store.version_at(store.path(), current.commit) if found else current.commit), found
+    logs = iter(git.read_blobs(where, [f"{item['commit']}:{review.thread_file(thread['id'])}" for item in found for thread in item["threads"]]))
+    told = []
+    for item in found:
+        threads = []
+        for thread in item["threads"]:
+            whole = review.parse_events(next(logs))
+            threads.append(thread | {"mirrored": is_mirrored(whole), "events": events_read(whole)[len(whole) - len(thread["events"]) :]})
+        told.append(item | {"threads": threads})
+    return (store.version_at(where, current.commit) if found else current.commit), told

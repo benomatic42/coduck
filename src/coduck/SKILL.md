@@ -486,13 +486,15 @@ to, and only what they confirmed. Leave resolving to the reviewer unless you are
 `/issues/NAME/thread/ID`, NAME being the issue's full name.
 
 **The mirrored thread.** An issue that has a twin on GitHub may have one thread whose first line says `mirrored`, as
-`thread 5be07d21 on the issue, mirrored, open` (`"mirrored": true` with `-j`). Every message in it is posted to
-GitHub as a comment, with its text as it is and under the login the GitHub sync runs as, and the comments of the
-twin arrive in it as messages under the GitHub logins of their authors. Leave that thread alone unless you are told
-to write in it: read it, and answer in another thread or start one, which stays local. When you are told to write
-there, reply as in any thread, and say who you are in the text where the user wants that. You cannot start a
-mirrored thread, since only the reviewer marks one, on the page, and you cannot resolve it: a mirrored thread does
-not resolve.
+`thread 5be07d21 on the issue, mirrored, open` (`"mirrored": true` with `-j`), and in the news of `issue wait` as
+`thread 5be07d21 on the issue, mirrored`. It shows its messages by their times, but it waits on you by the message
+that came in last: a comment that arrives with an earlier time than your reply is still news. Every message in it
+is posted to GitHub as a comment, with its text as it is and under the login the GitHub sync runs as, and the
+comments of the twin arrive in it as messages under the GitHub logins of their authors. Leave that thread alone
+unless you are told to write in it: read it, and answer in another thread or start one, which stays local. When you
+are told to write there, reply as in any thread, and say who you are in the text where the user wants that. You
+cannot start a mirrored thread, since only the reviewer marks one, on the page, and you cannot resolve it: a
+mirrored thread does not resolve.
 
 ## A project
 
