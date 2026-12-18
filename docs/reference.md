@@ -2928,7 +2928,10 @@ and something is left, and 1, after its report, where it could not finish a step
 open. A command that asks GitHub something is refused where gh has no login for GitHub, which gh says by ending with
 4 without an answer, in the words `gh is not logged in to GitHub, so it asked GitHub nothing: log in with gh auth
 login, and run this command again`; that is no failure that goes away, as a gh that did not reach GitHub is, so no
-request is sent again for it and a sync run ends where it meets it, its step left open. Each command that prints
+request is sent again for it and a sync run ends where it meets it, its step left open. A sync run that loses the
+login after it began prints no report, with `-j` no document either: what it wrote until then is in the sync log,
+which `coduck gh sync log NAME` prints, and since it has no end, `list` and `show` still give the sync run before
+it as the last one. Each command that prints
 what it found takes `-j`, and
 then prints one JSON document in the place of its text, whose `format` is 1; a time in it is written as
 `2026-12-15T16:03:35+00:00`.

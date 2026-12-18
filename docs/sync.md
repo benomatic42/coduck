@@ -496,7 +496,9 @@ is the current one; and for a sync config that is retired. `plan` is refused for
 Where gh has no login for GitHub, `run`, `plan` and `new` are refused in words that name it: `gh is not logged in
 to GitHub, so it asked GitHub nothing: log in with gh auth login, and run this command again`. That is no failure
 that goes away, as a GitHub that gh did not reach is: no request is sent again for it, and a sync run that loses
-the login while it writes ends there, with its step open for the next sync run.
+the login while it writes ends there, with its step open for the next sync run. It is refused as any command is,
+so it prints no report, with `-j` no document either: what it wrote until then is in the sync log, which `coduck
+gh sync log NAME` prints, and `list` and `show` still give the sync run before it as the last one.
 
 `run` ends with 1 as well, after its report, where it could not finish a step that an earlier sync run left open,
 since its lookup on GitHub failed: as a create without an answer, where gh cannot list the issues its login

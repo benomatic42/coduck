@@ -643,11 +643,13 @@ def test_plan_run_and_new_are_refused_for_a_gh_that_has_no_login_in_words_that_n
 def test_a_login_that_is_lost_while_a_sync_run_writes_refuses_the_sync_run_and_fails_no_step(sync, isolated, tmp_path, monkeypatch, capsys):
     """A gh that loses its login while a sync run goes refuses that sync run where it is, in the words that name the
     login: the write it was about to make is started once and not again, is no failure that stays, as a refusal of
-    GitHub or of the local issue store is, and its step stays open. The next sync run, with a login, ends that step
-    and makes the write."""
+    GitHub or of the local issue store is, and its step stays open. It is refused as any command is: it prints no
+    report, and the sync run before it stays the last one that ended. The next sync run, with a login, ends that
+    step and makes the write."""
     store = started(sync, isolated, {"1-fold-accents": issue("Fold accents")})
     twin = f"{REPO}#1"
     report(sync, tmp_path, status=(0,))
+    ended = syncrun.last_run(syncdb.Db(), NAME)
     edited(store, "1-fold-accents", issue("Fold all accents", twin=twin))
     for name, value in sync.stand_in.env().items():
         monkeypatch.setenv(name, value)
@@ -667,10 +669,12 @@ def test_a_login_that_is_lost_while_a_sync_run_writes_refuses_the_sync_run_and_f
 
     said_then = capsys.readouterr()
     left = ([(entry["step"], entry["attribute"], entry["result"]) for entry in syncdb.Db().open_steps(NAME)[0]], syncdb.Db().failures(STORE), sync.github.state_of(twin)["title"])
+    last = syncrun.last_run(syncdb.Db(), NAME)
     monkeypatch.setattr(coduck_gh, "api", api)
     found = report(sync, tmp_path, status=(0,))
     assert (status, said_then.out, said_then.err, tried) == (1, "", f"coduck: {NO_LOGIN}\n", [f"repos/{REPO}/issues/1"])
     assert left == ([("write-github", "title", "begun")], [], "Fold accents")
+    assert ended is not None and last == ended
     assert ([one["to"] for one in found["pushed"]], found["failures"], sync.github.state_of(twin)["title"]) == (["Fold all accents"], [], "Fold all accents")
 
 

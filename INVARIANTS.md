@@ -1349,7 +1349,9 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   `gh.Unreached`, of `syncgithub.Passing` or of `syncrun.Unreachable`. It is no failure that goes away, so
   `syncgithub.GitHub.sent` leaves it as it is, `attempt` sends nothing again for it, and no code of a sync run
   takes it for a refusal of GitHub or of a local issue store: it ends the command where it arises, as a refusal,
-  and a step that was begun stays open for the next sync run (`Run.write`). Whatever waits out a GitHub that was
+  and a step that was begun stays open for the next sync run (`Run.write`). A sync run that it ends is refused as
+  any command is: it prints no report, its row of `runs` gets no end, as that of a sync run that was killed, and
+  what it wrote until then is in the sync log alone. Whatever waits out a GitHub that was
   not reached tells the two apart by that type and never waits this one out. `configs.agreed` is
   the time of the first sync run of a sync config that the user agreed to, by which what writes without asking
   knows that the first creates were agreed to. `Run.agreed` sets it for a sync run that was given `-y` and for
