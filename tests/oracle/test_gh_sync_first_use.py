@@ -232,6 +232,28 @@ def test_a_login_written_in_another_case_is_assigned_in_the_spelling_github_hold
     assert (again["pushed"], again["pulled"], again["status"], sent(sync, *CARRY, since=mark), len(sent(sync, "assignees", since=mark))) == ([], [], 0, [], 1)
 
 
+def test_a_login_that_is_sent_in_the_spelling_of_github_arrives_as_github_spells_it(sync, isolated, tmp_path):
+    """Rule 841: a sync run that sends a local name in the spelling GitHub holds reads that login as it did. Where
+    GitHub assigns it to a twin whose local issue holds it in no case, it arrives as GitHub spells it, whatever
+    case the other local issues of the sync run write it in. Those keep their own spelling, and the next sync run
+    writes nothing."""
+    sync.github.repo(REPO, assignable=(LOGIN, "Mallard"))
+    names = ("1-fold-accents", "2-sort-by-date", "3-crash-on-paste")
+    store = started(sync, isolated, {names[0]: issue("Fold accents", assignees=["MALLARD"]), names[1]: issue("Sort by date"), names[2]: issue("Crash on paste", assignees=["mallard"])})
+    second = f"{REPO}#2"
+    report(sync, tmp_path)
+    sync.github.edit(second, assignees=["Mallard"])
+    mark = len(sync.github.requests())
+
+    found = report(sync, tmp_path)
+    again = report(sync, tmp_path)
+
+    assert found["pulled"] == [{"local": names[1], "github": second, "attribute": "assignees", "from": [], "to": ["Mallard"]}]
+    assert [held(store, name) for name in names] == [["MALLARD"], ["Mallard"], ["mallard"]]
+    assert bases() == {names[0]: Base(people("MALLARD"), people("Mallard")), names[1]: Base(people("Mallard"), people("Mallard")), names[2]: Base(people("mallard"), people("Mallard"))}
+    assert (found["pushed"], again["pushed"], again["pulled"], again["status"], sent(sync, *CARRY, since=mark), staying()) == ([], [], [], 0, [], [])
+
+
 def test_the_login_of_the_reviewer_named_in_another_case_is_sent_as_github_spells_it(sync, isolated, tmp_path):
     """Rule 841: where username names the login of the reviewer in another case than its account, the reviewer's
     name and that login written locally are sent in the spelling GitHub holds, and the login on GitHub still

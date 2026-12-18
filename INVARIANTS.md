@@ -1433,10 +1433,11 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   logins that can be assigned in the repository (`GitHub.assignees`), once in a sync run and only where a login
   was answered 404, and answers a login that the list holds in another case in the spelling of the list. Such a
   login does not stay local: `syncrun.as_github_spells` gives the mapping in which the rows that name it hold it
-  as GitHub spells it, and a name that no row named a row of its own, so that the spelling of the list is the one
-  sent, in a create and in an add, while the local side keeps its own spelling and the login on GitHub means what
-  it meant, since a login is compared without regard to case. A list that GitHub refuses holds no login, and the
-  login stays local as before. So the plan, a function of its World, holds no write of such a login,
+  as GitHub spells it, and a login that no row named a row of its own, with that spelling on both sides, so that
+  the spelling of the list is the one sent, in a create and in an add, while the local side keeps its own spelling
+  and the login on GitHub means what it meant, since a login is compared without regard to case: it arrives as
+  GitHub spells it, whatever case the local issues of the sync run write it in. A list that GitHub refuses holds
+  no login, and the login stays local as before. So the plan, a function of its World, holds no write of such a login,
   a create leaves it out (`syncrun.carried`), and the merge leaves it where it is and names it as its sync base
   takes it in (`Merged.unmapped`); since the sync base then holds it beside what the two sides share,
   `syncrun.taking_part` takes it out of the sync base a sync run merges with once GitHub can assign it, so that the

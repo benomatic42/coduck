@@ -2313,12 +2313,13 @@ def may_send(config: Config, locals_: Iterable[Local]) -> dict[str, frozenset[st
 def as_github_spells(vmap: ValueMap, spellings: Mapping[str, str]) -> ValueMap:
     """Rule 841: the attribute value mapping of assignees in which each local name given is written to GitHub as
     the login given for it, the spelling GitHub holds of the login that the mapping wrote it as: a row that names
-    that login holds it in that spelling, and a name that no row named gets a row of its own before the others,
-    one for every case it is written in. Nothing else changes: a login is compared without regard to case, so the
-    local side keeps its own spelling, and the login on GitHub means what it meant."""
+    that login holds it in that spelling, and a login that no row named gets a row of its own before the others,
+    which holds the spelling of GitHub on both sides. Nothing else changes: a login is compared without regard to
+    case, so the local side keeps its own spelling, and the login on GitHub means what it meant and arrives as
+    GitHub spells it, whatever case the local issues of the sync run write it in."""
     held = {syncconfig.folded("assignees", login): login for login in spellings.values()}
     rows = tuple(Row(row.local, tuple(held.get(syncconfig.folded("assignees", login), login) for login in row.github)) for row in vmap.rows)
-    alone = {syncconfig.folded("assignees", name): Row((name,), (login,)) for name, login in spellings.items() if not vmap.named(name)}
+    alone = {syncconfig.folded("assignees", login): Row((login,), (login,)) for name, login in spellings.items() if not vmap.named(name)}
     return replace(vmap, rows=(*alone.values(), *rows)) if spellings else vmap
 
 
