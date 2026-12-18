@@ -1279,9 +1279,10 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   (`Run.read_again`, rule 746), and merges the pair again where it changed. A twin that moved, was deleted or
   cannot be read is taken out of what the database holds of GitHub (`syncrun.forget`), since a look takes the
   issues of a repository from there, and an issue that is no longer of the repository would get a local issue. So
-  is a twin that GitHub answers at another place when it is written, a `Refusal` of 301: nothing was written, the
-  step has failed, and no failure is kept to wait for a change, so that the next look reads the twin by its number
-  and follows it. An issue status is the one write that reaches a twin which moved, since it goes by the node id of
+  is a twin that GitHub answers at another place when it is written, or when a message is posted to it
+  (`Run.post`), a `Refusal` of 301: nothing was written, the step has failed, and no failure is kept to wait for a
+  change or a try again, so that the next look reads the twin by its number and follows it, and the message is
+  posted where the twin is. An issue status is the one write that reaches a twin which moved, since it goes by the node id of
   the issue, which GitHub takes wherever the issue is (`Run.send`): where its read back by the number answers the
   twin at another place, the twin is forgotten as well, and the value it holds there is compared as every answer
   is, so that the step is done where GitHub holds what was sent; the database is then not given the twin again at

@@ -798,6 +798,9 @@ once the comments of the twin are read.
 
 A post that GitHub refuses has failed for good: it is an open item of the kind `failure`, and the sync run ends
 with 3. The messages behind it in the thread wait, so that the comments keep the order of the thread, while
-comments still arrive. `retry` of the issue makes the next sync run post it again.
+comments still arrive. `retry` of the issue makes the next sync run post it again. A twin that was transferred
+between the look of a sync run and its post is another matter: GitHub answers with where the issue went and makes
+no comment, so that step has failed and the sync run ends with 3, but no failure stays, and the next sync run
+follows the twin and posts the message there.
 
 ## Setting a sync config up by questions

@@ -1698,11 +1698,15 @@ class Run:
         the step is done. A message that holds an address by now, as one that another machine posted meanwhile, is
         not posted. The first entry of the step is committed before the request. A post that got no answer is not
         sent again: its step stays open, and the next sync run looks its comment up. A post that GitHub refused is a
-        failure that stays, kept with the id of its message. Once GitHub took the post, the second entry holds the
-        address of the comment, which is then written into the message. The answer is compared with the text that
-        was sent, as every answer is (rule 745), but a post whose answer holds another text has not failed: the
-        comment is there, and a step that failed would have it posted again. Its last entry says that GitHub keeps
-        another text, which the message takes as an edit once the comments of the twin are read."""
+        failure that stays, kept with the id of its message, but for one that GitHub answers at another place, a
+        `Refusal` of 301: the twin moved after it was read and no comment was made, so the step has failed, which is
+        no failure that stays, and the twin is taken out of what the database holds of GitHub, so that the next look
+        reads it by its number and follows it, as after a write that is answered so (rule 688). Once GitHub took
+        the post, the second entry holds the address of the comment, which is then written into the message. The
+        answer is compared with the text that was sent, as every answer is (rule 745), but a post whose answer holds
+        another text has not failed: the comment is there, and a step that failed would have it posted again. Its
+        last entry says that GitHub keeps another text, which the message takes as an edit once the comments of the
+        twin are read."""
         if message is None:
             return True
         step_id = self.begin(step)
@@ -1712,7 +1716,12 @@ class Run:
             self.db.note(step_id, "begun", passing.answer)
             return False
         except Refusal as refusal:
-            self.fail(step_id, step, f"GitHub answered {refusal.status}: {refusal.answer}", message.id, None)
+            answer = f"GitHub answered {refusal.status}: {refusal.answer}"
+            if refusal.status == 301:
+                forget(self.db, str(step.github))
+                self.db.note(step_id, "failed", answer)
+            else:
+                self.fail(step_id, step, answer, message.id, None)
             return False
         self.wrote = True
         self.db.note(step_id, "answered", after=made.address)

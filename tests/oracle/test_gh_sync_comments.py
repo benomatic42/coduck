@@ -35,7 +35,16 @@ import gitfixtures as g
 import statefixtures as sf
 import storedfixtures as st
 import syncpaircases as pc
-from coduck import common, syncconfig, syncdb, syncgithub, syncplan, syncrun, syncstores
+from coduck import (
+    cli,
+    common,
+    syncconfig,
+    syncdb,
+    syncgithub,
+    syncplan,
+    syncrun,
+    syncstores,
+)
 from coduck.syncplan import Message, Thread
 from conftest import AGENT, REVIEWER, VERSION, Result, environment
 from syncpaircases import A, B, C, G, H, items, shown, step
@@ -1134,6 +1143,41 @@ def test_retry_of_the_comments_alone_posts_a_refused_message_again_and_the_sync_
     assert (asked.status, asked.out, asked.err) == (0, f"the next sync run tries again what failed for {FOLD}: comments\n", "")
     assert [(entry["local"], entry["github"], entry["attribute"], entry["result"]) for entry in syncdb.Db().log(NAME) if entry["step"] == "retry"] == [(FOLD, twin, "comments", "done")]
     assert ([one["message"] for one in found["posted"]], found["open_items"], found["status"]) == ([one.id for one in held.messages if one.author == REVIEWER], [], 0)
+
+
+def test_a_post_that_finds_its_twin_moved_is_no_failure_that_stays_and_the_twin_is_followed(sync, server, isolated, tmp_path, monkeypatch, capsys):
+    """Rules 688 and 796: GitHub answers a post to an issue that was transferred with where it went, and makes no
+    comment. Here the twin is transferred after the look and before its message is posted: the step has failed and
+    the sync run ends with 3, but nothing is kept as a failure that stays and no open item is left, and the twin is
+    taken out of what the database holds of GitHub. So the next sync run reads the twin by its number, follows it
+    to its new place and posts the message there, with no try again asked for."""
+    _, twin = paired(sync, isolated, tmp_path)
+    sync.github.repo(OTHER_REPO)
+    server.new_comment("issues", FOLD, ASKED, mirrored=True)
+    waiting = mirrored().messages[0]
+    for name, value in sync.stand_in.env().items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(syncrun, "WRITE_PAUSE", 0)
+    post, places = syncgithub.GitHub.post, []
+
+    def moved_first(self: syncgithub.GitHub, address: str, body: str) -> syncgithub.Comment:
+        if not places:
+            places.append(sync.github.transfer(address, OTHER_REPO))
+        return post(self, address, body)
+
+    monkeypatch.setattr(syncgithub.GitHub, "post", moved_first)
+
+    status = cli.main(["gh", "sync", "run", "-j", "-y", NAME])
+
+    found = json.loads(capsys.readouterr().out)
+    kept_twin = syncdb.Db().remote(twin)
+    later = report(sync, tmp_path)
+    (moved,) = places
+    assert (status, [(one["step"], one["attribute"], one["answer"].startswith("GitHub answered 301: ")) for one in found["failures"]]) == (3, [("post", "comments", True)])
+    assert (found["open_items"], found["posted"], syncdb.Db().failures("coduck:default"), kept_twin) == ([], [], [], None)
+    assert later["moved"] == [{"local": FOLD, "from": twin, "to": moved}]
+    assert later["posted"] == [{"local": FOLD, "github": moved, "comment": addresses(sync.github, moved)[0], "message": waiting.id}]
+    assert (said(sync.github, moved), [one.comment for one in mirrored().messages], later["open_items"]) == ([(gh.LOGIN, ASKED)], addresses(sync.github, moved), [])
 
 
 # Rule 797.
