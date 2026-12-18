@@ -73,6 +73,7 @@ machine that shares the state repository through its remote, and run no server o
 - `coduck issue comments` prints an edit of a message where the log holds it, as `NAME edited the message of AUTHOR
   at WRITTEN at TIME, which said:` with the text the edit replaced; the message's own line holds the text it has
   now. `coduck issue wait` prints it as `..., which now says:` with the new text.
+
 **`coduck gh sync`**, which `coduck docs sync` explains:
 
 - A sync config is a TOML file that says which local issues are synced with which issues on GitHub, and how.
