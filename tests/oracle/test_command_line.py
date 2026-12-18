@@ -681,7 +681,7 @@ def test_every_command_that_prints_a_thing_takes_j_and_prints_json(repo, coduck,
     sync.github.repo(gy.REPO)
     (tmp_path / "issue-files").mkdir()
     gy.kept("notes", gy.files_config(tmp_path / "issue-files"))
-    named = {("issue", "show"): (ISSUE,), ("issue", "comments"): (ISSUE,), ("project", "show"): (PROJECT,), ("project", "comments"): (PROJECT,), ("product", "show"): (PRODUCT,)}
+    named: dict[tuple[str, ...], tuple[str, ...]] = {("issue", "show"): (ISSUE,), ("issue", "comments"): (ISSUE,), ("project", "show"): (PROJECT,), ("project", "comments"): (PROJECT,), ("product", "show"): (PRODUCT,)}
     named |= dict.fromkeys((("gh", "sync", "show"), ("gh", "sync", "plan"), ("gh", "sync", "log")), ("notes",))
 
     ran = {words: coduck(repo.worktree, *words, "-j", *named.get(words, ()), env={**sync.stand_in.env()}) for words in cc.READS}
