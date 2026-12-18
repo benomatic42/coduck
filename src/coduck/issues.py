@@ -48,7 +48,7 @@ REFERENCES = {
 SET = {"product": ("title", "origin"), "project": ("title", "state", "product"), "issue": ("title", "state", "product", "twin", "milestone")}
 SETS = {kind: (*fields, "text") for kind, fields in SET.items()}
 # The values a change may take away, where every other one only takes another value.
-EMPTIED = {"product": ("origin",), "project": (), "issue": ("twin",)}
+EMPTIED = {"product": ("origin",), "project": (), "issue": ("twin", "milestone")}
 LISTS = {"product": ("labels",), "project": ("issues", "labels", "reviews"), "issue": ("labels", "assignees", "children", "blocked-by", "pull-requests", "reviews")}
 ORDERED = ("issues", "children", "reviews")
 # The fields each kind gives a meaning; show lists any other as it is written.
@@ -1992,11 +1992,11 @@ def set_value(by: common.Writer, kind: str, name: str, field: str, value: str | 
 
 def set_value_change(kind: str, name: str, field: str, value: str | None, over: str | None = None) -> store.Change:
     """Rules 92, 391 and 586: the change that sets one value of a thing: its title, state, product or origin, or the
-    twin or the milestone of an issue, None taking the origin or the twin away, refused before it is made when the
-    value is none it takes. A value the thing holds already writes nothing. A value may be set over the one it was
-    read with, and is refused when the thing holds another by then, compared in the same write; made over none, its
-    data names the value it read as what it was made over, so that its replay compares that. Its result is the
-    value."""
+    twin or the milestone of an issue, None taking the origin, the twin or the milestone away, refused before it is
+    made when the value is none it takes. A value the thing holds already writes nothing. A value may be set over the
+    one it was read with, and is refused when the thing holds another by then, compared in the same write; made over
+    none, its data names the value it read as what it was made over, so that its replay compares that. Its result is
+    the value."""
     if field not in SET[kind]:
         raise common.Malformed(f"the values of {ARTICLE[kind]} are {joined([f'its {key}' for key in SET[kind]])}, and {field} is none of them")
     if value is None and field not in EMPTIED[kind]:

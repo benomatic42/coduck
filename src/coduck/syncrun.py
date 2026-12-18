@@ -115,6 +115,46 @@ def writable(github: syncgithub.GitHub, login: str, repo: str) -> syncgithub.Rep
     return found
 
 
+def reviewer_of(config: Config) -> str | None:
+    """Rule 780: the reviewer's name, which stands for a login in a sync config for CoDuck; None for files, which
+    have no such name, and where the settings name no reviewer."""
+    return common.screen_names().web if config.store == "coduck" else None
+
+
+def assignees_map(config: Config, reviewer: str | None, login: str) -> syncvalues.ValueMap:
+    """Rule 780: the attribute value mapping of assignees of a sync config: its rows, and for CoDuck the reviewer's
+    name standing for the login that username names, or for the login gh runs as where it names none."""
+    return syncvalues.value_map("assignees", config.rows.get("assignees", ()), me=None if reviewer is None else (reviewer, config.username or login))
+
+
+def reviewer_clash(new: Config, other: Config, reviewer: str | None, login: str) -> str | None:
+    """Rules 626 and 780: the words of what two sync configs of one state repository that both sync assignees map
+    differently because the reviewer's name stands for another login in each, None where they map alike: the
+    reviewer's name, by the login it is written as on GitHub, and then the login of each, by the name it is written
+    as locally. `login` is the login gh runs as, for which the name stands where a sync config leaves username
+    out."""
+    if reviewer is None or not all("assignees" in config.fields for config in (new, other)):
+        return None
+    ours, theirs = assignees_map(new, reviewer, login), assignees_map(other, reviewer, login)
+    logins = [syncconfig.shown(found) if found is not None else "no value" for found in (ours.github_of(reviewer), theirs.github_of(reviewer))]
+    if logins[0] != logins[1]:
+        return f"assignees: the reviewer's name {syncconfig.shown(reviewer)} stands for the login {logins[0]} on GitHub, and for {logins[1]} in the other sync config"
+    for name in sorted({config.username or login for config in (new, other)}):
+        names = [syncconfig.shown(found) if found is not None else "no value" for found in (ours.local_of(name), theirs.local_of(name))]
+        if names[0] != names[1]:
+            return f"assignees: the login {syncconfig.shown(name)} on GitHub maps to {names[0]} locally, and to {names[1]} in the other sync config"
+    return None
+
+
+def alike(others: Mapping[str, Config], differs: Callable[[Config], str | None]) -> None:
+    """Rule 626: refuses a sync config where it maps a value differently than one of the other sync configs of its
+    local issue store, by the words `differs` gives for the first of them that it does."""
+    for name, other in others.items():
+        found = differs(other)
+        if found is not None:
+            raise common.Refused(f"the sync config {name} is of the same local issue store and maps a value differently: {found}; two sync configs of one local issue store map every value alike")
+
+
 def bound(config: Config, repo: str, statuses: tuple[syncvalues.Status, ...] | None) -> dict[str, str]:
     """Rule 721: the id of every issue status that a row of the sync config or the built-in table names and the
     repository holds, by its name, so that a rename on GitHub breaks no row. A row that names an issue status the
@@ -154,7 +194,9 @@ def registration(name: str, raw: bytes, replaces: str | None) -> Registration:
     anywhere. The checks that ask GitHub nothing come first: the name, the file as syncconfig reads it, no sync
     config of the name, the sync config it replaces, the local side, and no other sync config of the same local
     issue store that maps a value differently. Then gh reads the repository and the one twins are created in, each
-    with a login that may write issues there, and the issue statuses that the rows name."""
+    with a login that may write issues there, and the issue statuses that the rows name. The login gh runs as is
+    read first of these, since the reviewer's name stands for it where a sync config for CoDuck names no other: no
+    other sync config of the same state repository that syncs assignees names another login for that name."""
     if NAME.fullmatch(name) is None:
         raise common.Refused(f"{name} is no name of a sync config: a to z, digits and single hyphens, at most 40 characters")
     try:
@@ -179,14 +221,12 @@ def registration(name: str, raw: bytes, replaces: str | None) -> Registration:
         raise common.Refused("the sync config is rooted in a project, and this version of the GitHub sync syncs products alone")
     repository = state_repository(config)
     key = syncconfig.store_key(config, repository)
-    for other in rows.values():
-        if other["retired"] is not None or other["store_key"] != key or other["name"] == replaces:
-            continue
-        differs = syncconfig.clash(config, db.config(other["name"])[1])
-        if differs is not None:
-            raise common.Refused(f"the sync config {other['name']} is of the same local issue store and maps a value differently: {differs}; two sync configs of one local issue store map every value alike")
+    others = {other["name"]: db.config(other["name"])[1] for other in rows.values() if other["retired"] is None and other["store_key"] == key and other["name"] != replaces}
+    alike(others, lambda other: syncconfig.clash(config, other))
     github = syncgithub.GitHub()
     login = answered("the login of gh", github.login)
+    reviewer = reviewer_of(config)
+    alike(others, lambda other: reviewer_clash(config, other, reviewer, login))
     read = writable(github, login, repo)
     creates = read if config.create_repo == repo else writable(github, login, config.create_repo)
     statuses = answered(f"the issue statuses of the repository {repo}", lambda: github.statuses(repo))
