@@ -1063,9 +1063,31 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
 - The comments that the GitHub sync mirrors are the mirrored thread of an issue, kept by the core in format 3 of
   the comments ref (rules 600 to 612, under "Comments on issues and projects"): the mark of the thread, the id of
   each message, the address of its comment that a message holds, and the edit event are the core's, and the GitHub
-  sync reaches them through `comments.view` and through the actions `receive` and `edit` of `comments.act` alone.
-  The address a message holds is the truth of the pairing: a message without one has not been posted, and no
-  database of the GitHub sync decides which comment a message is.
+  sync reaches them through `comments.view`, with `comments.summary` to know which issues have comments at all, and
+  through the actions `receive` and `edit` of `comments.act` alone, all in the store of CoDuck
+  (`CoduckStore.threads`, `receive`, `posted`, `edited`). The address a message holds is the truth of the pairing:
+  a message without one has not been posted, and no database of the GitHub sync decides which comment a message is.
+- The sync of comments (rules 792 to 800) is for CoDuck alone, where the sync config syncs `comments`, and works on
+  the mirrored thread of each pair that a sync run merges. Its plan is a function of the World as every plan is:
+  `syncplan.comment_sets` reads the three sets of a thread from the addresses its messages hold and the comments of
+  the twin, so a message that holds an address counts as posted whatever issue its comment is on, and a comment is
+  brought in only while no message holds its address. A step of the comments holds ids and addresses and never a
+  text, so the sync log holds none: the sync run takes the text of a message from the thread and that of a comment
+  from the comments its look read. The sync posts a message once. The first entry of a `post` is committed before
+  the request; the request is sent once, with the text as it is, and its answer is not compared with that text,
+  since a step that failed after GitHub made the comment would post it again; a post that got no answer stays
+  open, and nothing more of its thread is posted while it is (`Run.converse`), in a later round, in a later sync
+  run and by another sync config alike; and the next sync run of its sync config finishes an open post before its plan (`Run.finish_comments`, on the row of
+  `syncplan.recovery`): from the address its entry holds, or from the comments that its own login wrote on the twin
+  since the step began, by the text of the message, never a comment that a message of the thread holds. A post
+  that GitHub refused is a failure of `comments` of its issue, kept with the id of its message: while that message
+  is the first of the thread without an address, the failure stays and nothing of the thread is posted, and
+  comments still arrive. What the database adds is only when to read: under the source `syncrun.comments_of` of a
+  twin, `reads` keeps for a sync config the update time of the twin at which its comments were read and every step
+  they gave was done, and a look reads the comments of a twin whose update time is another (rule 698); so a sync
+  run that stopped before those steps reads them again, and a database that was lost costs one read of each twin.
+  A comment that arrives is written under the login of its author, as `common.Writer(login, common.AGENT)`, which
+  is why `coduck watch` names it though the sync wrote it; an address and an edit are written as `syncstores.WRITER`.
 
 ## `coduck upgrade`
 

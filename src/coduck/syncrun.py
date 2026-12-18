@@ -1347,9 +1347,9 @@ class Run:
         """Rules 792 to 799: carries out the steps of the comments, pair by pair, for each pair its posts, then what
         it brings in, then the edits it follows. A step that fails ends by itself, but for a post: once one failed
         or stayed open, the messages behind it wait for the next sync run, so that the comments keep the order of
-        the thread; and nothing of a thread is posted while a post of it is open, since that post may have been
-        made. Once every step of a pair is done, the database keeps the update time of the twin at which its
-        comments were read, so that they are read again only once the twin changed."""
+        the thread; and nothing of a thread is posted while a post of it is open, whichever sync config began it,
+        since that post may have been made. Once every step of a pair is done, the database keeps the update time
+        of the twin at which its comments were read, so that they are read again only once the twin changed."""
         store = self.store
         if not isinstance(store, CoduckStore):
             return
@@ -1357,7 +1357,7 @@ class Run:
         for step in plan.steps:
             if step.step in COMMENTS:
                 steps.setdefault(str(step.local), []).append(step)
-        in_doubt = {step[0]["local"] for step in self.db.open_steps(self.name) if step[0]["step"] == "post"}
+        in_doubt = {step[0]["local"] for step in self.db.open_steps(None) if step[0]["step"] == "post"}
         by_key = {local.key: local for local in world.locals}
         for key in sorted(plan.sets.paired, key=syncplan.order):
             twin, todo = str(by_key[key].twin), steps.get(key, [])

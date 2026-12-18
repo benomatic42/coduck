@@ -268,7 +268,8 @@ config had read GitHub; [the installation guide](../deploy/install.md) says what
 `coduck gh sync run [-j] [-y] NAME` makes one sync run of the sync config NAME: it reads both sides, works out what
 each side changed, writes that to the other side, and prints a report. `coduck gh sync plan [-j] NAME` prints what a
 sync run would do and writes nothing. `coduck gh sync log [-j] [-s TIME] NAME` prints what the sync runs of NAME
-did. This version syncs the title, the text, the state and the labels of an issue.
+did. This version syncs the title, the text, the state and the labels of an issue, and for issues in CoDuck its
+comments, which "Comments" below explains.
 
 **What a sync run does**, in this order:
 
@@ -285,7 +286,7 @@ did. This version syncs the title, the text, the state and the labels of an issu
 5. It asks whether to write, or goes ahead (see below).
 6. It carries the plan out, one request to GitHub at a time, with a second after each write: first the pairs cache
    is brought in line with the `twin` fields, then the twins are created, then the local issues, then pair by pair
-   the writes to GitHub and the local ones.
+   the writes to GitHub and the local ones, and last the comments.
 7. It prints its report, and ends with 0 where nothing is left and with 3 where something is.
 
 **The plan and the question.** A sync run writes nothing before you agreed, but for what an earlier sync run
@@ -336,8 +337,8 @@ the author and the milestone of the filters. For files there is no link: the pla
 With `-j`, `plan` prints one JSON document: `format`, 1; `config`; `sets`, with `gh`, `local`, `paired`,
 `missing_remote` and `missing_local`, each a list of issues, a local issue as `local` and an issue on GitHub as
 `github`; `steps`, a list with for each step its `step` (`found`, `renamed`, `drop`, `follow`, `create-github`,
-`create-local`, `write-github` or `write-local`), `local`, `github`, `attribute`, `from`, `to`, and for a create
-`where`; `links`, with `local` and `github`, each an address or null, and `shown_too_many`; `not_issue_files`, the
+`create-local`, `write-github`, `write-local`, `post`, `receive` or `edit-message`), `local`, `github`,
+`attribute`, `from`, `to`, and for a create `where`; `links`, with `local` and `github`, each an address or null, and `shown_too_many`; `not_issue_files`, the
 files under the pattern that are no issue files, each with `path`, `problem` and `github`; and `creates_left`. A
 text in `from` and `to` is the number of its lines and its digest, `{"lines": 2, "digest": "..."}`, never the text,
 and a set of labels is a sorted list.
@@ -364,7 +365,7 @@ and a set of labels is a sorted list.
 - A conflict or a failure does not stop a sync run: every other sync attribute and every other pair is carried.
 
 **The report.** A sync run prints what it did: what it created on each side and where, what it wrote to GitHub
-(`pushed`) and locally (`pulled`), the conflicts it found, the pairs it found in a `twin` field and had not seen,
+(`pushed`) and locally (`pulled`), the messages it posted and the comments it brought in, the conflicts it found, the pairs it found in a `twin` field and had not seen,
 the twins it followed to another repository, the files it found under a new path, the pairs it dropped from the
 pairs cache, the pairs that are in no sync set any more, the issues it skipped, the steps that failed or stayed
 open, the files that are no issue files, the open items it left, and how many creates are left. The report is made
@@ -373,8 +374,8 @@ from the sync log, so it holds what the log holds: a text as the number of its l
 With `-j`, `run` prints one JSON document. Where it printed its plan and wrote nothing, that is the document of
 `plan -j`. Else it is the report: `format`, `config`, `run`, the number of the sync run, `status`, the exit status,
 `pushed` and `pulled`, each a list with `local`, `github`, `attribute`, `from` and `to`; `created`, with `local` and
-`github`, each a list with `local`, `github` and `where`; `posted` and `received`, which this version leaves
-empty; `conflicts`, with `local`, `github` and `attribute`, the conflicts that arose in this sync run; `left` and
+`github`, each a list with `local`, `github` and `where`; `posted` and `received`, each a list with `local`,
+`github`, `comment` and `message`; `conflicts`, with `local`, `github` and `attribute`, the conflicts that arose in this sync run; `left` and
 `edits`, with `local` and `github`; `moved`, with `local`, `from` and `to`; `renamed`, with `from`, `to` and
 `github`; `dropped`, with `local`, `github` and `why`, which is `unpaired` or `gone`; `skipped`, with `local` and
 `why`; `not_issue_files`; `open_items`, every open item that waits, each with `kind`, `local`, `github`,
@@ -405,7 +406,7 @@ $ coduck gh sync log client
 
 A step is one entry or several that share its number. Before a write to GitHub or to a local issue, the sync run
 commits the first entry, `begun`, which says what it is about to do. For a create, `answered` follows once GitHub
-made the twin, with its number. The last entry says `done`, or `failed` with what GitHub answered. A step that
+made the twin, with its number, and for a post once GitHub made the comment, with its address. The last entry says `done`, or `failed` with what GitHub answered. A step that
 changes neither side is one entry, which says `done`: a pair found (`found`) or dropped (`drop`), a file under a
 new path (`renamed`), a conflict (`conflict`), a twin that is gone (`gone`), an issue skipped (`skip`), and a pair
 that left every sync set (`left`) or came back into one (`back`). A step whose last entry says neither `done` nor

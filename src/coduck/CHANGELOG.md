@@ -78,6 +78,17 @@ machine that shares the state repository through its remote, and run no server o
   the sync log, every step of every sync run; a sync run that was cut off is finished from it by the next one, so
   that no issue is created twice. `coduck gh sync new` prints the plan of a first sync run after the line of the
   registration.
+- A sync run of a sync config for issues in CoDuck also syncs the comments: the mirrored thread of an issue and the
+  comments of its twin are one conversation. It posts every message of the mirrored thread that was not posted yet,
+  in the order of the thread, with its text as it is and under the login of gh, and brings in every comment of the
+  twin as a message under the GitHub login of its author, at the time of the comment; an edit of a comment arrives
+  as a new text of its message, and a comment that was deleted on GitHub keeps its message. What pairs a message
+  with its comment is the address that the message holds, so nothing is posted or brought in twice, also after a
+  sync run was cut off or the database of the sync was lost. `coduck gh sync plan` names the steps `post`,
+  `receive` and `edit-message`, and the report of `coduck gh sync run` holds what was posted and received, as
+  `posted` and `received` with `-j`. A post that GitHub refuses is an open item, with which the sync run ends with
+  3, and the messages behind it wait. A sync config syncs the comments unless its `excluded_fields` name
+  `comments` or its `fields` leave them out; one for files that names them is refused, as before.
 
 ## 1.7.2, 2026-12-17
 
