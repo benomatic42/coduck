@@ -752,7 +752,8 @@ agent cannot. An issue has one mirrored thread.
   message of any length.
 - It brings in every comment of the twin whose address no message holds, as a message under the GitHub login of
   its author, at the time of the comment. The thread shows its messages by time. A comment that arrives is never
-  refused for its length.
+  refused for its length. Its time is written in the form that every other message has, as
+  `2026-12-18T06:19:48+00:00`, whatever form GitHub gave it in.
 - It follows an edit: where a comment that was made or edited since the comments of the twin were last read holds
   another text than its message, the message takes that text, and the page shows the earlier ones. That is an edit
   on GitHub, and also a text that GitHub keeps otherwise than the sync sent it. A comment that was deleted on

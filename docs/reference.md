@@ -3391,6 +3391,8 @@ For each pair that a sync run merges, after every other step, in this order:
   the mirrored thread, and none waits there to be posted.
 - `receive`: each comment of the twin whose address no message of the thread holds is written as a message, under
   the GitHub login of its author, at the time of the comment, on the agent's side, with the address of the comment.
+  The sync writes that time in the form every other message has, as `2026-12-18T06:19:48+00:00`, whatever form
+  GitHub gave it in, and so the opening and the mark of a thread that the comment starts.
   `coduck watch` prints a line for it under that login.
 - `edit-message`: each message whose comment was made or edited since the comments of the twin were last read, at
   the update time the twin had then or later, and holds another text than the message has, gets that text by an

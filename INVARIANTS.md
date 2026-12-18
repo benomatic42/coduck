@@ -1435,6 +1435,15 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   comments that cannot be read, which keeps no failure, names none. The line of the sync log
   (`syncrun.entry_line`) names the message of every entry of a `post` in the place of the sync attribute, with
   the address of its comment once the entry holds one. The lines of the file `STATUS` stay as rule 756 has them.
+- One form of a time (rule 834). CoDuck writes the time of an event in the form `common.now` gives, a date and a
+  time of day in UTC with the offset `+00:00`, as `2026-12-18T06:19:48+00:00`. GitHub gives a time with `Z`, so
+  `CoduckStore.receive` gives the action `receive` the time of a comment as `common.iso` writes its moment, and
+  the message, the opening and the mark of a thread that the comment starts, and through the message the line of
+  an edit that names it, carry that form; the moment does not change. A reader takes both forms, and any
+  offset: an event's time is a date and a time of day with an offset or `Z` (`comments.TIME`, and `time` in the
+  schema of an event), which `comments.act` takes as it is given and every reader reads through
+  `common.seconds`, so that a state repository that holds a message brought in with `Z` is read as before and
+  its mirrored thread orders its messages by their moments. No stored time is rewritten.
 
 ## `coduck upgrade`
 

@@ -175,7 +175,7 @@ the login the GitHub sync runs as, so an agent leaves the mirrored thread alone 
 and `coduck issue reply` refuses a message of more than 65536 characters there, since GitHub takes no longer
 comment. A
 message that was edited on the twin shows the text it has now, and the edit stands below as `pond-sync edited the
-message of octocat at 2026-03-01T08:30:00Z at 2026-12-18T01:03:04+00:00, which said:` with the text before.
+message of octocat at 2026-03-01T08:30:00+00:00 at 2026-12-18T01:03:04+00:00, which said:` with the text before.
 
 The same verbs work on a project, `coduck project show -u`, `coduck project reply` and `coduck project wait`, and on
 a review, `coduck review show -u`, `coduck review reply` and `coduck review wait`. On a review `show -u` also lists

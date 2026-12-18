@@ -280,9 +280,11 @@ class CoduckStore:
         """Rule 793: a comment of the twin written as a message of the mirrored thread of the issue, by the action
         receive of comments.py: under the login of its author, at the time it was made, on the agent's side, with
         the address of the comment, in a mirrored thread that it starts where the issue has none. It writes nothing
-        where a message of the thread holds that address already. Answers the id of the message that holds it."""
+        where a message of the thread holds that address already. Answers the id of the message that holds it.
+        Rule 834: the time is written in the form that every other message has, the one of common.now, whatever
+        form GitHub gave it in; the moment is the same."""
         cat = self.catalog()
-        action = comments.action_of({"kind": "receive", "body": comment.body, "author": comment.author, "at": comment.created, "comment": comment.address})
+        action = comments.action_of({"kind": "receive", "body": comment.body, "author": comment.author, "at": common.iso(common.seconds(comment.created)), "comment": comment.address})
         comments.act(common.Writer(comment.author, common.AGENT), "issue", local, action, cat)
         thread = self.mirrored(cat, local)
         found = next((message.id for message in (() if thread is None else thread.messages) if message.comment == comment.address), None)

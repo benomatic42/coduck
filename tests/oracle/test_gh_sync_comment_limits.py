@@ -1,5 +1,5 @@
-"""Rules 830 to 833: what the sync of comments does not leave behind, and what it says of an edit and of a post that
-failed. What GitHub cannot take is refused where
+"""Rules 830 to 834: what the sync of comments does not leave behind, what it says of an edit and of a post that
+failed, and the form of the times it writes. What GitHub cannot take is refused where
 it is written: what is written into the mirrored thread of an issue is posted to its twin as it is, and GitHub takes
 no comment of more than 65536 characters, so a longer message is refused in the mirrored thread, by the command and
 by the route of the page alike, and so is the mark on a thread that holds one; every other thread takes a message of
@@ -7,7 +7,9 @@ any length, and a comment that arrives is never refused for its length (830). An
 the pair: a sync run that drops a pair from the pairs cache takes out the failures kept for it, in the same
 transaction, and leaves no open item of them (831). Rule 832: the report of a sync run names each edit of a comment
 that it took into a message, and such a sync run does not say that it had nothing to write. Rule 833: a post that
-failed names its message, in the report of its sync run, in status and in the sync log.
+failed names its message, in the report of its sync run, in status and in the sync log. Rule 834: one form of a time:
+what the sync brings in carries its time in the form every other message has, with the offset +00:00, whatever form
+GitHub gave it in, and a message that holds another form is still read.
 
 The tests of the mirrored thread make their actions as tests/oracle/test_mirrored_threads.py does, on its state
 repository, and those of a sync run are the command as tests/oracle/test_gh_sync_comments.py runs it, against the
@@ -25,7 +27,7 @@ import test_mirrored_threads as mt
 
 import ghsyncfixtures as gs
 import statefixtures as sf
-from coduck import comments, syncdb, syncplan
+from coduck import comments, common, syncdb, syncplan
 
 LIMIT = 65536
 TOO_LONG = "a" * (LIMIT + 1)
@@ -298,3 +300,68 @@ def test_the_sync_log_names_the_message_of_each_entry_of_a_post(sync, server, is
         f"answered  {pair}  message {second.id} as {made[second.id]}",
         f"done  {pair}  message {second.id} as {made[second.id]}",
     ]
+
+
+# ==== rule 834: one form of a time
+
+GIVEN, KEPT = "2026-12-01T09:00:00Z", "2026-12-01T09:00:00+00:00"
+ELSEWHERE, KEPT_ELSEWHERE = "2026-12-02T11:30:00+01:00", "2026-12-02T10:30:00+00:00"
+
+
+def test_what_the_store_brings_in_carries_its_time_in_the_form_of_every_message(coduck, server, isolated, tmp_path):
+    """Rule 834: a comment that arrives is written with its time in the form that every other message has, the one
+    of common.now, with the offset +00:00, whatever form GitHub gave it in, here with Z and with another offset:
+    the message, the opening of the thread it starts and the mark of that thread. The moment does not change. So the
+    listing prints one form: for the message, for the mark, and for the message that an edit names."""
+    where = sc.seeded(isolated)
+    store = sc.coduck_store()
+
+    made = store.receive(sc.ISSUE, sc.comment(sc.TWIN, 41, "It floods here too.", created=GIVEN))
+    other = store.receive(sc.ISSUE, sc.comment(sc.TWIN, 42, "And on the east bank.", author="teal", created=ELSEWHERE))
+    store.edited(sc.ISSUE, made, "It floods here too, every spring.")
+    listing = coduck(tmp_path, "issue", "comments", sc.ISSUE)
+
+    (events,) = sc.threads_of(where).values()
+    found = store.thread(sc.ISSUE)
+    assert found is not None
+    (edit,) = (event for event in server.comments("issues", sc.ISSUE)["threads"][0]["events"] if event["type"] == "edit")
+    assert [(event["type"], event["author"], event["at"]) for event in events[:4]] == [("open", "mallard", KEPT), ("mirror", "mallard", KEPT), ("message", "mallard", KEPT), ("message", "teal", KEPT_ELSEWHERE)]
+    assert [(one.id, one.at) for one in found.messages] == [(made, KEPT), (other, KEPT_ELSEWHERE)]
+    assert (common.seconds(KEPT), common.seconds(KEPT_ELSEWHERE), common.now()[-6:]) == (common.seconds(GIVEN), common.seconds(ELSEWHERE), KEPT[-6:])
+    assert edit["of"] == {"author": "mallard", "at": KEPT}
+    assert [line.strip() for line in listing.out.splitlines() if "mallard" in line and " at " in line] == [f"mallard marked it as mirrored at {KEPT}", f"mallard at {KEPT}:", f"gh-sync edited the message of mallard at {KEPT} at {edit['at']}, which said:"]
+    assert (listing.status, GIVEN in listing.out, ELSEWHERE in listing.out) == (0, False, False)
+
+
+def test_a_sync_run_writes_the_time_of_a_comment_in_the_form_of_every_message(sync, server, isolated, tmp_path):
+    """Rule 834: GitHub gives the time of a comment with Z. The message that a sync run makes of it, and the opening
+    and the mark of the thread that it starts, hold that moment in the form of a message written locally."""
+    store, twin = sc.paired(sync, isolated, tmp_path)
+    sync.github.comment(twin, "Seen on the board as well.", by="mallard")
+
+    sc.report(sync, tmp_path)
+    tid = sc.mirrored().id
+    server.comment("issues", sc.FOLD, "reply", thread=tid, body="And the ogonek?").expect_ok()
+
+    given = sync.github.state_of(twin)["comments"][0]["created_at"]
+    brought, local = sf.comment_threads(store, "issues", sc.FOLD)[tid][:3], sf.comment_threads(store, "issues", sc.FOLD)[tid][3]
+    assert (given[-1], local["at"][-6:]) == ("Z", "+00:00")
+    assert [(event["type"], event["at"]) for event in brought] == [(kind, common.iso(common.seconds(given))) for kind in ("open", "mirror", "message")]
+    assert [event["at"][-6:] for event in brought] == ["+00:00"] * 3
+
+
+def test_a_message_that_holds_its_time_in_another_form_is_still_read(server, isolated, tmp_path):
+    """Rule 834: a state repository may hold a message that was brought in with its time as GitHub gave it, with Z,
+    or with another offset. A reader takes each form: the log keeps the time as it was written, and the mirrored
+    thread shows its messages in the order of their moments, not of their texts."""
+    path = mt.seeded(isolated)
+
+    opened = mt.made(mt.acted(tmp_path, mt.receive(at="2026-03-01T08:30:00Z")))
+    mt.made(mt.acted(tmp_path, mt.receive(mt.OTHER_ADDRESS, at="2026-03-01T09:00:00+01:00", body="Ours has a drain.")))
+    server.comment("issues", mt.ISSUE, "reply", thread=opened["thread"], body="Since when?").expect_ok()
+
+    (events,) = mt.threads_of(path).values()
+    (thread,) = server.comments("issues", mt.ISSUE)["threads"]
+    assert [event["at"] for event in mt.messages(events)[:2]] == ["2026-03-01T08:30:00Z", "2026-03-01T09:00:00+01:00"]
+    assert [event["body"] for event in thread["events"] if event["type"] == "message"] == ["Ours has a drain.", "It floods here too.", "Since when?"]
+    assert thread["mirrored"] is True

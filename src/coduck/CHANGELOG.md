@@ -135,7 +135,8 @@ machine that shares the state repository through its remote, and run no server o
 - A sync run of a sync config for issues in CoDuck also syncs the comments: the mirrored thread of an issue and the
   comments of its twin are one conversation. It posts every message of the mirrored thread that was not posted yet,
   in the order of the thread, with its text as it is and under the login of gh, and brings in every comment of the
-  twin as a message under the GitHub login of its author, at the time of the comment; an edit of a comment arrives
+  twin as a message under the GitHub login of its author, at the time of the comment, written in the form every
+  other message has, as `2026-12-18T06:19:48+00:00`; an edit of a comment arrives
   as a new text of its message, and a comment that was deleted on GitHub keeps its message. What pairs a message
   with its comment is the address that the message holds, so nothing is posted or brought in twice, also after a
   sync run was cut off, the database of the sync was lost or the twin was transferred to another repository. While
