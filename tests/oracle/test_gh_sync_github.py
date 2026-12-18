@@ -961,7 +961,6 @@ def requests_order(hub: gh.GitHub, first: str, second: str) -> bool:
     return ops.index(first) < ops.index(second)
 
 
-@pytest.mark.xfail(strict=True, reason="waits for the sync of comments, which reads the comments of a twin only where a look found the twin changed")
 def test_a_sync_run_reads_the_comments_of_a_twin_only_where_a_look_found_it_changed(hub, synced):
     """Rule 698."""
     twin = hub.issue(REPO, "Keep the split", status="Todo")

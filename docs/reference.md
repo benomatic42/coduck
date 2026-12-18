@@ -3052,10 +3052,11 @@ twin that this list cannot hold read by its number, and prints:
   a `twin` field makes and the sync has not seen, `take the new path` for a file that was renamed, `drop the pair`
   for a pair whose local issue is gone or names its twin no more, `create on GitHub LOCAL in REPOSITORY`, `create
   locally GITHUB in PRODUCT`, or for files in the path of the new file, `follow the twin` for a twin that moved
-  to another repository, and `write to GitHub` and `write locally` with the local issue, the twin, and the sync
-  attribute with its value before and after, a text as the number of its lines;
+  to another repository, `write to GitHub` and `write locally` with the local issue, the twin, and the sync
+  attribute with its value before and after, a text as the number of its lines, and for the comments `post to
+  GitHub` with the id of the message, `bring in` with the address of the comment, and `take the edit` with both;
 - `A sync run would create N issues on GitHub and M issues locally.`, or `A sync run would write nothing to either
-  side.`;
+  side.`, and where it holds a step of the comments, `It would post N messages to GitHub and bring in M comments.`;
 - where it would create issues, `To look at them first:` and a link for each side that they would be created from.
   For issues in CoDuck that is the Issues list of the page at `http://localhost:8090`, with `product=`, a `label=`
   for each label that the filters ask all of, and `state=all`; the list leaves out the inbox and knows nothing of a
@@ -3068,7 +3069,8 @@ twin that this list cannot hold read by its number, and prints:
 With `-j`: `format`; `config`; `sets`, with `gh`, `local`, `paired`, `missing_remote` and `missing_local`, each a
 list of issues, a local issue as `local` and an issue on GitHub as `github`, and one of `paired` with both; `steps`,
 a list with for each step its `step` (`found`, `renamed`, `drop`, `follow`, `create-github`, `create-local`,
-`write-github` or `write-local`), `local`, `github`, `attribute`, `from`, `to` and `where`; `links`, with `local`
+`write-github`, `write-local`, `post`, `receive` or `edit-message`), `local`, `github`, `attribute`, `from`, `to`
+and `where`; `links`, with `local`
 and `github`, each an address or null, and `shown_too_many`; `not_issue_files`, each with `path`, `problem` and
 `github`; and `creates_left`. A text in `from` and `to` is `{"lines": N, "digest": SHA-256}`, and a set a sorted
 list.
@@ -3083,8 +3085,10 @@ left and with 3 where something is.
 
 It first finishes what an earlier sync run of NAME began and did not complete: a twin that was created is given
 its `twin` field and its pair, a create in doubt is looked up among the issues the login created since, once its
-step is 15 seconds old, and a write that was begun is ended, so that its pair is merged again. Finishing writes a
-`twin` field and commits a pair, and nothing else: what a twin differs in, as its state, is a write of the plan.
+step is 15 seconds old, a write that was begun is ended, so that its pair is merged again, and a post in doubt is
+looked up among the comments the login wrote on the twin since, after the same wait. Finishing writes a `twin`
+field and commits a pair, or writes the address of its comment into a message, and nothing else: what a twin
+differs in, as its state, is a write of the plan, and so is the post of a message that GitHub holds no comment of.
 The twin of a create is taken as GitHub holds it now, one that moved at its new place; where it cannot be read, or
 its local issue cannot, the step stays open, and a twin that was deleted ends it. Each entry that finishes a step
 holds this sync run. Then it reads both sides and works out its plan, as `plan` prints it.
@@ -3108,18 +3112,20 @@ step fails, no failure is kept to wait for, and the next sync run follows the tw
 twin, since GitHub takes it wherever the issue is: its step is done where the twin holds the issue status at its
 new place, and the twin is followed all the same, with `-y` by the next round. It compares every answer of
 GitHub with what it sent, and what the local issue reads back with what it wrote: a step that holds another value
-after has failed. A text that both sides changed is merged by lines and written to each side that holds another
-text, and the sync log marks it, `merged`, once it is written. A request that fails in a way that goes away is
-sent three times at most, and a write that got no answer stays open: a later round takes it up where it writes the
-same value still, and the next sync run ends it otherwise. A write that GitHub refuses has failed for good and is
-not sent again until either side changes; a local issue that cannot be created has failed in that sync run alone
-and is planned again by the next. It reads the `twin` field again before each pair and each create, and skips an
-issue whose field changed. It creates 400 issues on GitHub in an hour at most, over every sync config, and leaves
-the rest for a later sync run; a create that got no answer and cannot be looked up ends the creates and the rounds
-of the sync run. A conflict or a failure does not stop it.
+after has failed, but for a post, which is done all the same. A text that both sides changed is merged by lines
+and written to each side that holds another text, and the sync log marks it, `merged`, once it is written. A
+request that fails in a way that goes away is sent three times at most, and a write that got no answer stays open:
+a later round takes it up where it writes the same value still, and the next sync run ends it otherwise. A write
+that GitHub refuses has failed for good and is not sent again until either side changes; a local issue that cannot
+be created has failed in that sync run alone and is planned again by the next. It reads the `twin` field again
+before each pair and each create, and skips an issue whose field changed. It creates 400 issues on GitHub in an
+hour at most, over every sync config, and leaves the rest for a later sync run; a create that got no answer and
+cannot be looked up ends the creates and the rounds of the sync run. A conflict or a failure does not stop it.
+Last it carries the comments, as [Comments in a sync run](#comments-in-a-sync-run) says.
 
 It then prints its report, made from the sync log: `sync run N of NAME`, a line for each issue created, each sync
-attribute written to GitHub (`pushed`) and locally (`pulled`), each conflict that arose, each pair found, followed
+attribute written to GitHub (`pushed`) and locally (`pulled`), each message posted and each comment brought in,
+each conflict that arose, each pair found, followed
 to another repository, renamed, dropped or left, each issue skipped and each step that failed or stayed open, the
 files that are no issue files, the open items under their count, each as its line of `STATUS`, then `folder:
 PATH`, the folder of open items that the sync run wrote, also where no open item is left, the creates left, and
@@ -3130,12 +3136,12 @@ failure of it.
 With `-j` it prints one document. Where it printed its plan and wrote nothing, that is the document of `plan -j`.
 Else it is the report: `format`, `config`, `run`, `status`, `pushed` and `pulled`, each with `local`, `github`,
 `attribute`, `from` and `to`; `created`, with `local` and `github`, each a list with `local`, `github` and `where`;
-`posted` and `received`, empty in this version; `conflicts`, with `local`, `github` and `attribute`; `left` and
-`edits`, with `local` and `github`; `moved`, with `local`, `from` and `to`; `renamed`, with `from`, `to` and
-`github`; `dropped`, with `local`, `github` and `why`; `skipped`, with `local` and `why`; `not_issue_files`;
-`open_items`, each with `kind`, `local`, `github`, `attribute` and `since`; `failures`, with `local`, `github`,
-`attribute`, `step` and `answer`; `creates_left`; and `folder`. At a terminal the plan and the question go to
-standard error then.
+`posted` and `received`, each with `local`, `github`, `comment` and `message`; `conflicts`, with `local`, `github`
+and `attribute`; `left` and `edits`, with `local` and `github`; `moved`, with `local`, `from` and `to`; `renamed`,
+with `from`, `to` and `github`; `dropped`, with `local`, `github` and `why`; `skipped`, with `local` and `why`;
+`not_issue_files`; `open_items`, each with `kind`, `local`, `github`, `attribute` and `since`; `failures`, with
+`local`, `github`, `attribute`, `step` and `answer`; `creates_left`; and `folder`. At a terminal the plan and the
+question go to standard error then.
 
 It ends with 3 where an open item remains, also while there is nothing to write; where its plan holds a write and
 was not carried out; where a step failed or stayed open; where an issue was skipped; and where creates are left. It
@@ -3327,17 +3333,17 @@ after, and what GitHub answered where the step failed.
 
 The sync log holds every step of every sync run of a sync config, and no entry of it is ever changed or removed. A
 step is one entry or several that share its number: `begun`, written before a write to GitHub or to a local issue;
-`answered`, for a create, with the number of the new twin; and `done` or `failed`. A step that changes neither side
-is one entry, which says `done`. A step whose last entry says neither `done` nor `failed` is open, and the next
-sync run of the sync config finishes it first, with entries that hold that sync run. The steps are
-`create-github`, `create-local`, `write-github`, `write-local` and `follow`, which write, and `found`, `renamed`,
-`drop`, `conflict`, `waits`, `merged`, `gone`, `skip`, `left`, `back`, `take` and `retry`, which do not. `left`
-says that a pair is in no sync set of the sync config any more, and `back` that it came into one: after it had left,
-or, for a pair that the sync config did not make, the first time the sync config merges it. An entry `take` names a
-choice of `coduck gh sync take` that the sync run took out of those that wait: it holds the side as
-`{"side": SIDE}`, SIDE being `local`, `github`, `merged` or `file`, in `to` where the choice was written, and in
-`from` where it was dropped because it had nothing left to settle. An entry `retry` names a failure that
-`coduck gh sync retry` had the sync run try again.
+`answered`, for a create, with the number of the new twin, and for a post, with the address of the new comment;
+and `done` or `failed`. A step that changes neither side is one entry, which says `done`. A step whose last entry
+says neither `done` nor `failed` is open, and the next sync run of the sync config finishes it first, with entries
+that hold that sync run. The steps are `create-github`, `create-local`, `write-github`, `write-local`, `follow`,
+`post`, `receive` and `edit-message`, which write, and `found`, `renamed`, `drop`, `conflict`, `waits`, `merged`,
+`gone`, `skip`, `left`, `back`, `take` and `retry`, which do not. `left` says that a pair is in no sync set of the
+sync config any more, and `back` that it came into one: after it had left, or, for a pair that the sync config did
+not make, the first time the sync config merges it. An entry `take` names a choice of `coduck gh sync take` that
+the sync run took out of those that wait: it holds the side as `{"side": SIDE}`, SIDE being `local`, `github`,
+`merged` or `file`, in `to` where the choice was written, and in `from` where it was dropped because it had nothing
+left to settle. An entry `retry` names a failure that `coduck gh sync retry` had the sync run try again.
 
 With `-j`: `format`, `config`, and `entries`, a list with for each entry `at`, `run`, `digest`, the digest of the
 sync config, `step`, `step_id`, `local`, `github`, `attribute`, `from`, `to`, `login`, the login a write to GitHub
@@ -3354,6 +3360,73 @@ for it any more. Its pairs stay in the database, each `twin` field stays in its 
 nothing is closed or deleted on either side, and the name stays taken. It is refused for a name that is not
 registered and for a sync config that is retired already. It asks GitHub nothing, needs no gh and reads no screen
 name. It writes the database, so it waits for the write of another process, as said above.
+
+#### Comments in a sync run
+
+A sync config for issues in CoDuck syncs the sync attribute `comments` unless its `fields` leave it out or its
+`excluded_fields` name it; one for files that names it in `fields` is refused, since a file has no threads. What is
+synced is the mirrored thread of an issue (see [How comments are kept](#how-comments-are-kept)) with the comments
+of its twin: every other thread stays local. No command of the sync starts a mirrored thread: the reviewer does, on
+the page, and a comment that arrives starts it where the issue has none.
+
+For each pair that a sync run merges, after every other step, in this order:
+
+- `post`: each message of the mirrored thread that holds no address of a comment is posted to the twin, in the
+  order of the thread, one request at a time, with its text as it is and nothing in front of it, under the login of
+  gh. The message then gets the address of its comment by an `edit` event, written as `gh-sync` on the agent's side.
+- `receive`: each comment of the twin whose address no message of the thread holds is written as a message, under
+  the GitHub login of its author, at the time of the comment, on the agent's side, with the address of the comment.
+  `coduck watch` prints a line for it under that login.
+- `edit-message`: each message whose comment was made or edited since the comments of the twin were last read, at
+  the update time the twin had then or later, and holds another text than the message has, gets that text by an
+  `edit` event: after an edit on GitHub, and where GitHub keeps a text otherwise than it was sent. Where the
+  comments of the twin were never read, every such message does. A comment that was deleted on GitHub keeps its
+  message, and a message is not edited locally.
+
+The address that a message holds decides everything: a message that holds one counts as posted, also where its
+comment is on another issue than the twin, as after the `twin` field was changed, and no comment that a message
+holds the address of is brought in. A message and a comment are paired by the number of the comment, the digits
+after `#issuecomment-` at the end of that address: GitHub keeps the number when it transfers the issue and changes
+the rest of the address, so the comments of a twin that the sync followed to another repository are not brought in
+again. The database of the sync decides no pairing, so nothing is posted or brought in twice after it was lost. The
+comments of a twin are read at the first look, and after that where a look found that the twin changed since they
+were last read. Where they cannot be read, the sync run takes no step on the thread of that issue and leaves an
+open item of the kind `failure` for its `comments`, and the next sync run reads them again.
+
+A step of the comments is in the sync log as every step is, and holds no text of a message: a `post` holds the id
+of the message in `from` and, once GitHub answered, the address of the comment in `to`; a `receive` the address in
+`from` and, once it is done, the id of the message in `to`; an `edit-message` the id in `from` and the address in
+`to`. The report names what was posted and what was brought in, as `posted` and `received`, and in its text:
+
+```
+  posted             LOCAL  GITHUB  message ID as ADDRESS
+  received           LOCAL  GITHUB  ADDRESS as message ID
+```
+
+GitHub has no way to make a post safe to repeat. The first entry of a post is committed before the request, and a
+post that got no answer is not sent again by that sync run: its step stays open. While a post of a thread is open,
+the plan of every sync config holds no step of that thread, and a sync run does not read the comments of its twin:
+nothing more of the thread is posted, and nothing is brought in, in a later round and in a later sync run alike,
+since the post may have made a comment that no message holds the address of yet. The next sync run of the sync
+config that began the post finishes it before its plan: where the step holds the address that GitHub gave, it
+writes that address into the message; else it waits until the first entry of the step is 15 seconds old, reads the
+comments that its login wrote on the twin since the step began, and takes the first that has the text of the
+message and is the comment of no message, or, where there is none, leaves the message to be posted; where it cannot
+read them, the post stays open. Each entry that finishes such a step holds that sync run, and a post that it
+finished is in `posted` of its report. A `receive` that was left open is done where a message holds the address of
+its comment, and the report names it; an `edit-message` that was left open is done where the message has the text
+of its comment, once the comments of the twin are read; and each is `failed` otherwise, and made again by the plan.
+
+The answer of a post is compared with the text of the message. Where GitHub answers with another text, the step is
+`done` all the same, since the comment is there and a step that failed would have the message posted again: its
+last entry says, as its `answer`, that GitHub keeps another text of the comment than was sent, and the message
+takes the text of its comment by an `edit-message` once the comments of the twin are read.
+
+A post that GitHub refuses has failed for good. It is an open item of the kind `failure` for the `comments` of the
+issue, with which the sync run ends with 3; the messages behind it in the thread wait, so that the comments keep
+the order of the thread, while comments still arrive; and it is posted again once that failure is tried again. The
+failure stays while its message is the first of the thread that holds no address, also through a sync run in which
+the pair of the issue is in no sync set.
 
 ## Runnable blocks and their outputs
 

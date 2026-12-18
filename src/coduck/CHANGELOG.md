@@ -128,6 +128,19 @@ machine that shares the state repository through its remote, and run no server o
   and with `-j` each entry of the sync log as one JSON object on a line. An open item does not stop it, and it
   waits while another sync run goes. It ends with 130 on an interrupt and with 1 once it can no longer work, as
   when gh is gone or the sync config was retired, and is refused for a sync config for files.
+- A sync run of a sync config for issues in CoDuck also syncs the comments: the mirrored thread of an issue and the
+  comments of its twin are one conversation. It posts every message of the mirrored thread that was not posted yet,
+  in the order of the thread, with its text as it is and under the login of gh, and brings in every comment of the
+  twin as a message under the GitHub login of its author, at the time of the comment; an edit of a comment arrives
+  as a new text of its message, and a comment that was deleted on GitHub keeps its message. What pairs a message
+  with its comment is the address that the message holds, so nothing is posted or brought in twice, also after a
+  sync run was cut off, the database of the sync was lost or the twin was transferred to another repository. While
+  a post got no answer, no sync run takes a step on its thread, until the next sync run of its sync config has
+  looked the comment up. `coduck gh sync plan` names the steps `post`, `receive` and `edit-message`, and the report
+  of `coduck gh sync run` holds what was posted and received, as `posted` and `received` with `-j`. A post that
+  GitHub refuses is an open item, with which the sync run ends with 3, and the messages behind it wait. A sync
+  config syncs the comments unless its `excluded_fields` name `comments` or its `fields` leave them out; one for
+  files that names them is refused, as before.
 
 ## 1.7.2, 2026-12-17
 

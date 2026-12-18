@@ -906,9 +906,10 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
 - The comments that the GitHub sync mirrors are the mirrored thread of an issue, kept by the core in format 3 of
   the comments ref (rules 600 to 612, under "Comments on issues and projects"): the mark of the thread, the id of
   each message, the address of its comment that a message holds, and the edit event are the core's, and the GitHub
-  sync reaches them through `comments.view` and through the actions `receive` and `edit` of `comments.act` alone.
-  The address a message holds is the truth of the pairing: a message without one has not been posted, and no
-  database of the GitHub sync decides which comment a message is.
+  sync reaches them through `comments.view`, with `comments.summary` to know which issues have comments at all, and
+  through the actions `receive` and `edit` of `comments.act` alone, all in the store of CoDuck
+  (`CoduckStore.threads`, `receive`, `posted`, `edited`). The address a message holds is the truth of the pairing:
+  a message without one has not been posted, and no database of the GitHub sync decides which comment a message is.
 - A sync config is plain data: the TOML of its file as `syncconfig.parsed` reads it, which `syncconfig.checked`
   checks with no repository, no database and no GitHub and reads into a `Config` (rules 620 to 625). The command
   validates nothing with a schema, so the first of those checks, `syncconfig.shaped`, is the schema
@@ -1249,8 +1250,9 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   base the twin was made with and is a write of the plan, which waits for the agreement as every write does. The
   twin is taken as GitHub holds it now, one that moved at its new place; where it cannot be read, or its local
   issue cannot, the step stays open with the twin, and only a twin that was deleted ends it. `World.held` holds
-  the issues of the open creates of the sync config itself beside what the open steps of other sync configs name,
-  so that no issue ever gets a second counterpart. A create in doubt names no twin, so a look would take the issue
+  the issues of the open creates and the open posts of the sync config itself (`syncrun.HOLDING`) beside what the
+  open steps of other sync configs name, so that no issue ever gets a second counterpart and no comment that a
+  post made is brought in as a message of its own. A create in doubt names no twin, so a look would take the issue
   that GitHub may have made for one without a local issue: where the lookup cannot be made, the sync run is
   refused before it plans anything (`Unreachable`), and a sync run whose own create stays without an answer
   creates no further twin and makes no further round (`Run.doubt`). Never send a create again without that
@@ -1360,6 +1362,47 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   No module of the GitHub sync may look a program up (rule 580), so the watch learns that gh is gone from its row:
   before each sync run it runs again what the row checks first (`Command.first`), which `synccommands.watch_command`
   hands it.
+- The sync of comments (rules 792 to 800) is for CoDuck alone, where the sync config syncs `comments`, and works on
+  the mirrored thread of each pair that a sync run merges. Its plan is a function of the World as every plan is:
+  `syncplan.comment_sets` reads the three sets of a thread from the addresses its messages hold and the comments of
+  the twin, so a message that holds an address counts as posted whatever issue its comment is on, and a comment is
+  brought in only while no message holds its address. A message and a comment are paired by the number of the
+  comment (`syncplan.comment_number`, the digits at the end of the address), never by the whole address, which
+  changes when GitHub transfers the issue; compare a message with a comment through that function alone. A message
+  takes the text of its comment (`syncplan.edited_comments`) where the two differ and the comment was made or
+  edited at or after the update time of the twin at which its comments were last read (`World.comments_since`),
+  or those comments were never read: so an edit on GitHub and a text that GitHub keeps otherwise than it was sent
+  are both followed, once. A step of the comments holds ids and addresses and never a text, so the sync log holds
+  none: the sync run takes the text of a message from the thread and that of a comment from the comments its look
+  read.
+- The sync posts a message once. The first entry of a `post` is committed before the request, and the request is
+  sent once, with the text as it is. Its answer is compared with that text, as every answer is (rule 745), but a
+  post whose answer holds another text is `done` and not `failed`, since a step that failed after GitHub made the
+  comment would post it again: its address is written into the message, its last entry says that GitHub keeps
+  another text, and the message takes that text as an edit at the next read of the comments. A post that got no
+  answer stays open. While a post is open, the local issue and the twin of its step are in `World.held`, whichever
+  sync config began it, and `syncplan.comment_steps` makes no step on the thread of a pair that `World.held`
+  names, nor does a look read the comments of its twin (`syncrun.conversing`): the post may have made a comment
+  that no message holds the address of yet, and a `receive` of it would leave a second message and, after the
+  lookup found no comment free, a second post. That holds in a later round, in a later sync run and for another
+  sync config alike. The next sync run of its sync config finishes an open post before its plan
+  (`Run.finish_comments`, on the row of `syncplan.recovery`), each entry it writes holding that sync run, so that
+  its report holds the post in `posted` as it holds a write that it finished in `pushed`: from the address its
+  entry holds, or, once its first entry is `DOUBT_SECONDS` old, since nobody measured whether GitHub lists a new
+  comment at once, from the comments that its own login wrote on the twin since the step began, by the text of the
+  message, never a comment that a message of the thread holds. A `receive` that was left open is `done` where a
+  message holds the address of its comment, and an `edit-message` once both sides are read and the message has the
+  text of its comment (`Run.close_edits`); each is `failed` otherwise and made again by the plan. A post that
+  GitHub refused is a failure of `comments` of its issue, kept with the id of its message: while that message is
+  the first of the thread without an address, the failure stays and nothing of the thread is posted, and comments
+  still arrive; the look judges it on the thread of its issue whether a sync run merges the pair or not, as it
+  judges every failure that stays.
+- What the database adds to the comments is only when to read: under the source `syncrun.comments_of` of a twin,
+  `reads` keeps for a sync config the update time of the twin at which its comments were read and every step they
+  gave was done, and a look reads the comments of a twin whose update time is another (rule 698); so a sync run
+  that stopped before those steps reads them again, and a database that was lost costs one read of each twin. A
+  comment that arrives is written under the login of its author, as `common.Writer(login, common.AGENT)`, which is
+  why `coduck watch` names it though the sync wrote it; an address and an edit are written as `syncstores.WRITER`.
 
 ## `coduck upgrade`
 

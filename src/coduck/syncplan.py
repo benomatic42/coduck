@@ -58,7 +58,10 @@ the address its twin field names in `github` and in `before` and the address the
 `write-github` and `write-local` the local issue, the twin at the address it has now, the sync attribute, in `before`
 the value of the side written in its compared form, in `after` the value to write, and in `base` the sync base once
 the writes read back as sent. A create holds no values: the sync run takes them from the side it reads just before
-it creates."""
+it creates. The steps of the comments, rules 792 to 800, hold the local issue, the twin at the address it has now and
+the sync attribute `comments`, and no text: `post` the id of the message to post in `before`, `receive` the address
+of the comment to bring in in `before`, and `edit-message` the id of the message in `before` and the address of its
+comment in `after`."""
 
 from __future__ import annotations
 
@@ -66,14 +69,17 @@ import datetime
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Protocol
 
 from coduck import common, syncconfig, syncvalues
 from coduck.syncconfig import ATTRIBUTES, Choice, Config, Filter
 from coduck.syncvalues import Base, Merged, Merger, Taken, ValueMap
 
 DIGITS = re.compile(r"(\d+)")
+# The end of the address of a comment on GitHub, which holds the number of the comment.
+COMMENT_NUMBER = re.compile(r"#issuecomment-(\d+)\Z")
 # The sync attributes that hold one value on each side, in which a pair is merged.
 VALUED = tuple(attribute for attribute in ATTRIBUTES if attribute not in ("projects", "comments"))
 # CoDuck means these two as the states of an issue that its user has not taken on yet.
@@ -126,6 +132,59 @@ class Cached:
 
 
 @dataclass(frozen=True)
+class Message:
+    """A message of a mirrored thread: its id, the text it has now, the address of its comment on GitHub, None while
+    it holds none, the name it was written under, and its time."""
+
+    id: str
+    body: str
+    comment: str | None
+    author: str
+    at: str
+
+
+@dataclass(frozen=True)
+class Thread:
+    """The mirrored thread of an issue in CoDuck: its id and its messages, in the order of the thread."""
+
+    id: str
+    messages: tuple[Message, ...]
+
+
+class Comment(Protocol):
+    """A comment of an issue on GitHub as a plan reads one, which syncgithub.Comment is: its number, the address of
+    its page, the login of its author, when it was made and last edited, as GitHub writes a time, and its text."""
+
+    @property
+    def id(self) -> int: ...
+
+    @property
+    def address(self) -> str: ...
+
+    @property
+    def author(self) -> str: ...
+
+    @property
+    def created(self) -> str: ...
+
+    @property
+    def updated(self) -> str: ...
+
+    @property
+    def body(self) -> str: ...
+
+
+@dataclass(frozen=True)
+class CommentSets:
+    """The three sets of a mirrored thread and the comments of its twin, rules 792 to 797: the messages that hold
+    the address of a comment, those that hold none, and the comments that no message holds the address of."""
+
+    paired: tuple[Message, ...]
+    to_post: tuple[Message, ...]
+    to_bring_in: tuple[Comment, ...]
+
+
+@dataclass(frozen=True)
 class Reading:
     """The pairs of a local issue store, read from the twin fields of its issues set against the pairs cache: the
     twins that two or more local issues name, each by the address it has now, with those issues; the pairs the pairs
@@ -163,8 +222,12 @@ class World:
     twin field names; `maps` the attribute value mappings by repository and sync attribute; `taken` the choices of
     the user and `failed` the failures that stay, each by local issue and sync attribute, a twin that cannot be read
     under the attribute `twin`, with `gone` for one that was deleted and else GitHub's answer; `held` the locals and
-    twins that an open step of another sync config names; `creates_allowed` how many twins a sync run may still
-    create."""
+    twins that an open step of another sync config names, and those of the creates and the posts of this one that
+    are open; `creates_allowed` how many twins a sync run may still create. `threads` holds the mirrored thread of
+    each local issue that has one, and `comments` the comments of each twin whose comments the look read, under the
+    address its twin field names: a twin that it lacks was not read, which is another thing than a twin without
+    comments. `comments_since` holds, for each twin whose comments the sync config read before, the update time of
+    the twin at that read, as GitHub writes a time."""
 
     config: Config
     name: str
@@ -179,6 +242,9 @@ class World:
     now: float
     creates_allowed: int
     merger: Merger
+    threads: Mapping[str, Thread] = field(default_factory=dict)
+    comments: Mapping[str, Sequence[Comment]] = field(default_factory=dict)
+    comments_since: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -512,10 +578,68 @@ def membership_steps(world: World, reading: Reading, found: Sets) -> tuple[tuple
     return (), []
 
 
+def comment_number(address: object) -> int | None:
+    """The number of the comment that an address names, which is what pairs a message with its comment: the digits
+    at the end of the address of its page. A transfer of its issue keeps the number of a comment and changes the
+    rest of that address. None for no address and for a text that names no comment."""
+    found = COMMENT_NUMBER.search(address) if isinstance(address, str) else None
+    return None if found is None else int(found[1])
+
+
+def comment_sets(thread: Thread | None, comments: Sequence[Comment] | None) -> CommentSets:
+    """Rules 792, 793 and 797: the three sets of the mirrored thread of an issue, None where it has none, and the
+    comments of its twin, None where the look did not read them. A message that holds the address of a comment is
+    paired, whatever issue that comment is on, and counts as posted; every other message is to post, in the order
+    of the thread; and every comment that no message holds the address of is to bring in, in the order GitHub gives
+    them. The address a message holds is the truth: nothing else says which comment a message is. It names its
+    comment by the number of the comment, so a comment of a twin that was transferred is still the comment of its
+    message."""
+    messages = () if thread is None else thread.messages
+    held = {comment_number(message.comment) for message in messages}
+    return CommentSets(
+        tuple(message for message in messages if message.comment is not None),
+        tuple(message for message in messages if message.comment is None),
+        tuple(comment for comment in comments or () if comment.id not in held),
+    )
+
+
+def edited_comments(paired: Sequence[Message], comments: Sequence[Comment] | None, since: str | None) -> tuple[tuple[Message, Comment], ...]:
+    """Rule 795: the paired messages that take the text of their comment, each with its comment: the comment is
+    among those read, was made or edited at or after `since`, the update time of the twin at which its comments were
+    last read, None where they never were, and holds another text than the message has now. A comment that is not
+    among them, as one that was deleted or one on another issue, leaves its message as it is."""
+    by_number: dict[int | None, Comment] = {comment.id: comment for comment in comments or ()}
+    found = ((message, by_number.get(comment_number(message.comment))) for message in paired)
+    newer = None if since is None else common.seconds(since)
+    return tuple((message, comment) for message, comment in found if comment is not None and comment.body != message.body and (newer is None or common.seconds(comment.updated) >= newer))
+
+
 def comment_steps(world: World, reading: Reading, found: Sets) -> tuple[tuple[Step, ...], list[dict]]:
-    """The steps of the comments of a mirrored thread, `post`, `receive` and `edit-message`, with the open items
-    they leave. This version plans none."""
-    return (), []
+    """Rules 792 to 800: the steps of the comments, for the mirrored thread of each pair that a sync run merges,
+    pair by pair in the order of the local keys: `post` for each message that holds no address, in the order of the
+    thread; `receive` for each comment of the twin that no message holds the address of, which starts the mirrored
+    thread where the issue has none; and `edit-message` for each message whose comment holds another text since the
+    comments of the twin were last read, as after an edit on GitHub. A step holds no text: the sync run takes the
+    text of a message from the thread and that of a comment from the comments it read. Comments are synced for
+    CoDuck alone, and only where the sync config syncs them (rule 800). While the World holds a failure of the
+    comments of a local issue, as a post that GitHub refused, nothing of its thread is posted (rule 796); the open
+    item of that failure is among the failures of the World. And the thread of a pair whose local issue or twin the
+    World holds back gets no step at all (rule 794): an open post of it may have made a comment that no message
+    holds the address of yet, which must not be brought in as a message of its own."""
+    if world.config.store != "coduck" or "comments" not in world.config.fields:
+        return (), []
+    steps: list[Step] = []
+    for pair in pairs_of(world, reading, sorted(found.paired, key=order)):
+        key, twin, address = pair.local.key, str(pair.local.twin), pair.remote.address
+        if key in world.held or twin in world.held or address in world.held:
+            continue
+        read = world.comments.get(twin)
+        of_thread = comment_sets(world.threads.get(key), read)
+        if (key, "comments") not in world.failed:
+            steps += [Step("post", key, address, "comments", message.id, None, None, None) for message in of_thread.to_post]
+        steps += [Step("receive", key, address, "comments", comment.address, None, None, None) for comment in of_thread.to_bring_in]
+        steps += [Step("edit-message", key, address, "comments", message.id, comment.address, None, None) for message, comment in edited_comments(of_thread.paired, read, world.comments_since.get(twin))]
+    return tuple(steps), []
 
 
 def failures(world: World) -> list[dict]:
@@ -581,7 +705,6 @@ def pair_steps(world: World, local: str) -> tuple[Step, ...]:
 
 # The parts of this module that are yet to come, each where it will stand.
 # The GitHub sync: the membership of the project of a project sync.
-# The GitHub sync: the sets of comments of a mirrored thread.
 
 
 # What finishing an open step of the sync log does, and the documents of a plan and of the report of a sync run.
@@ -612,8 +735,15 @@ def recovery(entries: Sequence[dict], twin_now: str | None, item_now: bool | Non
     issue on GitHub now, None for none: `commit` where there is one, and else `create`.
 
     A sync attribute to write, `write-github` and `write-local`: `remerge`, since both sides are read and merged
-    again, and the sync base moves where both hold the value. Any other step is `done` here; `item_now` is read by
-    the steps of a project."""
+    again, and the sync base moves where both hold the value.
+
+    A message to post, `post`, rule 794: `adopt` where the step holds the address of the comment that GitHub made,
+    which is then written into the message; and else the post is in doubt, `create`, which looks the comment up
+    among those the login wrote on the twin since the step began and posts the message only where none has its
+    text. A comment to bring in and an edit to follow, `receive` and `edit-message`: `redo`, since each is made
+    again from the comments of the twin, read again, and writes nothing where it was made.
+
+    Any other step is `done` here; `item_now` is read by the steps of a project."""
     first, last = entries[0], entries[-1]
     if last["result"] in ENDED:
         return "done"
@@ -626,6 +756,10 @@ def recovery(entries: Sequence[dict], twin_now: str | None, item_now: bool | Non
         return "await" if now - common.seconds(first["at"]) < doubt else "create"
     if first["step"] == "create-local":
         return "create" if twin_now is None else "commit"
+    if first["step"] == "post":
+        return "create" if last["after"] is None else "adopt"
+    if first["step"] in ("receive", "edit-message"):
+        return "redo"
     return "remerge" if first["step"] in ("write-github", "write-local") else "done"
 
 
@@ -669,14 +803,16 @@ def steps_logged(entries: Sequence[dict]) -> list[list[dict]]:
 
 
 def report_json(name: str, run: int, status: int, entries: Sequence[dict], plan: Plan, folder: str) -> dict:
-    """Rules 734 and 751: the report of a sync run, the document of coduck gh sync run -j where the sync run wrote,
-    made from the entries of the sync log that the sync run wrote: what became of each step is read from its last
-    entry, a value is as the log keeps it, a text as the number of its lines and its digest, and a step that failed
-    or stayed open is a failure. A step that an earlier sync run began holds here only the entries that this one
-    finished it with: it is reported where they say done, as a twin that was created, and is a failure where they
-    leave it open; where they say that it never happened, it is none, since the plan takes up anew what is left of
-    it. The plan gives what the log does not hold: the files that are no issue files, the open items the sync run
-    left, and how many creates it leaves for a later one."""
+    """Rules 734, 751 and 799: the report of a sync run, the document of coduck gh sync run -j where the sync run
+    wrote, made from the entries of the sync log that the sync run wrote: what became of each step is read from its
+    last entry, a value is as the log keeps it, a text as the number of its lines and its digest, and a step that
+    failed or stayed open is a failure. A step that an earlier sync run began holds here only the entries that this
+    one finished it with: it is reported where they say done, as a twin that was created or a message that was
+    posted, and is a failure where they leave it open; where they say that it never happened, it is none, since the
+    plan takes up anew what is left of it. A message posted and a comment brought in are each named with the local
+    issue, its twin, the address of the comment and the id of the message. The plan gives what the log does not
+    hold: the files that are no issue files, the open items the sync run left, and how many creates it leaves for a
+    later one."""
     done: dict[str, list[dict]] = {}
     failed: list[dict] = []
     for step in steps_logged(entries):
@@ -699,8 +835,8 @@ def report_json(name: str, run: int, status: int, entries: Sequence[dict], plan:
         "pushed": listed("write-github", **written),
         "pulled": listed("write-local", **written),
         "created": {"local": listed("create-local", **pair, where="where"), "github": listed("create-github", **pair, where="where")},
-        "posted": [],
-        "received": [],
+        "posted": listed("post", **pair, comment="after", message="before"),
+        "received": listed("receive", **pair, comment="before", message="after"),
         "conflicts": listed("conflict", **pair, attribute="attribute"),
         "left": listed("left", **pair),
         "edits": listed("found", **pair),
@@ -755,6 +891,9 @@ STEP_WORDS = {
     "create-local": "create locally",
     "write-github": "write to GitHub",
     "write-local": "write locally",
+    "post": "post to GitHub",
+    "receive": "bring in",
+    "edit-message": "take the edit",
 }
 
 
@@ -772,15 +911,23 @@ def step_words(step: Mapping[str, object], names: Mapping[str, str]) -> str:
         said = [STEP_WORDS[word], f"from {step['from']} to {step['to']}", str(github)]
     elif word == "drop":
         said.append(f"({step['to']})")
+    elif word == "post":
+        said.append(f"message {step['from']}")
+    elif word == "receive":
+        said.append(str(step["from"]))
+    elif word == "edit-message":
+        said.append(f"message {step['from']} as {step['to']}")
     return "  ".join(said)
 
 
 def plan_lines(document: Mapping, names: Mapping[str, str]) -> list[str]:
     """Rule 733: the document of a plan as the lines coduck gh sync plan prints: the sets by their sizes, every step,
-    where a sync run would create, the links to look at those issues first, and the files that are no issue files."""
+    where a sync run would create, how many messages it would post and how many comments it would bring in, the
+    links to look at the issues it would create first, and the files that are no issue files."""
     sets, steps, links = document["sets"], document["steps"], document["links"]
     twins = [step for step in steps if step["step"] == "create-github"]
     arriving = [step for step in steps if step["step"] == "create-local"]
+    posts, comments = ([step for step in steps if step["step"] == word] for word in ("post", "receive"))
     lines = [
         f"sync config {document['config']}: {counted(len(sets['gh']), 'issue')} on GitHub and {counted(len(sets['local']), 'local issue')} in its sync sets, {counted(len(sets['paired']), 'pair')}",
         *(f"  {step_words(step, names)}" for step in steps),
@@ -789,6 +936,8 @@ def plan_lines(document: Mapping, names: Mapping[str, str]) -> list[str]:
         lines.append("A sync run would write nothing to either side.")
     else:
         lines.append(f"A sync run would create {counted(len(twins), 'issue')} on GitHub and {counted(len(arriving), 'issue')} locally.")
+    if posts or comments:
+        lines.append(f"It would post {counted(len(posts), 'message')} to GitHub and bring in {counted(len(comments), 'comment')}.")
     if links["local"] or links["github"]:
         lines.append("To look at them first:")
         if links["local"]:
@@ -804,11 +953,11 @@ def plan_lines(document: Mapping, names: Mapping[str, str]) -> list[str]:
 
 
 def report_lines(report: Mapping, names: Mapping[str, str]) -> list[str]:
-    """Rules 751 and 756: the report of a sync run as the lines coduck gh sync run prints: what it wrote to each
-    side, what it created, the changes of the pairs cache, what it skipped, what failed, the open items it left
-    under their count, and the folder of open items, which the sync run wrote, in a line of its own as status
-    prints it: also where no open item is left, since the folder alone holds the mark and the texts of a text that
-    merged by lines and was written."""
+    """Rules 751, 756 and 799: the report of a sync run as the lines coduck gh sync run prints: what it wrote to
+    each side, what it created, the messages it posted and the comments it brought in, the changes of the pairs
+    cache, what it skipped, what failed, the open items it left under their count, and the folder of open items,
+    which the sync run wrote, in a line of its own as status prints it: also where no open item is left, since the
+    folder alone holds the mark and the texts of a text that merged by lines and was written."""
 
     def pair(entry: Mapping) -> str:
         return "  ".join(str(one) for one in (entry.get("local"), entry.get("github")) if one is not None)
@@ -818,6 +967,8 @@ def report_lines(report: Mapping, names: Mapping[str, str]) -> list[str]:
     lines += [f"  created locally    {pair(one)}  in {one['where']}" for one in report["created"]["local"]]
     lines += [f"  pushed             {pair(one)}  {change_words(one, names)}" for one in report["pushed"]]
     lines += [f"  pulled             {pair(one)}  {change_words(one, names)}" for one in report["pulled"]]
+    lines += [f"  posted             {pair(one)}  message {one['message']} as {one['comment']}" for one in report["posted"]]
+    lines += [f"  received           {pair(one)}  {one['comment']} as message {one['message']}" for one in report["received"]]
     lines += [f"  conflict           {pair(one)}  {one['attribute']}" for one in report["conflicts"]]
     lines += [f"  pair found         {pair(one)}" for one in report["edits"]]
     lines += [f"  twin moved         {one['local']}  from {one['from']} to {one['to']}" for one in report["moved"]]

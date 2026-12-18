@@ -16,16 +16,16 @@ import glob
 import os
 import secrets
 import stat
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
 from typing import Protocol, cast
 
-from coduck import common, git, issues, state, syncconfig, syncvalues, tasks
+from coduck import comments, common, git, issues, state, syncconfig, syncvalues, tasks
 from coduck.syncconfig import Config
-from coduck.syncplan import Local
+from coduck.syncplan import Comment, Local, Message, Thread
 from coduck.syncvalues import SETS, STATES
 
 # The screen name under which the GitHub sync writes into CoDuck.
@@ -250,7 +250,62 @@ class CoduckStore:
     def put(self, local: str, inside: bool) -> None:
         raise NotImplementedError
 
-    # The GitHub sync: the mirrored thread of an issue, read, and its messages received, posted and edited.
+    def threads(self, locals: Collection[str]) -> dict[str, Thread]:
+        """Rule 792: the mirrored thread of each of the issues named that has one, by its issue, as the view of its
+        comments gives it now: its id and its messages in the order of the thread, each with its id, the text it
+        has now, the address of its comment or None, the name it was written under and its time. Every other thread
+        of an issue is local, and the store gives none of them. The issues are read over one catalog of main, and
+        only an issue that has comments costs a view."""
+        cat = self.catalog()
+        where = state.repository()
+        if where is not None and git.current() is not None:
+            git.read_anew(where, [comments.ref("issue", local) for local in locals])
+        commented = comments.summary(cat)[issues.FOLDERS["issue"]]
+        found = {local: self.mirrored(cat, local) for local in locals if local in commented}
+        return {local: thread for local, thread in found.items() if thread is not None}
+
+    def thread(self, local: str) -> Thread | None:
+        """The mirrored thread of one issue, None where it has none."""
+        return self.threads([local]).get(local)
+
+    def mirrored(self, cat: issues.Catalog, local: str) -> Thread | None:
+        """The mirrored thread of an issue of the catalog as the view of its comments gives it, None where it has
+        none."""
+        for thread in comments.view("issue", local, cat)["threads"]:
+            if thread["mirrored"]:
+                return Thread(thread["id"], tuple(Message(event["id"], event["body"], event["comment"], event["author"], event["at"]) for event in thread["events"] if event["type"] == "message"))
+        return None
+
+    def receive(self, local: str, comment: Comment) -> str:
+        """Rule 793: a comment of the twin written as a message of the mirrored thread of the issue, by the action
+        receive of comments.py: under the login of its author, at the time it was made, on the agent's side, with
+        the address of the comment, in a mirrored thread that it starts where the issue has none. It writes nothing
+        where a message of the thread holds that address already. Answers the id of the message that holds it."""
+        cat = self.catalog()
+        action = comments.action_of({"kind": "receive", "body": comment.body, "author": comment.author, "at": comment.created, "comment": comment.address})
+        comments.act(common.Writer(comment.author, common.AGENT), "issue", local, action, cat)
+        thread = self.mirrored(cat, local)
+        found = next((message.id for message in (() if thread is None else thread.messages) if message.comment == comment.address), None)
+        if found is None:
+            raise common.Refused(f"the mirrored thread of issue {local} holds no message for the comment {comment.address}, which was written into it")
+        return found
+
+    def posted(self, local: str, message: str, address: str) -> None:
+        """Rule 792: gives a message of the mirrored thread of the issue the address of its comment, once GitHub
+        took the post, by the action edit of comments.py as `WRITER` on the agent's side."""
+        self.amended(local, message, {"comment": address})
+
+    def edited(self, local: str, message: str, body: str) -> None:
+        """Rule 795: gives a message of the mirrored thread of the issue the text its comment has after an edit on
+        GitHub, by the action edit of comments.py as `WRITER` on the agent's side."""
+        self.amended(local, message, {"body": body})
+
+    def amended(self, local: str, message: str, change: Mapping[str, str]) -> None:
+        cat = self.catalog()
+        thread = self.mirrored(cat, local)
+        if thread is None:
+            raise common.Refused(f"issue {local} has no mirrored thread, so no message of it takes the address of a comment or an edit")
+        comments.act(self.writer, "issue", local, comments.action_of({"kind": "edit", "thread": thread.id, "message": message, **change}), cat)
 
     def written(self, changes: Sequence[state.Change]) -> dict:
         """One commit on main of the changes, by the sync on the agent's side. A change that CoDuck refuses because
