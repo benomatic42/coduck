@@ -498,7 +498,9 @@ def clash(new: Config, other: Config) -> str | None:
     """Rule 626: the words of the first value that two sync configs of one local issue store map differently, None
     where they map every value alike. For each sync attribute that can have an attribute value mapping, in their
     order, it compares every local value and then every value of GitHub that a row of either names, and for state
-    the built-in table names, each side in sorted order, by what a sync run writes to the other side for it."""
+    the built-in table names, each side in sorted order, by what a sync run writes to the other side for it. The
+    login that the reviewer's name stands for in CoDuck, username or the login that gh runs as, is no row and is not
+    compared here, since gh's login is known to the caller alone."""
     for attribute in MAPPED:
         both = (new.rows.get(attribute, ()), other.rows.get(attribute, ()))
         for where, written in (("local", "the local value {} maps to {} on GitHub"), ("github", "the value {} on GitHub maps to {} locally")):

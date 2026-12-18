@@ -824,7 +824,9 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   what keeps a registered sync config keeps those bytes and reads no others under that name. Two sync configs of
   one local issue store, which `syncconfig.store_key` names, map no value of a sync attribute differently (rule
   626): `syncconfig.clash` gives the first value they do, by what a sync run writes to the other side for it under
-  each.
+  each. It compares the rows and the built-in table of states alone: the login that the reviewer's name stands for
+  in CoDuck, `username` or the login that gh runs as, is no row, and gh's login is known to the caller of `clash`
+  alone, so `clash` does not compare it.
 
 ## `coduck upgrade`
 
