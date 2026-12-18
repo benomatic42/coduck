@@ -303,6 +303,8 @@ CASES = [
     Case("the login in another case arrives as the reviewer's name", 811, "assignees", labels(), labels("Ada-L"), both(labels()), "people", Merged("pull", local=labels("Ada"), base=(labels("Ada"), labels("Ada-L")))),
     Case("the reviewer's name beside the login in another case, in a pair with no base", 811, "assignees", labels("ADA"), labels("Ada-L"), None, "people", Merged("equal", base=(labels("ADA"), labels("Ada-L")))),
     Case("assignees with no map are compared without regard to case all the same", 811, "assignees", labels("Grace"), labels("grace"), both(labels("grace")), None, Merged("moved", base=(labels("Grace"), labels("grace")))),
+    Case("an assignee added on both sides in different cases is written nowhere, with no map either", 811, "assignees", labels("Teal"), labels("teal"), both(labels()), None, Merged("both", base=(labels("Teal"), labels("teal")))),
+    Case("labels with no map that differ in case alone are equal in a pair with no base", 810, "labels", labels("Bug"), labels("bug"), None, None, Merged("equal", base=(labels("Bug"), labels("bug")))),
     # A text: merged by lines where both sides changed it.
     Case("a text that neither side changed", 645, "text", TEXT, TEXT, both(TEXT), None, Merged("equal")),
     Case("a text changed locally is written to GitHub, and nothing is merged", 643, "text", LOCAL, TEXT, both(TEXT), None, Merged("push", github=LOCAL, base=both(LOCAL))),

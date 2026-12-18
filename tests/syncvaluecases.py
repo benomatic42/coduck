@@ -552,6 +552,19 @@ MAPS = [
         (("Ada", "lovelace"),),
         (("Ada", "ada-l"), ("ada", "ADA-L")),
     ),
+    Map(
+        "a row that names the login in another case takes it over, and the reviewer's name then has no counterpart",
+        811,
+        "assignees",
+        ((("Grace",), ("ADA-L",)),),
+        None,
+        None,
+        ME,
+        {"Ada": None, "Grace": "ADA-L"},
+        {"ada-l": "Grace", "ADA-L": "Grace"},
+        (("Grace", "ada-l"),),
+        (("Ada", "ada-l"), ("Ada", "ADA-L")),
+    ),
 ]
 
 
