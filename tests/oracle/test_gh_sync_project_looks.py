@@ -23,6 +23,8 @@ import ghfixtures as gh
 import ghsyncfixtures as gs
 import statefixtures as sf
 from coduck import syncdb, syncgithub, syncplan, syncrun
+from coduck.syncplan import Cached, Remote
+from coduck.syncvalues import Base
 from conftest import REVIEWER
 
 WORK, NOTES = gs.REPO, "acme/notes"
@@ -639,3 +641,57 @@ def test_a_sync_config_with_nothing_to_send_asks_what_it_asked_before(sync, isol
     assert first_look[:3] == [("items", None), ("issue", in_set), ("issue", other)]
     assert ([one["github"] for one in found["created"]["local"]], quiet["created"]) == ([in_set], {"local": [], "github": []})
     assert asks(sync, asked) == [("items", None)] and sent(sync, 0, "memberships") == []
+
+
+def test_an_issue_that_the_database_holds_as_an_item_is_asked_about_where_the_list_lacks_it(sync, isolated, tmp_path):
+    """Rule 862: a query may select more than the filters pass, so a look reads issues that get no local issue, and
+    the database holds each as an item of the GitHub Project. Once such an issue passes the query no more, the look
+    asks about it by its node id and reads it by its number where it changed, as it does for a twin, though no
+    local issue names it; the plan is as before."""
+    hub(sync)
+    todo, done = sync.github.issue(WORK, "Fold accents", status="Todo", labels=["Python"]), sync.github.issue(WORK, "Sort by date", status="Done", labels=["Python"])
+    for address in (todo, done):
+        sync.github.item(SPEC, address)
+    started(sync, isolated, {}, (), PYTHON + "\n" + BOTH_FILTER + 'state = ["complete"]\n')
+    query = ("items", 'label:"Python"')
+    made = report(sync, tmp_path)
+
+    sync.github.edit(todo, labels=[])
+    asked = len(sync.github.requests())
+    after = report(sync, tmp_path)
+    first_look = asks(sync, asked)
+    asked = len(sync.github.requests())
+    report(sync, tmp_path)
+
+    assert ([one["github"] for one in made["created"]["local"]], after["created"], after["pulled"]) == ([done], {"local": [], "github": []}, [])
+    assert first_look == [query, ("memberships", None), ("issue", todo)]
+    assert [variables(one) for one in sent(sync, 0, "memberships")] == [{"ids": [sync.github.state_of(todo)["node_id"]]}] * 2
+    assert asks(sync, asked) == [query, ("memberships", None)]
+
+
+def test_a_look_asks_about_the_issues_that_its_plan_reads_as_items_or_as_none(sync, isolated):
+    """Rule 862: the issues that a project sync knows as issues of its GitHub Project, which a look asks about
+    where its lists lack them: the twin of a local issue of the sync set; the twin of a pair whose sync base of the
+    project the pairs cache keeps for this sync config, whatever that base says, and of a local issue with a
+    failure of a step of its project, since a plan reads of those whether the twin is an item, also for a local
+    issue in no sync set; and an issue that the database holds as an item of the GitHub Project. Not among them
+    are the twin of a local issue outside the sync set that has neither, a pair of which only another project sync
+    keeps such a sync base, and an issue that the database holds as an item of another GitHub Project. Only a twin
+    of the sync set is read by its number where the database does not hold it."""
+    hub(sync)
+    names = ("1-in-the-sync-set", "2-paired-in", "3-paired-out", "4-failing", "5-of-another-sync", "6-plain")
+    twins = {name: f"{NOTES}#{number}" for number, name in enumerate(names, 1)}
+    files = {name: issue(name, "todo" if name == names[0] else "proposed", twin=twin) for name, twin in twins.items()}
+    started(sync, isolated, files, names[:1])
+    sides = syncrun.sides_of(NAME, *syncrun.at_home(NAME))
+    slot, other = f"projects {PROJECT} {SPEC}", f"projects 9-other {OTHER_SPEC}"
+    for name, base in ((names[1], {slot: Base(True, True)}), (names[2], {slot: Base(False, False)}), (names[4], {other: Base(True, True)})):
+        sides.db.keep_pair(sides.store.key, Cached(name, twins[name], base, None))
+    sides.db.fail(sides.store.key, names[3], slot, "GitHub answered 403", False, True)
+    sides.db.fail(sides.store.key, names[5], other, "GitHub answered 403", False, True)
+    for address, spec in ((f"{WORK}#7", SPEC), (f"{WORK}#8", OTHER_SPEC)):
+        sides.db.keep_remote(Remote(address, {"title": "Kept"}, f"I_{address}", gh.LOGIN, "2026-12-15T16:03:35Z", frozenset({spec})), None)
+
+    known, selected = syncrun.known_to(sides, sides.store.read(), sides.db.pairs(sides.store.key))
+
+    assert (known, selected) == ({twins[names[0]], twins[names[1]], twins[names[2]], twins[names[3]], f"{WORK}#7"}, {twins[names[0]]})
