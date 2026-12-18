@@ -965,8 +965,9 @@ def test_a_twin_whose_comments_cannot_be_read_gets_nothing_of_its_thread_in_that
 
 def test_an_edit_of_a_comment_arrives_as_an_edit_event_and_a_deleted_comment_keeps_its_message(sync, server, isolated, tmp_path):
     """Rule 795: an edit of a comment on GitHub is written as an edit event of its message, by gh-sync on the agent's
-    side: the message has the new text, and the view keeps the earlier one. A comment that is deleted on GitHub keeps
-    its message, with its text and its address."""
+    side: the message has the new text, and the view keeps the earlier one. Each entry of its step in the sync log
+    holds the id of the message and the address of the comment. A comment that is deleted on GitHub keeps its
+    message, with its text and its address."""
     store, twin = paired(sync, isolated, tmp_path)
     number = sync.github.comment(twin, "Seen on the board.", by="mallard")
     report(sync, tmp_path)
@@ -985,6 +986,7 @@ def test_an_edit_of_a_comment_arrives_as_an_edit_event_and_a_deleted_comment_kee
     assert edited == Thread(before.id, (replace(first, body="Seen on the board, and on the wall."),))
     assert (viewed["body"], viewed["versions"], viewed["comment"]) == ("Seen on the board, and on the wall.", ["Seen on the board."], first.comment)
     assert steps()[-1] == ("edit-message", FOLD, twin, "comments", ["begun", "done"])
+    assert [(entry["result"], entry["before"], entry["after"]) for entry in syncdb.Db().log(NAME) if entry["step"] == "edit-message"] == [("begun", first.id, first.comment), ("done", first.id, first.comment)]
     assert (mirrored(), said(sync.github, twin)) == (edited, [])
     assert (found["status"], found["received"], after["status"], after["received"], after["posted"], sent(sync.github, "post")) == (0, [], 0, [], [], [])
 

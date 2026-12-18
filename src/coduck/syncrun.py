@@ -1685,7 +1685,8 @@ class Run:
     def arrive(self, store: CoduckStore, step: Step, comments: Sequence[syncplan.Comment]) -> bool:
         """Rules 793, 795 and 799: one comment of the twin brought in as a message, or the edit of one written
         into its message, from the comments that the look read; answers whether the step is done. The first entry
-        of the step is committed before the write, and the last one of a comment brought in names its message."""
+        of the step is committed before the write, and the last one of a comment brought in names its message; that
+        of an edit keeps the address of its comment."""
         comment = next(one for one in comments if one.address == (step.before if step.step == "receive" else step.after))
         step_id = self.begin(step)
         try:
@@ -1694,7 +1695,7 @@ class Run:
             self.db.note(step_id, "failed", str(refused))
             return False
         self.wrote = True
-        self.db.note(step_id, "done", after=message)
+        self.db.note(step_id, "done", after=step.after if message is None else message)
         return True
 
     # The end.
