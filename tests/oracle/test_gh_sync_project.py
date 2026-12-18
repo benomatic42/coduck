@@ -1238,11 +1238,12 @@ def test_pull_requests_and_drafts_of_the_github_project_are_left_out_with_no_rep
     assert (found["status"], [one["kind"] for one in sync.github.items_of(SPEC)]) == (0, ["PULL_REQUEST", "DRAFT_ISSUE", "REDACTED"])
 
 
-def test_every_look_reads_the_whole_list_of_items_and_by_number_only_an_issue_whose_update_time_moved(sync, isolated, tmp_path):
-    """Rule 772: every look of a project sync reads the whole list of the items of its GitHub Project. It then reads
-    by its number each issue of that list whose update time is not the one the sync last read it with, and no
-    other: a sync run after which nothing changed on GitHub reads none, and one after a colleague changed one issue
-    reads that one."""
+def test_a_look_with_no_filter_reads_the_whole_list_of_items_and_by_number_only_an_issue_whose_update_time_moved(sync, isolated, tmp_path):
+    """Rules 772 and 863: every look of a project sync whose filters name nothing that the list of items can be
+    asked with reads the whole list of the items of its GitHub Project. It then reads by its number each issue of
+    that list whose update time is not the one the sync last read it with, and no other: a sync run after which
+    nothing changed on GitHub reads none, and one after a colleague changed one issue reads that one. What a look
+    asks where a filter can be sent is in tests/oracle/test_gh_sync_project_looks.py."""
     hub(sync)
     first = sync.github.issue(WORK, "From work", status="Todo")
     second = sync.github.issue(NOTES, "From notes", status="Todo")

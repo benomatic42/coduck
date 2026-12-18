@@ -3750,11 +3750,51 @@ GitHub it selects the issues that are items of the GitHub Project and not archiv
 the items are no part of it, and no plan or report names them. Each side then passes the filters as in a product
 sync.
 
-**What a look reads.** Every look reads the whole list of the items of the GitHub Project, 100 at a request, with
-the node id, the repository, the number and the update time of each issue, and then reads by its number each issue
-whose update time is not the one the database holds for it. A sync config whose GitHub filter names `projects`
-reads the whole list of the items of each of those GitHub Projects at every look too, for which issues are items
-alone. A twin whose `twin` field names an address that is no item, while the node id that the database keeps for
+**What a look reads.** Every look reads the list of the items of the GitHub Project, 100 at a request, with the
+node id, the repository, the number and the update time of each issue, and then reads by its number each issue of
+that list whose update time is not the one the database holds for it. It asks for the list with what the filters
+of the sync config can select, as the `query` of the list, which GitHub reads in the words of a filter of a
+project view, so that the requests of a look follow the sync set and not the size of the GitHub Project:
+
+- **labels**: `label:"NAME"` for each label of a choice of `all`, and one `label:` with every name in quotes and
+  commas between them for a choice of `any`;
+- **the state**: `is:open` where every state that the GitHub filter names is one of an open issue, and `is:closed`
+  where every one is one of a closed issue, by the issue statuses of the repository of `create_in`;
+- **assignees**: one `assignee:` with every login and commas between them for a choice of `any`, however many
+  logins, and `assignee:LOGIN` for each login of a choice of `all`;
+- **milestones**: one `milestone:` with every title in quotes and commas between them.
+
+The list is asked for once, with all of these in one query. The GitHub filter goes in its own names. A label, an
+assignee and a milestone of `[sync.filters]` go as the one name on GitHub that the attribute value mapping counts as
+the same, the reviewer's name as the login it stands for: a choice of `any` and a milestone are not sent where a
+name has no such name or several, and of a choice of `all` of assignees such a name is left out. Where both filters
+name labels or assignees, both are sent, and where both name milestones, the titles that both name. The list never
+lacks an item that the filters pass, and the plan applies the filters itself, as before: what is sent may select
+more than they do, never less. Not sent are an author, the states of `[sync.filters]`, a label and a milestone
+whose name holds a double quote or a comma, and a login of other characters than letters, digits, a hyphen and an
+underscore. GitHub answers a qualifier that it does not know with no item and with no error, so only the four
+qualifiers that were tried on GitHub are sent, on a GitHub Project of 7,575 items
+on 2026-12-18; and a local state of `[sync.filters]` stands for issue statuses of each repository, while the items
+are of any. No time is sent: every look lists every item that passes. Where nothing can be sent the look reads
+the whole list, by the request that names no query. A sync config whose GitHub filter names `projects` reads the
+whole list of the items of each of those GitHub Projects at every look too, for which issues are items alone.
+
+A list that was asked with a query lacks an issue that passes it no more, as a twin that lost a label, and such an
+issue can be an item still. So the look asks GitHub about each issue that it knows as one of the GitHub Project
+and that its lists lack, by its node id, 100 in a request, for its update time and for its item in each GitHub
+Project: the twins that the local issues of the sync set name, the twins of the pairs for which the pairs cache
+keeps whether they are in the project, the twins of the local issues with a failure of a step of the project, and
+the issues that the database holds as items with values that pass the filters, so that what a look asks about
+follows the sync set, whatever the database holds. One whose update time is the one the database holds is taken from
+there. One whose update time is another, that is in another repository now, or that GitHub cannot resolve is read
+by its number, as a twin is, with what that read does for a twin that moved, was deleted or cannot be read.
+Whether such an issue is an item is taken from that answer, an archived item being none, and never from the list:
+no look takes an issue for no item because a list that was asked with a query lacks it. A twin of the sync set
+that the database does not hold is read by its number first, as before, and asked about by the node id of that
+read. A look that reads the whole list asks about no issue: what that list lacks is no item. The request by node
+ids asks for the field `projectItems` of GitHub's published schema and was not run against GitHub.
+
+A twin whose `twin` field names an address that is no item, while the node id that the database keeps for
 that address is the node id of an item, was transferred: the look takes that item as the twin at its new place,
 with no request, so that the sync run follows it, as it follows a twin that a read by its number found moved, and
 creates no local issue for it. That holds for a twin of any local issue of the store, also one in no sync set,

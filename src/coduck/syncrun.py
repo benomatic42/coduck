@@ -1004,12 +1004,122 @@ def sent_since(config: Config, since: str | None) -> str | None:
     return since if start is None or (since is not None and common.seconds(since) >= start) else stamp(start)
 
 
+def item_queries(sides: Sides) -> tuple[str | None, ...]:
+    """Rules 860 and 861: what the look of a project sync asks the list of the items of its GitHub Project with:
+    one query (`syncgithub.item_query`), built from the GitHub filter and the filter of both sides of the sync
+    config. The one law: the list never lacks an item that `syncplan.selected_on_github` passes. The plan applies
+    the filters itself, so a query may select more than they do, never less, and what cannot keep the law is not
+    sent. GitHub answers a qualifier that it does not know with no item and with no error, so a query holds only
+    what was tried on GitHub. Per field:
+
+    - labels: a choice of every label is a `label:` for each, and one of any label is one `label:` with every
+      name. The GitHub filter holds the names of GitHub. The filter of both sides holds local names, each sent as
+      the one name on GitHub that means the same (`counterparts`), by the attribute value mapping of labels, which
+      is the same for every repository; where one of them has no single counterpart, the labels of that filter
+      are not sent, and neither is a choice with a name that a query cannot hold (`syncgithub.QUOTABLE`).
+    - state, of the GitHub filter alone: `is:open` where every state it passes is one of an open issue, and
+      `is:closed` where every one is one of a closed issue (`openness`), by the issue statuses of the repository
+      that the sync config creates twins in, in whose values a plan reads that filter (`as_github_holds`), where
+      the database holds them. The states of the filter of both sides are not sent: which issue statuses a local
+      state stands for is a matter of each repository, and the items of a GitHub Project are of any.
+    - assignees: a choice of any login is one `assignee:` with every login, however many, and a choice of every
+      login is an `assignee:` for each. The logins of the filter of both sides are the one login that each local
+      name means the same as: a choice of any with a name that has no single counterpart is not sent, and of a
+      choice of every the names that have one are. Where both filters name assignees, both are sent. A choice of
+      any with a login that a query cannot hold (`syncgithub.LOGIN`) is not sent, and of a choice of every such a
+      login is left out.
+    - milestone: one `milestone:` with the titles, an item in any of which passes: those of the GitHub filter,
+      those that the local names of the filter of both sides mean the same as, where each has one counterpart, by
+      the attribute value mapping of milestones, which is the same for every repository, and where both filters
+      name titles, the titles of both. A title that a query cannot hold (`syncgithub.QUOTABLE`) is left to the
+      plan with every other title, and so is a milestone where no title is of both filters.
+    - an author is never sent, and neither is a time: every look lists every item that passes.
+
+    Rule 863: where nothing can be sent, the one query is None, which asks for the whole list."""
+    config, github, repo = sides.config, sides.github, sides.config.create_repo
+    statuses, ids = github.lists.get(repo), sides.db.bound(sides.name, repo)
+    maps = maps_of(config, statuses, ids, stands_for(config, sides.reviewer, sides.login))
+    labels: list[tuple[str, ...]] = []
+    for choice, names in ((config.github.labels, None if config.github.labels is None else list(config.github.labels.values)), (config.both.labels, None if config.both.labels is None else counterparts(maps.get("labels"), config.both.labels.values))):
+        if choice is not None and names and all(syncgithub.QUOTABLE.fullmatch(name) for name in names):
+            named = once("labels", names)
+            labels += [(name,) for name in named] if choice.every else [tuple(named)]
+    state = openness(as_github_holds(config, statuses, ids).github.state or (), statuses) if repo in github.lists else None
+    people: list[tuple[str, ...]] = []
+    for choice, found in ((config.github.assignees, None if config.github.assignees is None else [[login] for login in config.github.assignees.values]), (config.both.assignees, None if config.both.assignees is None else [counterparts(maps.get("assignees"), [name]) for name in config.both.assignees.values])):
+        if choice is None or found is None:
+            continue
+        logins = once("assignees", [same[0] for same in found if same is not None])
+        if choice.every:
+            people += [(login,) for login in logins if syncgithub.LOGIN.fullmatch(login)]
+        elif logins and None not in found and all(syncgithub.LOGIN.fullmatch(login) for login in logins):
+            people.append(tuple(logins))
+    titles: list[str] | None = None
+    for wanted in (config.github.milestone, None if config.both.milestone is None else counterparts(maps.get("milestone"), config.both.milestone)):
+        if wanted is not None:
+            titles = list(dict.fromkeys(wanted)) if titles is None else [title for title in titles if title in wanted]
+    milestones = titles if titles and all(syncgithub.QUOTABLE.fullmatch(title) for title in titles) else []
+    return (syncgithub.item_query(labels, state or "all", people, milestones),)
+
+
+def kept_items(sides: Sides) -> list[str]:
+    """Rule 862: the issues that the database holds as items of the GitHub Project of a project sync and that are
+    in its sync set of GitHub by the values it holds of them (`syncplan.selected_on_github`), by their addresses.
+    The database holds every issue that a look once read as an item, as each item of a look at the whole list, so
+    what a look asks about is held to those that passed the filters when they were last read: one that did not
+    pass them and passes them now is in the list of the look, and of any other a plan reads nothing. The filters
+    are read by the attribute value mappings and the issue statuses that the database holds, with no request."""
+    config, db, github = sides.config, sides.db, sides.github
+    spec, named, me = str(config.github_project), sides.config.create_repo, stands_for(sides.config, sides.reviewer, sides.login)
+    found: list[str] = []
+    maps: dict[str, dict[str, ValueMap]] = {}
+    world = World(as_github_holds(config, github.lists.get(named), db.bound(sides.name, named)), sides.name, sides.store.key, (), {}, (), maps, {}, {}, frozenset(), 0, 0, syncstores.merge_texts)
+    for row in db.connection.execute("SELECT address FROM github_issues WHERE instr(projects, ?) > 0 ORDER BY address", (json.dumps(spec),)).fetchall():
+        held = db.remote(row["address"])
+        if held is None:
+            continue
+        remote = remote_of(held)
+        repo = syncplan.repository(remote.address)
+        if repo not in maps:
+            maps[repo] = maps_of(config, github.lists.get(repo), db.bound(sides.name, repo), me)
+        if syncplan.selected_on_github(world, remote):
+            found.append(remote.address)
+    return found
+
+
+def known_to(sides: Sides, locals_: Sequence[Local], cached: Sequence[Cached]) -> tuple[frozenset[str], frozenset[str]]:
+    """Rule 862: the issues on GitHub that a project sync knows as issues of its GitHub Project, by their addresses,
+    which a look asks about where its lists lack them: the twins that the local issues of the sync set name; the
+    twins of the pairs whose sync base of projects the pairs cache keeps for this sync config, and of the local
+    issues with a failure of a step of its project, since what a plan makes of those depends on whether the twin
+    is an item; and the issues that the database holds as items of the GitHub Project in the sync set of GitHub
+    (`kept_items`). So their number follows the sync set, whatever the GitHub Project and the database hold.
+    Answers them all, and the first of these alone, which a look reads by their numbers where the database does
+    not hold them."""
+    config, db = sides.config, sides.db
+    slot, own = syncplan.projects_key(config), failure_name(config, "projects")
+    paired = {pair.twin for pair in cached if slot in pair.base}
+    failing = {failure["local"] for failure in db.failures(sides.store.key) if failure["attribute"] == own}
+    selected = frozenset(local.twin for local in locals_ if local.twin is not None and syncplan.selected_locally(config, local))
+    named = {local.twin for local in locals_ if local.twin is not None and (local.twin in paired or local.key in failing)}
+    return selected | named | frozenset(kept_items(sides)), selected
+
+
 def looked(sides: Sides) -> Look:
-    """Rules 689 to 693, 772 and 850 to 852: one look at both sides, which writes nothing anywhere: the local
-    issues of the store, the pairs of the pairs cache, and of GitHub the issues of the repository that changed
+    """Rules 689 to 693, 772, 850 to 852 and 860 to 863: one look at both sides, which writes nothing anywhere: the
+    local issues of the store, the pairs of the pairs cache, and of GitHub the issues of the repository that changed
     since the last look and that the filters of the sync config can pass (`selections`), over those the database
-    holds, or the issues among the items of the GitHub Project, with each twin that this list cannot hold read by
-    its number: one in another repository, one that is no item, and one the database does not hold. Rule 851: the
+    holds, or the issues among the items of the GitHub Project that the filters can pass (`item_queries`), with each
+    twin that this list cannot hold read by its number: one in another repository, one that is no item, and one the
+    database does not hold. Rule 862: a list of items that is asked with a query lacks an issue that passes it no
+    more, as a twin that lost its label, and an item that passes it no more is an item still. So such a look never
+    takes an issue for no item because its lists lack it: it asks GitHub about each issue it knows as one of the
+    GitHub Project and that its lists lack (`known_to`), by its node id, for its update time and its items
+    (`GitHub.memberships`). It takes such an issue as the database holds it where the update time is the one it
+    holds, reads it by its number as it reads a twin where it is another, where GitHub cannot resolve the id and
+    where the issue is in another repository now, and gives it as an item of the GitHub Project exactly where that
+    answer holds an item of it that is not archived. A twin that the database does not hold is read by its number
+    first and asked about by the node id that read gave. A look that reads the whole list asks for none. Rule 851: the
     lists of a look are united, an issue once, and read one after another, so the newest change of a later list
     can be later than the moment an earlier one was read, which that earlier list then holds nothing of. The time
     several lists were read up to is therefore the newest change that any of them held, less the seconds that
@@ -1082,9 +1192,25 @@ def looked(sides: Sides) -> Look:
                     del remotes[address]
                     look.tags.pop(address, None)
                     by_number(address)
-    members = read_items(sides, look, remotes)
+    queries = item_queries(sides) if config.github_project is not None else (None,)
+    members = read_items(sides, look, remotes, queries)
     failed: dict[tuple[str, str | None], str] = {}
     known_again(db, locals_, remotes)
+    if config.github_project is not None and queries != (None,):
+        known, selected = known_to(sides, locals_, look.world.cached)
+        lacking = {address: db.remote(address) for address in sorted(known - set(remotes))}
+        answers = attempt(lambda: github.memberships([held["node_id"] for held in lacking.values() if held is not None]))
+        for address, held in lacking.items():
+            found = None if held is None else answers.get(held["node_id"])
+            if held is not None and found is not None and syncgithub.same_place(found.address, address) and common.seconds(found.updated) == common.seconds(held["updated"]):
+                remotes[address], look.tags[address] = remote_of(held), held["etag"]
+            elif held is not None or address in selected:
+                by_number(address)
+        read_now = {remotes[address].node_id for address in lacking if address in remotes}
+        answers |= attempt(lambda: github.memberships(sorted(read_now - set(answers))))
+        project = project_id(sides, config.github_project)
+        inside = {node for node, found in answers.items() if found is not None and project in found.items and not found.items[project].archived}
+        members[config.github_project] |= {remotes[address].address for address in lacking if address in remotes and remotes[address].node_id in inside}
     for local in locals_:
         twin = local.twin
         if twin is None or twin in remotes or not syncplan.selected_locally(config, local):
@@ -1153,12 +1279,18 @@ def project_id(sides: Sides, spec: str) -> str:
     return sides.projects[spec]
 
 
-def read_items(sides: Sides, look: Look, remotes: dict[str, Remote]) -> dict[str, frozenset[str]]:
-    """Rules 771, 772 and 775: reads the whole list of the items of each GitHub Project that the sync config names
-    and answers, for each, the issues that are items of it now, by their addresses. An archived item is in no such
-    list, and pull requests and drafts are left out, with no report. Of the GitHub Project that a project sync is
-    rooted in it gives each issue to the look: as the database holds it where its update time is the one the sync
-    last read it with, and else read by its number. A GitHub Project that gh cannot read refuses the look.
+def read_items(sides: Sides, look: Look, remotes: dict[str, Remote], queries: Sequence[str | None] = (None,)) -> dict[str, frozenset[str]]:
+    """Rules 771, 772, 775 and 860: reads the list of the items of each GitHub Project that the sync config names
+    and answers, for each, the issues that its lists hold as items of it now, by their addresses. An archived item
+    is in no such list, and pull requests and drafts are left out, with no report. The GitHub Project that a project
+    sync is rooted in is listed once for each of the queries given, the lists united, an issue once: with a query
+    a list holds the items that the query selects, and with None the whole list. Any other GitHub Project, one that
+    a GitHub filter names, is listed whole. Of the GitHub Project that a project sync is rooted in it gives each
+    issue to the look: as the database holds it where its update time is the one the sync last read it with, and
+    else read by its number. A GitHub Project that gh cannot read refuses the look.
+
+    Rule 862: where a query was sent, an issue that these lists lack can be an item all the same, which the look
+    asks GitHub about (`looked`).
 
     Rule 662: an issue that was transferred to another repository is an item still, by the address it has now, which
     no twin field names yet. The look knows such an item again as the twin it is, by its node id, as it knows an
@@ -1168,14 +1300,14 @@ def read_items(sides: Sides, look: Look, remotes: dict[str, Remote]) -> dict[str
     for spec in named_projects(config):
         try:
             project = project_id(sides, spec)
-            found = [item for item in attempt(lambda project=project: github.items(project)) if item.kind == "issue" and item.address is not None]
+            lists = [attempt(lambda project=project, query=query: github.items(project, query)) for query in (queries if spec == config.github_project else (None,))]
         except Refusal as refusal:
             raise Unreachable(f"gh cannot read the GitHub Project {spec}, which answered {refusal.status}: {refusal.answer}") from None
-        members[spec] = frozenset(str(item.address) for item in found)
+        found = {str(item.address): item for items in lists for item in items if item.kind == "issue" and item.address is not None}
+        members[spec] = frozenset(found)
         if spec != config.github_project:
             continue
-        for item in found:
-            address = str(item.address)
+        for address, item in found.items():
             held = db.remote(address)
             if held is not None and item.updated is not None and common.seconds(held["updated"]) == common.seconds(item.updated):
                 remotes[address], look.tags[address] = remote_of(held), held["etag"]
