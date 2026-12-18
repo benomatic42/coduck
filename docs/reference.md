@@ -3091,7 +3091,8 @@ through again, and goes on.
 
 The watch works on the state repository that was current when it started, as every command does. It is refused
 at once, with exit 1, for a sync config for files, in words that say to run `run` at an interval or from a watcher
-of the files, for a name that is not registered, and for a sync config that is retired.
+of the files; and for what `run` is refused for before it reaches GitHub: a name that is not registered, a sync
+config that is retired, another state repository being the current one, and a product that is gone.
 
 #### `coduck gh sync log`
 
