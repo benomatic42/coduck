@@ -1928,6 +1928,13 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   least width of `ui.css`, so the chip is cut before the title is: the grid gives its room to columns of content
   first and to a flexible one last, which no weights of flex do exactly. A new row of one line keeps the two columns
   so, and `tests/test_page_home_more.py` holds them on a long branch.
+- `.ck-tl` is the line a title shares with the short form of a name after it (`num`): a short id stands beside the
+  title and is never cut (`flex: none`). The short form of a review named by its branch, which `num` marks
+  `by-branch`, can be as long as a title. In the two rows that show a review's title on such a line, the Reviews of an
+  issue's side column (`titled` in `issue.js`) and of a project (`reviewRow` in `project.js`), where the title and the
+  branch do not fit one line the branch wraps below the title, which keeps the line as the row's link, and is cut
+  where it is wider than the line; where they fit, it stands beside the title. The wrap needs `:has()`; without it
+  the two shrink together. `tests/test_page_title_beside_a_long_name_more.py` holds the two rows and the short id.
 - The way back keeps nothing on the server: the origin and the return live in the tab's session storage as
   `coduck.origin` and `coduck.return`, which only `way.js` reads and writes. A view records only when one of its rows
   opens a thing, through `opens` on its root, which sees the click before the browser follows the link, or by
