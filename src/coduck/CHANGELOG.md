@@ -21,14 +21,15 @@ fields.
 - `coduck issue show` prints the three on lines of their own, where they hold a value, and its `-j` gives `twin`,
   `milestone` and `assignees` for an issue that holds them. An issue that holds none of the three prints what it
   printed before, with `-j` too. The page shows them under "The header of the file, as written".
-- A twin in another form than `OWNER/NAME#N`, and a list where the twin or the milestone goes, is a problem of the
-  issue's file, which `coduck state problems` lists: CoDuck uses none of the fields of such a file and refuses to
-  change it, as for a state it does not know, until the file is mended by hand. A file that held a field of one of
-  the three names before 1.8.0, for something of its own, is read by these rules too: run `coduck state problems`
-  after the upgrade.
+- A twin in another form than `OWNER/NAME#N`, two values or a value in brackets where the twin or the milestone
+  goes, and a milestone of blanks alone are problems of the issue's file, which `coduck state problems` lists: CoDuck
+  uses none of the fields of such a file and refuses to change it, as for a state it does not know, until the file is
+  mended by hand. A file that held a field of one of the three names before 1.8.0, for something of its own, is read
+  by these rules too: run `coduck state problems` after the upgrade.
 - The server takes them as it takes the other fields: `PUT /api/issues/NAME/twin` and
-  `PUT /api/issues/NAME/milestone` set a value, `POST /api/issues/NAME/assignees` adds and removes assignees, and
-  `POST /api/changes` takes all three.
+  `PUT /api/issues/NAME/milestone` set a value, a `value` of null taking the twin away as it takes the origin of a
+  product away, `POST /api/issues/NAME/assignees` adds and removes assignees, and `POST /api/changes` takes all
+  three.
 
 ## 1.7.2, 2026-12-17
 

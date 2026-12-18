@@ -232,12 +232,17 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   them keeps them as written, and the state repository stays in format 1. The tables of `issues.py` hold them,
   `SET`, `LISTS`, `KNOWN` and `ONE_VALUE`, with `OPTIONAL` for the values a file may leave out and `EMPTIED` for
   those a change may take away with None, the origin of a product and the twin of an issue. A file whose twin has
-  another form, whose twin or milestone is a list, or whose milestone holds blanks alone is unusable, a problem of
-  the group `field` as a state of no kind is one of the group `state` (`issues.file_problems`), so that no reader
-  takes an issue for paired by a twin it cannot read; an assignee is checked as a label is, when it is added and
-  not when it is read. `issue set` takes the twin and `issue unset` empties it, and no command takes the milestone
-  (`cli.NO_COMMAND`), though the routes of the server do, since they take whatever `issues.SETS` holds; no route
-  takes a twin away, since null is for the origin alone there. The view of an issue (`issues.issue_view`) holds
+  another form, whose twin or milestone holds two values or a value in brackets, or whose milestone holds blanks
+  alone is unusable, a problem of the group `field` as a state of no kind is one of the group `state`
+  (`issues.file_problems`), so that no reader takes an issue for paired by a twin it cannot read. The twin and the
+  milestone are read as every field of one value is (rule 93, `issues.held`): a list on lines of one item gives that
+  item as the value, and an empty value, in quotes too, is none, as a field left out is. An assignee is checked as a
+  label is, when it is added and not when it is read. `issue set` takes the twin and `issue unset` empties it, and
+  no command takes the milestone (`cli.NO_COMMAND`), though the routes of the server do, since they take whatever
+  `issues.SETS` holds. What can be taken away is said in one place, `issues.EMPTIED`, which the change
+  (`set_value_change`), the choices of `unset` and the routes (`server.value_of`) all read, so that null takes the
+  twin away in a route as it takes the origin, and takes no other value away. The view of an issue
+  (`issues.issue_view`) holds
   `twin`, `milestone` and `assignees` only where the issue holds them, so that the view of an issue without them,
   and what `issue show -j` prints of it, is what it was before 1.8.0: an upgrade keeps what every read printed (rule
   578, `tests/oracle/test_upgrade.py`), and a key that every view gained would be a change of every such read. The

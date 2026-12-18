@@ -3263,7 +3263,9 @@ the issues and projects that name it.
   `a list that opens with [ and never closes`, a header that is never closed, and Windows line endings;
 - a file of an issue or a project without a header;
 - no product or no state: `the header has no product`, `the header has no state`;
-- a list where one value goes: `state takes one value`, and so for the `twin` and the `milestone` of an issue;
+- a list where one value goes, two values or a value in brackets: `state takes one value`, and so for the `twin`
+  and the `milestone` of an issue. A list on lines of one item is no such list: it gives that item as the value. An
+  empty value, a pair of quotes with nothing between among them, is none, as a field left out is;
 - an unknown state: `"active" is no state; a project's state is open or closed`;
 - a twin in another form: `"owner/repo#0" is no twin in the form owner/repo#N, with N of 1 or more`, so that
   nothing takes an issue for paired by a twin it cannot read; and a milestone of blanks alone:
@@ -4397,9 +4399,10 @@ names no web user, 409.
   "name"}`, for an issue with its `state`. The title, and a project's product, are needed; the others may be left
   out. An issue takes the states and the product as `coduck issue new` does.
 - `PUT /api/KIND/NAME/FIELD` with `{"value"}` sets the `title` or the `text`, the `origin` of a product, null taking
-  it away, the `state` or the `product` of a project or an issue, and the `twin` or the `milestone` of an issue, a
-  milestone being one line that holds more than space, and answers `{"version", "value"}`. Only the origin is taken
-  away with null: the twin is emptied with `coduck issue unset`. A change
+  it away, the `state` or the `product` of a project or an issue, and the `twin` or the `milestone` of an issue, null
+  taking the twin away as `coduck issue unset` does and a milestone being one line that holds more than space, and
+  answers `{"version", "value"}`, the `value` null for one taken away. Null takes away the origin and the twin alone:
+  for every other value it answers 400. A change
   may also carry `"over"`, the value it was made over, as the view of the thing gave it; the server compares it with
   what the thing holds in the same write, and when the thing holds another value by then it writes nothing and
   answers 409, as "issue NAME has another state since it was read", with `value`, the value it holds. A `text` over
