@@ -2,9 +2,9 @@
 page docs/headers.md, which coduck docs headers prints and coduck docs lists; its cases ship in the package as
 stored/issuefile/1/cases.json, which holds every case of the table HEADERS of tests/statecases.py, read from it, on
 which test_state_cases.py holds the reader of the command and test_page_headers.py the reader of the page, with the
-files that are no text beside them; header.schema.json there, the schema the page shows, is a JSON Schema of draft
-2020-12 that takes three headers and refuses ten; and the installed package holds the two files byte for byte and
-prints the page."""
+files that are no text beside them; header.schema.json there, the schema the page shows as the file holds it, is a
+JSON Schema of draft 2020-12 that takes three headers and refuses ten; and the installed package holds the two files
+byte for byte and prints the page."""
 
 import base64
 import json
@@ -103,8 +103,8 @@ def broken(text: str) -> list[tuple[list, str]]:
 
 def test_the_page_is_the_issue_file_header_specification():
     """Rule 590: the page has the parts of the specification in their order, the grammar of a line, what CoDuck calls
-    each error, the schema as the package ships it, and the two files by their path in the package; the index of the
-    pages and the reference's part on the format lead to it."""
+    each error, the schema as the file of the package holds it, character for character, and the two files by their
+    path in the package; the index of the pages and the reference's part on the format lead to it."""
     page = PAGE.read_text(encoding="utf-8")
     index = (ROOT / "docs" / "index.md").read_text(encoding="utf-8")
     reference = (ROOT / "docs" / "reference.md").read_text(encoding="utf-8")
@@ -115,7 +115,7 @@ def test_the_page_is_the_issue_file_header_specification():
     assert headings(page, 2) == PARTS
     assert [line for line in GRAMMAR if line not in page.split("\n")] == []
     assert [words for words in (NO_TEXT, WINDOWS, NEVER_CLOSED, *OF_A_LINE) if words not in page] == []
-    assert [json.loads(block) for block in shown] == [schema()]
+    assert shown == [SCHEMA.read_text(encoding="utf-8")]
     assert [name for name in (f"{IN_THE_PACKAGE}/header.schema.json", f"{IN_THE_PACKAGE}/cases.json") if name not in page] == []
     assert "headers.md" in LINK.findall(index)
     assert the_format and "headers.md" in LINK.findall(the_format)
