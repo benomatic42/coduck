@@ -397,16 +397,16 @@ def test_the_store_writes_a_comment_that_arrives_under_its_author_at_its_time(is
     found = store.thread(ISSUE)
     assert found is not None
     (events,) = threads_of(where).values()
-    by_mallard = {"author": "mallard", "role": "agent", "at": MADE}
+    by_mallard = {"author": "mallard", "role": "agent", "at": common.iso(common.seconds(MADE))}
     assert events == [
         {"type": "open", **by_mallard},
         {"type": "mirror", **by_mallard},
         {"type": "message", **by_mallard, "id": made, "body": "It floods here too.", "comment": first.address},
-        {"type": "message", "author": "teal", "role": "agent", "at": EDITED, "id": other, "body": "And on the east bank.", "comment": second.address},
+        {"type": "message", "author": "teal", "role": "agent", "at": common.iso(common.seconds(EDITED)), "id": other, "body": "And on the east bank.", "comment": second.address},
     ]
     assert tip is not None
     assert (again, after, made != other) == (made, tip, True)
-    assert found.messages == (Message(made, "It floods here too.", first.address, "mallard", MADE), Message(other, "And on the east bank.", second.address, "teal", EDITED))
+    assert found.messages == (Message(made, "It floods here too.", first.address, "mallard", common.iso(common.seconds(MADE))), Message(other, "And on the east bank.", second.address, "teal", common.iso(common.seconds(EDITED))))
     assert written_by(where, tip) == ("mallard", ("Role: agent", f"Coduck: {VERSION}"))
 
 
@@ -682,12 +682,12 @@ def test_a_comment_arrives_under_the_login_of_its_author_at_its_time_and_starts_
     on_github = sync.github.state_of(twin)["comments"]
     made = addresses(sync.github, twin)
     ((tid, events),) = sf.comment_threads(store, "issues", FOLD).items()
-    by_mallard = {"author": "mallard", "role": "agent", "at": on_github[0]["created_at"]}
+    by_mallard = {"author": "mallard", "role": "agent", "at": common.iso(common.seconds(on_github[0]["created_at"]))}
     assert events == [
         {"type": "open", **by_mallard},
         {"type": "mirror", **by_mallard},
         {"type": "message", **by_mallard, "id": events[2]["id"], "body": "Seen on the board as well.", "comment": made[0]},
-        {"type": "message", "author": "teal", "role": "agent", "at": on_github[1]["created_at"], "id": events[3]["id"], "body": "And on the wall.", "comment": made[1]},
+        {"type": "message", "author": "teal", "role": "agent", "at": common.iso(common.seconds(on_github[1]["created_at"])), "id": events[3]["id"], "body": "And on the wall.", "comment": made[1]},
     ]
     assert found["received"] == [{"local": FOLD, "github": twin, "comment": made[0], "message": events[2]["id"]}]
     assert second["received"] == [{"local": FOLD, "github": twin, "comment": made[1], "message": events[3]["id"]}]
@@ -1084,7 +1084,7 @@ def test_a_post_that_github_refuses_is_an_open_item_and_waits(sync, server, isol
     second = report(sync, tmp_path, status=(3,))
 
     arrived = next(one for one in held.messages if one.author == "mallard")
-    assert first["failures"] == [{"local": FOLD, "github": twin, "attribute": "comments", "step": "post", "answer": "GitHub answered 403: Must have admin rights to Repository."}]
+    assert first["failures"] == [{"local": FOLD, "github": twin, "attribute": "comments", "step": "post", "answer": "GitHub answered 403: Must have admin rights to Repository.", "message": next(one.id for one in held.messages if one.comment is None)}]
     assert [(one["kind"], one["local"], one["github"], one["attribute"]) for one in first["open_items"]] == [("failure", FOLD, twin, "comments")]
     assert [(one["kind"], one["local"], one["github"], one["attribute"]) for one in second["open_items"]] == [("failure", FOLD, twin, "comments")]
     assert first["received"] == [{"local": FOLD, "github": twin, "comment": addresses(sync.github, twin)[0], "message": arrived.id}]

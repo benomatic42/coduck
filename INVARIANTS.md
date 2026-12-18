@@ -339,6 +339,18 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   came in last, read from the log. The mark and an edit are no one's word in a thread. The news of `wait`
   (`comments.news`) says of each thread whether it is the mirrored one, read from its whole log at the commit of
   the news, so that its heading says so as that of a listing does (rule 610).
+- A message over the limit that GitHub names for a comment is refused where it is written, since what stands in
+  the mirrored thread is posted to the twin as it is and GitHub says that a comment holds no more than 65536
+  characters, `comments.COMMENT_LENGTH`, the one place that names the limit. It is what GitHub says where it
+  refuses a comment, `Body is too long (maximum is 65536 characters)`, and not what it holds: it took a comment
+  of 66,040 plain letters the one time that was measured.
+  A write that is made now (`comments.judged`, which the command and the route both
+  go through) refuses a reply in the mirrored thread and the message of a new thread that starts as the mirrored
+  one where it holds more, in words that name the limit and say that the thread is mirrored, and the mark on a
+  thread that holds such a message without the address of a comment (`comments.unpostable`). It is no landing
+  rule: a replay judges no length, so a message that was written before stays where it is; a comment that
+  arrives and an edit hold what the twin holds and are never refused for their length; and every other thread
+  takes a message of any length (rule 830).
 
 ## Pins and stars
 
@@ -1504,8 +1516,9 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   sync config alike. The next sync run of its sync config finishes an open post before its plan
   (`Run.finish_comments`, on the row of `syncplan.recovery`), each entry it writes holding that sync run, so that
   its report holds the post in `posted` as it holds a write that it finished in `pushed`: from the address its
-  entry holds, or, once its first entry is `DOUBT_SECONDS` old, since nobody measured whether GitHub lists a new
-  comment at once, from the comments that its own login wrote on the twin since the step began, by the text of the
+  entry holds, or, once its first entry is `DOUBT_SECONDS` old, since GitHub listed a new comment at once the one
+  time that was measured and promises nothing, from the comments that its own login wrote on the twin since the
+  step began, by the text of the
   message, never a comment that a message of the thread holds. A `receive` that was left open is `done` where a
   message holds the address of its comment, and an `edit-message` once both sides are read and the message has the
   text of its comment (`Run.close_edits`); each is `failed` otherwise and made again by the plan. A post that
@@ -1554,6 +1567,36 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   as it starts: it reads the state repository as a registration does, when it asks for the local side, to see
   whether CoDuck holds a product there, and takes one that it cannot read as one that holds none, so that a machine
   without a state repository sets up a sync of files.
+- The failures of a pair go with the pair (rule 831). `Run.edit` takes out every failure that the database keeps
+  for the local issue of a pair that it drops, that of each sync attribute and of its comments
+  (`Db.drop_failures`), in the transaction that drops the pair and writes the entry of the sync log. And a look
+  gives the World no failure kept for a pair that its plan drops (`syncrun.looked`, by `Reading.unpaired` and
+  `Reading.gone`), so that the plan holds no open item of it and the sync run that drops the pair leaves none. A
+  failure of the look itself, as a twin that cannot be read, is no kept failure and stays an open item, and a
+  pair that only left its sync sets keeps its failures.
+- The report names an edit that was taken (rule 832). `syncplan.report_json` holds in `edited`, a list of its
+  own, each step `edit-message` that the entries of the sync run say is done, with the local issue, its twin,
+  the address of the comment and the id of the message, as `posted` and `received` hold theirs; `edits` holds
+  the pairs found alone, so that no list holds two kinds of things. `syncplan.report_lines` prints a
+  line `edit taken` for it, so that a sync run which took an edit does not print `nothing to write`. An edit that
+  an earlier sync run began and this one ended is in the report of this one, as every step that it finished.
+- A post that failed names its message (rule 833), by its id in the form `message ID`
+  (`syncplan.message_words`). The failure of a `post` in the report holds `message`, the `before` of its step,
+  and its line names it after the sync attribute. `coduck gh sync status` names it in the line of the open item
+  of the comments of an issue, and as `message` with `-j`: an open item holds no message, so status reads it
+  from the failure that the database keeps for those comments (`syncrun.refused_messages`), and an open item of
+  comments that cannot be read, which keeps no failure, names none. The line of the sync log
+  (`syncrun.entry_line`) names the message of every entry of a `post` in the place of the sync attribute, with
+  the address of its comment once the entry holds one. The lines of the file `STATUS` stay as rule 756 has them.
+- One form of a time (rule 834). CoDuck writes the time of an event in the form `common.now` gives, a date and a
+  time of day in UTC with the offset `+00:00`, as `2026-12-18T06:19:48+00:00`. GitHub gives a time with `Z`, so
+  `CoduckStore.receive` gives the action `receive` the time of a comment as `common.iso` writes its moment, and
+  the message, the opening and the mark of a thread that the comment starts, and through the message the line of
+  an edit that names it, carry that form; the moment does not change. A reader takes both forms, and any
+  offset: an event's time is a date and a time of day with an offset or `Z` (`comments.TIME`, and `time` in the
+  schema of an event), which `comments.act` takes as it is given and every reader reads through
+  `common.seconds`, so that a state repository that holds a message brought in with `Z` is read as before and
+  its mirrored thread orders its messages by their moments. No stored time is rewritten.
 
 ## `coduck upgrade`
 

@@ -793,7 +793,9 @@ def looked(sides: Sides) -> Look:
     comments, the mirrored thread of each pair and the comments of the twins that changed. A post that GitHub
     refused stays a failure while the message it was of is the first of its thread that holds no address (rule
     796), whether a sync run merges the pair of its issue in this look or not, until the user asks to try it again,
-    as any failure that stays."""
+    as any failure that stays. Rule 831: a failure kept for a pair that the plan of this look drops, since its twin
+    field names that twin no more or its local issue is gone, is no failure of the World: it goes with its pair when
+    the sync run drops it."""
     config, db, github, store = sides.config, sides.db, sides.github, sides.store
     sides.found.clear()
     locals_ = tuple(store.read())
@@ -842,6 +844,8 @@ def looked(sides: Sides) -> Look:
     named = config.repo or config.create_repo
     held_as = as_github_holds(config, sides.statuses(named), db.bound(sides.name, named))
     kept = db.failures(store.key)
+    reading = syncplan.read_world(look.world)
+    leaving = {pair.local for pair in (*reading.unpaired, *reading.gone)}
     threads = mirrored_threads(sides, replace(look.world, config=held_as, maps=maps, failed=cast(Mapping[tuple[str, str], str], failed)), [failure["local"] for failure in kept if failure["attribute"] == "comments"])
     own = failure_name(config, "projects")
     # A try again of projects is that of a step of one project sync: the sync config whose failure it is takes it,
@@ -852,6 +856,8 @@ def looked(sides: Sides) -> Look:
     for failure in kept:
         key, kept_under = failure["local"], failure["attribute"]
         attribute = "projects" if kept_under == own else kept_under
+        if key in leaving:
+            continue
         if attribute is not None and attribute not in syncconfig.ATTRIBUTES:
             # A name that is no sync attribute is that of the two projects of another project sync of the store,
             # whose failure of a step of its project is left to that one.
@@ -1348,7 +1354,8 @@ class Run:
         that the login of gh wrote since the step began, less the margin by which the clocks of this machine and of
         GitHub may differ, that has the text of the message and that no message of the thread holds the address of.
         The comments are read once the first entry of the step is `DOUBT_SECONDS` old, as the issue of a create in
-        doubt is looked up: whether GitHub lists a new comment at once is not known."""
+        doubt is looked up: GitHub listed a new comment at once the one time that was measured, which is no promise
+        that it always does."""
         wait = began + DOUBT_SECONDS - time.time()
         if wait > 0:
             time.sleep(wait)
@@ -1543,12 +1550,14 @@ class Run:
         """Rule 737: one edit of the pairs cache, which brings it in line with the twin fields: a pair dropped, a
         pair under the new path of its file, or a pair not seen before, taken without a sync base. The entry of the
         sync log and the pairs cache change in one transaction. A file under a new path keeps the sync base that the
-        pairs cache holds, which is not the one a sync run merges with (`taking_part`)."""
+        pairs cache holds, which is not the one a sync run merges with (`taking_part`). Rule 831: the failures kept
+        for a pair that is dropped go with it, in that transaction."""
         key, local = self.store.key, str(step.local)
         with self.db.transaction():
             self.begin(step, "done")
             if step.step == "drop":
                 self.db.drop_pair(key, local)
+                self.db.drop_failures(key, local)
             elif step.step == "found":
                 self.db.keep_pair(key, Cached(local, str(step.github), {}, None))
             else:
@@ -2461,11 +2470,15 @@ def entry_line(entry: Mapping[str, object], names: Mapping[str, str]) -> str:
     log -j gives it: the time, the sync run, the number of the step, the step, what the entry says of it, the local
     issue, the twin, the sync attribute with its value before and after, or with the value that stays local (rule
     638), and what GitHub answered; and for a step of the project of a project sync, before that answer, the
-    project it changes or the path a file is moved to, which the entry holds and log -j does not give."""
+    project it changes or the path a file is moved to, which the entry holds and log -j does not give. Rule 833: an
+    entry of a post names its message in the place of the sync attribute, as `message ID`, and with the address of
+    its comment once GitHub made it, so that the line of a post that failed says which message it is."""
     shown = entry_shown(entry)
     said = [str(shown["at"]), f"run {shown['run']}", f"step {shown['step_id']}", str(shown["step"]), str(shown["result"]), *(str(one) for one in (shown["local"], shown["github"]) if one is not None)]
     if shown["step"] == STAYS:
         said.append(f"{shown['attribute']}: {syncplan.value_words(str(shown['attribute']), shown['from'], names)} {'stay' if isinstance(shown['from'], list) and len(shown['from']) > 1 else 'stays'} local")
+    elif shown["step"] == "post":
+        said.append(f"message {shown['from']}" + ("" if shown["to"] is None else f" as {shown['to']}"))
     elif shown["attribute"] is not None:
         said.append(syncplan.change_words(shown, names))
     elif isinstance(shown["to"], str):
@@ -2830,6 +2843,12 @@ def failed_for(issue: str, attribute: str | None) -> tuple[str, str, list[str | 
     failed = {failed_as(failure["attribute"]) for failure in db.failures(store_key) if failure["local"] == local} | {item["attribute"] for _, item in waits_for(db, store_key, local, ("failure",))}
     places = {one: at for at, one in enumerate((None, *syncconfig.ATTRIBUTES))}
     return store_key, local, sorted((one for one in failed if attribute in (None, one)), key=lambda one: places.get(one, len(places)))
+
+
+def refused_messages(db: syncdb.Db, store_key: str) -> dict[str, str]:
+    """Rule 833: the message of each post that GitHub refused and that stays a failure, by its local issue: the id
+    that the failure of the comments of the issue was kept with."""
+    return {failure["local"]: failure["local_form"] for failure in db.failures(store_key) if failure["attribute"] == "comments" and isinstance(failure["local_form"], str)}
 
 
 def retry(issue: str, attribute: str | None) -> None:

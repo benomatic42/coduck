@@ -1173,7 +1173,7 @@ def run_arguments(sub: argparse.ArgumentParser) -> None:
         "A plan that holds no write to either side is carried out without a question. Where standard input is no terminal, as for an agent, a script or a timer, it prints the plan, writes nothing and ends with 3 where the plan holds a write. "
         "With -y it prints no plan, asks nothing, and goes round, reading both sides again after it wrote, until a round writes nothing, three rounds at most. "
         "It writes one request at a time, with a second after each write to GitHub, and creates 400 issues on GitHub in an hour at most; the creates beyond that are left for a later sync run. "
-        "A conflict or a failure does not stop it: every other sync attribute and pair is merged. It then prints its report: what it wrote to each side, what it created, the messages of mirrored threads it posted and the comments it brought in, "
+        "A conflict or a failure does not stop it: every other sync attribute and pair is merged. It then prints its report: what it wrote to each side, what it created, the messages of mirrored threads it posted, the comments it brought in and the edits of comments it took into their messages, "
         "what stays local because GitHub cannot take it, the pairs it found, dropped or followed to another repository, what it skipped, what failed, the open items it left, and the folder of open items, which it wrote. "
         "Exit 0 where nothing is left, and 3 where something is: an open item, a plan that holds a write and was not carried out, a step that failed or stayed open, an issue that was skipped, or creates left for a later sync run. "
         "It is refused, exit 1, while another sync run goes on this machine, where gh cannot reach GitHub, the repository or the GitHub Project, where the product or the project that the sync config names is gone, for files where the folder that the pattern starts from is gone, "
@@ -1185,7 +1185,8 @@ def run_arguments(sub: argparse.ArgumentParser) -> None:
         dest="json",
         action="store_true",
         help="print JSON, one document: where the sync run printed its plan and wrote nothing, that of coduck gh sync plan -j; else its report, with format, config, run, status, pushed and pulled, each with local, github, attribute, from and to, "
-        "created, with local and github, each a list with local, github and where, posted and received, each with local, github, comment and message, conflicts, stays_local, with local, github, attribute and value, left, edits, moved, renamed, dropped, skipped, not_issue_files, open_items, failures, each with local, github, attribute, step and answer, creates_left and folder. "
+        "created, with local and github, each a list with local, github and where, posted, received and edited, the edits of comments taken into their messages, each with local, github, comment and message, conflicts, stays_local, with local, github, attribute and value, left, edits, moved, renamed, dropped, skipped, not_issue_files, open_items, "
+        "failures, each with local, github, attribute, step and answer, and for a post that failed message, the id of its message, creates_left and folder. "
         "At a terminal the plan and the question then go to standard error",
     )
     sub.add_argument("-y", dest="yes", action="store_true", help="write without asking, and go round until nothing is left to write")
@@ -1270,7 +1271,7 @@ def attributes(valued: bool) -> list[str]:
 
 def status_arguments(sub: argparse.ArgumentParser) -> None:
     sub.description = (
-        "Print what waits for you in the sync config NAME: each open item that its last sync run left, a line each, with its mark, the local issue, its twin, the sync attribute, or a hyphen, and since when it waits; "
+        "Print what waits for you in the sync config NAME: each open item that its last sync run left, a line each, with its mark, the local issue, its twin, the sync attribute, or a hyphen, for a post that GitHub refused the id of its message, and since when it waits; "
         "then the folder of open items, which that sync run wrote, or that there is none where no sync run wrote one, and how each kind among them is settled. "
         "The marks: C, a conflict, a sync attribute that both sides changed to different values or that differs in a pair with no sync base; W, a text that merged by lines and waits, with text_merge = \"confirm\"; "
         "F, a failure that stays, a write that GitHub or the local issue store refused, a message of a mirrored thread that GitHub refused to take, or a twin that gh may not read; G, a twin that is gone; "
@@ -1278,25 +1279,27 @@ def status_arguments(sub: argparse.ArgumentParser) -> None:
         "The folder holds the file STATUS, a line for each open item and for each thing that sync run wrote or created, and for each pair whose text is open a folder with local.md, github.md, base.md and merged.md. "
         f"Exit 3 while an open item remains, and 0 otherwise. {READS_ONLY}"
     )
-    sub.add_argument("-j", dest="json", action="store_true", help="print JSON: format, config, folder, the path of the folder of open items, or null where no sync run wrote one, and open_items, each with kind (conflict, waits, failure, gone, not-issue-file or named-twice), local, github, attribute and since, the time it arose")
+    sub.add_argument("-j", dest="json", action="store_true", help="print JSON: format, config, folder, the path of the folder of open items, or null where no sync run wrote one, and open_items, each with kind (conflict, waits, failure, gone, not-issue-file or named-twice), local, github, attribute and since, the time it arose, and for a post that GitHub refused message, the id of its message")
     sub.add_argument("name", metavar="NAME", help="the sync config, by its name")
 
 
 def status_command(args: argparse.Namespace) -> int:
-    """Rules 755 and 757: prints the open items that the last sync run of the sync config NAME left, and ends with
-    3 while one remains. It names the folder of open items only where one is there: a sync run writes it once it
+    """Rules 755, 757 and 833: prints the open items that the last sync run of the sync config NAME left, that of
+    a post which GitHub refused with the id of its message, and ends with 3 while one remains. It names the folder of open items only where one is there: a sync run writes it once it
     carried a plan out, so a sync config that never ran has none."""
     db = syncdb.Db()
-    if all(row["name"] != args.name for row in db.configs()):
+    row = next((row for row in db.configs() if row["name"] == args.name), None)
+    if row is None:
         raise common.Refused(syncdb.unknown(args.name))
-    items = db.open_items(args.name)
+    refused = syncrun.refused_messages(db, row["store_key"])
+    items = [item | ({"message": refused[item["local"]]} if (item["kind"], item["attribute"]) == ("failure", "comments") and item["local"] in refused else {}) for item in db.open_items(args.name)]
     written = syncdb.open_folder(args.name)
     folder = str(written) if written.is_dir() else None
     if args.json:
         printed(syncplan.status_json(args.name, folder, items))
         return 3 if items else 0
     print(f"sync config {args.name}: {'no open items' if not items else '1 open item' if len(items) == 1 else f'{len(items)} open items'}")
-    columns([(syncplan.MARKS[item["kind"]], item["local"] or "-", item["github"] or "-", item["attribute"] or "-", f"since {item['since']}") for item in items])
+    columns([(syncplan.MARKS[item["kind"]], item["local"] or "-", item["github"] or "-", (item["attribute"] or "-") + syncplan.message_words(item), f"since {item['since']}") for item in items])
     print(f"folder: {folder}" if folder is not None else f"folder: none: no sync run of {args.name} has written one")
     for kind, mark in syncplan.MARKS.items():
         if any(item["kind"] == kind for item in items):
@@ -1427,6 +1430,7 @@ def log_arguments(sub: argparse.ArgumentParser) -> None:
         "A line holds the time, the sync run, the number of the step, the step, what its entry says of it, the local issue, the twin, the sync attribute with its value before and after, a text as the number of its lines, "
         "and for a step that puts an issue into the project of a sync config rooted in a project or takes it out, the project it changes or the path a file is moved to. "
         "The line of stays-local holds, in the place of a change, the assignees or the milestone of the local issue that GitHub cannot take and that stay local. "
+        "An entry of a post names its message in the place of the sync attribute, as message ID, with the address of its comment once GitHub made it. "
         f"The log is on this machine, in the database of the GitHub sync, and nothing backs it up. It is printed for a retired sync config as well. {READS_ONLY}"
     )
     sub.add_argument(

@@ -1461,7 +1461,8 @@ thing's latest activity.
   arrived: the post is then refused in the server's words, and a post without the tick makes a local thread. A
   project has no twin and no mirrored thread. While the issue has no twin, as after `twin` was emptied, the thread
   keeps its place, its mark and its messages, and a reply sent to it is refused in the server's words, which its
-  field shows with what you wrote.
+  field shows with what you wrote. So is a message of more than 65536 characters, in the mirrored thread or as the
+  first message of one, and Mirror on a thread that holds such a message: GitHub says that a comment holds no more.
 - **A long text** of an issue, of more than 2,400 characters, is folded, so that its comments stay in reach: "Show
   the whole text, N lines" shows it, and "Fold the text" folds it again. A text that holds an open composer, of a
   passage or of a reply to a thread under a block, is shown whole and offers no fold.
@@ -2221,7 +2222,11 @@ kept](#how-comments-are-kept) for what they write.
 - `coduck issue reply [-w] ISSUE THREAD FILE` adds a message to a thread and prints
   `reply in thread 5be07d21 of issue NAME`. A reply in the mirrored thread is posted to the twin by the GitHub
   sync, as it is; while the issue has no twin it is refused, as `issue NAME has no twin, so its mirrored thread
-  5be07d21 takes no message`. No verb, and no `-w`, marks a thread as mirrored.
+  5be07d21 takes no message`. A reply of more than 65536 characters is refused there as well, since GitHub says
+  that a comment holds no more, as `thread 5be07d21 of issue NAME is mirrored, and a mirrored thread takes no
+  message of more than 65536 characters, since GitHub says that a comment holds no more: this one holds 70000`;
+  every other thread takes a message
+  of any length. No verb, and no `-w`, marks a thread as mirrored.
 - `coduck issue resolve ISSUE THREAD` and `coduck issue reopen ISSUE THREAD` print
   `thread 5be07d21 of issue NAME: resolved`, or `: open`. Resolving a resolved thread, or reopening an open one,
   writes its event again. A resolve of the mirrored thread is refused, as `thread 5be07d21 of issue NAME is
@@ -3266,24 +3271,27 @@ run carries the comments, as [Comments in a sync run](#comments-in-a-sync-run) s
 
 It then prints its report, made from the sync log: `sync run N of NAME`, a line for each issue created, each sync
 attribute written to GitHub (`pushed`) and locally (`pulled`), each message posted and each comment brought in,
-each conflict that arose, each value that stays local because GitHub cannot take it (`stays local`, see "Assignees
-and milestone"), each pair found, followed to another repository, renamed, dropped or left, each issue skipped and
-each step that failed or stayed open, the files that are no issue files, the open items under their count, each as
-its line of `STATUS`, then `folder: PATH`, the folder of open items that the sync run wrote, also where no open
-item is left, the creates left, and `Nothing is left.` or `Something is left: this sync run ends with 3.` A step
-that an earlier sync run began and this one finished is in this report, where it is done; one that this sync run
-found had never happened is no failure of it.
+each edit of a comment taken into its message, each conflict that arose, each value that stays local because
+GitHub cannot take it (`stays local`, see "Assignees and milestone"), each pair found, followed to another
+repository, renamed, dropped or left, each issue skipped and each step that failed or stayed open, the files that
+are no issue files, the open items under their count, each as its line of `STATUS`, then `folder: PATH`, the
+folder of open items that the sync run wrote, also where no open item is left, the creates left, and
+`Nothing is left.` or `Something is left: this sync run ends with 3.` A step that an earlier sync run began and
+this one finished is in this report, where it is done; one that this sync run found had never happened is no
+failure of it.
 
 With `-j` it prints one document. Where it printed its plan and wrote nothing, that is the document of `plan -j`.
 Else it is the report: `format`, `config`, `run`, `status`, `pushed` and `pulled`, each with `local`, `github`,
 `attribute`, `from` and `to`; `created`, with `local` and `github`, each a list with `local`, `github` and `where`;
-`posted` and `received`, each with `local`, `github`, `comment` and `message`; `conflicts`, with `local`, `github`
-and `attribute`; `stays_local`, with `local`, `github`, `attribute` and `value`, the values that stay local, a list
-for `assignees` and the title for `milestone`; `left` and `edits`, with `local` and `github`; `moved`, with
-`local`, `from` and `to`; `renamed`, with `from`, `to` and `github`; `dropped`, with `local`, `github` and `why`;
-`skipped`, with `local` and `why`; `not_issue_files`; `open_items`, each with `kind`, `local`, `github`,
-`attribute` and `since`; `failures`, with `local`, `github`, `attribute`, `step` and `answer`; `creates_left`; and
-`folder`. At a terminal the plan and the question go to standard error then.
+`posted`, `received` and `edited`, the edits of comments taken into their messages, each with `local`, `github`,
+`comment` and `message`; `conflicts`, with `local`, `github` and `attribute`; `stays_local`, with `local`,
+`github`, `attribute` and `value`, the values that stay local, a list for `assignees` and the title for
+`milestone`; `left` and `edits`, with `local` and `github`; `moved`, with `local`, `from` and `to`; `renamed`,
+with `from`, `to` and `github`; `dropped`, with `local`, `github` and `why`; `skipped`, with `local` and `why`;
+`not_issue_files`; `open_items`, each with `kind`, `local`, `github`, `attribute` and `since`; `failures`, with
+`local`, `github`, `attribute`, `step` and `answer`, and for a post that failed `message`, the id of its message,
+which its line of the text names after the sync attribute, as `message 5be07d21`; `creates_left`; and `folder`.
+At a terminal the plan and the question go to standard error then.
 
 It ends with 3 where an open item remains, also while there is nothing to write; where its plan holds a write and
 was not carried out; where a step failed or stayed open; where an issue was skipped; and where creates are left. It
@@ -3361,7 +3369,8 @@ kinds, each with its mark:
 - `W`, `waits`: a text that both sides changed and that merged by lines, with `text_merge = "confirm"`;
 - `F`, `failure`: a write that GitHub or the local issue store refused, a twin that GitHub refused to create, a
   message of a mirrored thread that GitHub refused to take, under the sync attribute `comments`, or a twin that the
-  login of gh may not read;
+  login of gh may not read; a failure goes with its pair, so the sync run that drops a pair from the pairs cache,
+  as after its `twin` field was emptied, leaves no open item of the failures kept for it;
 - `G`, `gone`: a twin that was deleted;
 - `H`, `not-issue-file`: a file that has a twin and is no issue file any more, or an issue in CoDuck with a twin
   that CoDuck cannot read;
@@ -3369,7 +3378,8 @@ kinds, each with its mark:
   of those local issues.
 
 It prints `sync config NAME: N open items`, or `1 open item`, or `no open items`; a line for each open item, in
-columns: its mark, the local issue, its twin, the sync attribute, each a hyphen where there is none, and `since
+columns: its mark, the local issue, its twin, the sync attribute, each a hyphen where there is none, for a post
+that GitHub refused also `message ID`, the message that was refused, and `since
 TIME`, the time it arose; `folder: PATH`, the folder of open items, or `folder: none: no sync run of NAME has
 written one` where there is none, as for a sync config that never ran; and for each kind among them a line that
 says how it is settled. It exits 3 while an open item remains, and 0 otherwise. A name that is not registered is
@@ -3377,7 +3387,7 @@ refused; a retired sync config prints what its last sync run left.
 
 With `-j`: `format`, `config`, `folder`, the path of the folder of open items, or null where no sync run wrote
 one, and `open_items`, a list with for each one its `kind`, `local`, `github`, `attribute` and `since`, in the order
-the sync run left them.
+the sync run left them; the open item of a post that GitHub refused also holds `message`, the id of its message.
 
 The folder of open items is `open/NAME/` among the files of the sync. Every sync run of NAME writes it anew, whole,
 at its end, but for one that printed its plan and wrote nothing: it is built beside its place and renamed into it,
@@ -3484,7 +3494,8 @@ in UTC, and a text that is no time is refused. A line holds the time, `run N`, `
 says of it, the local issue and the twin where the step has them, the sync attribute with its value before and
 after, or for `stays-local` with the values that stay local, as `milestone: 2.0 stays local`, for a step of the
 project of a project sync the project it changes or the path a file is moved to, and what GitHub answered where
-the step failed.
+the step failed. An entry of a post names its message in the place of the sync attribute, as `message 5be07d21`,
+and as `message 5be07d21 as ADDRESS` once GitHub made the comment.
 
 The sync log holds every step of every sync run of a sync config, and no entry of it is ever changed or removed. A
 step is one entry or several that share its number: `begun`, written before a write to GitHub or to a local issue;
@@ -3668,8 +3679,12 @@ For each pair that a sync run merges, after every other step, in this order:
 - `post`: each message of the mirrored thread that holds no address of a comment is posted to the twin, in the
   order of the thread, one request at a time, with its text as it is and nothing in front of it, under the login of
   gh. The message then gets the address of its comment by an `edit` event, written as `gh-sync` on the agent's side.
+  GitHub says that a comment holds no more than 65536 characters, so a longer message is refused where it is
+  written into the mirrored thread.
 - `receive`: each comment of the twin whose address no message of the thread holds is written as a message, under
   the GitHub login of its author, at the time of the comment, on the agent's side, with the address of the comment.
+  The sync writes that time in the form every other message has, as `2026-12-18T06:19:48+00:00`, whatever form
+  GitHub gave it in, and so the opening and the mark of a thread that the comment starts.
   `coduck watch` prints a line for it under that login.
 - `edit-message`: each message whose comment was made or edited since the comments of the twin were last read, at
   the update time the twin had then or later, and holds another text than the message has, gets that text by an
@@ -3684,18 +3699,25 @@ after `#issuecomment-` at the end of that address: GitHub keeps the number when 
 the rest of the address, so the comments of a twin that the sync followed to another repository are not brought in
 again. The database of the sync decides no pairing, so nothing is posted or brought in twice after it was lost. The
 comments of a twin are read at the first look, and after that where a look found that the twin changed since they
-were last read. Where they cannot be read, the sync run takes no step on the thread of that issue and leaves an
+were last read. On GitHub an edit and a deletion of a comment both moved the update time of its issue, to the time
+of the edit or the deletion, and the list of changed issues showed the issue 6 to 11 seconds later, while the list
+of an issue's comments showed a new comment at once: each was measured once and is no promise of GitHub. Where
+they cannot be read, the sync run takes no step on the thread of that issue and leaves an
 open item of the kind `failure` for its `comments`, and the next sync run reads them again.
 
 A step of the comments is in the sync log as every step is, and holds no text of a message: a `post` holds the id
 of the message in `from` and, once GitHub answered, the address of the comment in `to`; a `receive` the address in
 `from` and, once it is done, the id of the message in `to`; an `edit-message` the id in `from` and the address in
-`to`. The report names what was posted and what was brought in, as `posted` and `received`, and in its text:
+`to`. The report names what was posted and what was brought in, as `posted` and `received`, and each edit of a
+comment that was taken into its message, as `edited`, with `comment` and `message` as those two, and in its text:
 
 ```
   posted             LOCAL  GITHUB  message ID as ADDRESS
   received           LOCAL  GITHUB  ADDRESS as message ID
+  edit taken         LOCAL  GITHUB  ADDRESS into message ID
 ```
+
+So a sync run that took an edit does not print `nothing to write`.
 
 GitHub has no way to make a post safe to repeat. The first entry of a post is committed before the request, and a
 post that got no answer is not sent again by that sync run: its step stays open. While a post of a thread is open,
@@ -4200,7 +4222,17 @@ thing's latest activity.
   issue has one mirrored thread`); a mark on a thread of an issue that has no twin (`issue NAME has no twin, so no
   thread of it is mirrored`), which is what a project always answers; and a message in the mirrored thread of an
   issue that has no twin (`issue NAME has no twin, so its mirrored thread ID takes no message`). Where `twin` is
-  emptied, the thread keeps its mark and its messages. The mark is the reviewer's, made on the page: a command, and
+  emptied, the thread keeps its mark and its messages. A message over the limit that GitHub names for a comment
+  is refused where it is written: GitHub says that a comment holds no more than 65536 characters, so a longer
+  message is refused as a reply in the mirrored
+  thread (`thread ID of issue NAME is mirrored, and a mirrored thread takes no message of more than 65536
+  characters, since GitHub says that a comment holds no more: this one holds N`) and as the first message of a
+  thread that
+  starts as the mirrored one, and the mark is refused on a thread that holds such a message without the address of
+  a comment (`thread ID of issue NAME holds a message of N characters, and a mirrored thread takes ...`). That is
+  checked when the message or the mark is written and by no replay, every other thread takes a message of any
+  length, and a comment that arrives, or an edit of one, is never refused for its length. The mark is the
+  reviewer's, made on the page: a command, and
   a command that writes for the reviewer, is refused with `a thread is marked as mirrored by the reviewer alone, in
   the page: no command starts a mirrored thread`.
 - **What the GitHub sync writes there.** Two actions have no command and no route, and are made by the code that

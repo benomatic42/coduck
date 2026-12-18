@@ -69,6 +69,11 @@ machine that shares the state repository through its remote, and run no server o
 - Refused now: `coduck issue resolve` of the mirrored thread, as `thread 5be07d21 of issue NAME is mirrored, and a
   mirrored thread does not resolve`, and `coduck issue reply` in it while the issue has no twin, as `issue NAME has
   no twin, so its mirrored thread 5be07d21 takes no message`.
+- Refused too: a message of more than 65536 characters in the mirrored thread, by `coduck issue reply` and on the
+  page alike, as `thread 5be07d21 of issue NAME is mirrored, and a mirrored thread takes no message of more than
+  65536 characters, since GitHub says that a comment holds no more: this one holds 70000`, and the mark on a thread
+  that holds such a message. Write a shorter message, or write it in another thread, which takes a message of any
+  length.
 - With `-j`, and in what `GET /api/issues/NAME/comments` answers, every message has `id`, `number`, its place among
   the messages of its thread, `comment`, the address of its comment on the twin or null, and `versions`, its earlier
   texts; a thread has `mirrored`, and the view `twinned`. The mirrored thread gives its messages in the order of
@@ -150,16 +155,24 @@ machine that shares the state repository through its remote, and run no server o
 - A sync run of a sync config for issues in CoDuck also syncs the comments: the mirrored thread of an issue and the
   comments of its twin are one conversation. It posts every message of the mirrored thread that was not posted yet,
   in the order of the thread, with its text as it is and under the login of gh, and brings in every comment of the
-  twin as a message under the GitHub login of its author, at the time of the comment; an edit of a comment arrives
+  twin as a message under the GitHub login of its author, at the time of the comment, written in the form every
+  other message has, as `2026-12-18T06:19:48+00:00`; an edit of a comment arrives
   as a new text of its message, and a comment that was deleted on GitHub keeps its message. What pairs a message
   with its comment is the address that the message holds, so nothing is posted or brought in twice, also after a
   sync run was cut off, the database of the sync was lost or the twin was transferred to another repository. While
   a post got no answer, no sync run takes a step on its thread, until the next sync run of its sync config has
   looked the comment up. `coduck gh sync plan` names the steps `post`, `receive` and `edit-message`, and the report
-  of `coduck gh sync run` holds what was posted and received, as `posted` and `received` with `-j`. A post that
-  GitHub refuses is an open item, with which the sync run ends with 3, and the messages behind it wait, until
-  `coduck gh sync retry ISSUE` has the next sync run post it again. A sync config syncs the comments unless its
-  `excluded_fields` name `comments` or its `fields` leave them out; one for files that names them is refused.
+  of `coduck gh sync run` holds what was posted and received, as `posted` and `received` with `-j`, and each edit
+  of a comment that it took into a message, in a line `edit taken` and with `-j` in a list of its own, `edited`,
+  with `comment` and `message`. A post that GitHub refuses is an open item, with which the sync run ends with 3,
+  and the messages behind it wait, until `coduck gh sync retry ISSUE` has the next sync run post it again. The
+  line of a post that failed names its message, as `message 5be07d21`, in the report, in `coduck gh sync status`
+  and in `coduck gh sync log`, and with `-j` the failure of the report and the open item of `status` hold
+  `message`. A sync config syncs the comments unless its `excluded_fields` name `comments` or its `fields` leave
+  them out; one for files that names them is refused.
+- The failures of a pair go with the pair: a sync run that drops a pair from the pairs cache, as after you emptied
+  the `twin` field of its issue, takes out the failures kept for it and leaves no open item of them, with no
+  `coduck gh sync retry` asked for. A pair that only left its sync sets keeps its failures.
 - A sync config rooted in a project, `[project]`, is a project sync: it pairs the issues on the board of one project
   in CoDuck, or the files of a pattern with a folder `archive`, with the issues in one GitHub Project, whatever
   their repository. `coduck gh sync new` takes one where the project is there, `[project.github]` names in
