@@ -321,8 +321,8 @@ def test_an_open_step_of_the_project_is_taken_where_its_side_is_not_yet_as_its_f
     says it is to be; where it is, the step was taken and is done. A step that ended is not taken again."""
     begun = [entry(word, "begun", inside, where)]
 
-    assert [syncplan.recovery(begun, None, now, pc.NOW) for now in (inside, not inside, None)] == ["done", "redo", "redo"]
-    assert [syncplan.recovery([*begun, entry(word, result, inside, where)], None, not inside, pc.NOW) for result in ("done", "failed")] == ["done", "done"]
+    assert [syncplan.recovery(begun, None, now, pc.NOW, syncrun.DOUBT_SECONDS) for now in (inside, not inside, None)] == ["done", "redo", "redo"]
+    assert [syncplan.recovery([*begun, entry(word, result, inside, where)], None, not inside, pc.NOW, syncrun.DOUBT_SECONDS) for result in ("done", "failed")] == ["done", "done"]
 
 
 def test_a_plan_and_a_report_say_each_step_of_the_project():
