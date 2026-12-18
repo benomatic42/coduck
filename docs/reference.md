@@ -2757,9 +2757,10 @@ they read the state repository of a sync config for CoDuck.
 
 `coduck gh` runs plain gh, as your gh is logged in (`gh auth login`), for the pull requests of repositories on
 github.com, and for the GitHub sync, `coduck gh sync`, which has [a section of its own](#the-github-sync). Without
-gh on the PATH, `coduck gh pr checkout`, `coduck gh pr watch` and `coduck gh sync new` say `coduck gh pr checkout
-runs gh, GitHub's command line program, which is not on the PATH; install it from https://cli.github.com and log in
-with gh auth login`, with their own words in front.
+gh on the PATH, `coduck gh pr checkout`, `coduck gh pr watch`, `coduck gh sync new`, `coduck gh sync plan`,
+`coduck gh sync run` and `coduck gh sync watch` say `coduck gh pr checkout runs gh, GitHub's command line program,
+which is not on the PATH; install it from https://cli.github.com and log in with gh auth login`, with their own
+words in front.
 
 - `coduck gh pr checkout [-p PRODUCT] [-l LABEL] [-i PROJECT] [-c ISSUE] ARGUMENT ...` runs `gh pr checkout
   ARGUMENT ...` exactly as you would, with your settings and environment and its words on your terminal, then
@@ -2926,8 +2927,9 @@ the folder of open items of each sync config.
 
 A command of `coduck gh sync` exits 0 when it did what was asked, 1 when it was refused, with the reason on
 standard error, and 2 when it was not typed as a command; `coduck gh sync run` and `coduck gh sync status` exit 3
-when they did what was asked and something is left. Each command that prints what it found takes `-j`, and
-then prints one JSON document in the place of its text, whose `format` is 1; a time in it is written as
+when they did what was asked and something is left, and `coduck gh sync watch` 130 when it is interrupted. Each
+command that prints what it found takes `-j`, and then prints one JSON document in the place of its text, whose
+`format` is 1, but for `coduck gh sync watch -j`, which prints one JSON object on a line; a time in it is written as
 `2026-12-15T16:03:35+00:00`.
 
 `gh sync list` and `gh sync show` only read, and work while a sync run goes. `gh sync new`, `gh sync retire`,
@@ -3142,6 +3144,62 @@ anything else; while another sync run goes on this machine; where the product th
 or for files the folder that the pattern starts from; where gh cannot reach GitHub or the repository; where an
 earlier sync run left a create without an answer and gh cannot list the issues its login created, to see whether
 GitHub made the twin; and for a sync config that is retired or not registered. It needs gh on the PATH.
+
+#### `coduck gh sync watch`
+
+`coduck gh sync watch [-j] NAME` runs until it is stopped and makes a sync run of the sync config NAME, one for
+issues in CoDuck, whenever something changed. It needs gh on the PATH, and reads the screen names as `run` does.
+
+A sync run starts:
+
+- as the watch starts;
+- for a change of a local issue that the sync config syncs, made under another name than `gh-sync`, the name the
+  sync writes under: an issue that the last plan of the watch had in the sync set of the sync config or among the
+  pairs it merges, or one that is in the sync set of the sync config after the change. A comment on such an issue
+  is a change of it. A change of any other issue starts none, also where that issue has a twin, as one that only
+  another sync config of the state repository syncs. The watch reads the changes as `coduck watch` does, within a
+  quarter of a second of one that CoDuck made and within three seconds of one made by hand;
+- for a project sync, for a change of the file of its project, as putting an issue onto its board or taking one off
+  it is;
+- at a poll: `poll_interval` seconds of the sync config after the last sync run of the watch ended;
+- when a choice for an open item of one of those issues was recorded since the last sync run of the watch started,
+  as `take` and `retry` record one.
+
+Each sync run is one of `run -y`: it finishes what an earlier one left open, writes without asking, and goes round
+for three rounds at most. It differs in three things. It waits while another sync run holds the lock, where `run`
+is refused, and takes its sync config as it is once it holds the lock, so that one retired meanwhile gets no sync
+run. While no sync run of the sync config was agreed to, at the question of `run` or with its `-y`, it carries out
+its plan without the creates on either side, and the watch says so once as it starts, on standard error: `coduck:
+no sync run of the sync config NAME was agreed to yet, so coduck gh sync watch creates no issue on either side; run
+coduck gh sync run NAME and agree to a plan that writes something`. A sync run whose plan holds no write asks
+nothing and is no agreement, with `-y` too. A sync run of the watch that held a create back ends with 3, the exit
+status that `show` gives for it, and an agreement that comes while the watch goes holds from its next sync run on.
+And it prints no report.
+
+On standard output the watch prints, for each step of a sync run, one line once the step ended, the line of `log`
+for the entry that says `done` or `failed`; and after each sync run one line for each open item that it left and
+that was not open before it: `open item`, the kind, the local issue, the twin and the sync attribute, two blanks
+between them and without those that are none. With `-j` it prints each entry of the sync log that a sync run
+writes, once it is committed, as one JSON object on a line: `config`, and then the fields of an entry of `log -j`;
+and no line for an open item.
+
+An open item does not end the watch, and a sync run that ends with 3 does not. The watch ends with 130 on an
+interrupt. It ends with 1, with the reason on standard error, where a sync run of it is refused for another reason
+than a gh that got no answer from GitHub: gh is not on the PATH any more, which the watch looks at before each sync
+run; GitHub refuses gh the repository or the GitHub Project, or, where an earlier sync run left a create without
+an answer, the list of the issues that its login created; the product or the project that the sync config names
+is gone; the sync config is retired; and where its standard output was closed, which it finds between two sync
+runs, or at a line it prints during one, and then it ends once that sync run has ended. Where gh got no answer,
+as a gh that is off the network or one that is not logged in, it prints `coduck: gh cannot reach GitHub: WORDS;
+coduck gh sync watch goes on at its next poll` on standard error, once until a sync run went through again, and
+starts no sync run before that poll, also not for a change of an issue or a choice. Where it is the list of the
+issues that its login created which got no answer, the line holds the words that `run` is refused with then, before
+`; coduck gh sync watch goes on at its next poll`, and the sync run of a later poll finishes that create.
+
+The watch works on the state repository that was current when it started, as every command does. It is refused
+at once, with exit 1, for a sync config for files, in words that say to run `run` at an interval or from a watcher
+of the files; and for what `run` is refused for before it reaches GitHub: a name that is not registered, a sync
+config that is retired, another state repository being the current one, and a product or a project that is gone.
 
 #### `coduck gh sync status`
 

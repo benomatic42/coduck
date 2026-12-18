@@ -156,7 +156,7 @@ TREE = tuple(
             "coduck gh sync show [-j] NAME",
             "coduck gh sync plan [-j] NAME",
             "coduck gh sync run [-j] [-y] NAME",
-            # The GitHub sync: watch.
+            "coduck gh sync watch [-j] NAME",
             "coduck gh sync status [-j] NAME",
             "coduck gh sync diff [-j] ISSUE [ATTRIBUTE]",
             "coduck gh sync take ISSUE ATTRIBUTE SIDE",
@@ -282,7 +282,6 @@ READS = (
     ("gh", "sync", "list"),
     ("gh", "sync", "show"),
     ("gh", "sync", "plan"),
-    # The GitHub sync: watch.
     ("gh", "sync", "status"),
     ("gh", "sync", "diff"),
     ("gh", "sync", "log"),

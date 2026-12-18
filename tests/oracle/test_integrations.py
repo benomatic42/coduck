@@ -65,7 +65,7 @@ ONE_LINES = {
         "show": "show a sync config as it was registered",
         "plan": "print what a sync run would do, and write nothing",
         "run": "make one sync run of a sync config",
-        # The GitHub sync: watch.
+        "watch": "make a sync run whenever something changed",
         "status": "list what waits for you",
         "diff": "show both values and the sync base of a pair",
         "take": "choose a side for an open item",
@@ -296,7 +296,7 @@ def test_only_the_module_of_an_integration_runs_its_program():
 
 
 def test_a_command_that_runs_its_program_refuses_without_it_before_anything_else(coduck, isolated, dead_port, tmp_path):
-    """Each of the five commands that run gh or herdr, on a PATH of git alone and with no variable of herdr, is refused
+    """Each of the six commands that run gh or herdr, on a PATH of git alone and with no variable of herdr, is refused
     with exit 1 in the words that name the program and where to install it, before anything else: before the screen
     names, which are equal here, before a product or an address that would be refused, and before the state folder is
     made."""
@@ -304,6 +304,7 @@ def test_a_command_that_runs_its_program_refuses_without_it_before_anything_else
     asked = {
         ("gh", "pr", "checkout"): ("-p", "nothing", "12"),
         ("gh", "pr", "watch"): ("-R", REPOSITORY, "-H", HEAD),
+        ("gh", "sync", "watch"): ("nowhere",),
         ("herdr", "discuss"): ("nowhere",),
         ("herdr", "marks", "watch"): ("-p", str(dead_port)),
         ("herdr", "marks", "once"): ("-p", str(dead_port)),

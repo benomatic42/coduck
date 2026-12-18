@@ -612,6 +612,14 @@ program, where that is installed, and the rest of CoDuck works without it.
   `coduck gh sync take ISSUE ATTRIBUTE SIDE` chooses the value that the next sync run writes to both sides, and
   `coduck gh sync retry ISSUE` makes it try a failure again: settle an open item only where the user told you which
   side to take, or to try again.
+- `coduck gh sync watch NAME` runs until it is stopped and makes a sync run whenever something changed, writing to
+  GitHub and to the local issues without asking. Start it only where the user told you to. It never makes the
+  first creates of a sync config: those need one `coduck gh sync run NAME` that the user agreed to. Where you
+  follow a watch, read `coduck gh sync watch -j NAME`, one entry of the sync log on a line: an entry whose `step`
+  is `conflict`, `waits` or `gone` is an open item for the user to settle. An entry whose `result` is `failed` is
+  one only where the failure stays: a step that was cut off and is taken up again says `failed` as well. And a twin
+  that two issues name, or a paired issue that cannot be read, is an open item that no entry holds. So read
+  `coduck gh sync list`, which counts the open items of each sync config, to tell whether one waits.
 - An issue names its twin on GitHub in the field `twin` of its header, and the sync pairs issues by that field
   alone, so leave it as it is unless the user asks.
 
@@ -677,8 +685,8 @@ one thread. These rules stand for as long as the discussion runs:
   unless the user asks you to.
 - Drop or try again an action held back that you did not make, unless the user asks you to.
 - Give `coduck gh sync new` its `-y`, which agrees to a public repository, where anyone can read what is synced,
-  give `coduck gh sync run` its `-y`, which writes to GitHub and to the local issues without asking, or run
-  `coduck gh sync retire`, which ends a sync config, unless the user asks you to.
+  give `coduck gh sync run` its `-y` or start `coduck gh sync watch`, which write to GitHub and to the local issues
+  without asking, or run `coduck gh sync retire`, which ends a sync config, unless the user asks you to.
 - Run `coduck gh sync take`, which chooses the value that the next sync run writes to both sides, or
   `coduck gh sync retry`, unless the user told you which side to take, or to try again.
 - Run `coduck server key`, or start, read or stop a run of a code block. The key it prints lets whoever holds it run

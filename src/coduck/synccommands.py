@@ -281,7 +281,49 @@ def run_command(args: argparse.Namespace) -> int:
     return syncrun.run(args.name, asked, args.json, sys.stdout)
 
 
-# The GitHub sync: watch.
+def watch_arguments(sub: argparse.ArgumentParser) -> None:
+    sub.description = (
+        "Run until stopped, and make a sync run of the sync config NAME, one for issues in CoDuck, whenever something changed: one as it starts; "
+        "one for each change of a local issue that the sync config syncs, an issue that its last sync run had in its sync set or merged with its twin, or that is in its sync set after the change, "
+        "made under another name than gh-sync, under which the sync itself writes; "
+        "for a project sync, one for each change of the board of its project; one at every poll of GitHub, the poll_interval of the sync config in seconds after its last sync run ended; "
+        "and one at once when a choice for an open item of such an issue is recorded from another terminal, as take and retry of coduck gh sync record one. "
+        "A change of any other issue starts none, as one of an issue that only another sync config syncs. "
+        "Each sync run writes without asking and goes round as coduck gh sync run -y does, and waits while another sync run goes on this machine, where coduck gh sync run is refused. "
+        "It never makes the first creates of a sync config: until one coduck gh sync run NAME was agreed to, at its question or with -y, it creates no issue on either side and says so once, on standard error, "
+        "and a sync run of it that held a create back ends with 3, as coduck gh sync show says of the last sync run. A sync run whose plan held nothing to write is no agreement. "
+        "It prints one line for each step of a sync run once the step ended, the line that coduck gh sync log prints for the entry that says done or failed, "
+        "and one line for each open item when it arises: open item, its kind, the local issue, the twin and the sync attribute. A sync run that had nothing to do prints nothing. "
+        "An open item does not stop it: settle it from another terminal. Exit 130 on an interrupt, and 1, with the reason on standard error, once it can no longer work: gh is no longer on the PATH; "
+        "GitHub refuses gh the repository or the GitHub Project, or the list of the issues its login created where an earlier sync run left a create without an answer; "
+        "the product or the project that the sync config names is gone; the sync config was retired; or its output was closed, "
+        "where a sync run that goes then is carried to its end first. A gh that got no answer from GitHub, as one that is off the network or not logged in, is waited out, "
+        "also where it is that list which got no answer: one line on standard error, and no sync run before the next poll. "
+        "It works on the state repository that was current when it started. It is refused for a sync config for files: run coduck gh sync run NAME at an interval, as from a timer, or from a watcher of the files. "
+        "It needs gh, GitHub's command line program, on the PATH."
+    )
+    sub.add_argument(
+        "-j",
+        dest="json",
+        action="store_true",
+        help="print each entry of the sync log that a sync run writes, as it is written, one JSON object on a line: config, the sync config, and the fields of an entry of coduck gh sync log -j, "
+        "at, run, digest, step, step_id, local, github, attribute, from, to, login, result and answer; and nothing else: no line for an open item, "
+        "of which a conflict, a merged text that waits and a twin that is gone each are an entry, and which coduck gh sync list counts",
+    )
+    sub.add_argument("name", metavar="NAME", help="the sync config, by its name")
+
+
+def watch_command(args: argparse.Namespace) -> int:
+    """Rules 785 to 790: the watch of the sync config NAME. Before each sync run it checks again what the row of
+    the command checks before anything else, that gh is on the PATH: no module of the GitHub sync looks a program
+    up, so the check comes from the row."""
+    command = args.command
+
+    def present() -> None:
+        if command.first is not None:
+            command.first(command.words)
+
+    return syncrun.watch(args.name, args.json, sys.stdout, present)
 
 
 # What waits for the user: status, diff, take and retry.
@@ -458,10 +500,6 @@ def retry_command(args: argparse.Namespace) -> int:
     return 0
 
 
-# The fields of an entry of the sync log as log -j gives it, each with the column of the sync log it is read from.
-LOGGED = {"at": "at", "run": "run", "digest": "digest", "step": "step", "step_id": "step_id", "local": "local", "github": "github", "attribute": "attribute", "from": "before", "to": "after", "login": "login", "result": "result", "answer": "answer"}
-
-
 def log_arguments(sub: argparse.ArgumentParser) -> None:
     sub.description = (
         "Print the sync log of the sync config NAME, every entry in the order it was written, or with -s those written at TIME or later. The sync log holds every step of every sync run of a sync config, and no entry of it is ever changed or removed. "
@@ -487,19 +525,13 @@ def log_command(args: argparse.Namespace) -> int:
     db = syncdb.Db()
     if all(row["name"] != args.name for row in db.configs()):
         raise common.Refused(syncdb.unknown(args.name))
-    found = db.log(args.name, args.since)
-    entries = [{field: entry[column] for field, column in LOGGED.items()} for entry in found]
+    entries = [syncrun.entry_shown(entry) for entry in db.log(args.name, args.since)]
     if args.json:
         printed({"format": FORMAT, "config": args.name, "entries": entries})
         return 0
     names = syncrun.status_names()
     for entry in entries:
-        said = [entry["at"], f"run {entry['run']}", f"step {entry['step_id']}", entry["step"], entry["result"], *(str(one) for one in (entry["local"], entry["github"]) if one is not None)]
-        if entry["attribute"] is not None:
-            said.append(syncplan.change_words(entry, names))
-        elif isinstance(entry["to"], str):
-            said.append(entry["to"])
-        print("  ".join([*said, *([] if entry["answer"] is None else [entry["answer"]])]))
+        print(syncrun.entry_line(entry, names))
     return 0
 
 
