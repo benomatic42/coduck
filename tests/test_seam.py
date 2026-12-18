@@ -10,6 +10,7 @@ import ast
 import hashlib
 import json
 import os
+import re
 import sys
 import threading
 from collections.abc import Callable
@@ -609,6 +610,39 @@ def test_the_model_imports_no_module_that_runs_git():
 # What runs git as the user typed it, for the wrapper commands alone, rule 468.
 AS_TYPED = {"passed", "clone_passed"}
 MODULES = Path(review.__file__).parent
+# The modules of the GitHub sync, rule 581.
+SYNC = ("syncconfig", "syncvalues", "syncplan", "syncdb", "syncstores", "syncgithub", "syncrun", "synccommands")
+# The order in which the modules may import each other, as the entry of common.py in LAYOUT.md gives it.
+ORDER = (
+    "git",
+    "common",
+    "names",
+    "model",
+    "tasks",
+    "actions",
+    "state",
+    "clones",
+    "assets",
+    "pins",
+    "issues",
+    "review",
+    "links",
+    "comments",
+    "watch",
+    "remote",
+    "migrations",
+    "runs",
+    "server",
+    "wrappers",
+    "gh",
+    *SYNC,
+    "herdr",
+    "upgrade",
+    "cli",
+)
+# The files of the package that no module imports: the package itself, its start as a module, and the driver of a
+# run, which is started as a file.
+NEVER_IMPORTED = {"__init__", "__main__", "driver"}
 
 
 def module_tree(name: str) -> ast.Module:
@@ -732,15 +766,41 @@ def test_nothing_but_actions_reads_or_writes_the_log(apart):
 
 
 def test_the_server_never_reaches_what_runs_git_or_gh_as_typed():
-    """Rules 468 and 548: only a person or an agent runs the wrapper commands and the integrations. The command reaches
-    wrappers, which names both git.passed and git.clone_passed, and the modules of the integrations, gh and herdr; the
-    server imports none of them, neither itself nor through any module it imports, and no module it reaches names
-    either of the two, git.py outside the two functions among them."""
+    """Rules 468, 548 and 581: only a person or an agent runs the wrapper commands and the integrations. The command
+    reaches wrappers, which names both git.passed and git.clone_passed, and the modules of the integrations, gh and
+    herdr; the server imports none of them and no module of the GitHub sync, neither itself nor through any module it
+    imports, and no module it reaches names either of the two, git.py outside the two functions among them."""
     served = reached_modules("server")
     commanded = reached_modules("cli")
 
     assert [module for module in ("wrappers", "gh", "herdr") if module not in commanded] == []
     assert named_as_typed("wrappers") == AS_TYPED
     assert "cli" not in served
-    assert [module for module in ("wrappers", "gh", "herdr") if module in served] == []
+    assert [module for module in SYNC if not (MODULES / f"{module}.py").is_file()] == []
+    assert [module for module in ("wrappers", "gh", "herdr", *SYNC) if module in served] == []
     assert {module: named for module in sorted(served) if (named := named_as_typed(module))} == {}
+
+
+def test_a_module_imports_only_modules_before_it_in_the_order_of_the_layout():
+    """Every module of the package but the three that nothing imports stands once in the order, a module imports only
+    modules that stand before it there, anywhere in its file, and LAYOUT.md gives that same order in the entry of
+    common.py."""
+    layout = (MODULES.parents[1] / "LAYOUT.md").read_text()
+    sentence = layout.partition("a module imports only those before it in the order")[2].partition(".\n")[0]
+    modules = sorted(path.stem for path in MODULES.glob("*.py") if path.stem not in NEVER_IMPORTED)
+    place = {module: at for at, module in enumerate(ORDER)}
+
+    assert sorted(ORDER) == modules
+    assert re.findall(r"`(\w+)`", sentence) == list(ORDER)
+    assert {module: later for module in ORDER if (later := sorted(found for found in imported_modules(module) if place.get(found, len(ORDER)) >= place[module]))} == {}
+
+
+def test_the_states_the_github_sync_repeats_are_those_of_an_issue():
+    """syncvalues is pure and cannot import issues, so it repeats the seven states of an issue, in their order. Its
+    built-in table names each of those states once on the local side and each issue status once on the side of
+    GitHub."""
+    from coduck import issues, syncvalues
+
+    assert syncvalues.STATES == issues.ISSUE_STATES
+    assert sorted(value for row in syncvalues.BUILT_IN for value in row.local) == sorted(issues.ISSUE_STATES)
+    assert sorted(value for row in syncvalues.BUILT_IN for value in row.github) == sorted(syncvalues.STATUSES)

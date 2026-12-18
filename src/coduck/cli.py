@@ -35,6 +35,7 @@ from coduck import (
     runs,
     server,
     state,
+    synccommands,  # noqa: F401
     upgrade,
     watch,
     wrappers,
@@ -2458,6 +2459,14 @@ COMMANDS = (
     ),
     Command(("gh", "pr", "link"), "print the address that opens a pull request filled in", gh_link_arguments, gh_link_command, names=False, recovers=False, usage=gh_link_usage),
     Command(("gh", "pr", "watch"), "say how a branch's pull request stands, or wait for news on it", gh_watch_arguments, gh_watch_command, names=False, loop=True, recovers=False, first=gh.gh_on_path, usage=gh_watch_usage),
+    # The rows of the commands of coduck gh sync, in the order of its help.
+    # The GitHub sync: setup.
+    # The GitHub sync: new, list and show.
+    # The GitHub sync: plan and run.
+    # The GitHub sync: watch.
+    # The GitHub sync: status, diff, take and retry.
+    # The GitHub sync: log.
+    # The GitHub sync: retire.
     Command(("herdr", "marks", "watch"), "keep the marks of the reviews in herdr current", partial(herdr_marks_arguments, True), herdr_watch_command, names=False, loop=True, recovers=False, first=herdr.herdr_on_path),
     Command(("herdr", "marks", "once"), "set the marks once", partial(herdr_marks_arguments, False), herdr_once_command, names=False, recovers=False, first=herdr.herdr_on_path),
     Command(("herdr", "marks", "line"), "print the reviews of a session for its status line", herdr_line_arguments, herdr_line_command, names=False, recovers=False),
