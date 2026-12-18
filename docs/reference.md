@@ -2970,7 +2970,8 @@ order, each left out where the answers so far settled it:
 [`coduck gh sync new`](#coduck-gh-sync-new) on it: a sync config that `new` would refuse is refused here in the same
 words, with exit 1 and nothing written. It reads both sides as `coduck gh sync plan` does and prints the lines that
 a plan ends with: how many issues a first sync run would create on each side, the links to look at those issues
-first, and the files that are no issue files. For a local project that it is about to make, whose board no look can
+first, and the files that are no issue files; where that plan cannot be made just then, as where gh does not reach
+GitHub, it says so in a line and goes on. For a local project that it is about to make, whose board no look can
 read, it prints in their place that the board starts empty, so that a first sync run would create no issue on GitHub
 and a local issue for each issue of the GitHub Project that the filters pass. Where the repository in which twins
 are made is public it asks `The repository OWNER/NAME is public: anyone can read everything that is synced there. Go

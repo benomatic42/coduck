@@ -817,7 +817,10 @@ def setup_command(args: argparse.Namespace) -> int:
         raw = text.encode()
         making = None if setup.making is None else setup.local["project"]
         found = syncrun.registration(name, raw, None, making)
-        print(NEW_BOARD.format(project=making) if making else "\n".join(syncplan.summary_lines(syncrun.first_plan(found))))
+        try:
+            print(NEW_BOARD.format(project=making) if making else "\n".join(syncplan.summary_lines(syncrun.first_plan(found))))
+        except common.Refused as refused:
+            print(f"The plan of a first sync run cannot be made now: {refused}; once the sync config is registered, coduck gh sync plan {name} prints it.")
         public = f"The repository {found.config.create_repo} is public: anyone can read everything that is synced there. Go on?"
         if (found.public and not agreed(public, False)) or not agreed("Register it?", True):
             print(NOTHING)

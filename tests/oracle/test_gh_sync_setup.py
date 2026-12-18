@@ -976,6 +976,23 @@ def test_setup_asks_again_for_a_value_that_a_sync_config_cannot_hold(sync, start
     assert config_in(ran.out) == f'format = 1\n\n[product.coduck]\nproduct = "{PRODUCT}"\n\n[product.github]\nrepo = "{REPO}"\npoll_interval = 60\n\n[sync]\nfields = ["title", "text"]\nsince = "2026-01-31"\n'
 
 
+def test_setup_goes_on_where_the_plan_of_a_first_sync_run_cannot_be_made(sync, started, isolated, tmp_path):
+    """Where the checks of new held and the plan of a first sync run cannot be made just then, as where GitHub
+    answers the list of the issues with an error, setup says so in a line that names the command that prints the
+    plan, as new does, and goes on to its last question; the answers of the user are not lost."""
+    gs.seeded(isolated)
+    sync.github.repo(REPO)
+    setup = started()
+    setup.answers(*FROM_THIS_MACHINE[:-1])
+    sync.github.refuse("issues", 500, "Server Error", times=3)
+
+    said = setup.answers(FROM_THIS_MACHINE[-1], LAST)
+    ran = setup.closed()
+
+    assert said[1].endswith("\nThe plan of a first sync run cannot be made now: gh cannot reach GitHub: GitHub answered 500: Server Error; once the sync config is registered, coduck gh sync plan work prints it.\nRegister it? [yes]\n")
+    assert (ran.status, ran.err, sorted(registered())) == (0, "", ["work"])
+
+
 def test_a_sync_config_that_is_refused_after_the_yes_stays_in_its_file(sync, started, isolated, tmp_path):
     """After the yes setup writes the file and runs the checks of new once more, on what both sides hold then.
     Where they refuse the sync config then, as for a repository that gh can no longer read, nothing is registered,
