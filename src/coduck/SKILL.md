@@ -592,7 +592,10 @@ program, where that is installed, and the rest of CoDuck works without it.
   GitHub and to the local issues without asking. Start it only where the user told you to. It never makes the
   first creates of a sync config: those need one `coduck gh sync run NAME` that the user agreed to. Where you
   follow a watch, read `coduck gh sync watch -j NAME`, one entry of the sync log on a line: an entry whose `step`
-  is `conflict`, `waits` or `gone`, or whose `result` is `failed`, is an open item for the user to settle.
+  is `conflict`, `waits` or `gone` is an open item for the user to settle. An entry whose `result` is `failed` is
+  one only where the failure stays: a step that was cut off and is taken up again says `failed` as well. And a twin
+  that two issues name, or a paired issue that cannot be read, is an open item that no entry holds. So read
+  `coduck gh sync list`, which counts the open items of each sync config, to tell whether one waits.
 - An issue names its twin on GitHub in the field `twin` of its header, and the sync pairs issues by that field
   alone, so leave it as it is unless the user asks.
 

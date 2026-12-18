@@ -1078,20 +1078,29 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   changes nothing of what it works on. It starts a sync run only for what changed: as it starts; for a line that
   `coduck watch` gives, read in its own process through `watch.tips`, `watch.changes` and `watch.lines` by the
   signal of a change and the fallback of `coduck watch`, where the line is of the project of a project sync, or of
-  a local issue that is of a pair of the pairs cache, names a twin or is in the sync set as it is now
-  (`syncrun.heard`); at a poll, `POLL_SECONDS` or else the `poll_interval` of the sync config after the last sync
-  run ended, read from the module at each turn; and for a choice in `waiting` that was not there when its last
-  sync run started, read with no lock. Its filter leaves out the changes made under `syncstores.WRITER`, so what a
-  sync run writes starts none; what the sync writes under another name, as a comment under the login of its author,
-  starts one more. A sync run of the watch (`syncrun.turn`) is a `Run` with `Asked("watch")` inside
-  `syncdb.lock(True)`, so it waits where `run` is refused, and its database is `Told`, which prints each entry of
-  the sync log once the transaction that wrote it is committed, so a line never tells of a step that was undone. A
-  watch never makes the first creates of a sync config: while `agreed` is not set, such a sync run carries out its
-  plan without the creates (`Run.allowed`), and only a sync run that the user agreed to sets `agreed`. The watch
-  ends with 130 on an interrupt, and by a refusal, exit 1, once a sync run of it is refused for another reason than
-  `Away`, a gh that did not reach GitHub, which it waits out until the next poll. No module of the GitHub sync may
-  look a program up (rule 580), so the watch learns that gh is gone from its row: before each sync run it runs
-  again what the row checks first (`Command.first`), which `synccommands.watch_command` hands it.
+  a local issue that the last plan of the watch had in the sync set of its sync config or among the pairs it merges
+  (`Run.synced`), or that is in the sync set as it is now (`syncrun.heard`); at a poll, `POLL_SECONDS` or else the
+  `poll_interval` of the sync config after the last sync run ended, read from the module at each turn; and for a
+  choice in `waiting` for one of those local issues that was not there when its last sync run started, read with no
+  lock. That an issue has a twin, or a pair in the pairs cache, starts nothing: the pairs cache and the choices of
+  a state repository hold those of every sync config of it. Its filter leaves out the changes made under
+  `syncstores.WRITER`, so what a sync run writes starts none; what the sync writes under another name, as a comment
+  under the login of its author, starts one more. A sync run of the watch (`syncrun.turn`) is a `Run` with
+  `Asked("watch")` inside `syncdb.lock(True)`, so it waits where `run` is refused, and it takes its sync config
+  again once it holds the lock (`at_home`), since `coduck gh sync retire` takes no lock: a sync config retired
+  during the wait gets no sync run, and an agreement that came meanwhile holds. Its database is `Told`, which
+  prints each entry of the sync log once the transaction that wrote it is committed, so a line never tells of a
+  step that was undone. A watch never makes the first creates of a sync config: while `agreed` is not set, such a
+  sync run carries out its plan without the creates (`Run.allowed`) and ends with 3 where it held one back, as a
+  sync run that leaves creates for a later one, and only a sync run that the user agreed to sets `agreed`. The
+  watch ends with 130 on an interrupt, and by a refusal, exit 1, once a sync run of it is refused for another
+  reason than `Away`, a gh that got no answer from GitHub, which it waits out: until the next poll it starts no
+  sync run, whatever changed meanwhile, since the sync run of the poll reads all of it. It ends by a refusal as
+  well once its output is closed, which it learns between two sync runs as `coduck watch` does (`watch.closed`) and
+  during one from the write that fails (`syncrun.Output`): such a write is turned to the null device, which reads as
+  open ever after, so the watch must keep that it failed, and ends once the sync run is over. No module of the
+  GitHub sync may look a program up (rule 580), so the watch learns that gh is gone from its row: before each sync
+  run it runs again what the row checks first (`Command.first`), which `synccommands.watch_command` hands it.
 
 ## `coduck upgrade`
 

@@ -214,8 +214,9 @@ page file or fixtures file an entry of its own.
   agreement (`Asked`), the rounds, the execution of the steps with their entries in the sync log, and the report;
   also the registration of a sync config (`register`), the loop of `coduck gh sync watch`
   (`watch`), with what starts a sync run of it (`heard`), its one sync run (`turn`), the database that prints each
-  entry of the sync log as it is written (`Told`) and the lines of an entry and of an open item (`entry_line`,
-  `item_line`), and the recording of a choice or a try again for an open item (`found`, `take`, `retry`).
+  entry of the sync log as it is written (`Told`), the output it prints to, which keeps that it was closed
+  (`Output`), and the lines of an entry and of an open item (`entry_line`, `item_line`), and the recording of a
+  choice or a try again for an open item (`found`, `take`, `retry`).
   `MAX_ROUNDS`, `CREATES_PER_HOUR`, `WRITE_PAUSE`, `DOUBT_SECONDS`, `MARGIN_SECONDS`, `ORIGIN` and `POLL_SECONDS`
   are read from the module at each use.
 - `src/coduck/synccommands.py`: the commands of `coduck gh sync`: for each, the function that adds its arguments

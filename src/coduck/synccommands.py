@@ -219,15 +219,20 @@ def run_command(args: argparse.Namespace) -> int:
 def watch_arguments(sub: argparse.ArgumentParser) -> None:
     sub.description = (
         "Run until stopped, and make a sync run of the sync config NAME, one for issues in CoDuck, whenever something changed: one as it starts; "
-        "one for each change of a local issue that the sync config syncs, an issue that is in its sync set after the change or that has a twin, made under another name than gh-sync, under which the sync itself writes; "
+        "one for each change of a local issue that the sync config syncs, an issue that its last sync run had in its sync set or merged with its twin, or that is in its sync set after the change, "
+        "made under another name than gh-sync, under which the sync itself writes; "
         "for a project sync, one for each change of the board of its project; one at every poll of GitHub, the poll_interval of the sync config in seconds after its last sync run ended; "
-        "and one at once when a choice for an open item is recorded from another terminal, as take and retry of coduck gh sync record one. A change of any other issue starts none. "
+        "and one at once when a choice for an open item of such an issue is recorded from another terminal, as take and retry of coduck gh sync record one. "
+        "A change of any other issue starts none, as one of an issue that only another sync config syncs. "
         "Each sync run writes without asking and goes round as coduck gh sync run -y does, and waits while another sync run goes on this machine, where coduck gh sync run is refused. "
-        "It never makes the first creates of a sync config: until one coduck gh sync run NAME was agreed to, at its question or with -y, it creates no issue on either side and says so once, on standard error. "
+        "It never makes the first creates of a sync config: until one coduck gh sync run NAME was agreed to, at its question or with -y, it creates no issue on either side and says so once, on standard error, "
+        "and a sync run of it that held a create back ends with 3, as coduck gh sync show says of the last sync run. A sync run whose plan held nothing to write is no agreement. "
         "It prints one line for each step of a sync run once the step ended, the line that coduck gh sync log prints for the entry that says done or failed, "
         "and one line for each open item when it arises: open item, its kind, the local issue, the twin and the sync attribute. A sync run that had nothing to do prints nothing. "
-        "An open item does not stop it: settle it from another terminal. Exit 130 on an interrupt, and 1, with the reason on standard error, once it can no longer work: gh is no longer on the PATH, GitHub refuses gh the repository, "
-        "the product that the sync config names is gone, the sync config was retired, or its output was closed. A gh that does not reach GitHub is waited out until the next poll, with one line on standard error. "
+        "An open item does not stop it: settle it from another terminal. Exit 130 on an interrupt, and 1, with the reason on standard error, once it can no longer work: gh is no longer on the PATH, "
+        "GitHub refuses gh the repository or the GitHub Project, the product or the project that the sync config names is gone, the sync config was retired, or its output was closed, "
+        "where a sync run that goes then is carried to its end first. A gh that got no answer from GitHub, as one that is off the network or not logged in, is waited out: "
+        "one line on standard error, and no sync run before the next poll. "
         "It works on the state repository that was current when it started. It is refused for a sync config for files: run coduck gh sync run NAME at an interval, as from a timer, or from a watcher of the files. "
         "It needs gh, GitHub's command line program, on the PATH."
     )
@@ -236,7 +241,8 @@ def watch_arguments(sub: argparse.ArgumentParser) -> None:
         dest="json",
         action="store_true",
         help="print each entry of the sync log that a sync run writes, as it is written, one JSON object on a line: config, the sync config, and the fields of an entry of coduck gh sync log -j, "
-        "at, run, digest, step, step_id, local, github, attribute, from, to, login, result and answer; and nothing else, so that an open item shows only as the entry of the sync log that holds it, as a conflict does",
+        "at, run, digest, step, step_id, local, github, attribute, from, to, login, result and answer; and nothing else: no line for an open item, "
+        "of which a conflict, a merged text that waits and a twin that is gone each are an entry, and which coduck gh sync list counts",
     )
     sub.add_argument("name", metavar="NAME", help="the sync config, by its name")
 

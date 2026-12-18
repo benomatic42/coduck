@@ -450,16 +450,16 @@ something changed, so that the two sides stay equal without anyone typing `run`.
 
 **What starts a sync run.** The watch makes one sync run as it starts, and from then on:
 
-- one for each change of a local issue that the sync config syncs: an issue that is in its sync set after the
-  change, or that has a twin. A change of any other issue starts none. The watch hears of a change as
-  `coduck watch` does, within a quarter of a second of one that CoDuck made and within three seconds of one made by
-  hand;
+- one for each change of a local issue that the sync config syncs: an issue that its last sync run had in its
+  sync set or merged with its twin, or that is in its sync set after the change. A change of any other issue starts
+  none, as one of an issue that only another sync config syncs. The watch hears of a change as `coduck watch` does,
+  within a quarter of a second of one that CoDuck made and within three seconds of one made by hand;
 - for a project sync, one for each change of the board of its project, as when an issue is put onto the board or
   taken off it;
 - one at every poll of GitHub: `poll_interval` seconds after its last sync run ended, 300 where the sync config
   names none. What a colleague changes on GitHub arrives then;
-- one at once when you settle an open item from another terminal, with `take` or `retry`, which only record
-  your choice.
+- one at once when you settle an open item of one of those issues from another terminal, with `take` or `retry`,
+  which only record your choice.
 
 What the sync itself writes starts no sync run. It writes into CoDuck under the name `gh-sync`, and the watch leaves
 the changes made under that name out, as `coduck watch` leaves out those of its caller.
@@ -467,9 +467,11 @@ the changes made under that name out, as `coduck watch` leaves out those of its 
 **It writes without asking**, and goes round as `run -y` does. **It never makes the first creates** of a sync
 config. Until one `coduck gh sync run NAME` was agreed to, at its question or with `-y`, the watch creates no issue
 on either side, says so once on standard error, and writes only what needs no create, as the pairs that `twin`
-fields make. Once a sync run was agreed to, the watch creates by itself: a twin for a local issue that comes into
-the sync set, a local issue for an issue that a colleague opens, and the creates that the limit of an hour left
-over.
+fields make. A sync run whose plan held nothing to write asked nothing and is no agreement, with `-y` too: agree to
+a plan that writes something. A sync run of the watch that held a create back ends with 3, as one that leaves
+creates for a later sync run, so `coduck gh sync show NAME` says that something is left. Once a sync run was agreed
+to, also while the watch goes, the watch creates by itself: a twin for a local issue that comes into the sync set,
+a local issue for an issue that a colleague opens, and the creates that the limit of an hour left over.
 
 **What it prints.** For each step that a sync run takes, the watch prints one line once the step ended, the line
 that `coduck gh sync log` prints for the entry that ended it. For each open item it prints one line when the open
@@ -494,9 +496,12 @@ else on standard output.
 **An open item does not stop the watch.** It prints the open item and goes on with everything else. Settle it from
 another terminal while the watch runs, and the watch makes a sync run for your choice at once. A watch that runs out
 of sight, as a service, shows its open items in what it prints, in `status`, in `coduck gh sync list`, which
-counts them, and to an agent that follows the lines of `watch -j`, where a conflict, a merged text that waits and a
-twin that is gone each are an entry, and a failure is a step whose last entry says `failed`. CoDuck's page does not
-show them.
+counts them, and to an agent that follows the lines of `watch -j`. There a conflict, a merged text that waits and a
+twin that is gone each are an entry of their own, and a failure that stays is a step whose last entry says
+`failed`. Not every such step is an open item: a step that an earlier sync run left open, and that the sync run
+takes up again, says `failed` as well. A twin that is named twice and a paired issue that is no issue file are in
+no entry of the sync log. So an agent that follows `watch -j` reads `coduck gh sync list` to tell whether an open
+item waits. CoDuck's page does not show them.
 
 **One sync run at a time.** While another sync run goes on this machine the watch is not refused: it waits for its
 turn. It holds the lock only while it makes a sync run, so `coduck gh sync run` works beside a watch, between two
@@ -504,9 +509,12 @@ of its sync runs.
 
 **How it ends.** Stop the watch with an interrupt, Ctrl-C at a terminal, which ends it with 130. It ends by itself
 with 1, and the reason on standard error, once it can no longer work: gh is no longer on the PATH; GitHub refuses
-gh the repository of the sync config; the product that the sync config names is gone; the sync config was retired;
-or its output was closed. A gh that does not reach GitHub now is no reason to end: the watch says so in one line on
-standard error, and goes on at its next poll.
+gh the repository or the GitHub Project of the sync config; the product or the project that the sync config names
+is gone; the sync config was retired, also while the watch waited for its turn; or its output was closed, as when
+the program that read it is gone. Where the output is closed while a sync run goes, the watch carries that sync run
+to its end first. A gh that got no answer from GitHub, as one that is off the network or one that is not logged
+in, is no reason to end: the watch says so in one line on standard error, with what gh said, starts no sync run
+before its next poll, whatever changes meanwhile, and goes on then.
 
 The watch works on the state repository that was current when it started, whatever `coduck state switch` makes
 current later.
