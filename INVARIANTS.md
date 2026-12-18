@@ -225,9 +225,28 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
 - A file of the state repository that CoDuck cannot read is a problem of that file alone: CoDuck lists it, shows it
   as it is, offers no change of its header and goes on with the rest. What CoDuck writes is valid; it repairs
   nothing it did not set out to change and removes no name that leads nowhere.
-- A change of a value (a title, a state, a product or an origin), a text or a list may name the value or the list it
-  was made over (`over`), and is refused when the thing holds another by then, for a list another sequence of items
-  where the change would change it; a text over another text is merged by lines with it (`git.merge_file`, the sides
+- The header of an issue may hold three fields that it may also leave out (rules 585 to 589, which
+  `tests/oracle/test_issue_fields.py` pins): `twin`, one value, the issue on GitHub that the issue is paired with,
+  as `owner/repo#N` with N of 1 or more (`issues.TWIN`, stricter in its number than `tasks.PULL_REQUEST`);
+  `milestone`, one value; and `assignees`, a list of texts. They made no new format: a version that does not name
+  them keeps them as written, and the state repository stays in format 1. The tables of `issues.py` hold them,
+  `SET`, `LISTS`, `KNOWN` and `ONE_VALUE`, with `OPTIONAL` for the values a file may leave out and `EMPTIED` for
+  those a change may take away with None, the origin of a product and the twin of an issue. A file whose twin has
+  another form, whose twin or milestone is a list, or whose milestone holds blanks alone is unusable, a problem of
+  the group `field` as a state of no kind is one of the group `state` (`issues.file_problems`), so that no reader
+  takes an issue for paired by a twin it cannot read; an assignee is checked as a label is, when it is added and
+  not when it is read. `issue set` takes the twin and `issue unset` empties it, and no command takes the milestone
+  (`cli.NO_COMMAND`), though the routes of the server do, since they take whatever `issues.SETS` holds; no route
+  takes a twin away, since null is for the origin alone there. The view of an issue (`issues.issue_view`) holds
+  `twin`, `milestone` and `assignees` only where the issue holds them, so that the view of an issue without them,
+  and what `issue show -j` prints of it, is what it was before 1.8.0: an upgrade keeps what every read printed (rule
+  578, `tests/oracle/test_upgrade.py`), and a key that every view gained would be a change of every such read. The
+  page's own table of the fields it knows, `KNOWN` in `page/issue.js`, does not name the three: the page shows them
+  as it shows every field it does not know, as written.
+- A change of a value (a title, a state, a product, an origin, a twin or a milestone), a text or a list may name the
+  value or the list it was made over (`over`), and is refused when the thing holds another by then, for a list
+  another sequence of items where the change would change it; a text over another text is merged by lines with it
+  (`git.merge_file`, the sides
   labelled by `model.WORDS`), written where the merge is clean and refused with `conflict`, the merged text with
   git's markers, where it is not (rules 371 and 391). The compare runs inside the change that `state.write` or
   `state.write_many` makes, so that the compare and the commit are one step under the lock; in a batch a change is
@@ -790,6 +809,13 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   of CoDuck's modules each imports `common`, without its names that run git, `model`, `tasks` and those of the three
   that stand before it alone, so that their tests read tables with no repository, no database and no GitHub. So
   `syncvalues.STATES` repeats `issues.ISSUE_STATES`, and `tests/test_seam.py` holds the two equal.
+- What pairs a local issue with an issue on GitHub stands in the issue's own header, the field `twin`, and so do its
+  `assignees` and its `milestone` (rules 585 to 589, under "Products, projects, issues and `main`"). The core reads,
+  checks, shows and writes the three with no module of the GitHub sync, and none of them names GitHub: a twin holds
+  an address. The modules of the GitHub sync read them through the catalog (`Thing.value`, `Thing.items`) and write
+  them through the makers of `issues.py` alone, `set_value_change`, where None empties the twin,
+  `add_items_change` and `remove_items_change`, each over what it read. An issue whose twin cannot be read is
+  unusable, so the GitHub sync never meets a twin in another form than `owner/repo#N`.
 - A sync config is plain data: the TOML of its file as `syncconfig.parsed` reads it, which `syncconfig.checked`
   checks with no repository, no database and no GitHub and reads into a `Config` (rules 620 to 625). The command
   validates nothing with a schema, so the first of those checks, `syncconfig.shaped`, is the schema
@@ -924,6 +950,25 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   an issue without an issue status has a word of `syncvalues.PLAIN`. `paced` wraps the call so that the request
   after a write starts no sooner than the pause, a query of GraphQL being no write (rule 694); `syncgithub.py`
   stands before `syncrun.py` in the order, so the pause comes as a function and no constant is imported.
+- A sync run reads and writes local issues through a local issue store alone (`syncstores.py`, rules 705 to 712). The
+  store of CoDuck works while the state repository it was given is the current one, and changes `main` only through
+  the makers of `issues.py`, those of `issue new`, `set`, `text`, `add` and `remove`, as `gh-sync`
+  (`syncstores.WRITER`) on the agent's side. Each change is made inside the write of `state.write_many`, under the
+  write lock, over the value the issue holds then, and is skipped (`Skipped`) where that is another value than the
+  sync read, both in their one form; a text that is another by then goes to its maker over the text the sync read, so
+  that CoDuck merges the two by lines and the write is skipped only where they clash. A new issue takes its
+  assignees, its milestone and its twin as `fields` of `create_issue_change`, written in the same commit, and its
+  entry keeps them, so that a replay makes the same commit; an entry without `fields` is made as before. The store
+  of files reads every header with `tasks.parse_header` alone. It checks by hand what the schema of the header of an
+  issue file says (`stored/issuefile/1/header.schema.json`), a list with no items counting as a field that is not
+  there, and the state against the words the sync knows; a file that does not fit is given with what is wrong and no
+  sync attributes, and is never written. It writes a field with `tasks.with_field`, a title and a text with the
+  writers of `issues.py`, and a file whole, by a new file beside it and a rename, only while the bytes it read and
+  the time the file was modified then still hold, which it looks at before it writes the new file and once more
+  after. It makes a new file only at a path that is free. Both stores give a text in one form (rule 710): everything
+  below the line of the title, or below the header where there is no heading of level one, without the blank lines
+  at its two ends and with its line ends made equal, the blanks at the end of a line kept. `git.merge_texts` merges
+  such texts by lines in a folder of the system's temporary folder and reads no repository.
 - A sync config is registered by `syncrun.register` alone (rules 715 to 721), which `coduck gh sync new` runs. Its
   checks are `syncrun.registration`, which writes nothing anywhere, so that whatever registers a sync config runs
   the same checks first: it makes every check that asks GitHub nothing before its first request and sends requests
