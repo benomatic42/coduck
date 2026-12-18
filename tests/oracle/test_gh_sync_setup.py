@@ -50,7 +50,7 @@ EVERY = "import sys\nfrom coduck import cli, syncconfig, syncrun\nsyncconfig.BUI
 # The child Python of a test of setup whose database waits a fifth of a second for another process that writes it.
 HURRIED = "import sys\nfrom coduck import cli, syncdb, syncrun\nsyncdb.TIMEOUT = 0.2\nsyncrun.WRITE_PAUSE = 0\nsyncrun.DOUBT_SECONDS = 0\nsys.exit(cli.main(sys.argv[1:]))\n"
 # What the stand-in takes the queries of GraphQL for, which read alone.
-QUERIES = ("statuses", "project", "items", "items-of")
+QUERIES = ("statuses", "project", "items", "items-of", "update-times")
 NO_TERMINAL = (
     "coduck: coduck gh sync setup asks its questions at a terminal, and its standard input is none; "
     "write the sync config as a TOML file and register it with coduck gh sync new NAME FILE, as coduck docs sync says\n"

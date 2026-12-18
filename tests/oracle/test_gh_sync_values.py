@@ -90,6 +90,25 @@ def test_a_value_is_written_as_a_value_that_means_the_same(case):
     assert [github for github, local in case.local_of.items() if local is not None and not vmap.same(local, github)] == []
 
 
+@pytest.mark.parametrize("case", vc.MAPS, ids=IDS)
+def test_the_values_on_github_that_a_map_names_for_a_local_value_are_those_that_mean_the_same(case):
+    """Rule 850: `githubs_of` gives every value on GitHub that means the same as a local value, which is what a
+    look may ask GitHub for in the place of a local value of a filter: each value it gives means the same as the
+    local one, and of all the values the case knows, in every case of their letters, none that it leaves out
+    does."""
+    vmap = mapped(case)
+    known = {*case.github_of, *case.local_of, *(value for pair in (*case.same, *case.differ) for value in pair), *syncvalues.PLAIN}
+    known |= {value for row in (*vmap.rows, *vmap.reads) for value in (*row.local, *row.github)} | {value for value in (*case.github_of.values(), *case.local_of.values()) if value is not None}
+    known |= {changed for value in known for changed in (value.upper(), value.lower())}
+
+    for local in sorted(known):
+        named = vmap.githubs_of(local)
+        folded = {syncconfig.folded(case.attribute, value) for value in named}
+        assert [value for value in named if not vmap.same(local, value)] == [], local
+        assert sorted(value for value in known if vmap.same(local, value) and syncconfig.folded(case.attribute, value) not in folded) == [], local
+        assert len(folded) == len(named), local
+
+
 def test_the_signatures_are_those_the_other_modules_of_the_sync_call():
     assert list(inspect.signature(syncvalues.value_map).parameters) == ["attribute", "rows", "statuses", "registered", "me"]
     assert [name for name, parameter in inspect.signature(syncvalues.value_map).parameters.items() if parameter.kind is parameter.KEYWORD_ONLY] == ["statuses", "registered", "me"]
