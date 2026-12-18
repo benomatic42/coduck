@@ -345,7 +345,7 @@ def test_the_guided_way_from_this_machine_registers_a_product_sync(sync, started
     assert options(said[1]) == ["A product in CoDuck (2 products, 4 issues) default", "A project in CoDuck (no open projects)", "A folder of Markdown files"]
     assert options(said[2]) == [f"{PRODUCT} 4 issues", "2-notes no issues"]
     assert "  States in use: inbox (1), proposed (1), todo (1), in progress (1).\n  Labels in use: search (1).\n" in said[3]
-    assert f"  private, 1 issue. {LOGIN} may write issues and create labels there.\n  The repository has the issue statuses {STATUSES}.\n" in said[4]
+    assert f"  private, 1 issue, counting closed ones. {LOGIN} may write issues and create labels there.\n  The repository has the issue statuses {STATUSES}.\n" in said[4]
     assert options(said[4]) == ["all of them default", "a part of them"]
     assert "  2 issues in inbox or proposed stay local, by the default filter.\n" in said[5]
     assert options(said[5]) == ["everything this version syncs default", "a choice"]
@@ -833,7 +833,7 @@ def test_setup_shows_how_many_issues_a_repository_holds_and_the_labels_they_carr
     said = setup.answers(("Where do you start?", "1"), ("Which repository or GitHub Project?", REPO), ("Where do its issues go on this machine?", ""))
     setup.stopped()
 
-    assert said[2].startswith(f"  private, 2 issues. {LOGIN} may write issues and create labels there.\n  The repository has the issue statuses {STATUSES}.\n  Labels in use: bug (2), search (1).\n")
+    assert said[2].startswith(f"  private, 2 issues, counting closed ones. {LOGIN} may write issues and create labels there.\n  The repository has the issue statuses {STATUSES}.\n  Labels in use: bug (2), search (1).\n")
 
 
 def test_setup_asks_again_for_a_repository_it_cannot_use(sync, started, isolated):

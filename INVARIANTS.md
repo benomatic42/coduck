@@ -891,7 +891,10 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   an address. The modules of the GitHub sync read them through the catalog (`Thing.value`, `Thing.items`) and write
   them through the makers of `issues.py` alone, `set_value_change`, where None empties the twin or the milestone,
   `add_items_change` and `remove_items_change`, each over what it read. An issue whose twin cannot be read is
-  unusable, so the GitHub sync never meets a twin in another form than `owner/repo#N`.
+  unusable, so the GitHub sync never meets a twin in another form than `owner/repo#N`. No command sets the
+  milestone of an issue, so where it is written by hand is said once, in `docs/issue.md` under "Twin, assignees
+  and milestone": in the file of the issue, in a clone of the state repository, and for a folder of files in the
+  header of the file; `docs/sync.md` and `docs/reference.md` point there (rule 846).
 - The form of a header is a specification of its own, the Issue File Header Specification, version 1 (rules 590 to
   593), since the files of a user's own that the GitHub sync takes follow it: the page `docs/headers.md`, which
   `coduck docs headers` prints, and two files of data that the package ships under `stored/issuefile/1/`.
@@ -958,7 +961,9 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   they write for it differs in case alone, which a sync run writes nowhere; a milestone and a state are compared as
   written (rules 810 and 811). It compares the rows and the built-in table of states alone: the login that the
   reviewer's name stands for in CoDuck, `username` or the login that gh runs as, is no row, and gh's login is known
-  to the caller of `clash` alone, so `clash` does not compare it.
+  to the caller of `clash` alone, so `clash` does not compare it. The page `docs/sync.md` shows one whole sync
+  config with each of the three filters written out (rule 845), which is `THREE_FILTERS` of
+  `tests/syncconfigcases.py` byte for byte, a sync config the table holds as taken: change the two together.
 - One sync attribute of one pair is merged by `syncvalues.merge`, a function of its own values alone (rules 643 to
   653): the local value, the value on GitHub and the sync base. The base keeps both halves (`Base`), the value each
   side held when the two were last equal, and each side is compared with its own half, so nothing is ever translated
@@ -1114,13 +1119,17 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   The stand-in knows a label and a login without regard to case, as GitHub does (rule 814): a label added to an
   issue, in an add or a create, in another case than the repository has it in is the repository's label, one
   that the repository has in no case is created with the spelling given, a label is taken off an issue by its
-  name in any case, and a login is checked, assigned, taken away and listed in any case and answered as its
+  name in any case, and a login is assigned, taken away and listed in any case and answered as its
   account spells it. Of these the trial on GitHub saw two: an add of `Kind-Docs` attached the repository's
   `kind-docs`, and a read of the label by the name `Kind-Docs` answered `kind-docs`. That a label is taken off an
   issue by its name in another case follows from that read and was not seen; the GitHub sync does not rest on it,
-  since the merge removes a label in the spelling that GitHub holds. Nothing of a login in another case was seen
-  in that trial, and the stand-in follows rule 811 there. What a test makes or changes there as a colleague would
-  goes by the same rule, so the stand-in never holds a label in two cases.
+  since the merge removes a label in the spelling that GitHub holds. Of a login in another case two things were
+  seen on GitHub since (rule 841): an add of assignees with a login in capitals assigned the account, and the
+  question whether the login in capitals can be assigned, `GET repos/OWNER/NAME/assignees/LOGIN`, answered 404
+  where the login as its account spells it answered 204. So the
+  stand-in answers that one question exactly in case, and gives the list of the logins that can be assigned,
+  `GET repos/OWNER/NAME/assignees`, each as its account spells it, by pages. What a test makes or changes there
+  as a colleague would goes by the same rule, so the stand-in never holds a label in two cases.
 - A request that fails is `Passing` where the failure goes away by itself, a gh that got no answer, a status of
   500 or more, 429, and a 403 or an error of GraphQL that names a rate limit, and a `Refusal` with the status and
   GitHub's words for any other. An answer that a method reads is neither: the 304 of a tag (`changed`, `issue`),
@@ -1239,6 +1248,12 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   one that its owner made. A step that makes a file holds the path of that file, which `planned` makes of the number
   and the title of the issue on GitHub, since a plan knows the pattern alone and shows the step a sync run takes.
   So does a step that moves a file of the archive of which the pairs cache holds no path, to the path of a new file.
+  An interrupt at the question (rule 842) is caught where the answer is read and nowhere else: `Run.agreed` ends
+  the line of the question and raises `syncrun.Interrupted`, and `Run.go` ends the sync run with 130, the status
+  of an interrupted `coduck gh sync watch`, after one line on standard error, `syncrun.INTERRUPTED`, and with
+  nothing of the plan written; a sync run that has a number by then, since it finished a step of an earlier one,
+  keeps 130 as its status. `coduck gh sync setup` keeps its own end: 1 for an interrupt and for the end of its
+  input, at any question (rules 805 to 809).
   After a yes at a terminal a sync run makes one round and writes no more than the plan held: a local issue of the
   plan that changed since is skipped (`Run.held_to`), and so is a pair whose twin reads otherwise just before a
   step of the pair, a local write among them. With the agreement given beforehand it goes round until a round wrote
@@ -1435,7 +1450,16 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   several. Only what the sync would send stays local, and what GitHub holds is read as ever. For an assignee the
   answer goes into the attribute value mappings of that repository (`Checks.fitted`, which `Sides.maps` calls): a
   local assignee whose login cannot be assigned there has no counterpart (`syncrun.without`), while the login an
-  issue on GitHub holds still means that name. So the plan, a function of its World, holds no write of such a login,
+  issue on GitHub holds still means that name. GitHub answers the question exactly in case and assigns a login
+  written in any case, so a no is not the last word (rule 841): `Checks.assignable` then reads the list of the
+  logins that can be assigned in the repository (`GitHub.assignees`), once in a sync run and only where a login
+  was answered 404, and answers a login that the list holds in another case in the spelling of the list. Such a
+  login does not stay local: `syncrun.as_github_spells` gives the mapping in which the rows that name it hold it
+  as GitHub spells it, and a login that no row named a row of its own, with that spelling on both sides, so that
+  the spelling of the list is the one sent, in a create and in an add, while the local side keeps its own spelling
+  and the login on GitHub means what it meant, since a login is compared without regard to case: it arrives as
+  GitHub spells it, whatever case the local issues of the sync run write it in. A list that GitHub refuses holds
+  no login, and the login stays local as before. So the plan, a function of its World, holds no write of such a login,
   a create leaves it out (`syncrun.carried`), and the merge leaves it where it is and names it as its sync base
   takes it in (`Merged.unmapped`); since the sync base then holds it beside what the two sides share,
   `syncrun.taking_part` takes it out of the sync base a sync run merges with once GitHub can assign it, so that the
@@ -1466,7 +1490,15 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   no milestone: no request of `syncgithub.py` does. Assignees go as additions and removals (rule 695), and an answer
   that leaves a login out is a step that failed (rule 745). In a sync config for CoDuck the reviewer's name stands
   for a login (`syncrun.stands_for`), `username` or else the login gh runs as, in the mapping and so in the filter
-  of both sides; for files no name does.
+  of both sides; for files no name does. A local assignee written as that login is the reviewer (rule 840): the
+  built-in row of the reviewer's name holds the login as a second local value (`syncvalues.own_row`), so both
+  local spellings are written to GitHub as the login, once, the login arrives as the reviewer's name, the first
+  of the two, and a local issue that names either holds the login already, so that the merge writes nothing and
+  names nobody twice. The login stands there as a spelling of the name: where a row of the sync config names the
+  reviewer's name, the row holds the name alone and the login is left with no counterpart, as before, and a row
+  that names the login takes it over on the side it names it on, as it takes any value (rule 637). A sync base
+  that an earlier version left with the login in its local half alone gives it up as one that stayed local does
+  (`syncrun.without_what_stayed`), so the next sync run writes it to the twin.
 - `coduck gh sync watch` is a loop of sync runs of one sync config for issues in CoDuck (`syncrun.watch`, rules 785
   to 790), refused for files. It reads the state repository that its command chose as it started, so a switch
   changes nothing of what it works on. It starts a sync run only for what changed: as it starts; for a line that
@@ -1554,6 +1586,19 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   asked for is not there when those checks run, so `registration` is given its name (`making`), and the check that
   the project of a project sync is there takes that one as there (`syncrun.state_repository`); no look can read
   the board of a project that is not there, so setup says that its board starts empty in the place of the plan.
+  What setup shows at a question is what a person who has never seen the sync needs to answer it (rule 844): the
+  line of a repository counts its issues as `counting closed ones`, since a look reads them all; a line each of
+  `synccommands.FILTERS_ARE` says what the three filters are, printed once, above the first question which one to
+  set; the line of the default filter is printed for a part of the issues as for all of them, wherever the local
+  filter names no state, and counts the issues in inbox or proposed that the filters of the answers pass, so that
+  it and the number in the sync set add up to those; the reviewer's name is shown above the question of the login
+  it stands for; and where a sync config has the name that would be the default, a line above the question of the
+  name says so. Each of these is a line with two blanks before it, so that the line of the question stays the
+  last one without.
+  A GitHub Project is not read where the answers of GitHub name the scopes of the login of gh and `project` is
+  none of them (rule 843): `Setup.project` refuses it first, in `syncrun.NO_SCOPE`, the one sentence that
+  `registration` refuses such a sync config with, so that setup prints nothing of the answer of GitHub, which
+  says the same once for each field it asked for, and asks its question again.
   Only after the yes it
   makes that project, by the maker of `coduck project new` under the command user's name, with the name it gave it
   in the sync config, then writes the file, which it never writes over, runs `syncrun.registration` again on the

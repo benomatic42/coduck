@@ -51,10 +51,11 @@ def answers(vmap: syncvalues.ValueMap, case: vc.Map) -> tuple[dict, dict, list, 
 
 
 def test_the_table_has_a_case_for_every_rule_and_every_mapped_attribute():
-    assert {case.rule for case in vc.MAPS} == {*range(635, 643), 810, 811}
+    assert {case.rule for case in vc.MAPS} == {*range(635, 643), 810, 811, 840}
     assert {case.attribute for case in vc.MAPS} == set(syncconfig.MAPPED)
     assert {case.attribute for case in vc.MAPS if case.rule == 810} == set(syncconfig.MAPPED) - {"assignees"}
     assert {case.attribute for case in vc.MAPS if case.rule == 811} == {"assignees"}
+    assert {case.attribute for case in vc.MAPS if case.rule == 840} == {"assignees"}
     assert len({case.name for case in vc.MAPS}) == len(vc.MAPS)
 
 
@@ -71,7 +72,8 @@ def test_a_value_map_answers_each_case_of_the_table(case):
     it. Rule 810: a label and a label on GitHub that differ only in the case of their letters are the same label,
     a row holds for every spelling of the values it names, and each side keeps the spelling it has; a milestone
     and a state are compared as they are written. Rule 811: the same holds for an assignee and a login, the
-    reviewer's name among them."""
+    reviewer's name among them. Rule 840: a local assignee written as the login that the reviewer's name stands for
+    is the reviewer, so that login is written to GitHub as it is, while it arrives as the reviewer's name."""
     vmap = mapped(case)
 
     assert answers(vmap, case) == (case.github_of, case.local_of, [], [])

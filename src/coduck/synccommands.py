@@ -113,6 +113,12 @@ FILTERS = (
     ("local", "the local filter, which narrows this machine's side alone"),
     ("github", "the GitHub filter, which narrows the side of GitHub alone"),
 )
+# Rule 844: what the three filters are, a line each above the question which one to set.
+FILTERS_ARE = (
+    "The filter of both sides passes an issue by its values on either side, and is written with the local values.",
+    "The local filter narrows the side of this machine alone.",
+    "The GitHub filter narrows the side of GitHub alone, and is written with the values of GitHub.",
+)
 NO_COUNTERPART = "none: it stays without a counterpart"
 # A state word of the files that no row names is no state the sync config knows, so its files are no issue files.
 NO_ISSUE_FILES = "none: files in this state are no issue files, and the sync leaves them out"
@@ -374,7 +380,7 @@ class Setup:
         held = ""
         if rooted:
             self.listed = syncrun.answered(f"the issues of the repository {repo}", lambda: self.github.changed(repo, None, None)).issues
-            held = f", {count(len(self.listed), 'issue')}{'' if self.listed else ' yet'}"
+            held = f", {count(len(self.listed), 'issue')}{', counting closed ones' if self.listed else ' yet'}"
         print(f"  {f'private{held}.' if found.private else f'public{held}: anyone can read its issues.'} {login} may {'write issues and create labels' if found.push else 'triage issues'} there.")
         print("  The repository has no issue statuses: an issue there is open or closed." if statuses is None else f"  The repository has the issue statuses {joined([status.name for status in statuses])}.")
         if rooted:
@@ -382,8 +388,13 @@ class Setup:
 
     def project(self, spec: str) -> None:
         """Reads a GitHub Project with its items and shows its issues by repository and what a project sync leaves
-        out; refused where gh cannot read it or its login may not change it."""
+        out; refused where gh cannot read it or its login may not change it. Rule 843: where the answers of GitHub
+        name the scopes of the login and project is none of them, it is refused in the sentence of new before
+        GitHub is asked for the GitHub Project, whose answer would say the same at length."""
         login = self.login()
+        scopes = self.github.scopes()
+        if scopes is not None and "project" not in scopes:
+            raise common.Refused(syncrun.NO_SCOPE.format(login=login, project=spec))
         ident, title, may = syncrun.answered(f"the GitHub Project {spec} as {login}", lambda: self.github.project(spec))
         if not may:
             raise Again(f"{login}, the login of gh, may not change the GitHub Project {spec}, which a project sync needs.")
@@ -608,12 +619,17 @@ class Setup:
         return len([remote for remote in self.listed if syncplan.selected_on_github(world, remote)])
 
     def which_issues(self) -> None:
-        """Which issues: all of them, or a part, by any of the three filters. For CoDuck it says how many issues the
-        default filter keeps local, and after the filters how many issues of each side are in the sync set: the
-        local ones, and for a product sync those of the repository. The issues of a GitHub Project are read without
-        their values, so no filter is counted on them."""
+        """Which issues: all of them, or a part, by any of the three filters, which a line each says above the
+        question which one to set (rule 844). For CoDuck it says how many issues the default filter keeps local,
+        and after the filters how many issues of each side are in the sync set: the local ones, and for a product
+        sync those of the repository. The default filter holds where the local filter names no state, and the
+        issues it keeps local are those in inbox or proposed that the filters pass, so that with the number in the
+        sync set they add up to the issues the filters pass. The issues of a GitHub Project are read without their
+        values, so no filter is counted on them."""
         of = f" of {self.local['product']}" if self.store == "coduck" and self.root == "product" else ""
         part = menu(f"Which issues{of}?", [("all of them", ""), ("a part of them", "")], 0) == 1
+        if part:
+            print("\n".join(f"  {line}" for line in FILTERS_ARE))
         while part:
             at = menu("Which filter do you set?", [*((label, "") for _, label in FILTERS), ("no more filters", "")], len(FILTERS))
             if at == len(FILTERS):
@@ -623,13 +639,13 @@ class Setup:
         if not self.making and (part or self.store == "coduck"):
             found = self.rooted(config)
             where = {("coduck", "product"): f"issues of {config.product}", ("coduck", "project"): f"issues on the board of {config.project}"}.get((self.store, self.root), "issue files")
+            if self.store == "coduck" and config.local.state is None:
+                held = len([local for local in found if local.values is not None and local.values.get("state") in syncplan.NOT_TAKEN_ON and all(syncplan.passes(one, local.values, local.boards, None, syncplan.plainly) for one in (config.both, config.local))])
+                on = " on the board" if self.root == "project" else ""
+                print(f"  {count(held, 'issue')}{on} in inbox or proposed stay{'s' if held == 1 else ''} local, by the default filter." if held else f"  An issue{on} in inbox or proposed stays local, by the default filter; there is none now.")
             if part:
                 chosen = len([local for local in found if syncplan.selected_locally(config, local)])
                 print(f"  {chosen} of the {len(found)} {where} {'is' if chosen == 1 else 'are'} in the sync set.")
-            else:
-                held = len([local for local in found if local.values is not None and local.values.get("state") in syncplan.NOT_TAKEN_ON])
-                on = " on the board" if self.root == "project" else ""
-                print(f"  {count(held, 'issue')}{on} in inbox or proposed stay{'s' if held == 1 else ''} local, by the default filter." if held else f"  An issue{on} in inbox or proposed stays local, by the default filter; there is none now.")
         if part and self.root == "product":
             passing = self.passing_on_github(config)
             print(f"  {passing} of the {len(self.listed)} issues of {config.repo} {'is' if passing == 1 else 'are'} in the sync set.")
@@ -842,6 +858,9 @@ class Setup:
         self.setting(self.sync, "text_merge", f"When both sides changed a text and the two merge by lines: auto writes the merge, confirm waits for you. [{syncconfig.TEXT_MERGES[0]}]")
         self.setting(self.remote, "poll_interval", f"How many seconds pass between two requests to GitHub for changes? [{syncconfig.POLL_INTERVAL}]", seconds)
         if self.store == "coduck":
+            reviewer = common.screen_names().web
+            if reviewer is not None:
+                print(f"  Your name in CoDuck is {reviewer}.")
             self.setting(self.remote, "username", f"Which login on GitHub does your name in CoDuck stand for? [{self.login()}, the login of gh]")
         if self.store == "coduck" and self.root == "product":
             self.setting(self.local, "create_in", f"Which product does a new local issue get? [{self.local['product']}]", lambda answer: issues.lookup(self.coduck(), "product", answer))
@@ -865,13 +884,15 @@ class Setup:
 
     def name(self) -> str:
         """The name of the sync config, by default the words of its local side where that is a name no sync config
-        has."""
+        has. Rule 844: where a sync config has that name, a line above the question says so, since the question
+        then shows no default."""
         rows = {row["name"]: row for row in syncdb.Db().configs()}
         if self.store == "files":
             words = issues.words(syncconfig.glob_root(syncconfig.expanded(self.local["glob"], Path.home())).name)
         else:
             words = issues.words_of(self.local[self.root])
         default = words if common.REPOSITORY_NAME.fullmatch(words) and words not in rows else ""
+        taken_by = [f"  A sync config {words} {'was registered and is retired, and its name stays taken' if rows[words]['retired'] is not None else 'is registered already'}."] if words in rows else []
 
         def taken(answer: str) -> str:
             name = answer or default
@@ -883,7 +904,7 @@ class Setup:
                 raise Again(f"There was a sync config {name}, which is retired, and its name stays taken." if rows[name]["retired"] is not None else f"There is a sync config {name} already, and a sync config never changes.")
             return name
 
-        return asked(f"Name of the sync config?{f' [{default}]' if default else ''}", taken)
+        return asked([*taken_by, f"Name of the sync config?{f' [{default}]' if default else ''}"], taken)
 
     def file(self, name: str) -> Path:
         """The file the sync config is kept in, which is the user's own: by default NAME.toml in the folder setup
@@ -1170,6 +1191,7 @@ def run_arguments(sub: argparse.ArgumentParser) -> None:
         "Make one sync run of the sync config NAME. It first finishes what an earlier sync run of NAME began and did not complete, which writes a twin field and commits a pair, or writes the address of its comment into a message of a mirrored thread, and nothing else, "
         "but that for a sync config rooted in a project it also puts a new twin into the GitHub Project and takes a step of the project that was begun and not made; then it reads both sides and works out its plan, as coduck gh sync plan prints it. "
         "Without -y it prints the plan and asks Write this? [y/N], and writes after y or yes alone, what the plan showed and no more: an issue that changed on either side after the plan was made is skipped and named, and the next sync run shows it. "
+        "An interrupt at that question ends it with 130 and one line on standard error, with nothing of the plan written. "
         "A plan that holds no write to either side is carried out without a question. Where standard input is no terminal, as for an agent, a script or a timer, it prints the plan, writes nothing and ends with 3 where the plan holds a write. "
         "With -y it prints no plan, asks nothing, and goes round, reading both sides again after it wrote, until a round writes nothing, three rounds at most. A sync run given -y, as one whose question was answered with yes, is kept as the agreement to what the sync config creates, also where its plan held nothing to write. "
         "It writes one request at a time, with a second after each write to GitHub, and creates 400 issues on GitHub in an hour at most; the creates beyond that are left for a later sync run. "

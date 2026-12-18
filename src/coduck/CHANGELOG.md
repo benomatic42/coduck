@@ -108,9 +108,10 @@ machine that shares the state repository through its remote, and run no server o
   local issue names, and for each pair writes what one side changed to the other. It syncs the title, the text,
   the state, the labels, the assignees and the milestone of an issue, for issues in CoDuck its comments, and for a
   project sync whether it is in the project. At a terminal it prints its plan and asks `Write this? [y/N]` before
-  it writes; where standard input is no terminal, as for an agent or a script, it prints the plan, writes nothing
-  and ends with 3 where the plan holds a write; with `-y` it writes without asking and goes round until nothing is
-  left to write. It then prints its report. It ends with 0 where nothing is left and with 3 where something is, as a
+  it writes, and an interrupt at that question ends it with 130 and one line, with nothing of the plan written;
+  where standard input is no terminal, as for an agent or a script, it prints the plan, writes nothing and ends
+  with 3 where the plan holds a write; with `-y` it writes without asking and goes round until nothing is left to
+  write. It then prints its report. It ends with 0 where nothing is left and with 3 where something is, as a
   conflict, a write that failed or creates beyond the 400 of an hour, and is refused, with 1, while another sync run
   goes on the machine, where gh cannot reach the repository or the GitHub Project, where the product, the project or
   the folder of the files is gone, and while another state repository is the current one. It ends with 1 as well,
@@ -129,15 +130,18 @@ machine that shares the state repository through its remote, and run no server o
   first sync run would create on each side with the links of `plan`, asks once more for a public repository, and
   writes nothing before the yes to `Register it?`: after it, it makes a local project you asked for, writes the
   file and registers the sync config. It is refused where its input is no terminal, so a script or an agent writes
-  the file and uses `new`.
+  the file and uses `new`. Where gh lacks the scope `project` for a GitHub Project, it says so in one sentence,
+  which names `gh auth refresh -s project`, and asks again.
 - An assignee is the same text on both sides, locally a name and on GitHub a login. In CoDuck your own name stands
-  for a login: the one that `username` names under `github` in the sync config, or the login gh runs as, and rows
+  for a login: the one that `username` names under `github` in the sync config, or the login gh runs as. That
+  login written as a local assignee is you as well, so it reaches the twin and nobody is named twice. Rows
   under `sync.value_mappings.assignees` map other names; for files `username` does nothing. A milestone is known by
   its title, which a row under `sync.value_mappings.milestone` can map. GitHub refuses a whole request that names a
   login it cannot assign or a milestone the repository lacks, so the sync asks first and sends neither: such a
   value stays in the local issue, and the sync run that first finds it names it once, in a line `stays local` of
   its report, with `-j` in `stays_local`, and in the sync log, as `stays-local`. The next sync run sends it once
-  GitHub can take it. The sync creates no milestone.
+  GitHub can take it. The sync creates no milestone. A login written in another case than GitHub spells it does
+  not stay local: it is sent in GitHub's spelling, and the local issue keeps its own.
 - A sync run finishes every pair before it asks anything, and leaves an open item for what only you can settle: a
   conflict, a text that merged by lines and waits, with `text_merge = "confirm"`, a failure that stays, a twin that
   is gone, a paired file that is no issue file any more, and a twin that two local issues name.

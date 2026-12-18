@@ -287,12 +287,13 @@ def test_a_label_in_another_case_is_attached_where_the_repository_creates_none_a
 
 def test_a_login_is_known_without_regard_to_case_and_answered_as_its_account_spells_it(hub, github):
     """Rule 814: GitHub knows a login without regard to the case of its letters, and names it as its account
-    spells it: in the check whether it can be assigned, in an add and a removal of assignees, in a create, and in
-    the list of the issues that a login created."""
+    spells it: in an add and a removal of assignees, in a create, and in the list of the issues that a login
+    created. Rule 841: the question whether a login can be assigned is the one place where it answers exactly in
+    case, 204 for the login as its account spells it and 404 for any other spelling, as GitHub was seen to."""
     hub.repo(OTHER, assignable=(gh.LOGIN, "Mallard", "teal"))
     twin = hub.issue(OTHER, "Keep the split", assignees=["TEAL"])
 
-    assert (github.assignable(OTHER, "MALLARD"), github.assignable(OTHER, "mallards")) == (True, False)
+    assert (github.assignable(OTHER, "Mallard"), github.assignable(OTHER, "MALLARD"), github.assignable(OTHER, "mallard"), github.assignable(OTHER, "mallards")) == (True, False, False, False)
     assert github.add_assignees(twin, ["mallard", "Teal", "MALLARD", "wigeon"]) == {"Mallard", "teal"}
     assert github.remove_assignees(twin, ["tEAL"]) == {"Mallard"}
     made = github.create(OTHER, "Keep the height", "", [], ["mallard", gh.LOGIN.upper()], None)
@@ -901,6 +902,21 @@ def test_a_repository_the_login_cannot_read_is_refused_with_404(hub, github):
             call()
         assert refusal.value.status == 404
     assert github.assignable(REPO, gh.LOGIN) is False
+
+
+def test_the_logins_that_can_be_assigned_are_listed_as_their_accounts_spell_them_page_by_page(hub, github):
+    """Rule 841: the list of the logins that can be assigned to the issues of a repository, each as its account
+    spells it, read page by page; a repository that gh cannot read is refused."""
+    logins = [f"Duck-{number}" for number in range(1, 121)]
+    hub.repo(OTHER, assignable=logins)
+
+    assert github.assignees(OTHER) == tuple(logins)
+    assert github.assignees(REPO) == (gh.LOGIN,)
+    assert [(one.path, one.query) for one in sent(hub, "assignees")] == [("repos/pond/geese/assignees", {"per_page": "100", "page": "1"}), ("repos/pond/geese/assignees", {"per_page": "100", "page": "2"}), ("repos/pond/ducks/assignees", {"per_page": "100", "page": "1"})]
+    hub.hide(OTHER)
+    with pytest.raises(syncgithub.Refusal) as refusal:
+        github.assignees(OTHER)
+    assert refusal.value.status == 404
 
 
 def test_the_milestones_of_a_repository_are_its_numbers_by_their_titles_page_by_page(hub, github):

@@ -60,6 +60,7 @@ OPS = {
     "add-assignees",
     "remove-assignees",
     "assignable",
+    "assignees",
     "milestones",
     "comments",
     "post",
@@ -720,6 +721,7 @@ def test_every_request_the_side_of_github_sends_is_one_the_stand_in_knows(hub, g
     github.add_assignees(twin, [gh.LOGIN])
     github.remove_assignees(twin, [gh.LOGIN])
     github.assignable(OTHER, "mallard")
+    github.assignees(OTHER)
     github.milestones(OTHER)
     github.comments(twin)
     github.post(twin, "Fixed in the next release.")

@@ -59,6 +59,25 @@ PROJECT_GITHUB = '\n[project.github]\nproject = "orgs/acme/projects/7"\ncreate_i
 PROJECT = FORMAT + PROJECT_CODUCK + PROJECT_GITHUB
 PROJECT_FILES_TABLE = '\n[project.files]\nglob = "~/work/launch/*.md"\ncreate_in = "~/work/launch/{number}-{slug}.md"\narchive = "~/work/launch/archive"\n'
 GITHUB_OF_PROJECT_FILES = '\n[project.github]\nproject = "users/ada/projects/3"\ncreate_in = "ada/work"\n'
+# A product sync with each of the three filters written out, which docs/sync.md shows byte for byte.
+THREE_FILTERS = """\
+format = 1
+
+[product.coduck]
+product = "5-work"
+
+[product.coduck.filters]
+state = ["todo", "in progress"]
+
+[product.github]
+repo = "acme/work"
+
+[product.github.filters]
+author = ["ada", "octocat"]
+
+[sync.filters]
+labels = { any = ["python"] }
+"""
 # The smallest project sync for issues in a folder of files.
 PROJECT_FILES = FORMAT + PROJECT_FILES_TABLE + GITHUB_OF_PROJECT_FILES
 
@@ -285,6 +304,7 @@ TAKEN = (
     Case("the least poll_interval", PRODUCT + "poll_interval = 60\n"),
     Case("another repository for a new twin", PRODUCT + 'create_in = "acme/triage"\n'),
     Case("every filter of every side, for CoDuck", PRODUCT + EVERY_FILTER),
+    Case("each of the three filters written out, as the page on the sync shows them", THREE_FILTERS),
     Case("a local filter for files", PRODUCT_FILES + '\n[product.files.filters]\nstate = ["doing"]\nlabels = { any = ["bug"] }\n'),
     Case("a project sync with every key of the side of GitHub", PROJECT + 'username = "ada"\npoll_interval = 3600\n\n[project.github.filters]\nauthor = ["ada"]\n\n[project.coduck.filters]\nstate = ["todo"]\n'),
     Case("every sync attribute excluded", PRODUCT + '\n[sync]\nexcluded_fields = ["title", "text", "state", "labels", "assignees", "milestone", "projects", "comments"]\n'),
