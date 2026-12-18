@@ -87,8 +87,8 @@ def retirable(db: syncdb.Db, name: str) -> None:
     sync run of its own sync config finishes an open step, and a retired sync config gets none, so the step would
     hold its issue back from every other sync config for good. A sync config whose file is gone or no longer as it
     was registered gets no sync run either: nothing can finish its step, and retiring it is the way on, so it is
-    retired over the step, which then holds its issue back. The caller reads the steps in the transaction that
-    retires, so that no sync run begins one between the two."""
+    retired over the step, which then holds its issue back. What retires makes the check in the transaction that
+    retires, so that no sync run begins a step between the two."""
     steps = db.open_steps(name)
     if not steps:
         return
