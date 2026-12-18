@@ -319,7 +319,7 @@ def diff_command(args: argparse.Namespace) -> int:
     if not found:
         print(f"{local} and {twin}: no sync attribute differs")
         return 0
-    names = {status.id: status.name for listed in syncdb.Db().status_lists().values() for status in listed or ()}
+    names = syncrun.status_names()
     print(f"{local} and {twin}")
     for one in found:
         halves = None if one.base is None else (words(one.attribute, one.base.local, names), words(one.attribute, one.base.github, names))

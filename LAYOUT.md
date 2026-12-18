@@ -190,14 +190,14 @@ page file or fixtures file an entry of its own.
   merged anew, with `merges`, the merge of each of its sync attributes), what finishing an open step of the sync log
   does (`recovery`), the membership of the project of a project sync, the sets of comments of a mirrored thread, and
   the JSON of a plan, of a report and of the open items (`plan_json`, `report_json`, `status_json`), with the lines
-  a plan and a report are printed as (`plan_lines`, `report_lines`) and whether a report says that something is
-  left (`left_over`). It is pure as
-  the two before it are, which it may import.
+  a plan and a report are printed as (`plan_lines`, `report_lines`), whether a report says that something is
+  left (`left_over`), the lines of the file `STATUS` of the folder of open items (`status_lines`) and the four
+  texts of a pair whose text is open (`text_sides`). It is pure as the two before it are, which it may import.
 - `src/coduck/syncdb.py`: what the GitHub sync keeps on a machine, in `gh-sync/` of the state folder (`home`),
   outside every state repository: the database `sync.db` (`Db`, sqlite3, which raises its own schema), with the
   registered sync configs, the pairs cache, the issues read on GitHub, the issue statuses, the sync log, which only
   grows, and the choices and failures that wait; beside it the sync configs as registered, the lock of a sync run
-  (`lock`, `Busy`) and the folder of open items (`write_open_folder`). It runs no git and no gh.
+  (`lock`, `Busy`) and the folder of open items (`open_folder`, `write_open_folder`). It runs no git and no gh.
 - `src/coduck/syncstores.py`: the two local issue stores, each a `Store` (`store_of`): CoDuck's (`CoduckStore`),
   which writes through the makers of `issues.py` and the actions of `comments.py` under the name `WRITER`, and that
   of files (`FilesStore`), which reads headers with `tasks.parse_header`, writes them with `tasks.with_field` and
@@ -210,7 +210,9 @@ page file or fixtures file an entry of its own.
   (`looked`, a `Look`, through the `Sides` of a sync config), the plan (`plan_of`, with its links, `links_of`), the
   agreement (`Asked`), the rounds, the execution of the steps with their entries in the sync log, and the report;
   also the registration of a sync config (`register`), the loop of `coduck gh sync watch`
-  (`watch`), and the recording of a choice or a try again for an open item (`found`, `take`, `retry`). `MAX_ROUNDS`,
+  (`watch`), the issue that a command names (`located`, and `found` with its pair), what `coduck gh sync diff`
+  shows of a pair (`differences`), and the recording of a choice or a try again for an open item (`take`, `retry`),
+  with what a sync run does with them and the folder of open items it leaves. `MAX_ROUNDS`,
   `CREATES_PER_HOUR`, `WRITE_PAUSE`, `DOUBT_SECONDS`, `MARGIN_SECONDS` and `ORIGIN` are read from the module at
   each use.
 - `src/coduck/synccommands.py`: the commands of `coduck gh sync`: for each, the function that adds its arguments

@@ -26,7 +26,7 @@ import pytest
 
 import ghsyncfixtures as gs
 import statefixtures as sf
-from coduck import cli, common, syncconfig, syncdb, syncplan, syncrun, syncstores
+from coduck import cli, common, syncdb, syncplan, syncrun, syncstores
 from coduck.syncplan import Cached, Remote
 from coduck.syncvalues import Base, Status
 from conftest import Result
@@ -79,9 +79,7 @@ SETTLES = {
 
 @pytest.fixture
 def typed(monkeypatch, capsys, tmp_path):
-    """A command of coduck typed in the folder of the test and run in the test's own process, as a version that
-    syncs the title, the text, the state and the labels."""
-    monkeypatch.setattr(syncconfig, "BUILT", frozenset({"title", "text", "state", "labels"}))
+    """A command of coduck typed in the folder of the test and run in the test's own process."""
     monkeypatch.chdir(tmp_path)
 
     def run(*args: object) -> Result:
@@ -893,7 +891,7 @@ def test_the_next_sync_run_writes_the_side_taken_to_both_sides_and_the_open_item
     ]
     assert [(one["local"], one["attribute"]) for one in written["pushed"]] == [(names[0], "title"), (names[2], "text"), (names[3], "text")]
     assert [(one["local"], one["attribute"]) for one in written["pulled"]] == [(names[1], "title"), (names[2], "text"), (names[3], "text")]
-    assert steps_of(written["run"], "take") == [("take", names[0], "title", None, "local"), ("take", names[1], "title", None, "github"), ("take", names[2], "text", None, "merged"), ("take", names[3], "text", None, "file")]
+    assert steps_of(written["run"], "take") == [("take", name, attribute, None, {"side": side}) for name, attribute, side in recorded]
     assert (written["open_items"], syncdb.Db().waiting(STORE), syncdb.Db().open_items("work")) == ([], [], [])
     assert (again["pushed"], again["pulled"], writes(sync, settled), [one["step"] for one in syncdb.Db().log("work") if one["run"] == again["run"]]) == ([], [], [], [])
 
@@ -901,7 +899,7 @@ def test_the_next_sync_run_writes_the_side_taken_to_both_sides_and_the_open_item
 def test_a_choice_whose_open_item_went_away_is_dropped_and_named_in_the_sync_log(sync, isolated, tmp_path):
     """A choice is read only where the merge would leave its open item. Where the two sides came to hold the same
     before the next sync run, that sync run writes nothing for it, drops the choice, and names it in the sync log as
-    the step take, with the side in the value before and none after."""
+    the step take, with the side as the value before and none after."""
     store = started(sync, isolated, {FIRST: issue("Fold accents")})
     report(sync, tmp_path, 0)
     twin = f"{REPO}#1"
@@ -915,7 +913,7 @@ def test_a_choice_whose_open_item_went_away_is_dropped_and_named_in_the_sync_log
     found = report(sync, tmp_path, 0)
 
     assert (taken.status, found["open_items"], found["pushed"], found["pulled"], writes(sync, before)) == (0, [], [], [], [])
-    assert steps_of(found["run"], "take") == [("take", FIRST, "title", "github", None)]
+    assert steps_of(found["run"], "take") == [("take", FIRST, "title", {"side": "github"}, None)]
     assert (syncdb.Db().waiting(STORE), sf.file_at(store, f"issues/{FIRST}.md"), sync.github.state_of(twin)["title"]) == ([], issue("Fold all accents", twin=twin), "Fold all accents")
 
 

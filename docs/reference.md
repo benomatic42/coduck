@@ -2877,8 +2877,8 @@ config as it was registered in `configs/NAME.toml`, `lock`, which one sync run h
 the folder of open items of each sync config.
 
 A command of `coduck gh sync` exits 0 when it did what was asked, 1 when it was refused, with the reason on
-standard error, and 2 when it was not typed as a command; `coduck gh sync run` exits 3 when it did what was asked
-and something is left. Each command that prints what it found takes `-j`, and
+standard error, and 2 when it was not typed as a command; `coduck gh sync run` and `coduck gh sync status` exit 3
+when they did what was asked and something is left. Each command that prints what it found takes `-j`, and
 then prints one JSON document in the place of its text, whose `format` is 1; a time in it is written as
 `2026-12-15T16:03:35+00:00`.
 
@@ -3123,7 +3123,8 @@ ATTRIBUTE of GITHUB to LOCAL`, or `the next sync run writes the merge by lines`,
 text of LOCAL and of GITHUB`. A later choice for the same sync attribute of the pair takes the place of the first.
 The next sync run that merges the pair reads the choice where the merge would leave the open item, writes the
 value to the side or sides that hold another, and drops the choice once both hold it; a choice whose open item is
-gone by then, since the two sides came to hold the same, is dropped and writes nothing.
+gone by then, since the two sides came to hold the same, is dropped and writes nothing. The sync log names each
+with an entry `take`.
 
 It is refused, with exit 1 and nothing recorded: where the last sync run left no conflict and no merged text that
 waits for ATTRIBUTE of the pair; for `merged` where the two texts clash, with the path of the pair's `merged.md` to
@@ -3154,7 +3155,10 @@ step is one entry or several that share its number: `begun`, written before a wr
 is one entry, which says `done`. A step whose last entry says neither `done` nor `failed` is open, and the next
 sync run of the sync config finishes it first. The steps are `create-github`, `create-local`, `write-github`,
 `write-local` and `follow`, which write, and `found`, `renamed`, `drop`, `conflict`, `waits`, `merged`, `gone`,
-`skip`, `left` and `back`, which do not.
+`skip`, `left`, `back`, `take` and `retry`, which do not. An entry `take` names a choice of `coduck gh sync take`
+that the sync run took out of those that wait: it holds the side as `{"side": SIDE}`, SIDE being `local`, `github`,
+`merged` or `file`, in `to` where the choice was written, and in `from` where it was dropped because the two sides
+came to hold the same. An entry `retry` names a failure that `coduck gh sync retry` had the sync run try again.
 
 With `-j`: `format`, `config`, and `entries`, a list with for each entry `at`, `run`, `digest`, the digest of the
 sync config, `step`, `step_id`, `local`, `github`, `attribute`, `from`, `to`, `login`, the login a write to GitHub

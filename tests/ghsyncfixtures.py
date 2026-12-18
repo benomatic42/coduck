@@ -2,8 +2,8 @@
 texts of the smallest sync configs, for CoDuck and for files; the stand-in for gh with the GitHub of the tests behind
 it, in a folder of the test; a command of coduck gh sync run with that stand-in first on its PATH, in the child
 Python of ghfixtures.syncing, which sets the pauses of a sync run to 0 first; a sync config written to the test's
-folder and registered through the command; and one registered by hand, in the test's own process, for a test that
-asks GitHub nothing.
+folder and registered through the command; and one registered by hand, in the test's own process, with a pair made
+by hand, for a test that asks GitHub nothing.
 
 A test reads what the GitHub sync keeps through coduck.syncdb in its own process, which finds the database of the
 test in the state folder that the fixture isolated names in the environment."""
@@ -18,6 +18,7 @@ from pathlib import Path
 import ghfixtures as gh
 import statefixtures as sf
 from coduck import syncconfig, syncdb
+from coduck.syncplan import Cached, Remote
 from conftest import Result, environment
 
 # The product whose issues the sync configs of the tests sync, and the repository on GitHub they sync them with.
@@ -63,6 +64,16 @@ def kept(name: str, text: str, repository: str | None = None) -> None:
     is the state repository of a sync config for CoDuck."""
     config = syncconfig.checked(syncconfig.parsed(text), Path.home())
     syncdb.Db().register(name, text.encode(), config, syncconfig.store_key(config, repository), repository, None, {})
+
+
+def paired(name: str, file: Path, twin: str) -> None:
+    """Makes a pair by hand, in the test's own process, as a sync run of the sync config for files leaves one: the
+    issue file with its twin field, its pair in the pairs cache, and its twin as it was last read on GitHub, with
+    another title. For a test of a command that reads a pair and asks GitHub nothing."""
+    file.write_text(sf.thing([("state", "todo"), ("twin", twin)], "Fold accents", None))
+    db = syncdb.Db()
+    db.keep_pair(db.config(name)[0]["store_key"], Cached(str(file), twin, {}, None))
+    db.keep_remote(Remote(twin, {"title": "Fold all accents", "text": "", "state": "open", "labels": frozenset()}, "I_1", gh.LOGIN, "2026-12-15T16:03:35Z", frozenset()), None)
 
 
 @dataclass(frozen=True)

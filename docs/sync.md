@@ -409,8 +409,9 @@ A step is one entry or several that share its number. Before a write to GitHub o
 commits the first entry, `begun`, which says what it is about to do. For a create, `answered` follows once GitHub
 made the twin, with its number. The last entry says `done`, or `failed` with what GitHub answered. A step that
 changes neither side is one entry, which says `done`: a pair found (`found`) or dropped (`drop`), a file under a
-new path (`renamed`), a conflict (`conflict`), a twin that is gone (`gone`), an issue skipped (`skip`), and a pair
-that left every sync set (`left`) or came back into one (`back`). A step whose last entry says neither `done` nor
+new path (`renamed`), a conflict (`conflict`), a twin that is gone (`gone`), an issue skipped (`skip`), a pair
+that left every sync set (`left`) or came back into one (`back`), a choice of yours that the sync run took up
+(`take`) and a failure it tried again because you asked (`retry`). A step whose last entry says neither `done` nor
 `failed` is open.
 
 With `-j`, `log` prints `format`, `config`, and `entries`, a list with for each entry `at`, `run`, `digest`, the

@@ -680,6 +680,8 @@ def value_words(attribute: str | None, value: object, names: Mapping[str, str]) 
     and an issue status by its name where `names` holds its id."""
     if isinstance(value, Mapping) and "lines" in value:
         return f"{value['lines']} line{'' if value['lines'] == 1 else 's'}"
+    if isinstance(value, Mapping) and "side" in value:
+        return str(value["side"])
     if isinstance(value, list):
         return ", ".join(str(one) for one in value) or "none"
     if value is None:
