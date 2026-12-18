@@ -473,19 +473,22 @@ def test_setup_makes_no_project_before_the_last_yes(sync, started, isolated, tmp
 
 @pytest.mark.xfail(strict=True, reason=ROOTED_IN_A_PROJECT)
 def test_setup_makes_the_project_the_user_asked_for_after_the_last_yes(sync, started, isolated, tmp_path):
-    """The checks of new pass for a sync config whose local project setup is about to make. At the last question
-    the project is not there yet; after the yes it is made, open, about the product the user named, under the name
-    of the command user, and the sync config that names it is registered."""
+    """The checks of new pass for a sync config whose local project setup is about to make. No look can read the
+    board of a project that is not there, so in the place of the plan setup says that the board starts empty. At
+    the last question the project is not there yet; after the yes it is made, open, about the product the user
+    named, under the name of the command user, and the sync config that names it is registered."""
     store = boards(isolated, sync)
     setup = started()
     setup.answers(*NEW_PROJECT)
-    assert question(setup.asked() or "") == LAST[0]
+    last = setup.asked() or ""
     at_the_question = sf.files_at(store)
 
     setup.type("yes")
     ran = setup.closed()
 
     assert (ran.status, ran.err) == (0, "")
+    assert question(last) == LAST[0]
+    assert f"The project {MADE} is made after your yes, with an empty board: a first sync run would create no issue on GitHub, and a local issue for each issue of the GitHub Project that the filters pass.\n" in last
     assert f"projects/{MADE}.md" not in at_the_question
     assert sf.file_at(store, f"projects/{MADE}.md") == sf.project("Parser rewrite", product=PRODUCT)
     assert sf.subjects(store)[0] == f"create project {MADE}"

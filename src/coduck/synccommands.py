@@ -58,6 +58,9 @@ NO_TERMINAL = (
 )
 STOPPED = "coduck gh sync setup was stopped before its last question was answered with yes, so nothing was registered and nothing was written"
 NOTHING = "Nothing was registered, and nothing was written."
+# What setup says in the place of the plan of a first sync run for a local project that is not made yet, whose board
+# no look can read.
+NEW_BOARD = "The project {project} is made after your yes, with an empty board: a first sync run would create no issue on GitHub, and a local issue for each issue of the GitHub Project that the filters pass."
 PROMPT = "> "
 # A repository and a GitHub Project as a user types one, in the letters GitHub gives a name.
 REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
@@ -783,7 +786,7 @@ def setup_command(args: argparse.Namespace) -> int:
         raw = text.encode()
         making = None if setup.making is None else setup.local["project"]
         found = syncrun.registration(name, raw, None, making)
-        print("\n".join(syncplan.summary_lines(syncrun.first_plan(found))))
+        print(NEW_BOARD.format(project=making) if making else "\n".join(syncplan.summary_lines(syncrun.first_plan(found))))
         public = f"The repository {found.config.create_repo} is public: anyone can read everything that is synced there. Go on?"
         if (found.public and not agreed(public, False)) or not agreed("Register it?", True):
             print(NOTHING)
