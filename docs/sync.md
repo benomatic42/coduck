@@ -528,14 +528,15 @@ so it prints no report, with `-j` no document either: what it wrote until then i
 gh sync log NAME` prints, and `list` and `show` still give the sync run before it as the last one.
 
 `run` ends with 1 as well, after its report, where it could not finish a step that an earlier sync run left open,
-since its lookup on GitHub failed: as a create without an answer, where gh cannot list the issues its login
-created, to see whether GitHub made the twin. The report names that step among the steps that failed, with what
-GitHub answered, and its last line says so; it never says that nothing is left. Over such a create the sync run
-plans nothing, and the next sync run looks the step up again. The sync log gets one entry for each cause: a sync
-run that fails as the one before it did names the step in its report and adds no entry. The same holds for the
-post of a message without an answer, where gh cannot read the comments of the twin to see whether GitHub made the
-comment, and for a step of the project of a project sync whose lookup gets no answer: the sync run carries out its
-plan, which leaves the thread of that post alone, and ends with 1 while the step is open still.
+since its lookup on GitHub failed: as a create without an answer, where gh cannot list the issues its login created,
+to see whether GitHub made the twin. The report names that step among the steps that failed, with what GitHub
+answered, and its last line says so; it never says that nothing is left. Over such a create the sync run plans
+nothing, and the next sync run looks the step up again: the open items stay as they were, with their texts in the
+folder of open items, and so do the choices you made with `take`. The sync log gets one entry for each cause: a sync
+run that fails as the one before it did names the step in its report and adds no entry. The same holds for the post of
+a message without an answer, where gh cannot read the comments of the twin to see whether GitHub made the comment, and
+for a step of the project of a project sync whose lookup gets no answer: the sync run carries out its plan, which
+leaves the thread of that post alone, and ends with 1 while the step is open still.
 
 **The sync log.** Every step of every sync run of a sync config is in the sync log, in the database of the sync,
 and no entry of it is ever changed or removed. `coduck gh sync log NAME` prints it, a line for each entry, in the

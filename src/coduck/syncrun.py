@@ -1507,9 +1507,10 @@ class Run:
         self.finish_memberships()
         self.finish_comments()
         if self.doubt:
-            # Rule 743: nothing is planned over a create in doubt, so the report holds what the last sync run left.
-            nothing = syncplan.plan(World(self.config, self.name, self.store.key, (), {}, (), {}, {}, {}, frozenset(), time.time(), 0, syncstores.merge_texts))
-            return self.report(replace(nothing, open_items=tuple(self.db.open_items(self.name))))
+            # Rule 743: nothing is planned over a create in doubt. What the last sync run left stays as it is, its
+            # open items and the choices of the user, of which a sync run that read neither side can drop none.
+            world = World(self.config, self.name, self.store.key, (), {}, (), {}, {}, {}, frozenset(), time.time(), 0, syncstores.merge_texts)
+            return self.told(replace(syncplan.plan(world), world=replace(world, locals=tuple(self.store.read()))), self.db.open_items(self.name))
         look, plan, found = planned(self.sides)
         self.expected = {local.key: local.twin for local in look.world.locals} | self.expected
         self.close_writes(look.world)
@@ -2363,15 +2364,10 @@ class Run:
             connection.execute("UPDATE runs SET ended = ?, status = ? WHERE run = ?", (common.now(), status, self.numbered()))
 
     def report(self, plan: Plan) -> int:
-        """Rules 730, 751 and 755: ends the sync run: the open items it leaves are kept, with an entry of the sync
-        log for each conflict, merged text that waits and twin that is gone which arose in it, the folder of open
-        items is written anew (rule 756), and the report is made from the entries of the sync log of this sync run
-        and printed. The sync run ends with 0 where nothing is left, and with 3 where an open item remains, a step
-        failed or stayed open, an issue was skipped, or creates are left for a later sync run, those among them
-        that a watch held back (rule 785). Rule 824: it ends with 1 where it could not finish an open step of an
-        earlier sync run and that step is open still, which the report names among its failures, by the last entry
-        of the step where this sync run added none (`unfinished`)."""
-        run = self.numbered()
+        """Rules 730, 751 and 755: ends a sync run that carried a plan out: the open items it leaves are kept, with
+        an entry of the sync log for each conflict, merged text that waits and twin that is gone which arose in it,
+        the choices of the user that have nothing left to settle are dropped, and the report is made and printed
+        (`told`)."""
         had = {(item["kind"], item["local"], item["github"], item["attribute"]) for item in self.db.open_items(self.name)}
         items = [item for item in plan.open_items if item["local"] not in self.remerged or item["kind"] not in syncplan.OPEN]
         for item in (*(one for found in self.remerged.values() for one in found), *self.arisen):
@@ -2383,6 +2379,18 @@ class Run:
         with self.db.transaction():
             self.db.keep_open_items(self.name, items)
             choices_dropped(self, plan)
+        return self.told(plan, items)
+
+    def told(self, plan: Plan, items: Sequence[Mapping]) -> int:
+        """Rules 730, 751 and 756: the end of every sync run that ends with a report, with the plan it carried out,
+        or for one that planned nothing a plan of no step that holds the local issues as they are, and the open
+        items it leaves: the folder of open items is written anew, and the report is made from the entries of the
+        sync log of this sync run and printed. The sync run ends with 0 where nothing is left, and with 3 where an
+        open item remains, a step failed or stayed open, an issue was skipped, or creates are left for a later sync
+        run, those among them that a watch held back (rule 785). Rule 824: it ends with 1 where it could not finish
+        an open step of an earlier sync run and that step is open still, which the report names among its failures,
+        by the last entry of the step where this sync run added none (`unfinished`)."""
+        run = self.numbered()
         entries = [entry for entry in self.db.log(self.name, self.began) if entry["run"] == run]
         folder = folder_written(self, plan, items, entries)
         left = replace(plan, open_items=tuple(self.db.open_items(self.name)))

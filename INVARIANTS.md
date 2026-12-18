@@ -1600,7 +1600,10 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   cannot be read stays open with the twin and what GitHub answered, and its sync run ends with 3 (`Run.adopt`); an
   open write whose twin the look could not read is ended as one that never happened, since its pair is merged again
   (`Run.close_writes`). Over a create that it could not look up a sync run plans nothing
-  (rule 743): its report then holds the open items as the sync run before left them. That is said by `Run.doubt`
+  (rule 743): its report then holds the open items as the sync run before left them. It read neither side, so it
+  keeps those open items and the choices of the user as they are, dropping no choice as one with nothing left to
+  settle (`choices_dropped` is for a sync run that carried a plan out, `Run.report`), and it writes the folder of
+  open items anew from those items and the local issues as they are (`Run.told`). That is said by `Run.doubt`
   and not by `Run.stuck`, so a step of another kind that could not be finished, as the post of a comment, is named
   and ends the sync run with 1 after its plan was carried out, wherever the code that finishes it stands, while it
   is open still at the end: a step of the project that the plan took up under its number and ended is none. Only a

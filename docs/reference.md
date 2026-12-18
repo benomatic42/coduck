@@ -3338,16 +3338,17 @@ names is gone, or for files the folder that the pattern starts from; where gh ca
 or a GitHub Project that the sync config names; and for a sync config that is retired or not registered. It needs
 gh on the PATH.
 
-It ends with 1 as well, after its report, where it could not finish a step that an earlier sync run left open,
-since its lookup on GitHub failed: as a create without an answer, where gh cannot list the issues its login
-created, to see whether GitHub made the twin. It writes an entry of its own for that step, which stays open, with
-what GitHub answered, unless the last entry of the step says the same already, as after a sync run that failed
-alike; its report holds the step in `failures` and as a line `failed`, its `status` is 1, and its
-last line is `A step that an earlier sync run left open could not be finished: this sync run ends with 1.` Over a
-create that it could not look up it plans nothing, so that report holds the open items as the sync run before left
-them. A post in doubt whose comments gh cannot read, and a step of the project whose lookup gets no answer, are
-such steps too: the sync run carries out its plan over them, and ends with 1 while the step is open still, so not
-where its plan took a step of the project up again and finished it.
+It ends with 1 as well, after its report, where it could not finish a step that an earlier sync run left open, since
+its lookup on GitHub failed: as a create without an answer, where gh cannot list the issues its login created, to see
+whether GitHub made the twin. It writes an entry of its own for that step, which stays open, with what GitHub
+answered, unless the last entry of the step says the same already, as after a sync run that failed alike; its report
+holds the step in `failures` and as a line `failed`, its `status` is 1, and its last line is `A step that an earlier
+sync run left open could not be finished: this sync run ends with 1.` Over a create that it could not look up it plans
+nothing, so that report holds the open items as the sync run before left them: it keeps them and every choice of
+`take` that waits as they are, and writes the folder of open items anew from them. A post in doubt whose comments gh
+cannot read, and a step of the project whose lookup gets no answer, are such steps too: the sync run carries out its
+plan over them, and ends with 1 while the step is open still, so not where its plan took a step of the project up
+again and finished it.
 
 #### `coduck gh sync watch`
 

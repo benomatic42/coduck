@@ -448,6 +448,68 @@ def test_a_sync_run_that_plans_nothing_over_a_create_in_doubt_keeps_the_open_ite
     assert (text_of(store, "1-fold-accents"), sync.github.state_of(twin)["title"]) == (issue("Fold all accents", twin=twin), "Fold accents and case")
 
 
+def test_a_sync_run_that_plans_nothing_writes_the_folder_of_open_items_with_the_texts_of_an_open_text(sync, isolated, tmp_path):
+    """Every sync run that ends with a report writes the folder of open items anew, and so does one that plans
+    nothing over a create in doubt. The open items it leaves are those of the sync run before, so the folder holds
+    their lines in STATUS and, for a pair whose text is open, its four texts, made of the local text as it is and of
+    the twin as the sync last read it."""
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents", text="One.\n\nTwo.\n\nThree.")})
+    twin = f"{REPO}#1"
+    report(sync, tmp_path, status=(0,))
+    sync.github.edit(twin, body="One, on GitHub.\n\nTwo.\n\nThree.")
+    edited(store, "1-fold-accents", issue("Fold accents", text="One, locally.\n\nTwo.\n\nThree.", twin=twin))
+    report(sync, tmp_path, status=(3,))
+
+    def held() -> dict[str, str]:
+        folder = syncdb.open_folder(NAME)
+        return {str(path.relative_to(folder)): path.read_text() for path in sorted(folder.rglob("*")) if path.is_file()}
+
+    before = held()
+    edited(store, "2-sort-by-date", issue("Sort by date"))
+    sync.github.cut("create", "after")
+    cut = run(sync, tmp_path, "-y")
+    sync.github.refuse("created", 500, "Server Error", times=3)
+
+    found = report(sync, tmp_path, status=(1,))
+
+    assert (cut.status, found["folder"], [(item["kind"], item["attribute"]) for item in found["open_items"]]) == (KILLED, str(syncdb.open_folder(NAME)), [("conflict", "text")])
+    assert sorted(before) == ["1-fold-accents/base.md", "1-fold-accents/github.md", "1-fold-accents/local.md", "1-fold-accents/merged.md", "STATUS"]
+    assert (before["1-fold-accents/local.md"], before["1-fold-accents/github.md"]) == ("One, locally.\n\nTwo.\n\nThree.\n", "One, on GitHub.\n\nTwo.\n\nThree.\n")
+    assert held() == before | {"STATUS": f"C 1-fold-accents {twin} text\n"}
+
+
+def test_a_sync_run_that_plans_nothing_drops_no_choice_of_the_user(sync, isolated, tmp_path):
+    """A choice of coduck gh sync take waits until its write is done. A sync run drops a choice that has nothing left
+    to settle, which it tells from its plan and the open items it leaves. A sync run that plans nothing over a
+    create in doubt read neither side and made no plan, so it drops none: here the choice of a side for a conflict
+    whose write got no answer in the sync run before, so that no open item holds it any more. The sync run that can
+    look the create up writes the choice."""
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents")})
+    twin = f"{REPO}#1"
+    report(sync, tmp_path, status=(0,))
+    sync.github.edit(twin, title="Fold accents and case")
+    edited(store, "1-fold-accents", issue("Fold all accents", twin=twin))
+    report(sync, tmp_path, status=(3,))
+    took = sync.run(tmp_path, "gh", "sync", "take", "1-fold-accents", "title", "local")
+    sync.github.refuse("update", 0, "error connecting to api.github.com", times=syncrun.TRIES)
+    unanswered = report(sync, tmp_path, status=(3,))
+    edited(store, "2-sort-by-date", issue("Sort by date"))
+    sync.github.cut("create", "after")
+    cut = run(sync, tmp_path, "-y")
+    sync.github.refuse("created", 500, "Server Error", times=3)
+
+    def waits() -> list[tuple[str, str, str, str]]:
+        return [(choice["local"], choice["attribute"], choice["kind"], choice["side"]) for choice in syncdb.Db().waiting(STORE)]
+
+    found = report(sync, tmp_path, status=(1,))
+    kept = waits()
+    later = report(sync, tmp_path, status=(0,))
+
+    assert (took.status, unanswered["open_items"], cut.status) == (0, [], KILLED)
+    assert ([one["step"] for one in found["failures"]], kept) == (["create-github"], [("1-fold-accents", "title", "take", "local")])
+    assert ([(one["attribute"], one["to"]) for one in later["pushed"] if one["local"] == "1-fold-accents"], waits(), sync.github.state_of(twin)["title"]) == ([("title", "Fold all accents")], [], "Fold all accents")
+
+
 def test_any_open_step_that_a_sync_run_could_not_finish_is_named_and_ends_it_with_1(sync, isolated, tmp_path, monkeypatch, capsys):
     """What says that an open step could not be finished is one function of a sync run, for a step of any kind:
     it writes an entry of this sync run that repeats what the step says of itself, with why, and the report, which is
