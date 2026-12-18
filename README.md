@@ -193,6 +193,9 @@ The pages of CoDuck's documentation are in `docs/` and ship with the package: `c
   one, and a sync run with its plan, its report and its log.
 - [Upgrading](https://github.com/evertlammerts/coduck/blob/main/docs/upgrading.md): the line that upgrades CoDuck, what
   the upgrade does in order, what it refuses and how to go back.
+- [Issue File Header Specification](https://github.com/evertlammerts/coduck/blob/main/docs/headers.md): the form of
+  the header that opens an issue's file, the fields it holds with their schema, and the cases a reader of headers
+  can be checked against.
 - [Reference](https://github.com/evertlammerts/coduck/blob/main/docs/reference.md): the exact description of every part
   of the page, every command, every format and every route, for looking things up.
 

@@ -677,22 +677,25 @@ def created(kind: str, fields: dict) -> dict:
 
 
 def changed_value(kind: str, name: str, field: str, fields: dict) -> dict:
-    """Rules 96 and 391: one value of a thing set, its title, state, product, origin or text, as the reviewer; only the
-    origin is taken away, with null. Each may name the value it was made over, as the view gave it, and is refused
-    when the thing holds another by then, a text merged by lines where it can be."""
+    """Rules 96, 391 and 589: one value of a thing set, its title, state, product, origin or text, or the twin or the
+    milestone of an issue, as the reviewer; null takes away the origin of a product and the twin of an issue, and no
+    other value. Each may name the value it was made over, as the view gave it, and is refused when the thing holds
+    another by then, a text merged by lines where it can be."""
     value, over = value_of(kind, field, fields)
     by = state.reviewer()
     return state.write(by, value_change(kind, name, field, value, over))
 
 
 def value_of(kind: str, field: str, fields: dict) -> tuple[str | None, str | None]:
-    """Rules 96 and 391: what a change of one value of a thing takes from the fields of its request: the value, text,
-    or null for the origin alone, and the value it was made over, None where it names none."""
+    """Rules 96, 391 and 589: what a change of one value of a thing takes from the fields of its request: the value,
+    text, or null for a value that a user can take away (issues.EMPTIED_BY_USERS, the origin of a product and the
+    twin of an issue), and the value it was made over, None where it names none."""
     overs = "over" in fields
     over = fields.pop("over") if overs else None
     value = fields.get("value")
-    if set(fields) != {"value"} or not (isinstance(value, str) or (value is None and field == "origin")):
-        raise common.Malformed(f"a change of the {field} of {issues.ARTICLE[kind]} takes its value, text" + (", or null to take it away" if field == "origin" else ""))
+    emptied = field in issues.EMPTIED_BY_USERS[kind]
+    if set(fields) != {"value"} or not (isinstance(value, str) or (value is None and emptied)):
+        raise common.Malformed(f"a change of the {field} of {issues.ARTICLE[kind]} takes its value, text" + (", or null to take it away" if emptied else ""))
     if overs and not isinstance(over, str):
         raise common.Malformed(f"over is the {field} the change was made over, as text")
     return value, over

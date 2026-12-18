@@ -38,6 +38,10 @@ DATE = re.compile(r"\d{4}-\d{2}-\d{2}", re.ASCII)
 WILDCARD = re.compile(r"[*?\[]")
 AT_LINE = re.compile(r" \(at line (\d+), column \d+\)$")
 AT_END = " (at end of document)"
+# What a path of create_in is checked with: the number of an issue on GitHub, of one digit and of several, and the
+# words of a title in the three forms a caller makes them in, each with the words for the title that gives it.
+NUMBERS = (1, 1234567)
+SLUGS = {"words": "", "": " for a title with no letter of a to z and no digit", "2026": " for a title of digits alone"}
 
 
 @dataclass(frozen=True)
@@ -351,10 +355,19 @@ def states_of_coduck(mapping: tuple[Row, ...]) -> None:
 
 
 def expanded(path: str, home: Path) -> str:
-    """A path of a sync config for files in one form, so that one folder is one local issue store however it is
-    written: a `~` that starts it is the home folder, and a slash written twice, a slash at its end and a folder
-    written as one dot are left out."""
+    """A path of a sync config for files in the one form its text gives it: a `~` that starts it is the home folder,
+    and a slash written twice, a slash at its end and a folder written as one dot are left out, so that two sync
+    configs that write one folder in those ways name one local issue store. A folder written as two dots and a link
+    stay as written, since only the file system tells what they name."""
     return str(home / path[2:].lstrip("/") if path.startswith("~/") else home if path == "~" else Path(path))
+
+
+def rooted(key: str, written: str, path: str) -> None:
+    """A path of a sync config for files starts at the root folder once its `~` is the home folder. A registered
+    sync config is read wherever a command runs, so a path from the folder a command runs in would name another
+    local issue store there, under one key."""
+    if not Path(path).is_absolute():
+        raise Invalid(f"{key} must start with / or with ~/, so that it names one folder wherever a command runs: {shown(written)}", key)
 
 
 def made(create_path: str, number: int, slug: str) -> Path:
@@ -370,13 +383,21 @@ def matches(glob: str, path: Path) -> bool:
 
 
 def new_files_are_selected(files: str, paths: Mapping[str, str]) -> None:
-    """Rule 623: a path that create_in makes, with a number for {number} and a word for {slug}, matches glob and
-    lies outside archive. `files` is the key of the table of the files, and the paths have their `~` expanded."""
-    key, path = f"{files}.create_in", made(paths["create_in"], 1, "words")
-    if not matches(paths["glob"], path):
-        raise Invalid(f"{key} makes a path as {path}, which {files}.glob does not match", key)
-    if "archive" in paths and Path(paths["archive"]) in path.parents:
-        raise Invalid(f"{key} makes a path as {path}, which lies in {files}.archive", key)
+    """Rule 623: create_in holds {number}, since the words of a title can be empty and two titles can give the same
+    words, and every path that create_in makes matches glob and lies outside archive. The number of an issue on
+    GitHub has one digit or several, and the words of a title are letters, nothing or digits alone, so a path is
+    made of each such number with each such words, and the first that does not fit is named. `files` is the key of
+    the table of the files, and the paths have their `~` expanded."""
+    key = f"{files}.create_in"
+    if "{number}" not in paths["create_in"]:
+        raise Invalid(f"{key} must hold {{number}}, the number of the issue on GitHub, since without it two issues can get one path", key)
+    for number in NUMBERS:
+        for slug, title in SLUGS.items():
+            path = made(paths["create_in"], number, slug)
+            if not matches(paths["glob"], path):
+                raise Invalid(f"{key} makes a path as {path}{title}, which {files}.glob does not match", key)
+            if "archive" in paths and Path(paths["archive"]) in path.parents:
+                raise Invalid(f"{key} makes a path as {path}{title}, which lies in {files}.archive", key)
 
 
 def names_what_is_synced(store: str, fields: list[str], filters: Mapping[str, dict], mappings: dict) -> None:
@@ -404,9 +425,10 @@ def checked(data: dict, home: Path) -> Config:
     """Rules 620 to 625: the sync config of the data of its TOML, with each `~` that starts a path of a sync config
     for files as the home folder given. It is refused where it does not fit the schema (620); where a value stands
     in two rows of one side of an attribute value mapping (621); for CoDuck, where a local value of a state row is
-    none of the seven states (622); for files, where a path that create_in makes does not match glob or lies in
-    archive (623), or where fields names comments (624); and where fields, a filter or an attribute value mapping
-    names a sync attribute that this version does not build (625), in that order. What is synced is fields without
+    none of the seven states (622); for files, where a path does not start at the root folder once its `~` is
+    expanded, where create_in holds no {number} or a path that it makes does not match glob or lies in archive
+    (623), or where fields names comments (624); and where fields, a filter or an attribute value mapping names a
+    sync attribute that this version does not build (625), in that order. What is synced is fields without
     excluded_fields; fields left out are what this version builds, without comments for files, and a product sync
     never syncs projects."""
     shaped(data)
@@ -420,6 +442,8 @@ def checked(data: dict, home: Path) -> Config:
         states_of_coduck(found["state"])
     paths = {name: expanded(local[name], home) for name in ("glob", "create_in", "archive") if name in local} if store == "files" else {}
     if store == "files":
+        for name, path in paths.items():
+            rooted(f"{root}.files.{name}", local[name], path)
         new_files_are_selected(f"{root}.files", paths)
     filters = {"sync.filters": sync.get("filters", {}), f"{root}.{store}.filters": local.get("filters", {}), f"{root}.github.filters": github.get("filters", {})}
     names_what_is_synced(store, sync.get("fields", []), filters, mappings)
@@ -478,7 +502,9 @@ def clash(new: Config, other: Config) -> str | None:
     """Rule 626: the words of the first value that two sync configs of one local issue store map differently, None
     where they map every value alike. For each sync attribute that can have an attribute value mapping, in their
     order, it compares every local value and then every value of GitHub that a row of either names, and for state
-    the built-in table names, each side in sorted order, by what a sync run writes to the other side for it."""
+    the built-in table names, each side in sorted order, by what a sync run writes to the other side for it. The
+    login that the reviewer's name stands for in CoDuck, username or the login that gh runs as, is no row and is not
+    compared here, since gh's login is known to the caller alone."""
     for attribute in MAPPED:
         both = (new.rows.get(attribute, ()), other.rows.get(attribute, ()))
         for where, written in (("local", "the local value {} maps to {} on GitHub"), ("github", "the value {} on GitHub maps to {} locally")):

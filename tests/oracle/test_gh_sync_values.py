@@ -7,6 +7,7 @@ mean the same; `syncvalues.form` gives the form in which a value is compared, ke
 here needs a repository, a database or GitHub."""
 
 import copy
+import dataclasses
 import inspect
 
 import pytest
@@ -84,16 +85,37 @@ def test_the_signatures_are_those_the_other_modules_of_the_sync_call():
     assert [list(inspect.signature(method).parameters) for method in (syncvalues.ValueMap.github_of, syncvalues.ValueMap.local_of, syncvalues.ValueMap.same)] == [["self", "local"], ["self", "github"], ["self", "local", "github"]]
 
 
+def test_the_data_classes_hold_the_fields_the_other_modules_of_the_sync_read():
+    """A map is made of three fields, its sync attribute, its rows and whether a value that no row names maps to
+    itself; `reads`, which a state map alone fills, comes after them with a default, so that a map made of the three
+    stays one."""
+    fields = {made.__name__: [field.name for field in dataclasses.fields(made)] for made in (syncvalues.Status, syncvalues.ValueMap, syncvalues.Base, syncvalues.Taken, syncvalues.Merged)}
+
+    assert fields == {
+        "Status": ["id", "number", "name", "category"],
+        "ValueMap": ["attribute", "rows", "identity", "reads"],
+        "Base": ["local", "github"],
+        "Taken": ["side", "text"],
+        "Merged": ["outcome", "github", "local", "base", "merged_text", "clashes", "unmapped"],
+    }
+    assert {field.name: field.default for field in dataclasses.fields(syncvalues.ValueMap) if field.default is not dataclasses.MISSING} == {"reads": ()}
+    assert {field.name: field.default for field in dataclasses.fields(syncvalues.Merged) if field.default is not dataclasses.MISSING} == {"merged_text": None, "clashes": False, "unmapped": ()}
+
+
 def test_the_built_in_table_is_that_of_the_design_over_the_states_of_an_issue():
     """Rule 635: the built-in table holds the seven states of an issue of CoDuck and the eight issue statuses that
     GitHub's API names, in the six rows of the design. The module is pure and cannot import issues, so it repeats the
-    states; and where syncconfig holds the table too, for the check of two sync configs of one store, the two are the
-    same."""
+    states."""
     assert syncvalues.STATES == issues.ISSUE_STATES == vc.STATES
     assert syncvalues.BUILT_IN == rows_of(vc.BUILT_IN)
     assert syncvalues.STATUSES == tuple(name for _, _, name, _ in vc.EIGHT)
     assert syncvalues.PLAIN == vc.PLAIN
-    assert getattr(syncconfig, "STATE_ROWS", syncvalues.BUILT_IN) == syncvalues.BUILT_IN
+
+
+def test_the_built_in_table_is_the_one_the_check_of_two_sync_configs_reads():
+    """Rule 635: syncconfig holds the built-in table too, as `STATE_ROWS`, for the check that two sync configs of one
+    local issue store map no value differently, and the two tables are the same."""
+    assert vars(syncconfig)["STATE_ROWS"] == syncvalues.BUILT_IN
 
 
 def test_a_state_has_no_default_and_every_other_mapped_attribute_has_one():
@@ -119,7 +141,7 @@ def test_a_state_is_written_to_github_as_an_issue_status_or_as_open_or_closed_ne
     words = {*vc.STATES, *(local for row in case.rows for local in row[0])}
     written = {vmap.github_of(word) for word in words} - {None}
 
-    if case.statuses is None:
+    if not case.statuses:
         assert written <= {"open", "closed:completed", "closed:not_planned"}
     else:
         assert written <= {status[0] for status in case.statuses}
