@@ -46,8 +46,15 @@ STORE = "coduck:default"
 KILLED = -9
 # What the stand-in takes the queries of GraphQL for, which read alone.
 QUERIES = ("statuses", "project", "items", "items-of")
-# What gh prints, and ends with, where it has no login for GitHub, and what CoDuck then refuses a command with.
-GH_WITHOUT_LOGIN = "import sys\nsys.stderr.write('To get started with GitHub CLI, please run:  gh auth login\\n')\nsys.exit(4)\n"
+# What gh prints, and ends with, where it has no login for GitHub, after it noted its start with its arguments in
+# a file beside itself, and what CoDuck then refuses a command with.
+GH_WITHOUT_LOGIN = (
+    "import sys\n"
+    "with open(__file__ + '.starts', 'a') as starts:\n"
+    "    starts.write(' '.join(sys.argv[1:]) + '\\n')\n"
+    "sys.stderr.write('To get started with GitHub CLI, please run:  gh auth login\\n')\n"
+    "sys.exit(4)\n"
+)
 NO_LOGIN = "gh is not logged in to GitHub, so it asked GitHub nothing: log in with gh auth login, and run this command again"
 # The pages of the documentation, the changelog and the skill.
 ROOT = Path(__file__).resolve().parents[2]
@@ -509,6 +516,12 @@ def logged_out(sync: gs.Sync, folder: Path) -> dict[str, str]:
     return {"PATH": f"{folder}{os.pathsep}{sync.stand_in.git_folder}"}
 
 
+def starts_of(folder: Path) -> list[str]:
+    """The starts of the gh that has no login, in the folder `logged_out` made it in, each as its arguments."""
+    noted = folder / "gh.starts"
+    return noted.read_text().splitlines() if noted.exists() else []
+
+
 def test_a_gh_that_has_no_login_is_told_from_one_that_did_not_reach_github(sync, tmp_path, monkeypatch):
     """gh ends with 4 where a command needs a login and it has none, and sends nothing. gh.api tells that from a gh
     that printed no answer because it did not reach GitHub: it fails as NoLogin, a refusal that names gh auth login
@@ -539,18 +552,23 @@ def test_a_gh_that_has_no_login_is_told_from_one_that_did_not_reach_github(sync,
 
 def test_plan_run_and_new_are_refused_for_a_gh_that_has_no_login_in_words_that_name_it(sync, isolated, tmp_path):
     """Where gh has no login for GitHub, plan, run and new are refused in words that name gh auth login, each after
-    one start of gh: nothing is tried again, nothing is written to either side or registered, and the refusal is
-    not the one for a GitHub that gh did not reach, which goes away."""
+    one start of gh, which the gh of the test counts: nothing is tried again, as the request of a GitHub that gh did
+    not reach is, three times, nothing is written to either side or registered, and the refusal is not the one for
+    a GitHub that gh did not reach, which goes away."""
     store = started(sync, isolated, {"1-fold-accents": issue("Fold accents")})
     file = sync.written("notes", gs.coduck_config())
     out = logged_out(sync, tmp_path / "out")
     before = (len(sync.github.requests()), syncdb.Db().log(None))
 
-    refused = [sync.run(tmp_path, "gh", "sync", *words, env=out) for words in (("plan", NAME), ("run", "-y", NAME), ("new", "notes", file))]
+    refused, starts = [], []
+    for words in (("plan", NAME), ("run", "-y", NAME), ("new", "notes", file)):
+        refused.append(sync.run(tmp_path, "gh", "sync", *words, env=out))
+        starts.append(starts_of(tmp_path / "out"))
     sync.github.refuse("user", 0, "error connecting to api.github.com", times=3)
     unreached = sync.run(tmp_path, "gh", "sync", "plan", NAME)
 
     assert [sf.outcome(one) for one in refused] == [(1, "", f"coduck: {NO_LOGIN}\n")] * 3
+    assert starts == [["api -i -X GET user"] * count for count in (1, 2, 3)]
     assert (unreached.status, "gh cannot reach GitHub: " in unreached.err, "gh auth login" in unreached.err) == (1, True, False)
     assert (before[0], syncdb.Db().log(None), [row["name"] for row in syncdb.Db().configs()]) == (len(sync.github.requests()) - 3, before[1], [NAME])
     assert text_of(store, "1-fold-accents") == issue("Fold accents")
@@ -558,8 +576,9 @@ def test_plan_run_and_new_are_refused_for_a_gh_that_has_no_login_in_words_that_n
 
 def test_a_login_that_is_lost_while_a_sync_run_writes_refuses_the_sync_run_and_fails_no_step(sync, isolated, tmp_path, monkeypatch, capsys):
     """A gh that loses its login while a sync run goes refuses that sync run where it is, in the words that name the
-    login: the write it was about to make is no failure that stays, as a refusal of GitHub or of the local issue
-    store is, and its step stays open. The next sync run, with a login, ends that step and makes the write."""
+    login: the write it was about to make is started once and not again, is no failure that stays, as a refusal of
+    GitHub or of the local issue store is, and its step stays open. The next sync run, with a login, ends that step
+    and makes the write."""
     store = started(sync, isolated, {"1-fold-accents": issue("Fold accents")})
     twin = f"{REPO}#1"
     report(sync, tmp_path, status=(0,))
@@ -568,9 +587,11 @@ def test_a_login_that_is_lost_while_a_sync_run_writes_refuses_the_sync_run_and_f
         monkeypatch.setenv(name, value)
     monkeypatch.setattr(syncrun, "WRITE_PAUSE", 0)
     api = coduck_gh.api
+    tried = []
 
     def lost(method, path, body=None, headers=None):
         if method == "PATCH":
+            tried.append(path)
             raise coduck_gh.NoLogin(NO_LOGIN)
         return api(method, path, body, headers)
 
@@ -582,7 +603,7 @@ def test_a_login_that_is_lost_while_a_sync_run_writes_refuses_the_sync_run_and_f
     left = ([(entry["step"], entry["attribute"], entry["result"]) for entry in syncdb.Db().open_steps(NAME)[0]], syncdb.Db().failures(STORE), sync.github.state_of(twin)["title"])
     monkeypatch.setattr(coduck_gh, "api", api)
     found = report(sync, tmp_path, status=(0,))
-    assert (status, said_then.out, said_then.err) == (1, "", f"coduck: {NO_LOGIN}\n")
+    assert (status, said_then.out, said_then.err, tried) == (1, "", f"coduck: {NO_LOGIN}\n", [f"repos/{REPO}/issues/1"])
     assert left == ([("write-github", "title", "begun")], [], "Fold accents")
     assert ([one["to"] for one in found["pushed"]], found["failures"], sync.github.state_of(twin)["title"]) == (["Fold all accents"], [], "Fold all accents")
 
