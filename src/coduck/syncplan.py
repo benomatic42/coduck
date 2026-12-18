@@ -54,7 +54,7 @@ from __future__ import annotations
 
 import datetime
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from pathlib import Path
@@ -403,20 +403,23 @@ def create_steps(world: World, found: Sets) -> tuple[tuple[Step, ...], int]:
     ), len(twins) - len(allowed)
 
 
-def pair_of(world: World, reading: Reading, key: str) -> Pair | None:
-    """The pair of a local issue as a sync run merges it, or None where it merges none: the local issue is not
-    there, is no issue file, names no twin or one that is named twice, or its twin could not be read or was not
-    read. A known pair has the sync base of the pairs cache, a renamed file that of the path it had, and a pair not
-    seen none."""
-    local = next((found for found in world.locals if found.key == key), None)
-    if local is None or local.values is None or local.twin is None or local.twin in reading.named_twice or (key, "twin") in world.failed:
-        return None
-    remote = world.remotes.get(local.twin)
-    if remote is None:
-        return None
-    paths = {new: old for old, new in reading.renamed.items()}
-    held = reading.known[key] if key in reading.known else next((pair for pair in world.cached if pair.local == paths.get(key)), None)
-    return Pair(local, local.values, remote, {} if held is None else held.base)
+def pairs_of(world: World, reading: Reading, keys: Iterable[str]) -> list[Pair]:
+    """The pairs of these local issues as a sync run merges them, in their order. It merges none of a local issue
+    that is not there, is no issue file, names no twin or one that is named twice, or whose twin could not be read
+    or was not read. A known pair has the sync base of the pairs cache, a renamed file that of the path it had, and
+    a pair not seen none."""
+    there = {local.key: local for local in world.locals}
+    held = {pair.local: pair.base for pair in world.cached}
+    bases = {key: pair.base for key, pair in reading.known.items()} | {new: held[old] for old, new in reading.renamed.items()}
+    found: list[Pair] = []
+    for key in keys:
+        local = there.get(key)
+        if local is None or local.values is None or local.twin is None or local.twin in reading.named_twice or (key, "twin") in world.failed:
+            continue
+        remote = world.remotes.get(local.twin)
+        if remote is not None:
+            found.append(Pair(local, local.values, remote, bases.get(key, {})))
+    return found
 
 
 def merged(world: World, pair: Pair) -> dict[str, Merged]:
@@ -451,12 +454,10 @@ def merge_steps(world: World, reading: Reading, found: Sets) -> tuple[tuple[Step
     the open items their merges leave: a conflict, and a merged text that waits for the user."""
     steps: list[Step] = []
     items: list[dict] = []
-    for key in sorted(found.paired, key=order):
-        pair = pair_of(world, reading, key)
-        if pair is not None:
-            of_pair = merged(world, pair)
-            steps += steps_of(pair, of_pair)
-            items += [item(OPEN[one.outcome], key, pair.remote.address, attribute) for attribute, one in of_pair.items() if one.outcome in OPEN]
+    for pair in pairs_of(world, reading, sorted(found.paired, key=order)):
+        of_pair = merged(world, pair)
+        steps += steps_of(pair, of_pair)
+        items += [item(OPEN[one.outcome], pair.local.key, pair.remote.address, attribute) for attribute, one in of_pair.items() if one.outcome in OPEN]
     return tuple(steps), items
 
 
@@ -523,12 +524,12 @@ def merges(world: World, local: str) -> dict[str, Merged]:
     """The merge of each sync attribute of the pair of a local issue, as `pair_steps` makes its steps from them, by
     sync attribute: with the sync bases that move without a write, the conflicts and the texts that wait, which are
     no steps; none where a sync run merges no such pair."""
-    pair = pair_of(world, read_pairs(world.locals, world.cached), local)
-    return {} if pair is None else merged(world, pair)
+    found = pairs_of(world, read_pairs(world.locals, world.cached), [local])
+    return merged(world, found[0]) if found else {}
 
 
 def pair_steps(world: World, local: str) -> tuple[Step, ...]:
     """The steps of one pair merged anew, as after its twin was read again before a write: those the plan of this
     World holds for the pair of the local issue, whatever the sets say."""
-    pair = pair_of(world, read_pairs(world.locals, world.cached), local)
-    return () if pair is None else steps_of(pair, merged(world, pair))
+    found = pairs_of(world, read_pairs(world.locals, world.cached), [local])
+    return steps_of(found[0], merged(world, found[0])) if found else ()
