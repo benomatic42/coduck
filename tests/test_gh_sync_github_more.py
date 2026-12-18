@@ -12,7 +12,8 @@ Backlog, Done closes it as completed, opening it by its state alone puts it back
 refused; a deleted issue answers 410, a transferred one the issue at its new place or 301, one of a hidden
 repository 404; a list holds pull requests, is limited to a time and comes in pages of 100, the list of a
 repository's issues by cursors, as GitHub pages it, where a page number is refused as GitHub refuses one deep into
-a long list; an answer of 304 is not
+a long list; that list takes the parameters GitHub's takes, labels, a milestone by its number, an assignee, a
+creator and a state, rule 850; an answer of 304 is not
 counted; anything the GitHub sync does not send is answered 400 and found by the check after the test, and so are
 a start of gh api that is no request as the GitHub sync makes one and a request the stand-in fails on; and a test
 can have a request refused, a new issue missing from the next lists, and the command killed before or after a
@@ -395,6 +396,81 @@ def test_a_list_holds_pull_requests_is_limited_to_a_time_and_comes_in_pages_of_1
     assert [f"{REPO}#{one['number']}" for one in since.body] == [made[249], pull, made[0]]
 
 
+def test_the_list_of_issues_takes_the_parameters_that_githubs_list_takes(hub):
+    """Rule 850: the list of a repository's issues as GitHub filters it. `labels` names labels with commas between
+    them, and an issue passes that holds every one, in any case; `milestone` names a milestone by its number;
+    `assignee` and `creator` name a login, in any case; `state` is open, closed or all; and `since` goes with
+    them. The address of the next page carries the parameters on."""
+    hub.repo(OTHER, milestones=("1.8.0", "1.9.0"), assignable=(gh.LOGIN, "Mallard"))
+    both = hub.issue(OTHER, "Keep the split", labels=["Page", "bug"], milestone="1.9.0", assignees=["Mallard", gh.LOGIN], author="Teal")
+    one = hub.issue(OTHER, "Keep the height", labels=["page"], milestone="1.8.0", state="closed")
+    plain = hub.issue(OTHER, "Told long ago")
+    pull = hub.pull_request(OTHER)
+    query = "per_page=100&sort=updated&direction=asc"
+
+    def listed(asked: str) -> list[str]:
+        answer = coduck_gh.api("GET", f"repos/{OTHER}/issues?{query}&{asked}")
+        assert answer.status == 200 and isinstance(answer.body, list)
+        return [f"{OTHER}#{found['number']}" for found in answer.body]
+
+    assert listed("state=all") == [both, one, plain, pull]
+    assert listed("state=open") == [both, plain, pull] and listed("state=closed") == [one]
+    assert listed("state=all&labels=PAGE") == [both, one] and listed("state=all&labels=page,BUG") == [both] and listed("state=all&labels=page,search") == []
+    assert listed("state=all&milestone=1") == [one] and listed("state=all&milestone=2") == [both] and listed("state=all&milestone=3") == []
+    assert listed("state=all&assignee=mallard") == [both] and listed(f"state=all&assignee={gh.LOGIN.upper()}") == [both] and listed("state=all&assignee=teal") == []
+    assert listed("state=all&creator=TEAL") == [both] and listed(f"state=all&creator={gh.LOGIN}") == [one, plain, pull]
+    assert listed("state=closed&labels=page&milestone=1") == [one] and listed("state=open&labels=page&milestone=1") == []
+    assert listed(f"state=all&labels=page&since={hub.state_of(one)['updated_at']}") == [one]
+
+    many = [hub.issue(OTHER, f"Issue {number}", labels=["search"]) for number in range(1, 131)]
+    first = coduck_gh.api("GET", f"repos/{OTHER}/issues?{query}&state=open&labels=search")
+    assert isinstance(first.body, list) and len(first.body) == 100 and "state=open&labels=search" in first.headers["link"]
+    second = coduck_gh.api("GET", f"repos/{OTHER}/issues?{first.headers['link'].partition('?')[2].partition('>')[0]}")
+    assert isinstance(second.body, list) and [f"{OTHER}#{found['number']}" for found in second.body] == many[100:]
+    assert hub.unsent() == []
+
+
+def test_the_search_counts_the_issues_of_a_repository_and_the_labels_come_in_pages(hub):
+    """Rule 853: the search that asks for the issues of a repository and one entry answers how many there are,
+    without the pull requests and the deleted ones, and is refused for a repository out of reach as GitHub
+    refuses it; the labels of a repository come by their names, in pages as its milestones do."""
+    made = [hub.issue(REPO, f"Issue {number}", labels=[f"label-{number:03}"]) for number in range(1, 104)]
+    hub.pull_request(REPO)
+    hub.delete(made[0])
+
+    counted = coduck_gh.api("GET", f"search/issues?q=repo:{REPO}+is:issue&per_page=1")
+    first = coduck_gh.api("GET", f"repos/{REPO}/labels?per_page=100")
+    second = coduck_gh.api("GET", f"repos/{REPO}/labels?per_page=100&page=2")
+    hub.hide(REPO)
+    hidden = coduck_gh.api("GET", f"search/issues?q=repo:{REPO}+is:issue&per_page=1")
+
+    assert isinstance(counted.body, dict) and (counted.body["total_count"], len(counted.body["items"])) == (102, 1)
+    assert isinstance(first.body, list) and isinstance(second.body, list)
+    assert [one["name"] for one in first.body + second.body] == [f"label-{number:03}" for number in range(1, 104)] and len(first.body) == 100
+    assert 'rel="next"' in first.headers["link"] and "link" not in second.headers
+    assert (hidden.status, isinstance(hidden.body, dict) and hidden.body["errors"][0]["message"]) == (422, ghapi.UNSEARCHABLE)
+    assert [one.op for one in hub.requests()] == ["count", "labels", "labels", "count"]
+
+
+def test_the_query_for_update_times_answers_null_and_an_error_for_an_id_that_names_nothing(stand_in, hub):
+    """Rule 852: what GitHub was seen to answer to a query for nodes by their ids. An id that names nothing gives
+    null in its place and an error of the type NOT_FOUND beside the data of the others, and gh ends with 1 for it
+    and prints the answer all the same; a pull request is no issue, so it has none of the fields asked for."""
+    twin, pull = hub.issue(REPO, "Keep the split"), hub.pull_request(REPO)
+    asked = "query SyncUpdateTimes($ids: [ID!]!) { nodes(ids: $ids) { ... on Issue { id number updatedAt repository { nameWithOwner } } } }"
+    ids = [hub.state_of(twin)["node_id"], "I_never", hub.state_of(pull)["node_id"]]
+
+    whole = started(stand_in, "-i", "-X", "POST", ghapi.INPUT, "-", "graphql", body={"query": asked, "variables": {"ids": ids[:1]}})
+    partly = started(stand_in, "-i", "-X", "POST", ghapi.INPUT, "-", "graphql", body={"query": asked, "variables": {"ids": ids}})
+
+    held = {"id": ids[0], "number": 1, "updatedAt": hub.state_of(twin)["updated_at"], "repository": {"nameWithOwner": REPO}}
+    assert (whole.returncode, json.loads(whole.stdout.decode().partition("\r\n\r\n")[2])) == (0, {"data": {"nodes": [held]}})
+    answer = json.loads(partly.stdout.decode().partition("\r\n\r\n")[2])
+    assert (partly.returncode, answer["data"]) == (1, {"nodes": [held, None, {}]})
+    assert [(error["type"], error["path"]) for error in answer["errors"]] == [("NOT_FOUND", ["nodes", 1])]
+    assert partly.stderr.decode().startswith("gh: Could not resolve to a node")
+
+
 def test_a_page_number_for_the_list_of_issues_is_refused_as_github_refuses_one_deep_into_a_long_list(hub, github):
     """GitHub answered page 250 of a list of 26,000 issues and pull requests with 422 and these words. The
     stand-in answers so for every page number above 1 that comes with no cursor, for the issues that changed and
@@ -462,8 +538,16 @@ def test_an_issue_can_be_one_that_was_last_changed_long_ago(hub, github):
         ("PATCH", "repos/pond/ducks/issues/1", {"assignees": ["drake"]}),
         ("POST", "repos/pond/ducks/issues", {"title": "Keep the split", "status": "Done"}),
         ("POST", "repos/pond/ducks/issues", {"title": "Keep the split", "state": "closed"}),
-        ("GET", "repos/pond/ducks/issues?state=open&per_page=100&sort=updated&direction=asc", None),
-        ("GET", "repos/pond/ducks/issues?state=all&per_page=100&sort=updated&direction=asc&labels=bug", None),
+        ("GET", "repos/pond/ducks/issues?state=merged&per_page=100&sort=updated&direction=asc", None),
+        ("GET", "repos/pond/ducks/issues?per_page=100&sort=updated&direction=asc&labels=bug", None),
+        ("GET", "repos/pond/ducks/issues?state=all&per_page=100&sort=updated&direction=asc&labels=", None),
+        ("GET", "repos/pond/ducks/issues?state=all&per_page=100&sort=updated&direction=asc&milestone=1.8.0", None),
+        ("GET", "repos/pond/ducks/issues?state=all&per_page=100&sort=updated&direction=asc&mentioned=drake", None),
+        ("GET", "repos/pond/ducks/issues?state=all&per_page=100&sort=created&direction=desc&since=2026-01-01T00:00:00Z", None),
+        ("GET", "repos/pond/ducks/labels", None),
+        ("GET", "search/issues?q=repo:pond/ducks+is:issue&per_page=100", None),
+        ("GET", "search/issues?q=repo:pond/ducks+is:pr&per_page=1", None),
+        ("POST", "graphql", {"query": "query SyncUpdateTimes($ids: [ID!]!) { nodes(ids: $ids) { id } }", "variables": {"ids": []}}),
         ("GET", "repos/pond/ducks/issues?state=all&per_page=100&sort=updated&direction=asc&page=1", None),
         ("GET", "repos/pond/ducks/issues?state=all&per_page=100&sort=updated&direction=asc&before=Y3Vyc29yOjEwMA%3D%3D", None),
         ("GET", "repos/pond/ducks/milestones?state=all&per_page=100&page=1", None),
