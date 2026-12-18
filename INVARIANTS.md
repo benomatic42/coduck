@@ -270,9 +270,11 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
 - The first word of the subject of every commit CoDuck writes on `main` of the state repository names its action,
   one of `state.ACTIONS`; a commit made by hand may say anything. A change of many things has one action, so the
   joined subjects of its changes start with that word too. The first word of a commit on a comments ref is
-  `comment`, `reply`, `resolve` or `reopen`, or `migrate` for the migration's step to format 2, and no such commit
-  is ever made on `main`. The first word of a commit on the pins ref is `pin`, `unpin`, `rename`, `star` or
-  `unstar`, the kind of its entry, the migration's included, which brings a pins file of before in as pins.
+  `comment`, `reply`, `resolve`, `reopen`, `mirror`, `receive` or `edit`, or `migrate` for the migration's step to
+  format 2 or to format 3, and no such commit is ever made on `main`; `watch.COMMENT_EVENTS` holds the seven, and
+  `state.ACTIONS`, the first words on `main`, none of them. The first word of a commit on the pins ref is `pin`,
+  `unpin`, `rename`, `star` or `unstar`, the kind of its entry, the migration's included, which brings a pins file
+  of before in as pins.
 
 ## Comments on issues and projects
 
@@ -281,7 +283,7 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   `main`: a comment moves no version of `main` and changes no review. It is its thing's latest activity, by the
   newest commit of its ref, which `issues.commented` reads with the refs of each request and never keeps in the
   catalog, so a ref this version cannot read counts by its newest commit too. The tree of a comments ref holds
-  `comments.json`, in format 2, and `threads/ID.jsonl` and nothing else, and a thread's log only grows. Every write is
+  `comments.json`, in format 3, and `threads/ID.jsonl` and nothing else, and a thread's log only grows. Every write is
   one commit on the ref, the commit of an entry of the log of actions (rule 392), judged by the landing rules of
   `model.Comments`, those of a review's threads: a new thread while the thing's file is on `main` and its id is free,
   a reply while its thread exists, a resolve or a reopen while the thread holds the number of messages it was made
@@ -295,7 +297,48 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   counts them over the whole file, its header included, names the text it was written on by its blob, and follows
   its lines from that blob, a text the file held along `main`, to the file's text at the `main` read (rule 353). A
   comments ref this version cannot read, by what its newest commit holds, is refused as a
-  whole, by every read, every write and `wait` at each poll, and left out of the summary; nothing repairs it.
+  whole, by every read, every write and `wait` at each poll, and left out of the summary; nothing repairs it. A ref
+  of format 1 or 2 is such a ref until `coduck state migrate` brought it to format 3 (rule 600).
+- From format 3 a message holds an id, eight hex digits that no message of the comments has, made with its entry
+  (`made.message`), and a message written before is named `#N` by its place among the messages of its thread,
+  counted from 1 (rule 601). An `edit` event names its message by that id and changes its body, gives it `comment`,
+  the address of its comment, or both: the log of a thread still only grows, and `comments.events_read` gives the
+  body a message has now with its earlier ones, which the view shows as `versions`, and each edit with `of`, the
+  name and the time of its message, and `was`, the body it replaced (rule 602). The command names an edited message
+  by that name and time, which the line of the message shows, and prints each text of a message once: in a listing
+  the message's line holds the text it has now and the edit's the text it replaced, and in the news of `wait`, which
+  holds the edit alone, the edit's line holds the text it gave. The address is a
+  text that CoDuck keeps as it is given and never takes apart, and nothing of the stored form, neither the mark of
+  a thread nor a message's address, names a forge or reaches one: `comments.py` talks to no twin, and the actions
+  `receive` and `edit`, which bring in what a twin holds, are for the code that does (rule 607).
+- One thread of an issue that has a twin carries the mark of the mirrored thread, a `mirror` event in its log,
+  since `comments.json` never changes after its first commit. Whether the issue has a twin is read from its file at
+  the commit of `main` a write is judged on (`comments.has_twin`: a `twin` in a header that reads, one value that
+  `issues.twin_value` takes, so that the form of a twin is that of rule 586 alone), which on a replay is `main` as
+  the replay built it; a project has none. The landing rules are rows
+  of `model.RULES` as every write's (rule 612), so a replay judges each as when it was made: the mark, on a thread
+  or with a new one, lands only on an open thread on the whole issue while no other thread carries it, and is
+  NOTHING on the thread that carries it (rule 603); a resolve of a mirrored thread is held (rule 604); a message in
+  it is held while the issue has no twin, the thread keeping its mark and its messages (rule 605); a comment that
+  arrives (`receive`) is a message in the mirrored thread, the one it names or else the one the comments hold, under
+  the name and at the time it was written under and on the agent's side, whatever the entry's writer and time, opens
+  that thread where the issue has none, and is NOTHING where a message of the thread holds its address; an address
+  is one message's, so an `edit` gives its message none that another message of the thread holds
+  (`model.address_held`), changes the body alone where it gives one beside such an address, and is NOTHING where it
+  changes nothing (rule 608); an `edit` needs its thread and its message alone. Where a replay writes a comment
+  that had opened a thread here into the mirrored thread another instance marked, the thread it had opened is not
+  built, and a later part that names it is held as every part whose thread did not land (rule 392); no message
+  lands in another thread than the one its part names but that comment, which holds its address, so none is left
+  to be posted twice. `comments.act` refuses the mark from every writer but the reviewer's own,
+  one on the reviewer's side with no `through`, and the route refuses `receive` and `edit`, so that no command
+  starts a mirrored thread and no request brings anything in (rule 606). The view gives the messages of the
+  mirrored thread in the order of their times, every other event at its place in the log (rule 609). That order is
+  the reader's alone: each message of the view holds `number`, its place among the messages of the log, by which
+  the page's address of a message names it and `comments.logged` gives the log's order back, and who a thread
+  waits on, in the view's `waiting`, in the summary's counts and in `show -u`, is who did not write the message that
+  came in last, read from the log. The mark and an edit are no one's word in a thread. The news of `wait`
+  (`comments.news`) says of each thread whether it is the mirrored one, read from its whole log at the commit of
+  the news, so that its heading says so as that of a listing does (rule 610).
 
 ## Pins and stars
 
@@ -620,7 +663,8 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   objects from a clone's path, stores no ref and turns pruning off (rule 123). Only the epic files that a review's
   branch adds, against its merge base, become issues. Then, unless anything was refused, `migrations.in_store` takes
   the step to format 9 inside the state repository (rule 361): it plans by reading alone every review of format 8
-  and every comments ref of format 1, and with none writes nothing; where a remote is set, it fetches the remote's
+  and every comments ref of format 1 or 2, which it brings to format 3 by a commit that changes `comments.json`
+  alone (rule 600), and with none writes nothing; where a remote is set, it fetches the remote's
   refs into `refs/incoming/`, emptied first, refuses while the remote holds one of the refs it would rewrite at
   another commit, and keeps the remote's commits under `refs/fetched/`; it builds one
   commit `migrate by coduck` on each ref, a function of the state repository, so that two copies of one state
@@ -859,6 +903,12 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   GitHub sync writes under its own name starts nothing. `watch.KINDS` holds `project`, and `watch.Filters`,
   `watch.tips`, `watch.changes`, `watch.lines` and `watch.run` keep their signatures, since the watch of the GitHub
   sync may drive them itself.
+- The comments that the GitHub sync mirrors are the mirrored thread of an issue, kept by the core in format 3 of
+  the comments ref (rules 600 to 612, under "Comments on issues and projects"): the mark of the thread, the id of
+  each message, the address of its comment that a message holds, and the edit event are the core's, and the GitHub
+  sync reaches them through `comments.view` and through the actions `receive` and `edit` of `comments.act` alone.
+  The address a message holds is the truth of the pairing: a message without one has not been posted, and no
+  database of the GitHub sync decides which comment a message is.
 - A sync config is plain data: the TOML of its file as `syncconfig.parsed` reads it, which `syncconfig.checked`
   checks with no repository, no database and no GitHub and reads into a `Config` (rules 620 to 625). The command
   validates nothing with a schema, so the first of those checks, `syncconfig.shaped`, is the schema
@@ -867,8 +917,11 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   for every case of `tests/syncconfigcases.py`. Change the schema, the checks and the table together. A pattern of
   the schema is read as JSON Schema reads it, the whole string, so a repository with a line ending after it fits
   none, where Python's own reading of the pattern's end lets it pass. Beyond the schema, a sync config is refused
-  where a value stands in two rows of one side of an attribute value mapping, where for CoDuck a local value of a
-  state row is none of the seven states, where a path of a sync config for files starts with neither a slash nor
+  where a value stands in two rows of one side of an attribute value mapping, a label and an assignee in any case,
+  so that two rows that name `bug` and `Bug` on one side name one value twice and the refusal names both
+  spellings, while a milestone and a state are compared as written and one row may name a label in two cases
+  (rules 810 and 811), where for CoDuck a local value of a state row is none of the seven states, where a path of
+  a sync config for files starts with neither a slash nor
   `~/`, where `create_in` holds no `{number}`, the number of the issue on GitHub, without which two issues can get
   one path, since the words of a title can be empty and two titles can give the same words (`{slug}` it may leave
   out), where a path that `create_in` makes is not matched by `glob` or lies in `archive`, where `fields` names
@@ -888,9 +941,11 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   what keeps a registered sync config keeps those bytes and reads no others under that name. Two sync configs of
   one local issue store, which `syncconfig.store_key` names, map no value of a sync attribute differently (rule
   626): `syncconfig.clash` gives the first value they do, by what a sync run writes to the other side for it under
-  each. It compares the rows and the built-in table of states alone: the login that the reviewer's name stands for
-  in CoDuck, `username` or the login that gh runs as, is no row, and gh's login is known to the caller of `clash`
-  alone, so `clash` does not compare it.
+  each. A label and an assignee are one value there in every case, and the two sync configs map it alike where what
+  they write for it differs in case alone, which a sync run writes nowhere; a milestone and a state are compared as
+  written (rules 810 and 811). It compares the rows and the built-in table of states alone: the login that the
+  reviewer's name stands for in CoDuck, `username` or the login that gh runs as, is no row, and gh's login is known
+  to the caller of `clash` alone, so `clash` does not compare it.
 - One sync attribute of one pair is merged by `syncvalues.merge`, a function of its own values alone (rules 643 to
   653): the local value, the value on GitHub and the sync base. The base keeps both halves (`Base`), the value each
   side held when the two were last equal, and each side is compared with its own half, so nothing is ever translated
@@ -921,6 +976,29 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   leave such an open item; labels and assignees merge as sets, one value at a time, and never conflict in a pair that
   has a base. The module runs no git: a text is merged by lines through the `Merger` passed in, asked only where both
   sides changed the text of a pair that has a base.
+- GitHub knows a label and a login without regard to the case of their letters, so the names of labels and the
+  logins of assignees are compared that way, by `str.casefold`, in one place, `syncconfig.folded`, and every other
+  value as it is written, a milestone and a state among them, since nothing is known of how GitHub compares the
+  title of a milestone (rules 810 and 811). `syncconfig.CASELESS` names what is compared so: `labels`, `assignees`
+  and the `author` of a filter, a login too. The function stands in the first of the three pure modules, so the
+  checks of a sync config, the attribute value mappings, the merge and the filters all call it, and no other
+  function of the three changes the case of a letter, which the test holds: a change of how a name is compared is
+  made there alone. A local label and a label on GitHub that differ in case alone are the
+  same label, and so are an assignee and a login, the reviewer's name among them. A `ValueMap` of `labels` or of
+  `assignees` counts them as the same, a row holds for every spelling of the values it names, and a value that no
+  row names is written to the other side in the spelling it has. The merge of a set writes nothing for a
+  difference of case alone: a side added a name where its half of the sync base holds that name in no case and
+  removed one where it holds the name in no case itself, each side keeps its own spelling, which the half of its
+  side takes, and what one side removes is removed on the other in the spelling it has there. So the label that
+  GitHub attached in its own spelling after a write is no change made on GitHub. Two local labels that differ in
+  case alone are one label for GitHub: it is written there once, in the spelling that sorts first, taking one of
+  them away locally removes nothing while the other stands, and removing the label on GitHub takes both away. The
+  local side holds each spelling it is given, so nothing is made one there. A merge given no map for labels or
+  assignees compares them so all the same, by the map of no rows, as for a twin in a repository of which the World
+  holds no attribute value mapping. An answer of GitHub to a write is
+  compared with what was sent by `syncvalues.as_sent` (rule 812): each in its form, labels and assignees as the
+  same names without regard to case, every other value as it is written. A sync run compares an answer with what
+  it sent through that function alone, so that the label GitHub attached in its own spelling fails no step.
 - The plan of a sync run is a function of its World alone (`syncplan.plan`, rules 655 to 669): the local issues of
   one local issue store, the issues on GitHub that a look read, the pairs of that store in the pairs cache, the
   attribute value mappings of each repository, the choices of the user, the failures that stay and what the open
@@ -944,7 +1022,13 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   (rule 663), and a pair without a sync base writes nothing where its issues differ (rule 661). An issue on GitHub
   is in the sync set by the address it has now and by the attribute value mappings of the repository it is in: the
   filter of both sides passes it where it holds a value that the mapping counts as the same as a local value the
-  filter names (rule 667), while the GitHub filter is compared with the values an issue read on GitHub holds. A
+  filter names (rule 667), while the GitHub filter is compared with the values an issue read on GitHub holds.
+  Every filter, that of both sides, the local one and the one of GitHub, names a label and a login, of an assignee
+  or of the author of an issue, without regard to case, as the merge compares them and through the same
+  `syncconfig.folded` (rules 810 and 811): a local issue labelled `bug` and its twin labelled `Bug` pass the same
+  filter, so the two issues of a pair never fall into different sets over the case of a letter, also where the
+  World holds no attribute value mapping of the twin's repository. A state, a milestone and a project a filter
+  names as they are written. A
   plan knows no issue status by its name, so the sync run that builds the World gives the `state` of that filter
   in those values, the ids of issue statuses or the words of `syncvalues.PLAIN`, and a filter that still held the
   names would pass no issue. The local keys and the addresses have one order, a run of digits read as its number
@@ -1010,6 +1094,16 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   it does not take and a request it fails on, which the side of GitHub would read as a failure that goes away;
   after every test, each request that came to a stand-in for GitHub must be one the GitHub sync may send, and
   none of those two (`ghfixtures.checked`). Change the two together, and give a new request its place in both.
+  The stand-in knows a label and a login without regard to case, as GitHub does (rule 814): a label added to an
+  issue, in an add or a create, in another case than the repository has it in is the repository's label, one
+  that the repository has in no case is created with the spelling given, a label is taken off an issue by its
+  name in any case, and a login is checked, assigned, taken away and listed in any case and answered as its
+  account spells it. Of these the trial on GitHub saw two: an add of `Kind-Docs` attached the repository's
+  `kind-docs`, and a read of the label by the name `Kind-Docs` answered `kind-docs`. That a label is taken off an
+  issue by its name in another case follows from that read and was not seen; the GitHub sync does not rest on it,
+  since the merge removes a label in the spelling that GitHub holds. Nothing of a login in another case was seen
+  in that trial, and the stand-in follows rule 811 there. What a test makes or changes there as a colleague would
+  goes by the same rule, so the stand-in never holds a label in two cases.
 - A request that fails is `Passing` where the failure goes away by itself, a gh that got no answer, a status of
   500 or more, 429, and a 403 or an error of GraphQL that names a rate limit, and a `Refusal` with the status and
   GitHub's words for any other. An answer that a method reads is neither: the 304 of a tag (`changed`, `issue`),
@@ -1021,12 +1115,19 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   follows that answer for a write as it does for a read was never seen. A pull request, which GitHub answers
   where an issue is asked for by its number, is `unreadable`: the GitHub sync reads and writes none. The state of
   an issue on GitHub is the node id
-  of its issue status, which GitHub's GraphQL API names, while the answer for an issue names it by a number or a
-  name: `GitHub` keeps the issue statuses of each repository, which `known` seeds, reads them the first time an
-  issue names one and once more for each one the list lacks, and gives what it read anew with `listed` (rule 679);
-  an issue without an issue status has a word of `syncvalues.PLAIN`. `paced` wraps the call so that the request
-  after a write starts no sooner than the pause, a query of GraphQL being no write (rule 694); `syncgithub.py`
-  stands before `syncrun.py` in the order, so the pause comes as a function and no constant is imported.
+  of its issue status, which GitHub's GraphQL API names, while the answer for an issue names it by a number of
+  GitHub's REST API and by its name: `GitHub` keeps the issue statuses of each repository, which `known` seeds,
+  reads them with one request the first time an issue names one and once more for each one the list lacks, and
+  gives what it read anew with `listed` (rule 679). GitHub's GraphQL type of an issue status has no number, its
+  field `databaseId` being one that GitHub refuses a query for as a whole, so the request asks for none, a
+  `Status` that was read holds none, and the issue status of an issue is found in the list by its name, the one
+  thing the two answers share (rule 813). A rename breaks no row of an attribute value mapping, since the list
+  that lacks the new name is read again and the node id stays; until it is read again, a new issue status that
+  took the name of a renamed one is taken for that one. The stand-in refuses a query that names the field as
+  GitHub does. An issue without an issue status has a word of `syncvalues.PLAIN`. `paced` wraps the call so that
+  the request after a write starts no sooner than the pause, a query of GraphQL being no write (rule 694);
+  `syncgithub.py` stands before `syncrun.py` in the order, so the pause comes as a function and no constant is
+  imported.
 - The list of the issues that changed comes oldest change first, so a change puts its issue at the end of the
   list, and `changed` holds the two things that follow from that (rules 691 and 692). A first page that is full
   stays as it is whatever changes after it, and its tag would be answered 304 for a list that changed: a `Listing`
@@ -1478,3 +1579,19 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   another writer: a fold, of an open thread or of a resolved row, puts the thread in `folded` and takes it out of
   `unfolded`, and an unfold does the reverse. The reader's own Resolve is no fold: it folds the thread at once, as
   above, and a reopen by another writer shows it unfolded.
+- The mirrored thread of an issue (rule 611) is drawn by `sectionHtml` of `comments.js` in a block of its own,
+  `data-cd=mirrored-thread`, above the list of the other threads, and nowhere else; it is a thread as every other,
+  drawn by `threadHtml`, so it folds from its chat icon as an open thread does, and it has no Resolve. The page
+  reads of the sync only what the view gives: a message of the mirrored thread without `comment` carries
+  `not-synced`, and a message with `versions` its earlier texts in `message-versions`. It offers the two ways to
+  start the mirror, `mirror-new` in the composer of a new comment and `mirror-thread` in the foot of an open thread
+  on the whole issue, only while the view says `twinned` and no thread is mirrored, and never decides itself
+  whether a write lands: a refusal shows in the server's words. So `mirror-new`, once the reader ticked it, stays
+  drawn, ticked, where the page offers the mirror no more, as once a comment that arrived opened the mirrored
+  thread, and a post sends the tick as it stands; the page never posts a local thread in the place of the mirrored
+  one the reader asked for. The toast of a mark, or of a new thread posted as the mirrored one, is the confirmation
+  of the request, `mirror-confirm`, which counts the messages of the thread as the comments read after the write
+  hold them. The order of the messages of the mirrored thread, by their times,
+  is for the eye alone: a message is numbered by the `number` the view gives it, its place in the thread's log
+  (`messageNumbers` of `threads.js`), on its element and in its address, so that an address keeps its message
+  whatever arrives, and what came in since the reader folded the thread is told by those numbers too.

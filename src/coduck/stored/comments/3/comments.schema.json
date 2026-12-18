@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "comments.json of the comments on an issue or a project, in format 3",
+  "description": "The record at the top of a comments ref of the state repository, refs/coduck/comments/issues/NAME or refs/coduck/comments/projects/NAME: the format of the ref, and the kind and the name of the thing its threads are on, which the ref's name names too. The first commit of the ref writes it, or the migration's commit of a ref of format 1 or 2, and no later commit changes it.",
+  "type": "object",
+  "properties": {
+    "format": { "const": 3 },
+    "kind": { "enum": ["issue", "project"] },
+    "name": {
+      "description": "The name of the thing's file in issues/ or projects/, without .md.",
+      "type": "string",
+      "pattern": "^[a-z]*(?:0|[1-9][0-9]*)(?:-[a-z0-9]+)*$"
+    }
+  },
+  "required": ["format", "kind", "name"],
+  "additionalProperties": false
+}

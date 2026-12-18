@@ -249,8 +249,12 @@ NO_NAMES = {
     ("herdr", "marks", "watch"): ("-p", "x"),
     ("herdr", "marks", "once"): ("-p", "x"),
     ("herdr", "marks", "line"): ("session", "x", "0"),
+    # The commands of coduck gh sync that read no names, in the order of its help.
+    # The GitHub sync: setup.
     # No sync config is registered, so show, log and retire refuse in words of their own, and none of the three runs gh.
     ("gh", "sync", "show"): ("work",),
+    # The GitHub sync: watch.
+    # The GitHub sync: status, diff, take and retry.
     ("gh", "sync", "log"): ("work",),
     ("gh", "sync", "retire"): ("work",),
 }

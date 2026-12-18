@@ -61,6 +61,7 @@ def as_kept(db: syncdb.Db, row: dict) -> tuple[bytes | None, str]:
     return raw, ""
 
 
+# The functions of the commands of coduck gh sync, in the order of its help.
 # The GitHub sync: setup.
 
 

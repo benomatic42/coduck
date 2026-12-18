@@ -10,7 +10,9 @@ of the requests left, while a list that fills its first page has no tag, since n
 with a pause after each write (694). Labels and assignees go as additions and removals (695). A create names no
 issue status and no state, an issue status is written by its node id in a request of its own, and Duplicate is
 never written (696). Every request is one of the list the stand-in knows (697). The comments of an issue are read
-by a request of their own, and a new comment moves the update time of its issue (698).
+by a request of their own, and a new comment moves the update time of its issue (698). Rule 813: the issue statuses
+of a repository are read with one request, which asks for no number, since GitHub's GraphQL type of an issue status
+has none and refuses a query that names it; the issue status of an issue is matched to that list by its name.
 
 The tests call syncgithub.GitHub in their own process, with the stand-in of tests/ghfixtures.py first on the
 PATH, whose gh api runs the stand-in for GitHub of tests/ghapi.py; no test sends a request to GitHub. What a rule
@@ -603,6 +605,93 @@ def test_the_issue_status_duplicate_is_never_sent(hub, github):
     assert (refused.value.status, unread.value.status) == (422, 422)
     assert len(hub.requests()) == before
     assert hub.state_of(made.address)["status"] == "Backlog"
+
+
+# Rule 813.
+
+
+def test_the_issue_statuses_of_a_repository_are_read_with_one_request_that_asks_for_no_number(hub, github):
+    """GitHub's GraphQL type of an issue status has no field databaseId, and a query that names it is refused as a
+    whole. So the one request for the list of a repository asks for the node id, the name and the category of
+    each issue status and for no number, and an issue status that was read has none."""
+    found = github.statuses(REPO)
+
+    (request,) = sent(hub, "statuses")
+    assert isinstance(request.body, dict)
+    assert (request.method, request.path, request.status, "databaseId" in str(request.body["query"])) == ("POST", "graphql", 200, False)
+    assert request.body["variables"] == {"owner": "pond", "name": "ducks"}
+    assert [(one.id, one.number, one.name, one.category) for one in found or ()] == [
+        ("S_1", None, "Draft", "backlog"),
+        ("S_2", None, "Backlog", "backlog"),
+        ("S_3", None, "Todo", "planned"),
+        ("S_4", None, "In progress", "started"),
+        ("S_5", None, "In review", "started"),
+        ("S_6", None, "Done", "completed"),
+        ("S_7", None, "Not planned", "not_planned"),
+        ("S_8", None, "Duplicate", "duplicate"),
+    ]
+    assert github.listed() == {REPO: found}
+
+
+def test_github_refuses_a_request_that_asks_for_the_number_of_an_issue_status(hub):
+    """The side of GitHub asks for no such field, so the request goes through gh.api itself: GitHub answers a
+    query of the issue statuses that names databaseId with an error and no data, and the side of GitHub would
+    read that as a refusal."""
+    query = syncgithub.STATUSES.replace(" name ", " databaseId name ")
+    assert "databaseId" in query and "databaseId" not in syncgithub.STATUSES
+
+    answer = coduck_gh.api("POST", "graphql", {"query": query, "variables": {"owner": "pond", "name": "ducks"}})
+    with pytest.raises(syncgithub.Refusal) as refused:
+        syncgithub.GitHub().asked(query, {"owner": "pond", "name": "ducks"})
+
+    assert answer.status == 200
+    assert answer.body == {
+        "errors": [
+            {
+                "path": ["query SyncStatuses", "repository", "planningStatuses", "nodes", "databaseId"],
+                "extensions": {"code": "undefinedField", "typeName": "PlanningStatus", "fieldName": "databaseId"},
+                "message": "Field 'databaseId' doesn't exist on type 'PlanningStatus'",
+            }
+        ]
+    }
+    assert (refused.value.status, refused.value.answer) == (422, "Field 'databaseId' doesn't exist on type 'PlanningStatus'")
+    assert [(one.op, one.status) for one in hub.requests()] == [("statuses", 200), ("statuses", 200)]
+
+
+def test_the_issue_status_of_an_issue_is_matched_to_the_list_by_its_name(hub, github):
+    """The answer for an issue names its issue status by a number of GitHub's REST API and by its name, and the
+    list of the repository by its node id and its name: the name is what the two share, so the state of an issue
+    is the node id of the issue status of that name. The list is read once however many issues name an issue
+    status, and no number is asked for."""
+    todo, review, done = (hub.issue(REPO, name, status=name) for name in ("Todo", "In review", "Done"))
+    rest = coduck_gh.api("GET", f"repos/{REPO}/issues/2").body
+    assert isinstance(rest, dict) and rest["status"] == {"id": 5, "name": "In review", "category": "started"}
+
+    read = [github.issue(address, None).issue for address in (todo, review, done)]
+
+    assert [one.values["state"] for one in read if one is not None] == ["S_3", "S_5", "S_6"]
+    assert [one.values["state"] for one in github.changed(REPO, None, None).issues] == ["S_3", "S_5", "S_6"]
+    asked = [str(one.body["query"]) for one in sent(hub, "statuses") if isinstance(one.body, dict)]
+    assert (len(asked), "databaseId" in asked[0]) == (1, False)
+
+
+def test_an_issue_status_that_was_renamed_is_found_by_reading_the_list_again(hub, github):
+    """Rule 813 with rule 679: an issue status keeps its node id through a rename, and the answer for an issue
+    names it by its new name, which the list that was kept lacks. The list is then read once more, and the issue
+    status is the one of its node id, so that a rename breaks no row of an attribute value mapping. A number that
+    a list a caller kept holds for an issue status decides nothing."""
+    twin = hub.issue(REPO, "Keep the split", status="Todo")
+    github.known(REPO, tuple(syncgithub.Status(f"S_{at}", 9 - at, name, category) for at, (name, category) in enumerate(ghapi.STATUSES, 1)))
+    before = github.issue(twin, None).issue
+    assert sent(hub, "statuses") == []
+
+    hub.rename_status(REPO, "Todo", "Next")
+    after = github.issue(twin, None).issue
+
+    assert before is not None and after is not None
+    assert (before.values["state"], after.values["state"]) == ("S_3", "S_3")
+    assert len(sent(hub, "statuses")) == 1
+    assert [(one.id, one.number, one.name) for one in github.listed()[REPO] or () if one.id == "S_3"] == [("S_3", None, "Next")]
 
 
 # Rule 697.

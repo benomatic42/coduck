@@ -2,8 +2,9 @@
 the five sets of a sync config from both sides: its two sync sets, GH and LOCAL, by its three filters; PAIRED, the
 local issues it merges with their twins; and MISSING_REMOTE and MISSING_LOCAL, the issues that get a counterpart.
 `syncplan.plan` makes every step a sync run would take, in a fixed order, with the open items it would leave, from
-its World alone. Each World here is made by hand, with `tests/syncpaircases.py`: no test needs a repository, a
-database or GitHub."""
+its World alone. Rules 810 and 811: each of the three filters names a label and a login without regard to case.
+Each World here is made by hand, with `tests/syncpaircases.py`: no test needs a repository, a database or
+GitHub."""
 
 import copy
 import datetime
@@ -319,6 +320,79 @@ def test_the_github_filter_on_a_state_is_compared_with_the_state_an_issue_read_o
     assert gh(by_word, without, github=Filter(state=("Done",))) == set()
     assert gh(by_word, without, both=Filter(state=("complete",))) == {H}
     assert gh(by_word, without, both=Filter(state=("todo",))) == {G}
+
+
+# Rules 810 and 811, in the filters.
+
+
+def test_the_local_filter_names_a_label_and_an_assignee_without_regard_to_case():
+    """Rules 667, 810 and 811: the local filter passes a local issue that holds the label and the assignee it names
+    in any case of their letters, with `all` and with `any`, and none whose name differs in more than case."""
+    ada, grace = frozenset({"Ada"}), frozenset({"grace"})
+    locals = [
+        pc.local(A, labels=frozenset({"bug"}), assignees=ada),
+        pc.local(B, labels=frozenset({"BUG", "docs"}), assignees=frozenset({"ada", "grace"})),
+        pc.local(C, labels=frozenset({"bugs"}), assignees=ada),
+        pc.local(D, labels=frozenset({"bug"}), assignees=grace),
+    ]
+
+    each = planned(pc.coduck_config(local=Filter(labels=Choice(True, ("Bug",)), assignees=Choice(True, ("ADA",)))), locals)
+    one = planned(pc.coduck_config(local=Filter(labels=Choice(False, ("Docs", "Bugs")))), locals)
+
+    assert set(each.sets.local) == {A, B}
+    assert set(one.sets.local) == {B, C}
+
+
+def test_the_github_filter_names_a_label_and_a_login_without_regard_to_case():
+    """Rules 667, 810 and 811: the GitHub filter passes an issue on GitHub that holds the label it names in any
+    case, and whose assignee and whose author is the login it names in any case; a name that differs in more than
+    case is another."""
+    remotes = [
+        pc.remote(G, labels=frozenset({"kind-docs"}), assignees=frozenset({"mallard"}), author="ada"),
+        pc.remote(H, labels=frozenset({"KIND-DOCS", "page"}), assignees=frozenset({"MALLARD", "teal"}), author="ADA"),
+        pc.remote(J, labels=frozenset({"kind-docs"}), assignees=frozenset({"mallard"}), author="adam"),
+        pc.remote(f"{REPO}#44", labels=frozenset({"kind_docs"}), assignees=frozenset({"mallard"}), author="ada"),
+        pc.remote(f"{REPO}#45", labels=frozenset({"kind-docs"}), assignees=frozenset({"teal"}), author="ada"),
+    ]
+    config = pc.coduck_config(github=Filter(labels=Choice(False, ("Kind-Docs",)), assignees=Choice(True, ("Mallard",)), author=("octocat", "Ada")))
+
+    plan = planned(config, [], remotes)
+
+    assert set(plan.sets.gh) == {G, H}
+
+
+def test_the_filter_of_both_sides_names_a_label_and_an_assignee_without_regard_to_case_on_each_side():
+    """Rules 667, 810 and 811: a filter of both sides that names the label Bug selects a local issue labelled bug
+    and its twin labelled BUG alike, so the two issues of a pair fall into the sync sets together, with the
+    attribute value mapping of the repository, with a row of it that names the label in yet another case, and
+    where the repository has none; the same holds for an assignee."""
+    locals = [pc.local(A, G, labels=frozenset({"bug"}), assignees=frozenset({"grace"})), pc.local(B, labels=frozenset({"BUG"}), assignees=frozenset({"Grace"})), pc.local(C, labels=frozenset({"bug"}))]
+    remotes = [pc.remote(G, labels=frozenset({"BUG"}), assignees=frozenset({"GRACE"})), pc.remote(H, labels=frozenset({"bug"}), assignees=frozenset({"grace"})), pc.remote(J, assignees=frozenset({"grace"}))]
+    config = pc.coduck_config(both=Filter(labels=Choice(True, ("Bug",)), assignees=Choice(False, ("Grace", "teal"))))
+    defect = syncvalues.ValueMap("labels", (Row(("bUG",), ("defect",)),), True)
+
+    plan = planned(config, locals, remotes)
+    bare = planned(config, locals, remotes, maps={})
+    mapped = planned(config, locals, [*remotes, pc.remote(f"{REPO}#44", labels=frozenset({"Defect"}), assignees=frozenset({"Grace"}))], maps={REPO: {"labels": defect}})
+
+    assert found_sets(plan) == found_sets(bare) == ({G, H}, {A, B}, {A: G}, (B,), (H,))
+    assert (set(mapped.sets.local), set(mapped.sets.gh)) == ({A, B}, {f"{REPO}#44"})
+
+
+def test_a_filter_names_a_state_and_a_milestone_as_they_are_written():
+    """Rules 667 and 810: nothing is known of how GitHub compares the title of a milestone, and a state is a word
+    of CoDuck or the id of an issue status, so a filter passes an issue by the exact milestone and the exact state
+    it names, on each side and in the filter of both sides."""
+    locals = [pc.local(A, milestone="Next"), pc.local(B, milestone="next"), pc.local(C, state="paused", milestone="Next")]
+    remotes = [pc.remote(G, milestone="Next"), pc.remote(H, milestone="next"), pc.remote(J, state="Doing", milestone="Next")]
+
+    def found(**filters) -> tuple[set[str], set[str]]:
+        plan = planned(pc.coduck_config(**filters), locals, remotes, maps={})
+        return set(plan.sets.local), set(plan.sets.gh)
+
+    assert found(both=Filter(milestone=("Next",))) == ({A, C}, {G, J})
+    assert found(local=Filter(milestone=("next",)), github=Filter(milestone=("NEXT",))) == ({B}, set())
+    assert found(local=Filter(state=("Todo", "paused")), github=Filter(state=("todo", "Doing"))) == ({C}, {J})
 
 
 # Rule 668.

@@ -501,7 +501,7 @@ def test_the_ids_of_the_issue_statuses_are_bound_at_registration(sync, every_att
     db = syncdb.Db()
     assert (taken.status, taken.err, plain.status, plain.err) == (0, "", 0, "")
     assert db.bound("work", REPO) == STATUS_IDS | {"Blocked": blocked}
-    assert {status.name: (status.id, status.number) for status in db.statuses(REPO) or ()} == {name: (ident, int(ident.removeprefix("S_"))) for name, ident in STATUS_IDS.items()} | {"Blocked": (blocked, 9)}
+    assert {status.name: (status.id, status.number) for status in db.statuses(REPO) or ()} == {name: (ident, None) for name, ident in STATUS_IDS.items()} | {"Blocked": (blocked, None)}
     assert (db.statuses(OTHER_REPO), db.bound("plain", OTHER_REPO)) == (None, None)
     assert [request.op for request in sync.github.requests() if request.op == "statuses"] == ["statuses", "statuses"]
     assert writes(sync.github) == []

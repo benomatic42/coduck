@@ -1,9 +1,10 @@
-"""The table of the attribute value mappings of the GitHub sync, rules 635 to 642, which
-`tests/oracle/test_gh_sync_values.py` holds `syncvalues.value_map`, `form` and `described` to with no repository, no
-database and no GitHub: maps given by their rows, the issue statuses of the twin's repository, the ids the status
-names were bound to and the reviewer's name with the login, each with what it answers for chosen values (`MAPS`); the
-form in which each kind of value is compared (`FORMS`); and the form in which it is printed (`DESCRIBED`). Data alone:
-a row is its local values and its values on GitHub, and an issue status the fields of `syncvalues.Status`, which the
+"""The table of the attribute value mappings of the GitHub sync, rules 635 to 642 and 810 to 812, which
+`tests/oracle/test_gh_sync_values.py` holds `syncvalues.value_map`, `form`, `described` and `as_sent` to with no
+repository, no database and no GitHub: maps given by their rows, the issue statuses of the twin's repository, the ids
+the status names were bound to and the reviewer's name with the login, each with what it answers for chosen values
+(`MAPS`); the form in which each kind of value is compared (`FORMS`); the form in which it is printed (`DESCRIBED`);
+and values sent to GitHub beside what GitHub answered, with whether the two are the same (`ANSWERS`). Data alone: a
+row is its local values and its values on GitHub, and an issue status the fields of `syncvalues.Status`, which the
 tests make of them."""
 
 import hashlib
@@ -374,7 +375,7 @@ MAPS = [
         (("in progress", "S_5"),),
     ),
     # Rule 641: a label and a milestone keep their names, and the default counts as a built-in row.
-    Map("without rows a label keeps its name", 641, "labels", (), None, None, None, {"bug": "bug", "good first issue": "good first issue"}, {"bug": "bug", "Bug": "Bug"}, (("bug", "bug"),), (("bug", "Bug"), ("bug", "docs"))),
+    Map("without rows a label keeps its name", 641, "labels", (), None, None, None, {"bug": "bug", "good first issue": "good first issue"}, {"bug": "bug", "Bug": "Bug"}, (("bug", "bug"),), (("bug", "docs"), ("bug", "bugs"))),
     Map("without rows a milestone keeps its title", 641, "milestone", (), None, None, None, {"1.8.0": "1.8.0"}, {"1.8.0": "1.8.0"}, (("1.8.0", "1.8.0"),), (("1.8.0", "2.0.0"),)),
     Map(
         "a row of a label takes over the names it holds, and every other label keeps its name",
@@ -444,6 +445,126 @@ MAPS = [
         (("Ada", "ada-l"),),
     ),
     Map("a reviewer's name that is the login is copied as every other", 642, "assignees", (), None, None, ("ada", "ada"), {"ada": "ada"}, {"ada": "ada"}, (("ada", "ada"),)),
+    # Rule 810: the names of labels are compared without regard to case, and each side keeps its own spelling.
+    Map(
+        "a label and a label on GitHub that differ in case alone are the same label, and each is written as it is spelled",
+        810,
+        "labels",
+        (),
+        None,
+        None,
+        None,
+        {"Kind-Docs": "Kind-Docs", "bug": "bug"},
+        {"kind-docs": "kind-docs", "BUG": "BUG"},
+        (("Kind-Docs", "kind-docs"), ("bug", "Bug"), ("BUG", "bug"), ("\u00c4rger", "\u00e4rger")),
+        (("bug", "bugs"), ("kind-docs", "kind_docs")),
+    ),
+    Map(
+        "a row applies to a label that differs from a value it names in case alone",
+        810,
+        "labels",
+        ((("bug", "defect"), ("kind/bug",)),),
+        None,
+        None,
+        None,
+        {"Bug": "kind/bug", "DEFECT": "kind/bug", "Kind/Bug": None, "Docs": "Docs"},
+        {"KIND/BUG": "bug", "Kind/bug": "bug", "BUG": None, "Defect": None, "docs": "docs"},
+        (("Bug", "Kind/Bug"), ("DEFECT", "kind/bug"), ("Docs", "docs")),
+        (("Bug", "bug"), ("Kind/Bug", "kind/bug"), ("Defect", "DEFECT")),
+    ),
+    Map(
+        "a row whose two sides differ in case alone holds for every spelling of each",
+        810,
+        "labels",
+        ((("Bug",), ("bug",)),),
+        None,
+        None,
+        None,
+        {"Bug": "bug", "bug": "bug", "BUG": "bug"},
+        {"bug": "Bug", "BUG": "Bug"},
+        (("Bug", "bug"), ("bug", "BUG")),
+        (("bug", "docs"),),
+    ),
+    Map(
+        "a milestone keeps its exact title: one that differs in case alone is another milestone",
+        810,
+        "milestone",
+        ((("next",), ("1.8.0",)),),
+        None,
+        None,
+        None,
+        {"next": "1.8.0", "Next": "Next", "1.8.0-RC": "1.8.0-RC"},
+        {"1.8.0": "next", "1.8.0-rc": "1.8.0-rc", "Next": "Next"},
+        (("next", "1.8.0"), ("Next", "Next")),
+        (("Next", "1.8.0"), ("Next", "next"), ("1.8.0-RC", "1.8.0-rc")),
+    ),
+    Map("a state is compared as it is written, in every case of its letters", 810, "state", (), EIGHT, BOUND, None, {"todo": "S_3", "Todo": None, "TODO": None}, {"S_3": "todo", "s_3": None}, (("todo", "S_3"),), (("Todo", "S_3"), ("todo", "s_3"))),
+    # Rule 811: the logins of assignees are compared without regard to case.
+    Map(
+        "an assignee and a login that differ in case alone are the same person, and each is written as it is spelled",
+        811,
+        "assignees",
+        (),
+        None,
+        None,
+        None,
+        {"Grace-H": "Grace-H"},
+        {"grace-h": "grace-h"},
+        (("Grace-H", "grace-h"), ("grace-h", "GRACE-H")),
+        (("grace", "grace-h"),),
+    ),
+    Map(
+        "the reviewer's name and the login it stands for are known in every case",
+        811,
+        "assignees",
+        (),
+        None,
+        None,
+        ME,
+        {"ada": "ada-l", "ADA": "ada-l", "Ada-L": None, "Grace": "Grace"},
+        {"ADA-L": "Ada", "Ada-l": "Ada", "ada": None, "grace": "grace"},
+        (("ada", "Ada-L"), ("Ada", "ADA-L"), ("Grace", "grace")),
+        (("ada", "ADA"), ("Ada-L", "ada-l"), ("grace", "ada-l")),
+    ),
+    Map(
+        "a row of an assignee applies to a name and a login in another case",
+        811,
+        "assignees",
+        ((("Grace",), ("grace-h",)),),
+        None,
+        None,
+        ME,
+        {"GRACE": "grace-h", "Grace-H": None, "linus": "linus"},
+        {"Grace-H": "Grace", "grace": None, "Linus": "Linus"},
+        (("grace", "GRACE-H"), ("linus", "Linus")),
+        (("grace", "Grace"),),
+    ),
+    Map(
+        "a row that names the reviewer's name in another case takes it over, and the login then has no counterpart",
+        811,
+        "assignees",
+        ((("ada",), ("lovelace",)),),
+        None,
+        None,
+        ME,
+        {"Ada": "lovelace", "ada": "lovelace"},
+        {"Lovelace": "ada", "ada-l": None, "ADA-L": None},
+        (("Ada", "lovelace"),),
+        (("Ada", "ada-l"), ("ada", "ADA-L")),
+    ),
+    Map(
+        "a row that names the login in another case takes it over, and the reviewer's name then has no counterpart",
+        811,
+        "assignees",
+        ((("Grace",), ("ADA-L",)),),
+        None,
+        None,
+        ME,
+        {"Ada": None, "Grace": "ADA-L"},
+        {"ada-l": "Grace", "ADA-L": "Grace"},
+        (("Grace", "ada-l"),),
+        (("Ada", "ada-l"), ("Ada", "ADA-L")),
+    ),
 ]
 
 
@@ -497,4 +618,33 @@ DESCRIBED = [
     ("milestone", "1.8.0", "1.8.0"),
     ("milestone", None, None),
     ("projects", True, True),
+]
+
+# Rule 812: a value as it was sent to GitHub, what GitHub answered, and whether the answer is the value sent: each in
+# its form, and labels and assignees without regard to case.
+ANSWERS = [
+    ("labels", frozenset({"Kind-Docs", "page"}), frozenset({"kind-docs", "page"}), True),
+    ("labels", frozenset({"bug", "Bug"}), frozenset({"bug"}), True),
+    ("labels", ["bug", "docs"], frozenset({"docs", "bug"}), True),
+    ("labels", frozenset(), None, True),
+    ("labels", frozenset({"Kind-Docs"}), frozenset({"kind-docs", "page"}), False),
+    ("labels", frozenset({"bug", "docs"}), frozenset({"bug"}), False),
+    ("labels", frozenset({"bug"}), frozenset({"bugs"}), False),
+    ("labels", frozenset({"bug"}), frozenset(), False),
+    ("assignees", frozenset({"Mallard", "teal"}), frozenset({"mallard", "Teal"}), True),
+    ("assignees", frozenset({"mallard", "teal"}), frozenset({"mallard"}), False),
+    ("milestone", "1.8.0", "1.8.0", True),
+    ("milestone", "", None, True),
+    ("milestone", "Next", "next", False),
+    ("milestone", "1.8.0", None, False),
+    ("title", "Keep  the\tsplit ", "Keep the split", True),
+    ("title", "Keep the split", "keep the split", False),
+    ("text", "one\r\ntwo\r\n", "\none\ntwo", True),
+    ("text", "One", "one", False),
+    ("text", "one  ", "one", False),
+    ("state", "S_3", "S_3", True),
+    ("state", "S_3", "s_3", False),
+    ("state", "closed:completed", "open", False),
+    ("projects", True, True, True),
+    ("projects", True, False, False),
 ]

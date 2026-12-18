@@ -1,15 +1,16 @@
 """Rules 620 to 627: the sync configs of the GitHub sync. A sync config is a TOML file of format 1 that fits the schema
 the package ships, `stored/syncconfig/1/syncconfig.schema.json`; `syncconfig.shaped` is that schema written by hand,
 and the two agree on every sync config of `tests/syncconfigcases.py`, also on the key of what does not fit. Beyond the
-schema, `syncconfig.checked` refuses a value that stands in two rows of one side of a mapping, for CoDuck a local
-value of a state row that is none of the seven states, a path of a sync config for files that starts at no root
-folder once its `~` is the home folder, a `create_in` that holds no `{number}`, a path of `create_in` that the
-pattern does not match or that lies in the archive, `comments` in `fields` of a sync config for files, and a sync
-attribute that this version does not build; and it answers the sync config as a sync run reads it.
-`syncconfig.clash` says which value two sync configs of one local issue store map differently, and
-`syncconfig.digest` is what a registered sync config is known by beside its name. None of these tests needs a
-repository or GitHub, and one alone a database: the last of rule 627, which registers a sync config in the database
-of the GitHub sync and changes its file there."""
+schema, `syncconfig.checked` refuses a value that stands in two rows of one side of a mapping, a label and an
+assignee in any case (rules 810 and 811), for CoDuck a local value of a state row that is none of the seven states,
+a path of a sync config for files that starts at no root folder once its `~` is the home folder, a `create_in` that
+holds no `{number}`, a path of `create_in` that the pattern does not match or that lies in the archive, `comments`
+in `fields` of a sync config for files, and a sync attribute that this version does not build; and it answers the
+sync config as a sync run reads it. `syncconfig.clash` says which value two sync configs of one local issue store
+map differently, a label and an assignee being one value in every case, and `syncconfig.digest` is what a
+registered sync config is known by beside its name. None of these tests needs a repository or GitHub, and one alone
+a database: the last of rule 627, which registers a sync config in the database of the GitHub sync and changes its
+file there."""
 
 import dataclasses
 import hashlib
@@ -183,8 +184,11 @@ def test_a_sync_config_is_read_as_the_toml_it_is_and_its_refusal_is_a_refusal_of
 @pytest.mark.parametrize("case", sc.BEYOND, ids=named(sc.BEYOND))
 def test_the_checks_beyond_the_schema(case, monkeypatch):
     """Rules 621 to 625, on sync configs that the schema takes, each in a version that builds the sync attributes
-    its case names: a value stands in one row only, on each side of a mapping; for CoDuck the local values of the
-    state rows are the seven states; a path of a sync config for files starts with a slash or with ~/, since a
+    its case names: a value stands in one row only, on each side of a mapping, and a label and an assignee that
+    two rows name in two cases are one value in two rows, whose refusal names both spellings (rules 810 and 811),
+    while a milestone and a state in two cases are two values, and one row may name a label in two cases; for
+    CoDuck the local values of the state rows are the seven states; a path of a sync config for files starts with a
+    slash or with ~/, since a
     registered sync config is read wherever a command runs and a path from that folder would name another local
     issue store there; create_in holds {number}, since without it two issues can get one path, and every path that
     create_in makes matches glob and lies outside archive, for a number of one digit and of several and for a title
@@ -273,7 +277,10 @@ def test_two_sync_configs_clash_where_they_map_a_value_differently(case, monkeyp
     value of GitHub that a row of either names, and for state the built-in table names, is written to the other side
     as the same value under both sync configs, or the first that is not gives the words, which name the sync
     attribute, the value and what each maps it to. A row takes its values out of the built-in row they stood in,
-    and what a sync config syncs and how it merges a text is no clash."""
+    and what a sync config syncs and how it merges a text is no clash. Rules 810 and 811: a label and an assignee
+    are one value in every case, whichever of the two sync configs names which spelling, and the two map it alike
+    where what they write for it differs in case alone; a milestone and a state in another case are another
+    value."""
     new = config_of(case.new, sc.EVERY, monkeypatch)
     other = config_of(case.other, sc.EVERY, monkeypatch)
 
