@@ -1218,6 +1218,7 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   states and of the built-in table are bound, and a filter can name any issue status that the repository has, as
   one that its owner made. A step that makes a file holds the path of that file, which `planned` makes of the number
   and the title of the issue on GitHub, since a plan knows the pattern alone and shows the step a sync run takes.
+  So does a step that moves a file of the archive of which the pairs cache holds no path, to the path of a new file.
   After a yes at a terminal a sync run makes one round and writes no more than the plan held: a local issue of the
   plan that changed since is skipped (`Run.held_to`), and so is a pair whose twin reads otherwise just before a
   step of the pair, a local write among them. With the agreement given beforehand it goes round until a round wrote

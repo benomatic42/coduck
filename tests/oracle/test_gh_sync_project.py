@@ -1038,6 +1038,34 @@ def test_a_file_that_is_gone_from_the_archive_gets_a_new_file_once_its_twin_is_p
     assert (gone["status"], back["status"], membership(report(sync, tmp_path))) == (0, 0, ([], []))
 
 
+def test_a_plan_shows_the_path_that_a_file_of_the_archive_is_moved_to_the_first_time(sync, isolated, tmp_path):
+    """Rules 770, 766 and 733: a file in the archive whose twin is an item of the GitHub Project, and of which the
+    pairs cache holds no path, is put in the first time the project sync merges its pair: it moves to the path the
+    sync config creates files at, made of the number and the title of its twin. A plan shows that path, since it
+    shows the step a sync run takes, and the sync run moves the file there."""
+    folder = tmp_path / "work" / "issues"
+    archive = folder / "archive"
+    archive.mkdir(parents=True)
+    hub(sync)
+    twin = sync.github.issue(WORK, "Fold accents", status="Todo")
+    sync.github.item(SPEC, twin)
+    file = sf.thing([("state", "todo"), ("twin", twin)], "Fold accents", None)
+    (archive / "fold.md").write_text(file)
+    sync.registered(NAME, files_config(folder, archive))
+    old, new = str(archive / "fold.md"), str(folder / "1-fold-accents.md")
+
+    shown = sync.run(tmp_path, "gh", "sync", "plan", "-j", NAME)
+    found = report(sync, tmp_path)
+
+    assert [(one["local"], one["github"], one["where"]) for one in json.loads(shown.out)["steps"] if one["step"] == "move"] == [(old, twin, new)]
+    assert membership(found) == ([], [{"local": new, "github": twin, "attribute": "projects", "from": False, "to": True}])
+    assert (sorted(str(path) for path in folder.rglob("*.md")), Path(new).read_text()) == ([new], file)
+    assert next(one for one in steps() if one[0] == "move") == ("move", new, twin, new, ["begun", "done"])
+    kept = syncdb.Db().pairs(f"files:{folder}/*.md|{archive}")
+    assert [(one.local, one.twin, one.archived_from, one.base[FILES_SLOT]) for one in kept] == [(new, twin, None, Base(True, True))]
+    assert (found["status"], found["failures"], membership(report(sync, tmp_path))) == (0, [], ([], []))
+
+
 def test_a_file_whose_name_a_file_of_the_archive_has_is_not_moved_there(sync, isolated, tmp_path):
     """Rules 766 and 706: a file is moved into the archive under its own name, and the sync writes over no file. So
     of two files of one name, which a pattern with a wildcard for a folder can match, the second whose twin is

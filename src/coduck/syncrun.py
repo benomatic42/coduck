@@ -868,10 +868,14 @@ def plan_of(name: str) -> tuple[Plan, dict]:
 
 def placed(config: Config, world: World, step: Step) -> Step:
     """Rule 733: a step of a plan with the file it makes, where it makes one: a plan knows the pattern of the paths
-    alone, and the path of a new file holds the number of the issue on GitHub and the words of its title."""
-    if config.store != "files" or step.step != "create-local":
+    alone, and the path of a new file holds the number of the issue on GitHub and the words of its title. So does
+    the path that a file of the archive is moved to where the pairs cache holds no path it had (rule 766), which a
+    plan gives as that pattern too."""
+    moves = step.step == "move" and step.where == config.create_path
+    if config.store != "files" or not (moves or step.step == "create-local"):
         return step
-    remote = world.remotes[str(step.github)]
+    twin = next(local.twin for local in world.locals if local.key == step.local) if moves else step.github
+    remote = world.remotes[str(twin)]
     return replace(step, where=str(syncconfig.new_path(config, int(remote.address.rpartition("#")[2]), issues.words(str(syncvalues.form("title", remote.values.get("title")))))))
 
 
@@ -883,8 +887,8 @@ def moving(merges: Mapping[str, Merged]) -> dict[str, Base]:
 
 
 def planned(sides: Sides) -> tuple[Look, Plan, dict]:
-    """One look at both sides and the plan made of it, with its links, each step that makes a file with the path of
-    that file, so that a plan shows the step a sync run takes."""
+    """One look at both sides and the plan made of it, with its links, each step that makes a file, or moves one to
+    the path of a new file, with that path, so that a plan shows the step a sync run takes."""
     try:
         look = looked(sides)
     except Passing as passing:
@@ -1618,13 +1622,6 @@ class Run:
             return {}, f"GitHub answered {refusal.status}: {refusal.answer}"
         return ({syncplan.projects_key(self.config): Base(True, True)} if "projects" in self.config.fields else {}), None
 
-    def moved_to(self, step: Step, remote: Remote) -> str:
-        """The path a step moves a file to: the one the step names, and for a file that the pairs cache holds no
-        path of, the path the sync config creates the file of its twin at."""
-        if step.where != self.config.create_path:
-            return str(step.where)
-        return str(syncconfig.new_path(self.config, int(remote.address.rpartition("#")[2]), issues.words(str(syncvalues.form("title", remote.values.get("title"))))))
-
     def settled(self, step_id: int, key: str, twin: str, moved: str | None, inside: bool, base: Base | None, run: int | None = None) -> None:
         """Rule 776: commits a step of the project that is done: in one transaction the entry that says so and the
         pair, with the sync base of projects that the step leaves, kept under the two projects of the sync config; a
@@ -1656,8 +1653,6 @@ class Run:
         remote = world.remotes[str(local.twin)]
         to_github = step.where == self.config.github_project
         forms = (inside == to_github, inside != to_github)
-        if step.step == "move":
-            step = replace(step, where=self.moved_to(step, remote))
         said = (kept_form("projects", step.before), kept_form("projects", step.after))
         left_open = self.unanswered.pop((key, step.step, "projects"), None)
         step_id = left_open[0] if left_open is not None and left_open[1:] == said else self.begin(step)

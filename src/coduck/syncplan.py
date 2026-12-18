@@ -69,8 +69,8 @@ the writes read back as sent; `put-in` and `take-out` the local issue, its twin,
 whether the side written is in the project in `before` and whether it is to be in `after`, and in `where` the
 project that changes, the GitHub Project as the sync config names it or the project in CoDuck; `move` the same for a
 file, with the path it is moved to in `where`, which for a file that the pairs cache holds no path of is the path of
-the sync config with its `{number}` and `{slug}`. A create holds no values: the sync run takes them from the side it
-reads just before it creates."""
+the sync config with its `{number}` and `{slug}`, which the sync run fills in as for a new file. A create holds no
+values: the sync run takes them from the side it reads just before it creates."""
 
 from __future__ import annotations
 
