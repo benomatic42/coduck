@@ -344,7 +344,8 @@ With `-j`, `plan` prints one JSON document: `format`, 1; `config`; `sets`, with 
 `missing_remote` and `missing_local`, each a list of issues, a local issue as `local` and an issue on GitHub as
 `github`; `steps`, a list with for each step its `step` (`found`, `renamed`, `drop`, `follow`, `create-github`,
 `create-local`, `write-github`, `write-local`, `put-in`, `take-out` or `move`), `local`, `github`, `attribute`,
-`from`, `to`, and `where`, for a create and for a step of a project; `links`, with `local` and `github`, each an address or null, and `shown_too_many`; `not_issue_files`, the
+`from`, `to`, and `where`, for a create and for a step of a project; `links`, with `local` and `github`, each an address
+or null, and `shown_too_many`; `not_issue_files`, the
 files under the pattern that are no issue files, each with `path`, `problem` and `github`; and `creates_left`. A
 text in `from` and `to` is the number of its lines and its digest, `{"lines": 2, "digest": "..."}`, never the text,
 and a set of labels is a sorted list.

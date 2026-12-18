@@ -225,7 +225,8 @@ without the program, a command that runs it says so, and everything else works a
   an agent carries it into the review.
 - **The GitHub sync.** `coduck gh sync` keeps the issues of a product, those on the board of a project, or the
   Markdown files of a folder of your own, equal to the issues of a repository on GitHub or of a GitHub Project, in
-  both directions. A sync config, a TOML file, says which issues and how. `coduck gh sync new NAME FILE` checks it against both sides and registers it under a name,
+  both directions. A sync config, a TOML file, says which issues and how. `coduck gh sync new NAME FILE` checks it
+  against both sides and registers it under a name,
   writing nothing to either side; `coduck gh sync list` and `coduck gh sync show NAME` print what is registered,
   and `coduck gh sync retire NAME` ends one. `coduck gh sync run NAME` makes one sync run: it prints its plan and
   asks before it writes, or with `-y` writes without asking, and ends with 3 where something is left, as a conflict.

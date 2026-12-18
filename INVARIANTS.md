@@ -891,7 +891,8 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
 - A sync run reads and writes local issues through a local issue store alone (`syncstores.py`, rules 705 to 712). The
   store of CoDuck works while the state repository it was given is the current one, and changes `main` only through
   the makers of `issues.py`, those of `issue new`, `set`, `text`, `add` and `remove`, and for the board of a
-  project sync those of `project add` and `project remove`, as `gh-sync` (`syncstores.WRITER`) on the agent's side. Each change is made inside the write of `state.write_many`, under the
+  project sync those of `project add` and `project remove`, as `gh-sync` (`syncstores.WRITER`) on the agent's side. Each
+  change is made inside the write of `state.write_many`, under the
   write lock, over the value the issue holds then, and is skipped (`Skipped`) where that is another value than the
   sync read, both in their one form; a text that is another by then goes to its maker over the text the sync read, so
   that CoDuck merges the two by lines and the write is skipped only where they clash. A new issue takes its
@@ -970,10 +971,11 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
 - A sync config is registered by `syncrun.register` alone (rules 715 to 721), which `coduck gh sync new` runs. Its
   checks are `syncrun.registration`, which writes nothing anywhere, so that whatever registers a sync config runs
   the same checks first: it makes every check that asks GitHub nothing before its first request and sends requests
-  that read alone (the login, the GitHub Projects it names, the repository, its issue statuses). `register` changes the database only once every
-  check held and a public repository was agreed to, in one transaction, so that a refused
+  that read alone (the login, the GitHub Projects it names, the repository, its issue statuses). `register` changes the
+  database only once every check held and a public repository was agreed to, in one transaction, so that a refused
   registration leaves nothing registered and a registration writes nothing to either side. It creates no product,
-  no project, no repository and no GitHub Project. It registers a sync config for CoDuck under the state repository that is current then, read
+  no project, no repository and no GitHub Project. It registers a sync config for CoDuck under the state repository that
+  is current then, read
   after the recovery of its log of actions, which no row of `coduck gh sync` runs as it starts (`recovers=False`),
   and a sync config for files without reading or writing a state repository, its screen names among them (rule
   720), so that a machine with no state repository, or with a `current` that names none, syncs files. The name of

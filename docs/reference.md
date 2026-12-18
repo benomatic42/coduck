@@ -2866,7 +2866,8 @@ status line that runs `coduck herdr marks line` only for a session with somethin
 `coduck gh sync` keeps a set of local issues equal to a set of issues on GitHub, in both directions; [The GitHub
 sync](sync.md) explains it and its words. A sync config, a TOML file registered under a name, says which local
 issues, those of a product in CoDuck, those on the board of a project there or the Markdown files that a pattern
-matches, are synced with the issues of which repository or GitHub Project, and how. The schema of a sync config ships in the package as
+matches, are synced with the issues of which repository or GitHub Project, and how. The schema of a sync config ships in
+the package as
 `stored/syncconfig/1/syncconfig.schema.json`. Every request to GitHub is one that `gh api` carries, with the login
 you gave gh, and CoDuck holds no credential; the server has no part in the sync and no route for it.
 
@@ -2929,7 +2930,8 @@ files reads and writes no state repository, whichever one is current, and none n
 
 `coduck gh sync list [-j] [ISSUE]` prints every sync config of the machine, by name, a line each, in columns:
 its name; `product sync` or `project sync`; its local side, `product PRODUCT in REPOSITORY`, `project PROJECT in
-REPOSITORY` or `files PATTERN`; the repository on GitHub, or the GitHub Project; `never run`, or `last run TIME` with the time its last sync run ended; `no open items`,
+REPOSITORY` or `files PATTERN`; the repository on GitHub, or the GitHub Project; `never run`, or `last run TIME` with
+the time its last sync run ended; `no open items`,
 `1 open item` or `N open items`; and `retired` for one that is retired. With no sync config it prints nothing.
 
 With `-j`: `format`, and `configs`, a list with for each sync config its `name`, its `kind` (`product` or
@@ -2987,10 +2989,9 @@ With `-j`: `format`; `config`; `sets`, with `gh`, `local`, `paired`, `missing_re
 list of issues, a local issue as `local` and an issue on GitHub as `github`, and one of `paired` with both; `steps`,
 a list with for each step its `step` (`found`, `renamed`, `drop`, `follow`, `create-github`, `create-local`,
 `write-github`, `write-local`, `put-in`, `take-out` or `move`), `local`, `github`, `attribute`, `from`, `to` and
-`where`; `links`, with `local`
-and `github`, each an address or null, and `shown_too_many`; `not_issue_files`, each with `path`, `problem` and
-`github`; and `creates_left`. A text in `from` and `to` is `{"lines": N, "digest": SHA-256}`, and a set a sorted
-list.
+`where`; `links`, with `local` and `github`, each an address or null, and `shown_too_many`; `not_issue_files`, each
+with `path`, `problem` and `github`; and `creates_left`. A text in `from` and `to` is
+`{"lines": N, "digest": SHA-256}`, and a set a sorted list.
 
 It is refused as `coduck gh sync run` is, but that it takes no lock: it works while a sync run goes. It needs gh on
 the PATH.
