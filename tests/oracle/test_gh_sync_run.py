@@ -36,7 +36,7 @@ import ghfixtures as gh
 import ghsyncfixtures as gs
 import repositoryfixtures as rp
 import statefixtures as sf
-from coduck import cli, syncdb, syncplan, syncrun, syncstores
+from coduck import cli, syncdb, syncgithub, syncplan, syncrun, syncstores, syncvalues
 from conftest import Result, environment
 
 PRODUCT, REPO = gs.PRODUCT, gs.REPO
@@ -49,6 +49,8 @@ PLAN_KEYS = ["format", "config", "sets", "steps", "links", "not_issue_files", "c
 REPORT_KEYS = ["format", "config", "run", "status", "pushed", "pulled", "created", "posted", "received", "conflicts", "left", "edits", "moved", "renamed", "dropped", "skipped", "not_issue_files", "open_items", "failures", "creates_left", "folder"]
 # What the stand-in takes the queries of GraphQL for, which read alone.
 QUERIES = ("statuses", "project", "items", "items-of")
+# The eight issue statuses of a repository of the stand-in, each with its id.
+STATUS_IDS = {name: f"S_{number}" for number, name in enumerate(syncvalues.STATUSES, 1)}
 # The child Python of a sync run whose constants a test sets on the module before the command runs.
 CHILD = "import sys\nfrom coduck import cli, syncrun\nsyncrun.WRITE_PAUSE = 0\nsyncrun.DOUBT_SECONDS = 0\n{set}\nsys.exit(cli.main(sys.argv[1:]))\n"
 # What holds the lock of a sync run until a line comes on its standard input.
@@ -399,13 +401,14 @@ def test_run_is_refused_for_files_whose_folder_is_gone(sync, isolated, tmp_path)
 
 def test_without_a_terminal_run_prints_its_plan_and_writes_nothing(sync, isolated, tmp_path):
     """Where standard input is no terminal and -y is not given, a sync run whose plan holds a write prints that plan,
-    as plan does, and with -j as plan -j does, and writes nothing: not to GitHub, not locally, and not to the pairs
-    cache, which is brought in line only after an agreement. It ends with 3."""
+    as plan does, and with -j as plan -j does, and writes nothing: not to GitHub, not locally, and not to the
+    database of the GitHub sync, which stays as it was byte for byte, the pairs cache among it, which is brought in
+    line only after an agreement. It ends with 3."""
     sync.github.repo(REPO)
     arriving = sync.github.issue(REPO, "Search is slow")
     paired = sync.github.issue(REPO, "Sort by date")
     store = started(sync, isolated, {"1-fold-accents": issue("Fold accents"), "2-sort-by-date": issue("Sort by date", "inbox", twin=paired)})
-    before = (kept(isolated), sync.github.holds())
+    before = (database(), kept(isolated), sync.github.holds())
 
     planned = sync.run(tmp_path, "gh", "sync", "plan", NAME)
     as_json = sync.run(tmp_path, "gh", "sync", "plan", "-j", NAME)
@@ -414,7 +417,7 @@ def test_without_a_terminal_run_prints_its_plan_and_writes_nothing(sync, isolate
     assert [(one.status, one.err) for one in ran] == [(3, ""), (3, "")]
     assert (ran[0].out, ran[1].out) == (planned.out, as_json.out)
     assert [line.strip() for line in planned.out.splitlines()[1:4]] == [f"take the pair  2-sort-by-date  {paired}", f"create on GitHub  1-fold-accents  in {REPO}", f"create locally  {arriving}  in {PRODUCT}"]
-    assert (kept(isolated), sync.github.holds(), writes(sync.github), pairs()) == (*before, [], {})
+    assert (database(), kept(isolated), sync.github.holds(), writes(sync.github), pairs()) == (*before, [], {})
     assert sf.files_at(store)["issues/1-fold-accents.md"] == issue("Fold accents")
 
 
@@ -437,9 +440,9 @@ def test_a_plan_that_holds_no_write_needs_no_yes(sync, isolated, tmp_path):
 
 def test_at_a_terminal_a_no_writes_nothing(sync, isolated, tmp_path):
     """At a terminal a sync run prints its plan and asks. After anything but y or yes it writes nothing, to either
-    side or to the pairs cache, and ends with 3."""
+    side or to the database of the GitHub sync, which stays as it was byte for byte, and ends with 3."""
     store = started(sync, isolated, {"1-fold-accents": issue("Fold accents")})
-    before = (kept(isolated), sync.github.holds())
+    before = (database(), kept(isolated), sync.github.holds())
     planned = sync.run(tmp_path, "gh", "sync", "plan", NAME)
     answers = {}
 
@@ -450,7 +453,7 @@ def test_at_a_terminal_a_no_writes_nothing(sync, isolated, tmp_path):
 
     assert {typed: shown for typed, (shown, _) in answers.items()} == dict.fromkeys(answers, planned.out + QUESTION)
     assert {typed: (ended.status, ended.out, ended.err) for typed, (_, ended) in answers.items()} == dict.fromkeys(answers, (3, "", ""))
-    assert (kept(isolated), sync.github.holds(), writes(sync.github), pairs(), text_of(store, "1-fold-accents")) == (*before, [], {}, issue("Fold accents"))
+    assert (database(), kept(isolated), sync.github.holds(), writes(sync.github), pairs(), text_of(store, "1-fold-accents")) == (*before, [], {}, issue("Fold accents"))
 
 
 def test_at_a_terminal_a_yes_writes_what_the_plan_showed_and_no_more(sync, isolated, tmp_path):
@@ -480,6 +483,32 @@ def test_at_a_terminal_a_yes_writes_what_the_plan_showed_and_no_more(sync, isola
     later = report(sync, tmp_path, status=(0,))
     assert sorted((one["local"], one["attribute"]) for one in later["pushed"] + later["pulled"] if one["local"] != "3-dark-mode") == [("2-sort-by-date", "text"), ("2-sort-by-date", "title")]
     assert later["created"]["github"] == [{"local": "3-dark-mode", "github": f"{REPO}#3", "where": REPO}]
+
+
+def test_at_a_terminal_a_pair_that_is_written_locally_is_skipped_where_its_twin_changed_since_the_plan(sync, isolated, tmp_path):
+    """After a yes the twin of every pair that the plan holds a step of is read again by its number, also where the
+    plan writes that pair locally alone. A twin that a colleague changed while the question waited is skipped and
+    named: the value that the plan read is not written locally, and the next sync run carries both changes."""
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents"), "2-sort-by-date": issue("Sort by date")})
+    report(sync, tmp_path, status=(0,))
+    first, second = f"{REPO}#1", f"{REPO}#2"
+    sync.github.edit(first, title="Fold all accents")
+    sync.github.edit(second, title="Sort by date and title")
+    before = len(sync.github.requests())
+
+    terminal = Terminal(sync, tmp_path, NAME)
+    shown = terminal.asked()
+    sync.github.edit(second, body="Newest first.")
+    ended = terminal.answer("y")
+
+    assert [line.strip() for line in shown.splitlines()[1:3]] == [f'write locally  1-fold-accents  {first}  title: "Fold accents" to "Fold all accents"', f'write locally  2-sort-by-date  {second}  title: "Sort by date" to "Sort by date and title"']
+    assert (ended.status, ended.err) == (3, "")
+    assert f'  pulled             1-fold-accents  {first}  title: "Fold accents" to "Fold all accents"\n' in ended.out
+    assert "  skipped            2-sort-by-date: its twin changed on GitHub after the plan was made\n" in ended.out
+    assert (text_of(store, "1-fold-accents"), text_of(store, "2-sort-by-date")) == (issue("Fold all accents", twin=first), issue("Sort by date", twin=second))
+    assert ([one.address for one in sync.github.requests()[before:] if one.op == "issue"], writes(sync.github, before)) == ([first, second], [])
+    later = report(sync, tmp_path, status=(0,))
+    assert sorted((one["local"], one["attribute"]) for one in later["pulled"]) == [("2-sort-by-date", "text"), ("2-sort-by-date", "title")]
 
 
 def test_at_a_terminal_with_j_the_question_goes_to_standard_error(sync, isolated, tmp_path):
@@ -534,7 +563,8 @@ def test_plan_writes_nothing_and_says_where_a_sync_run_would_create(sync, isolat
 def test_the_links_of_a_plan_hold_the_labels_of_the_filters(sync, isolated, tmp_path):
     """The local link holds the labels that the filters of the sync config ask all of, as the Issues list of the page
     reads them, and the link on GitHub a search text of the labels and the author of its filters; a side that no
-    issue would be created from has no link. For files there is no link, and the plan prints the paths."""
+    issue would be created from has no link. For files there is no link, and the plan prints the path of each file
+    that a sync run would make, with the number and the words of the title of its issue on GitHub."""
     sync.github.repo(REPO)
     sync.github.issue(REPO, "Search is slow", labels=["shared", "search"], author="mallard")
     sync.github.issue(REPO, "Not shared")
@@ -553,7 +583,8 @@ def test_the_links_of_a_plan_hold_the_labels_of_the_filters(sync, isolated, tmp_
     assert found["links"] == {"local": f"http://localhost:8090/issues?product={PRODUCT}&label=shared&state=all", "github": f"https://github.com/{REPO}/issues?q=is%3Aissue+label%3A%22shared%22+label%3A%22search%22%2C%22export%22+author%3Amallard", "shown_too_many": 0}
     assert [(step["step"], step["local"], step["github"]) for step in found["steps"]] == [("create-github", "1-fold-accents", None), ("create-local", None, f"{REPO}#1")]
     assert files["links"] == {"local": None, "github": f"https://github.com/{REPO}/issues?q=is%3Aissue", "shown_too_many": 0}
-    assert f"  create on GitHub  {folder}/1-fold.md  in {REPO}\n" in printed and f"  create locally  {REPO}#1  in {folder}/{{number}}-{{slug}}.md\n" in printed and "on this machine" not in printed
+    assert [(step["step"], step["github"], step["where"]) for step in files["steps"][1:]] == [("create-local", f"{REPO}#1", f"{folder}/1-search-is-slow.md"), ("create-local", f"{REPO}#2", f"{folder}/2-not-shared.md")]
+    assert f"  create on GitHub  {folder}/1-fold.md  in {REPO}\n" in printed and f"  create locally  {REPO}#1  in {folder}/1-search-is-slow.md\n" in printed and "on this machine" not in printed
 
 
 def test_the_documents_of_plan_and_run_with_j(sync, isolated, tmp_path):
@@ -617,6 +648,30 @@ def test_the_documents_of_plan_and_run_with_j(sync, isolated, tmp_path):
     assert found["folder"] == str(syncdb.home() / "open" / NAME)
 
 
+# Rule 667, as a sync run holds it: the GitHub filter on a state.
+
+
+@pytest.mark.parametrize(("statuses", "named", "held"), [(True, "Todo", {"status": "Todo"}), (False, "Done", {"state": "closed:completed"})])
+def test_a_github_filter_on_a_state_selects_the_issues_that_hold_it(sync, isolated, tmp_path, statuses: bool, named: str, held: dict):
+    """A GitHub filter names issue statuses, while an issue read on GitHub holds the id of its issue status, or
+    open or closed with a reason where the repository has no issue statuses. A sync run gives its plan the filter
+    in those values: with a filter on Todo, the issue in Todo arrives and the one in Backlog does not; and in a
+    repository without issue statuses a filter on Done, which stands for closed as completed there, takes the issue
+    that was closed so and leaves the open one."""
+    sync.github.repo(REPO, statuses=statuses)
+    wanted = sync.github.issue(REPO, "Search is slow", **held)
+    sync.github.issue(REPO, "Export to PDF")
+    store = started(sync, isolated, {}, gs.coduck_config(more=f'[product.github.filters]\nstate = ["{named}"]\n'))
+
+    planned = json.loads(sync.run(tmp_path, "gh", "sync", "plan", "-j", NAME).out)
+    found = report(sync, tmp_path, status=(0,))
+
+    assert (planned["sets"]["gh"], [(step["step"], step["github"]) for step in planned["steps"]]) == ([{"github": wanted}], [("create-local", wanted)])
+    assert found["created"] == {"local": [{"local": "1-search-is-slow", "github": wanted, "where": PRODUCT}], "github": []}
+    assert [name for name in sf.files_at(store) if name.startswith("issues/")] == ["issues/1-search-is-slow.md"]
+    assert f"state: {'todo' if statuses else 'complete'}\n" in text_of(store, "1-search-is-slow")
+
+
 # Rule 736: the rounds.
 
 
@@ -661,6 +716,47 @@ def test_a_sync_run_makes_no_more_rounds_than_its_limit(sync, isolated, tmp_path
     assert [one["local"] for one in found["pushed"]] == ["2-sort-by-date"]
     later = report(sync, tmp_path, status=(0,))
     assert ([one["local"] for one in later["pushed"]], sync.github.state_of(first)["title"]) == (["1-fold-accents"], "Fold all accents")
+
+
+def test_a_later_round_that_writes_another_value_takes_a_step_of_its_own(sync, isolated, tmp_path, monkeypatch, capsys):
+    """A write that got no answer stays open, and a later round takes it up under its step only where it writes the
+    value of that step over the value of that step. Here the local title changes once more while the first round
+    goes: the second round writes that title by a step of its own, whose entries say what was written, and the
+    step that got no answer stays open and is named, so the sync run ends with 3. The next sync run ends it as a
+    write that never happened, which is no failure."""
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents"), "2-sort-by-date": issue("Sort by date")})
+    report(sync, tmp_path, status=(0,))
+    first, second = f"{REPO}#1", f"{REPO}#2"
+    edited(store, "1-fold-accents", issue("Fold all accents", twin=first))
+    edited(store, "2-sort-by-date", issue("Sort by date and title", twin=second))
+    sync.github.refuse({"op": "update", "address": first}, 500, "Server Error", times=3)
+    for name, value in sync.stand_in.env().items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(syncrun, "WRITE_PAUSE", 0)
+    update, sent = syncgithub.GitHub.update, []
+
+    def counted(self, address, changes):
+        sent.append(address)
+        if sent == [first] * 3:
+            edited(store, "1-fold-accents", issue("Fold every accent", twin=first))
+        return update(self, address, changes)
+
+    monkeypatch.setattr(syncgithub.GitHub, "update", counted)
+
+    status = cli.main(["gh", "sync", "run", "-j", "-y", NAME])
+
+    found = json.loads(capsys.readouterr().out)
+    titles: dict[int, list[tuple]] = {}
+    for entry in syncdb.Db().log(NAME):
+        if (entry["local"], entry["attribute"], entry["run"]) == ("1-fold-accents", "title", found["run"]):
+            titles.setdefault(entry["step_id"], []).append((entry["before"], entry["after"], entry["result"]))
+    assert list(titles.values()) == [[("Fold accents", "Fold all accents", "begun")] * 2, [("Fold accents", "Fold every accent", "begun"), ("Fold accents", "Fold every accent", "done")]]
+    assert (status, sorted((one["local"], one["to"]) for one in found["pushed"])) == (3, [("1-fold-accents", "Fold every accent"), ("2-sort-by-date", "Sort by date and title")])
+    assert found["failures"] == [{"local": "1-fold-accents", "github": first, "attribute": "title", "step": "write-github", "answer": "GitHub answered 500: Server Error"}]
+    assert (sync.github.state_of(first)["title"], syncdb.Db().pairs("coduck:default")[0].base["title"].github) == ("Fold every accent", "Fold every accent")
+    later = report(sync, tmp_path, status=(0,))
+    ended = [(entry["run"], entry["result"]) for entry in syncdb.Db().log(NAME) if entry["step_id"] == next(iter(titles))]
+    assert (later["pushed"], later["failures"], ended[-1]) == ([], [], (later["run"], "failed"))
 
 
 # Rule 738: the twin field, checked again before each pair and each create.
@@ -732,6 +828,33 @@ def test_an_answer_that_holds_another_value_than_was_sent_fails_the_step(sync, i
     base = syncdb.Db().pairs("coduck:default")[0].base
     assert (base["labels"].local, base["labels"].github, base["title"].local) == (frozenset(), frozenset(), "Fold all accents")
     assert "labels:\n  - search\n" in text_of(store, "1-fold-accents")
+
+
+def test_a_local_value_that_reads_back_otherwise_than_was_sent_fails_the_step(sync, isolated, tmp_path, monkeypatch, capsys):
+    """What the local issue store reads back after a write is compared with what was sent, as an answer of GitHub
+    is. Here the store answers another text than the sync run wrote for one issue, as CoDuck does where it merged
+    the text with a change that was made meanwhile: that step has failed, it is named with what the local issue
+    holds, its sync base does not move, and the title of another pair is written all the same."""
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents", text="When a note is searched."), "2-sort-by-date": issue("Sort by date")})
+    report(sync, tmp_path, status=(0,))
+    first, second = f"{REPO}#1", f"{REPO}#2"
+    sync.github.edit(first, body="When a note is searched or sorted.")
+    sync.github.edit(second, title="Sort by date and title")
+    for name, value in sync.stand_in.env().items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(syncrun, "WRITE_PAUSE", 0)
+    write = syncstores.CoduckStore.write
+    monkeypatch.setattr(syncstores.CoduckStore, "write", lambda self, local, attribute, over, value: "Another text." if (local, attribute) == ("1-fold-accents", "text") else write(self, local, attribute, over, value))
+
+    status = cli.main(["gh", "sync", "run", "-j", "-y", NAME])
+
+    found = json.loads(capsys.readouterr().out)
+    held = json.dumps({"lines": 1, "digest": hashlib.sha256(b"Another text.").hexdigest()})
+    assert (status, found["failures"]) == (3, [{"local": "1-fold-accents", "github": first, "attribute": "text", "step": "write-local", "answer": f"the local issue holds another text than was sent: {held}"}])
+    assert [(one["local"], one["attribute"]) for one in found["pulled"]] == [("2-sort-by-date", "title")]
+    assert [(one["kind"], one["local"], one["attribute"]) for one in found["open_items"]] == [("failure", "1-fold-accents", "text")]
+    bases = {one.local: one.base for one in syncdb.Db().pairs("coduck:default")}
+    assert (bases["1-fold-accents"]["text"].github, bases["2-sort-by-date"]["title"].local, text_of(store, "2-sort-by-date")) == ("When a note is searched.", "Sort by date and title", issue("Sort by date and title", twin=second))
 
 
 # Rule 746: a twin is read again before a write to it.
@@ -826,19 +949,34 @@ def test_a_twin_is_created_in_the_repository_the_sync_config_creates_in_and_writ
 def test_creates_stop_at_the_limit_of_an_hour_and_go_on_in_a_later_sync_run(sync, isolated, tmp_path):
     """A sync run creates no more issues on GitHub than the hour allows, counted over every sync config from the
     sync log: with a limit of two, it creates the twins of the first two issues, says in its plan and in its report
-    how many creates are left, and ends with 3. A sync run within a higher limit creates the rest."""
-    started(sync, isolated, {"1-fold-accents": issue("Fold accents"), "2-sort-by-date": issue("Sort by date"), "3-dark-mode": issue("Dark mode")})
+    how many creates are left, and ends with 3. A sync run of another sync config, of another product and another
+    repository, creates none within that limit either, since the two creates of the hour count for it too. A sync
+    run within a higher limit creates the rest."""
+    notes = "2-notes"
+    gs.seeded(
+        isolated,
+        {"1-fold-accents": issue("Fold accents"), "2-sort-by-date": issue("Sort by date"), "3-dark-mode": issue("Dark mode"), "4-export-to-pdf": sf.issue("Export to PDF", product=notes, state="todo")},
+        {PRODUCT: sf.product("Work"), notes: sf.product("Notes")},
+    )
+    sync.github.repo(REPO)
+    sync.github.repo(OTHER)
+    sync.registered(NAME, gs.coduck_config())
+    sync.registered("notes", gs.coduck_config(product=notes, repo=OTHER))
 
     planned = json.loads(child(sync, tmp_path, "syncrun.CREATES_PER_HOUR = 2", "plan", "-j", NAME).out)
     capped = child(sync, tmp_path, "syncrun.CREATES_PER_HOUR = 2", "run", "-j", "-y", NAME)
     found = json.loads(capped.out)
     again = json.loads(child(sync, tmp_path, "syncrun.CREATES_PER_HOUR = 2", "run", "-j", "-y", NAME).out)
-    later = report(sync, tmp_path, status=(0,))
+    other = child(sync, tmp_path, "syncrun.CREATES_PER_HOUR = 2", "run", "-j", "-y", "notes")
+    made = [held["repo"] for held in sync.github.holds()["issues"].values()]
+    later = [report(sync, tmp_path, status=(0,)), report(sync, tmp_path, name="notes", status=(0,))]
 
     assert (planned["creates_left"], [step["local"] for step in planned["steps"]]) == (1, ["1-fold-accents", "2-sort-by-date"])
     assert (capped.status, found["creates_left"], [one["local"] for one in found["created"]["github"]]) == (3, 1, ["1-fold-accents", "2-sort-by-date"])
     assert (again["status"], again["creates_left"], again["created"]["github"]) == (3, 1, [])
-    assert (later["creates_left"], [one["local"] for one in later["created"]["github"]], len(sync.github.holds()["issues"])) == (0, ["3-dark-mode"], 3)
+    assert (other.status, json.loads(other.out)["creates_left"], json.loads(other.out)["created"]["github"], made) == (3, 1, [], [REPO, REPO])
+    assert [(each["creates_left"], [one["local"] for one in each["created"]["github"]]) for each in later] == [(0, ["3-dark-mode"]), (0, ["4-export-to-pdf"])]
+    assert len(sync.github.holds()["issues"]) == 4
 
 
 # Rule 751: the report.
@@ -928,6 +1066,21 @@ def test_a_twin_the_login_may_not_read_is_reported_and_its_pair_is_left_alone(sy
     assert (text_of(store, "1-fold-accents"), writes(sync.github)) == (issue("Fold all accents", twin=twin), [])
 
 
+def test_a_twin_field_that_names_a_pull_request_is_a_failure_and_nothing_is_written(sync, isolated, tmp_path):
+    """Rule 690: GitHub answers a pull request where an issue is asked for by its number, and the GitHub sync reads
+    and writes none. A local issue whose twin field names one is left as it is: the sync run reports a failure
+    that stays, creates no twin for it and no local issue for the pull request, writes nothing, and ends with 3."""
+    sync.github.repo(REPO)
+    pull = sync.github.pull_request(REPO)
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold all accents", twin=pull)})
+
+    found = report(sync, tmp_path, status=(3,))
+
+    assert [(one["kind"], one["local"], one["github"], one["attribute"]) for one in found["open_items"]] == [("failure", "1-fold-accents", pull, None)]
+    assert (found["created"], found["pushed"], found["pulled"], found["conflicts"]) == ({"local": [], "github": []}, [], [], [])
+    assert (text_of(store, "1-fold-accents"), [name for name in sf.files_at(store) if name.startswith("issues/")], writes(sync.github)) == (issue("Fold all accents", twin=pull), ["issues/1-fold-accents.md"], [])
+
+
 def test_a_pair_that_leaves_every_sync_set_is_named_once_and_merged_no_more(sync, isolated, tmp_path):
     """A pair is merged while one of its issues is in a sync set: the label that a filter of both sides asks for,
     taken off the local issue, is taken off the twin, and then neither issue is in a sync set. The sync run names
@@ -952,7 +1105,116 @@ def test_a_pair_that_leaves_every_sync_set_is_named_once_and_merged_no_more(sync
     assert [entry["step"] for entry in syncdb.Db().log(NAME) if entry["step"] in ("left", "back")] == ["left", "back"]
 
 
+def test_a_pair_made_by_hand_that_leaves_every_sync_set_is_named_too(sync, isolated, tmp_path):
+    """A pair that a sync run found in a twin field and never wrote is named as left once neither of its issues is
+    in a sync set any more: the sync log holds that the pair came into a sync set when the sync run first merged
+    it. A pair that the sync run found outside its sync sets, as it finds every pair of its local issue store,
+    never was in one, and is not named."""
+    filters = '[sync.filters]\nlabels = { all = ["shared"] }\n'
+    sync.github.repo(REPO)
+    inside = sync.github.issue(REPO, "Fold accents", status="Todo", labels=["shared"])
+    outside = sync.github.issue(REPO, "Sort by date", status="Todo")
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents", labels=["shared"], twin=inside), "2-sort-by-date": issue("Sort by date", twin=outside)}, gs.coduck_config(more=filters))
+
+    first = report(sync, tmp_path, status=(0,))
+    sync.github.edit(inside, labels=[])
+    edited(store, "1-fold-accents", issue("Fold accents", twin=inside))
+    second = report(sync, tmp_path, status=(0,))
+    third = report(sync, tmp_path, status=(0,))
+
+    assert (first["edits"], first["left"]) == ([{"local": "1-fold-accents", "github": inside}, {"local": "2-sort-by-date", "github": outside}], [])
+    assert (second["left"], second["pushed"], second["pulled"], third["left"]) == ([{"local": "1-fold-accents", "github": inside}], [], [], [])
+    assert [(entry["step"], entry["local"]) for entry in syncdb.Db().log(NAME)] == [("found", "1-fold-accents"), ("found", "2-sort-by-date"), ("back", "1-fold-accents"), ("left", "1-fold-accents")]
+
+
+def test_a_write_that_finds_its_twin_moved_is_no_failure_that_stays_and_the_twin_is_followed(sync, isolated, tmp_path, monkeypatch, capsys):
+    """GitHub answers a write to an issue that was transferred with where it went, and writes nothing. Here the twin
+    is transferred after the sync run read it again and before it writes to it: the step has failed and the sync
+    run ends with 3, but nothing is kept as a failure that stays, and the twin is taken out of what the database
+    holds of GitHub. So the next sync run reads the twin by its number, follows it to its new place and writes
+    the title there."""
+    sync.github.repo(REPO)
+    sync.github.repo(OTHER)
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents")})
+    report(sync, tmp_path, status=(0,))
+    twin = f"{REPO}#1"
+    edited(store, "1-fold-accents", issue("Fold all accents", twin=twin))
+    for name, value in sync.stand_in.env().items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(syncrun, "WRITE_PAUSE", 0)
+    update, places = syncgithub.GitHub.update, []
+
+    def moved_first(self, address, changes):
+        if not places:
+            places.append(sync.github.transfer(address, OTHER))
+        return update(self, address, changes)
+
+    monkeypatch.setattr(syncgithub.GitHub, "update", moved_first)
+
+    status = cli.main(["gh", "sync", "run", "-j", "-y", NAME])
+
+    found = json.loads(capsys.readouterr().out)
+    kept_twin = syncdb.Db().remote(twin)
+    later = report(sync, tmp_path, status=(0,))
+    (moved,) = places
+    assert (status, [(one["step"], one["attribute"], one["answer"].startswith("GitHub answered 301: ")) for one in found["failures"]]) == (3, [("write-github", "title", True)])
+    assert (found["open_items"], syncdb.Db().failures("coduck:default"), kept_twin) == ([], [], None)
+    assert (later["moved"], [(one["github"], one["to"]) for one in later["pushed"]]) == ([{"local": "1-fold-accents", "from": twin, "to": moved}], [(moved, "Fold all accents")])
+    assert (text_of(store, "1-fold-accents"), sync.github.state_of(moved)["title"]) == (issue("Fold all accents", twin=moved), "Fold all accents")
+
+
+def test_a_local_issue_that_the_store_refuses_to_create_is_planned_again_by_the_next_sync_run(sync, isolated, tmp_path):
+    """A create of a local issue that the local issue store refuses has failed in that sync run alone. Here the path
+    of the new file is taken by a file that is no issue file, and the GitHub sync writes over no file: the sync run
+    names the failure and ends with 3, keeps no open item for it, and each later sync run plans the create again
+    and reports the failure again, until the path is free."""
+    folder = tmp_path / "issues"
+    folder.mkdir()
+    taken = folder / "1-search-is-slow.md"
+    taken.write_text("Notes on the search.\n")
+    sync.github.repo(REPO)
+    arriving = sync.github.issue(REPO, "Search is slow")
+    sync.registered("files", gs.files_config(folder))
+
+    found = [report(sync, tmp_path, name="files", status=(3,)), report(sync, tmp_path, name="files", status=(3,))]
+    taken.unlink()
+    later = report(sync, tmp_path, name="files", status=(0,))
+
+    failure = {"local": None, "github": arriving, "attribute": None, "step": "create-local", "answer": f"{taken} is there already, and the GitHub sync writes over no file"}
+    assert [(each["failures"], each["open_items"], each["created"]["local"]) for each in found] == [([failure], [], [])] * 2
+    assert (later["created"]["local"], later["failures"]) == ([{"local": str(taken), "github": arriving, "where": str(taken)}], [])
+    assert taken.read_text() == sf.thing([("state", "inbox"), ("twin", arriving)], "Search is slow", None)
+
+
 # The values a sync run creates with and writes, by the attribute value mappings of its sync config.
+
+
+def test_a_sync_run_binds_the_issue_statuses_of_another_repository_and_a_plan_binds_none(sync, isolated, tmp_path):
+    """Rule 679, as a sync run holds it: the status names of a repository other than the one the sync config names
+    are bound to their ids the first time a sync run meets a twin there, and a plan binds none. The binding holds
+    once the repository renames a status: after In progress became Doing there, and a twin in a status that the
+    kept list lacks made the sync run list the statuses anew, a local issue that goes to in progress is still
+    written as the status that had that name, and not as In review, the next of its row."""
+    sync.github.repo(REPO)
+    sync.github.repo(OTHER)
+    far = sync.github.issue(OTHER, "Sort by date", status="Todo")
+    seen = sync.github.issue(OTHER, "Dark mode", status="Todo")
+    store = started(sync, isolated, {"1-sort-by-date": issue("Sort by date", twin=far), "2-dark-mode": issue("Dark mode", twin=seen)})
+
+    planned = sync.run(tmp_path, "gh", "sync", "plan", NAME)
+    unbound = syncdb.Db().bound(NAME, OTHER)
+    report(sync, tmp_path, status=(0,))
+    bound = syncdb.Db().bound(NAME, OTHER)
+    sync.github.rename_status(OTHER, "In progress", "Doing")
+    blocked = sync.github.add_status(OTHER, "Blocked", "planned")
+    sync.github.edit(seen, status="Blocked")
+    edited(store, "1-sort-by-date", issue("Sort by date", "in progress", twin=far))
+    found = report(sync, tmp_path, status=(0,))
+
+    assert (planned.status, unbound, bound) == (0, None, STATUS_IDS)
+    assert found["pushed"] == [{"local": "1-sort-by-date", "github": far, "attribute": "state", "from": "S_3", "to": "S_4"}]
+    assert (sync.github.state_of(far)["status"], syncdb.Db().bound(NAME, OTHER)) == ("Doing", STATUS_IDS)
+    assert [(status.id, status.name) for status in syncdb.Db().statuses(OTHER) or () if status.id in ("S_4", blocked)] == [("S_4", "Doing"), (blocked, "Blocked")]
 
 
 def test_in_a_repository_without_issue_statuses_a_state_is_open_or_closed_with_a_reason(sync, isolated, tmp_path):

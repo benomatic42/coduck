@@ -37,6 +37,8 @@ OTHER_REPO = "acme/notes"
 NO_GH = "coduck: coduck gh sync new runs gh, GitHub's command line program, which is not on the PATH; install it from https://cli.github.com and log in with gh auth login\n"
 BLOCKED = '[[sync.value_mappings.state]]\nlocal = "paused"\ngithub = "Blocked"\n'
 IN_REVIEW = '[[sync.value_mappings.state]]\nlocal = "paused"\ngithub = "In review"\n'
+# A row of a sync attribute that this version does not sync yet, so that it reads no sync config that holds it.
+NEXT = '[[sync.value_mappings.milestone]]\nlocal = "next"\ngithub = "1.8.0"\n'
 # What the stand-in takes the queries of GraphQL for, which read alone.
 QUERIES = ("statuses", "project", "items", "items-of")
 # The eight issue statuses of a repository of the stand-in, each with its id.
@@ -136,6 +138,23 @@ def test_new_prints_what_a_first_sync_run_would_do(sync, isolated, tmp_path):
     assert (planned.status, ran.out.splitlines(keepends=True)[1:]) == (0, planned.out.splitlines(keepends=True))
     assert [name for name in ("1-fold-accents", "2-sort-by-date", *arriving) if name not in ran.out] == []
     assert [name for name in ("3-crash-on-paste", "4-dark-mode") if name in ran.out] == []
+
+
+def test_new_registers_also_where_the_plan_of_a_first_sync_run_cannot_be_made(sync, isolated, tmp_path):
+    """The registration asks GitHub for the login, the repository and its issue statuses, and never for the list of
+    its issues, which the plan of a first sync run reads. Where gh cannot read that list just then, the sync config
+    is registered all the same: new says in a line that the plan cannot be made now and which command prints it,
+    and ends with 0, since an exit status of 1 would say that nothing was registered."""
+    gs.seeded(isolated)
+    sync.github.repo(REPO)
+    sync.github.refuse("issues", 500, "Server Error", times=3)
+
+    ran = sync.run(tmp_path, "gh", "sync", "new", "work", sync.written("work", gs.coduck_config()))
+    planned = sync.run(tmp_path, "gh", "sync", "plan", "work")
+
+    unmade = "the plan of a first sync run cannot be made now: gh cannot reach GitHub: GitHub answered 500: Server Error; coduck gh sync plan work prints it\n"
+    assert sf.outcome(ran) == (0, f"registered sync config work: product {PRODUCT} in default with {REPO}\n{unmade}", "")
+    assert (list(registered()), planned.status, "create on GitHub  1-fold-accents" in planned.out) == (["work"], 0, True)
 
 
 def test_new_refuses_a_file_that_is_no_sync_config_and_a_name_that_is_none(sync, isolated, tmp_path):
@@ -500,7 +519,7 @@ def test_an_issue_status_of_the_built_in_table_that_the_repository_lacks_is_not_
     taken = every_attribute("gh", "sync", "new", "work", sync.written("work", gs.coduck_config(more=todo)))
 
     db = syncdb.Db()
-    assert sf.outcome(taken) == (0, f"registered sync config work: product {PRODUCT} in default with {REPO}\n", "")
+    assert before_the_plan(taken) == (0, f"registered sync config work: product {PRODUCT} in default with {REPO}\n", "")
     assert [status.name for status in db.statuses(REPO) or ()] == list(having)
     assert db.bound("work", REPO) == {status.name: status.id for status in db.statuses(REPO) or ()}
     assert sorted(db.bound("work", REPO) or ()) == sorted(having) and writes(sync.github) == []
@@ -619,7 +638,7 @@ def test_a_sync_config_whose_file_is_gone_or_changed_is_listed_with_what_is_wron
     sync.registered("work", gs.coduck_config())
     sync.registered("gone", gs.files_config(folder))
     sync.run(tmp_path, "gh", "sync", "retire", "gone")
-    newer = every_attribute("gh", "sync", "new", "newer", sync.written("newer", gs.files_config(tmp_path / "more", more=IN_REVIEW)))
+    newer = every_attribute("gh", "sync", "new", "newer", sync.written("newer", gs.files_config(tmp_path / "more", more=NEXT)))
     kept_issue(f"{REPO}#1", "Search is slow")
     configs = syncdb.home() / "configs"
     with open(configs / "work.toml", "a") as file:

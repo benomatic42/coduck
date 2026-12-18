@@ -749,7 +749,7 @@ def test_the_statuses_of_a_repository_are_read_again_where_a_write_by_id_is_refu
 
     assert (paired.status, refused.status) == (0, 3), paired.err + refused.err
     assert bound == {"Backlog": "S_2", "Todo": "S_3"}
-    assert [(one.op, one.body["variables"]["status"]) for one in sync.github.requests() if one.op == "set-status"] == [("set-status", "S_3")]
+    assert [one.body["variables"]["status"] for one in sync.github.requests() if one.op == "set-status" and isinstance(one.body, dict)] == ["S_3"]
     assert syncdb.Db().statuses(gs.REPO) == (Status("S_2", 2, "Backlog", "backlog"),)
     assert sync.github.state_of(twin)["status"] == "Backlog"
 
