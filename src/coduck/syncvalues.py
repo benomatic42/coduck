@@ -19,11 +19,13 @@ status name had when the list was first read (rule 640).
 
 `merge` compares each side with its own half of the sync base (rule 652). What one side changed reaches the other
 (rule 643), what both changed to different values is a conflict (rule 644), what neither changed writes nothing
-(rule 645), and what both changed to the same value writes nothing and moves the base (rule 648). A conflict and a
-merged text that waits are written nowhere until the user's choice settles them (rule 646). Labels and assignees
-merge as sets (rule 649), a text by lines (rule 650), each value in its form (rule 651), and a pair with no base is
-equal where its two values mean the same and a conflict otherwise (rule 653). A merge reads the values of its own
-sync attribute alone, so a sync run merges exactly the sync attributes its sync config holds (rule 647)."""
+(rule 645), and what both changed to the same value writes nothing and moves the base (rule 648). What one side
+changed while the other holds a value with no counterpart is written nowhere and stays a change: its half of the
+base stays, and the half of the other side alone takes the value with no counterpart (rules 638 and 644). A conflict
+and a merged text that waits are written nowhere until the user's choice settles them (rule 646). Labels and
+assignees merge as sets (rule 649), a text by lines (rule 650), each value in its form (rule 651), and a pair with no
+base is equal where its two values mean the same and a conflict otherwise (rule 653). A merge reads the values of its
+own sync attribute alone, so a sync run merges exactly the sync attributes its sync config holds (rule 647)."""
 
 from __future__ import annotations
 
@@ -200,7 +202,8 @@ def described(attribute: str, value: object) -> object:
 
 @dataclass(frozen=True)
 class Base:
-    """The sync base of one sync attribute of a pair: the value each side held when the two were last equal."""
+    """The sync base of one sync attribute of a pair: the value each side held when the two were last equal, and
+    for a side that has come to hold a value with no counterpart since, that value, which was named then."""
 
     local: object
     github: object
@@ -217,15 +220,19 @@ class Taken:
 
 @dataclass(frozen=True)
 class Merged:
-    """The merge of one sync attribute of one pair. The outcome says what happens: `equal`, nothing differs; `push`,
-    `github` is written to GitHub; `pull`, `local` is written locally; `merged`, both are written, as a text merged
-    by lines and a set that each side changed; `both`, the two sides changed to values that mean the same; `moved`,
-    one side changed and nothing is written, since the other holds a value that means the same or a value has no
-    counterpart; `conflict` and `waits`, the open items, which write nothing. A side the outcome does not write has
-    None, and a milestone taken away is a None that the outcome writes. `base` is the sync base once the writes read
-    back as sent, None to keep the one there is. `merged_text` is the merge by lines of a text, with the marks of its
-    conflicts where `clashes` holds, or the text the user made of the two, and `unmapped` the values with no
-    counterpart that this merge took into the base, local ones first, which are reported."""
+    """The merge of one sync attribute of one pair. The outcome says which sides are written and what the base
+    does. `push`: `github` is written to GitHub. `pull`: `local` is written locally. `merged`: both are written, as
+    for a set that each side changed and a text made of the two. `both` and `moved`: nothing is written and the base
+    moves, both its halves or one, since the two sides hold values that mean the same or a side came to hold a value
+    with no counterpart. `equal`: nothing is written and the base stays, since nothing differs or what a side changed
+    waits behind a value with no counterpart on the other. A pair that had no base gets one with `equal`, where its
+    values mean the same, and with `moved`, where a value with no counterpart keeps them apart. `conflict` and
+    `waits`: the open items, which write nothing and keep the base. A side the outcome does not write has None, and
+    a milestone taken away is a None that the outcome writes. `base` is the sync base once the writes read back as
+    sent, None to keep the one there is; each half is the value of its side, but the half of a side whose change
+    waits, which stays. `merged_text` is the merge by lines of a text, with the marks of its conflicts where
+    `clashes` holds, or the text the user made of the two. `unmapped` holds the values with no counterpart that this
+    merge took into the base, local ones first, which are reported."""
 
     outcome: str
     github: object | None
@@ -257,21 +264,35 @@ def across(vmap: ValueMap | None, value: object, to_github: bool) -> object:
     return ABSENT if found is None else found
 
 
+def unwritten(was: tuple[object, object] | None, halves: tuple[object, object], unmapped: tuple[str, ...] = ()) -> Merged:
+    """A merge that writes nothing, named by the halves of the base that move: `both`, `moved` for one, and `equal`
+    for none, which keeps the base. A pair with no base gets these halves as its base: with `equal`, or with `moved`
+    where they hold a value with no counterpart."""
+    if was is None:
+        return Merged("moved" if unmapped else "equal", None, None, Base(*halves), unmapped=unmapped)
+    moves = sum(half != before for half, before in zip(halves, was, strict=True))
+    return Merged(("equal", "moved", "both")[moves], None, None, Base(*halves) if moves else None, unmapped=unmapped)
+
+
 def merged_value(local: object, github: object, was: tuple[object, object] | None, vmap: ValueMap | None, taken: Taken | None) -> Merged:
     """The merge of a sync attribute with one value. Rule 652: each side is compared with its own half of the base,
     and a write takes the first value of its row. Two values that mean the same write nothing, whichever side
-    changed (rules 636 and 648). Rule 638: while either value has no counterpart nothing is written over it, and the
-    base takes both as they are. Rule 653: without a base two values that do not mean the same are a conflict, as
-    two that both sides changed are (rule 644), which the side the user took settles (rule 646)."""
+    changed (rules 636 and 648). Rule 638: while either value has no counterpart nothing is written over it; the
+    half of its side takes it, which names it once, and the half of the other side stays, so that what that side
+    changed meanwhile was written nowhere and stays a change (rule 643), a conflict with what comes after the value
+    with no counterpart unless the two mean the same (rule 644). A pair with no base has no half to keep, and its
+    base takes both values. Rule 653: without a base two values that do not mean the same are a conflict, as two
+    that both sides changed are, which the side the user took settles (rule 646)."""
     changed = (True, True) if was is None else (local != was[0], github != was[1])
     if not any(changed):
         return Merged("equal", None, None, None)
     if means_same(vmap, local, github):
-        return Merged("equal" if was is None else "both" if all(changed) else "moved", None, None, Base(local, github))
+        return unwritten(was, (local, github))
     there, here = across(vmap, local, True), across(vmap, github, False)
     if there is ABSENT or here is ABSENT:
         lost = tuple(str(value) for value, written, new in ((local, there, changed[0]), (github, here, changed[1])) if written is ABSENT and new)
-        return Merged("moved", None, None, Base(local, github), unmapped=lost)
+        kept = (local, github) if was is None else was
+        return unwritten(was, (local if there is ABSENT else kept[0], github if here is ABSENT else kept[1]), lost)
     side = taken.side if taken is not None and all(changed) else None
     if changed == (True, False) or side == "local":
         return Merged("push", there, None, Base(local, there))
@@ -299,7 +320,7 @@ def merged_set(local: frozenset[str], github: frozenset[str], was: tuple[frozens
         lost = ({value for value in alone[0] if across(vmap, value, True) is ABSENT}, {value for value in alone[1] if across(vmap, value, False) is ABSENT})
         unmapped = (*sorted(lost[0]), *sorted(lost[1]))
         if alone == lost:
-            return Merged("moved" if unmapped else "equal", None, None, Base(local, github), unmapped=unmapped)
+            return unwritten(None, (local, github), unmapped)
         if taken is not None and taken.side == "local":
             new = frozenset((github - alone[1]) | lost[1] | {str(across(vmap, value, True)) for value in alone[0] - lost[0]})
             return Merged("push", new, None, Base(local, new), unmapped=unmapped)
@@ -317,8 +338,9 @@ def merged_set(local: frozenset[str], github: frozenset[str], was: tuple[frozens
     new_local = frozenset(local - gone_here | {str(here) for here in arrived.values() if here is not ABSENT})
     unmapped = (*sorted(value for value, there in added.items() if there is ABSENT), *sorted(value for value, here in arrived.items() if here is ABSENT))
     to_github, to_local = (None if new_github == github else new_github), (None if new_local == local else new_local)
-    nothing = "both" if local != was[0] and github != was[1] else "moved"
-    outcome = "merged" if to_github is not None and to_local is not None else "push" if to_github is not None else "pull" if to_local is not None else nothing
+    if to_github is None and to_local is None:
+        return unwritten(was, (local, github), unmapped)
+    outcome = "merged" if to_github is not None and to_local is not None else "push" if to_local is None else "pull"
     return Merged(outcome, to_github, to_local, Base(new_local, new_github), unmapped=unmapped)
 
 
@@ -341,7 +363,7 @@ def merged_text(local: str, github: str, was: tuple[str, str] | None, confirm: b
     if not any(changed):
         return Merged("equal", None, None, None)
     if local == github:
-        return Merged("equal" if was is None else "both" if all(changed) else "moved", None, None, Base(local, github))
+        return unwritten(was, (local, github))
     if not all(changed):
         return written_text(local if changed[0] else github, local, github, None)
     lines, clashes = None, False

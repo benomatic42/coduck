@@ -1,11 +1,11 @@
 """The table of the merges of the GitHub sync, rules 643 to 653, which `tests/oracle/test_gh_sync_merge.py` holds
 `syncvalues.merge` to with no repository, no database, no GitHub and no git: for one sync attribute of one pair, the
 local value, the value on GitHub, the sync base with its two halves, the attribute value mapping, whether a merged
-text must be confirmed and what the user chose, with the merge they must give (`CASES`); the maps the cases name
-(`MAPS`); and the answers of the stand-in for the merge by lines, by the base, the local text and the text on GitHub
-it is asked with (`MERGES`). Data alone: a map is the arguments of `syncvalues.value_map`, a base the two halves of
-`syncvalues.Base`, a choice the fields of `syncvalues.Taken` and an expected merge the fields of `syncvalues.Merged`,
-which the tests make of them."""
+text must be confirmed and what the user chose, with the merge they must give (`CASES`); merges of one pair one after
+the other, each on the base the one before left (`SERIES`); the maps the cases name (`MAPS`); and the answers of the
+stand-in for the merge by lines, by the base, the local text and the text on GitHub it is asked with (`MERGES`). Data
+alone: a map is the arguments of `syncvalues.value_map`, a base the two halves of `syncvalues.Base`, a choice the
+fields of `syncvalues.Taken` and an expected merge the fields of `syncvalues.Merged`, which the tests make of them."""
 
 from typing import NamedTuple
 
@@ -15,7 +15,7 @@ import syncvaluecases as vc
 # statuses of the twin's repository, the ids their names were bound to, and the reviewer's name with the login.
 MAPS = {
     "states": ("state", (), (*vc.EIGHT, vc.BLOCKED), vc.BOUND, None),
-    "done": ("state", ((("done",), ("Done",)),), vc.EIGHT, vc.BOUND, None),
+    "done": ("state", ((("done",), ("Done",)),), (*vc.EIGHT, vc.BLOCKED), vc.BOUND, None),
     "plain": ("state", (), None, None, None),
     "labels": ("labels", (), None, None, None),
     "kinds": ("labels", ((("bug", "defect"), ("kind/bug",)),), None, None, None),
@@ -145,13 +145,20 @@ CASES = [
     Case("a state that does not map to the status on GitHub, in a pair with no base", 653, "state", "paused", "S_4", None, "states", Merged("conflict")),
     Case("the local state taken is written as the first value of its row", 646, "state", "complete", "S_4", ("todo", "S_3"), "states", Merged("push", github="S_6", base=("complete", "S_6")), taken=("local", None)),
     Case("the status of GitHub taken is written as the first local value of its row", 646, "state", "complete", "S_4", ("todo", "S_3"), "states", Merged("pull", local="in progress", base=("in progress", "S_4")), taken=("github", None)),
-    # A value with no counterpart takes no part in the merge.
+    # A value with no counterpart takes no part in the merge: the half of its side takes it, and the half of the
+    # other side stays, so that what that side changed meanwhile stays a change.
     Case("a status that no row names is not written locally, and is reported", 638, "state", "todo", "S_9", ("todo", "S_3"), "states", Merged("moved", base=("todo", "S_9"), unmapped=("S_9",))),
     Case("a status that no row names is reported once", 638, "state", "todo", "S_9", ("todo", "S_9"), "states", Merged("equal")),
-    Case("a state changed beside a status that no row names is not written over it", 638, "state", "complete", "S_9", ("todo", "S_9"), "states", Merged("moved", base=("complete", "S_9"))),
+    Case("a state changed beside a status that no row names is not written over it, and stays a change", 638, "state", "complete", "S_9", ("todo", "S_9"), "states", Merged("equal")),
+    Case("a state changed while a status that no row names came is not written, and its half of the base stays", 638, "state", "complete", "S_9", ("todo", "S_3"), "states", Merged("moved", base=("todo", "S_9"), unmapped=("S_9",))),
+    Case("a state that waited behind a status that no row names is a conflict with another status that comes after it", 644, "state", "complete", "S_3", ("todo", "S_9"), "states", Merged("conflict")),
+    Case("a state that waited behind a status that no row names is equal to a status that means the same", 648, "state", "complete", "S_6", ("todo", "S_9"), "states", Merged("both", base=("complete", "S_6"))),
     Case("a state with no counterpart is not written to GitHub, and is reported", 638, "state", "complete", "S_3", ("todo", "S_3"), "done", Merged("moved", base=("complete", "S_3"), unmapped=("complete",))),
-    Case("a status changed beside a state with no counterpart is not written over it", 638, "state", "complete", "S_4", ("complete", "S_3"), "done", Merged("moved", base=("complete", "S_4"))),
+    Case("a status changed beside a state with no counterpart is not written over it, and stays a change", 638, "state", "complete", "S_4", ("complete", "S_3"), "done", Merged("equal")),
+    Case("a status that waited behind a state with no counterpart is a conflict with another state that comes after it", 644, "state", "todo", "S_4", ("complete", "S_3"), "done", Merged("conflict")),
+    Case("each side changed to a value with no counterpart: neither is written, and both are reported, the local one first", 638, "state", "complete", "S_9", ("todo", "S_3"), "done", Merged("both", base=("complete", "S_9"), unmapped=("complete", "S_9"))),
     Case("a state with no counterpart is no conflict in a pair with no base", 638, "state", "complete", "S_3", None, "done", Merged("moved", base=("complete", "S_3"), unmapped=("complete",))),
+    Case("two values with no counterpart in a pair with no base are reported, the local one first", 638, "state", "complete", "S_9", None, "done", Merged("moved", base=("complete", "S_9"), unmapped=("complete", "S_9"))),
     # A repository without issue statuses, and an issue without one.
     Case("complete closes an issue as completed where the repository has no issue statuses", 639, "state", "complete", "open", ("todo", "open"), "plain", Merged("push", github="closed:completed", base=("complete", "closed:completed"))),
     Case("an issue closed as duplicate reads as cancelled", 639, "state", "todo", "closed:duplicate", ("todo", "open"), "plain", Merged("pull", local="cancelled", base=("cancelled", "closed:duplicate"))),
@@ -170,7 +177,8 @@ CASES = [
     Case("a milestone on one side alone, in a pair with no base", 653, "milestone", "1.8.0", None, None, "milestones", Merged("conflict")),
     Case("a milestone that a row maps, in a pair with no base", 653, "milestone", "next", "1.8.0", None, "next", Merged("equal", base=("next", "1.8.0"))),
     Case("a milestone with no counterpart stays local, and is reported", 638, "milestone", "2.0.0", None, both(None), "lacking", Merged("moved", base=("2.0.0", None), unmapped=("2.0.0",))),
-    Case("a milestone with no counterpart is not written over", 638, "milestone", "2.0.0", "1.8.0", ("2.0.0", None), "lacking", Merged("moved", base=("2.0.0", "1.8.0"))),
+    Case("a milestone set on GitHub beside a local one with no counterpart is not written over it, and stays a change", 638, "milestone", "2.0.0", "1.8.0", ("2.0.0", None), "lacking", Merged("equal")),
+    Case("a milestone that waited behind one with no counterpart is a conflict with another that comes after it", 644, "milestone", "1.9.0", "1.8.0", ("2.0.0", None), "lacking", Merged("conflict")),
     # Whether an issue is in the project of a project sync.
     Case("an issue put into the project locally", 643, "projects", True, False, both(False), None, Merged("push", github=True, base=both(True))),
     Case("an issue taken out of the project on GitHub", 643, "projects", True, False, both(True), None, Merged("pull", local=False, base=both(False))),
@@ -259,4 +267,132 @@ CASES = [
     Case("a file taken in a pair with no base", 646, "text", LOCAL, RIVAL, None, None, Merged("merged", github=SETTLED, local=SETTLED, base=both(SETTLED), merged_text=SETTLED), taken=("file", SETTLED_FILE)),
     Case("a merge taken in a pair with no base settles nothing, since nothing was merged", 646, "text", LOCAL, GITHUB, None, None, Merged("conflict"), taken=("merged", None)),
     Case("with auto a choice for a text that merged by lines changes nothing", 646, "text", LOCAL, GITHUB, both(TEXT), None, Merged("merged", github=BOTH, local=BOTH, base=both(BOTH), merged_text=BOTH), taken=("local", None), asks=(TEXT, LOCAL, GITHUB)),
+]
+
+
+class Step(NamedTuple):
+    """One merge of a series: the local value and the value on GitHub that it finds, the merge it must give, and
+    what the user chose before it."""
+
+    local: object
+    github: object
+    merged: Merged
+    taken: tuple[str, str | None] | None = None
+
+
+class Series(NamedTuple):
+    """Merges of one sync attribute of one pair, one after the other: the two halves of the sync base the first one
+    finds, None for a pair that has none, the name of the map in MAPS, and the steps. Each step is merged on the
+    base the one before answered, or on the base that one was merged on where it answered none."""
+
+    name: str
+    rule: int
+    attribute: str
+    base: tuple[object, object] | None
+    map: str | None
+    steps: tuple[Step, ...]
+
+
+# What a side changed while the other holds a value with no counterpart is written nowhere, and stays a change.
+SERIES = [
+    Series(
+        "a state set while GitHub holds a status that no row names is not overwritten when that status goes back",
+        644,
+        "state",
+        ("todo", "S_3"),
+        "states",
+        (
+            Step("complete", "S_9", Merged("moved", base=("todo", "S_9"), unmapped=("S_9",))),
+            Step("complete", "S_3", Merged("conflict")),
+            Step("complete", "S_3", Merged("push", github="S_6", base=("complete", "S_6")), taken=("local", None)),
+        ),
+    ),
+    Series(
+        "a state set after a status that no row names came is not overwritten by the status that comes after it",
+        644,
+        "state",
+        ("todo", "S_3"),
+        "states",
+        (
+            Step("todo", "S_9", Merged("moved", base=("todo", "S_9"), unmapped=("S_9",))),
+            Step("complete", "S_9", Merged("equal")),
+            Step("complete", "S_9", Merged("equal")),
+            Step("complete", "S_4", Merged("conflict")),
+            Step("complete", "S_4", Merged("pull", local="in progress", base=("in progress", "S_4")), taken=("github", None)),
+        ),
+    ),
+    Series(
+        "a state that waited behind a status that no row names is equal once GitHub holds the status it means",
+        648,
+        "state",
+        ("todo", "S_3"),
+        "states",
+        (
+            Step("todo", "S_9", Merged("moved", base=("todo", "S_9"), unmapped=("S_9",))),
+            Step("complete", "S_9", Merged("equal")),
+            Step("complete", "S_6", Merged("both", base=("complete", "S_6"))),
+        ),
+    ),
+    Series(
+        "a state set back after it waited behind a status that no row names is no change",
+        645,
+        "state",
+        ("todo", "S_3"),
+        "states",
+        (
+            Step("todo", "S_9", Merged("moved", base=("todo", "S_9"), unmapped=("S_9",))),
+            Step("complete", "S_9", Merged("equal")),
+            Step("todo", "S_9", Merged("equal")),
+        ),
+    ),
+    Series(
+        "a status set while the local state has no counterpart is not overwritten by the state that comes after it",
+        644,
+        "state",
+        ("todo", "S_3"),
+        "done",
+        (
+            Step("complete", "S_3", Merged("moved", base=("complete", "S_3"), unmapped=("complete",))),
+            Step("complete", "S_4", Merged("equal")),
+            Step("todo", "S_4", Merged("conflict")),
+            Step("todo", "S_4", Merged("pull", local="in progress", base=("in progress", "S_4")), taken=("github", None)),
+        ),
+    ),
+    Series(
+        "a status that waited behind a state with no counterpart is equal once the local state means it",
+        648,
+        "state",
+        ("todo", "S_3"),
+        "done",
+        (
+            Step("complete", "S_3", Merged("moved", base=("complete", "S_3"), unmapped=("complete",))),
+            Step("complete", "S_4", Merged("equal")),
+            Step("in progress", "S_4", Merged("both", base=("in progress", "S_4"))),
+        ),
+    ),
+    Series(
+        "a milestone set on GitHub while the local one has no counterpart is not taken away when the local one goes",
+        644,
+        "milestone",
+        (None, None),
+        "lacking",
+        (
+            Step("2.0.0", None, Merged("moved", base=("2.0.0", None), unmapped=("2.0.0",))),
+            Step("2.0.0", "1.8.0", Merged("equal")),
+            Step(None, "1.8.0", Merged("conflict")),
+            Step(None, "1.8.0", Merged("pull", local="1.8.0", base=both("1.8.0")), taken=("github", None)),
+        ),
+    ),
+    Series(
+        "a status set after a pair with no base met a state with no counterpart is not overwritten",
+        644,
+        "state",
+        None,
+        "done",
+        (
+            Step("complete", "S_3", Merged("moved", base=("complete", "S_3"), unmapped=("complete",))),
+            Step("complete", "S_4", Merged("equal")),
+            Step("todo", "S_4", Merged("conflict")),
+        ),
+    ),
 ]

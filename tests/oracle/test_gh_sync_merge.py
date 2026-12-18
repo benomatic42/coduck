@@ -18,7 +18,9 @@ from coduck.syncconfig import Row
 IDS = [f"{case.rule} {case.name}" for case in mc.CASES]
 # The outcomes of a merge that write a side, with the sides they write.
 WRITES = {"push": ("github",), "pull": ("local",), "merged": ("github", "local")}
-OUTCOMES = {"equal", "both", "moved", "conflict", "waits", *WRITES}
+# The outcomes of a merge that writes nothing and leaves nothing open, by the number of halves of the base that move.
+MOVES = ("equal", "moved", "both")
+OUTCOMES = {*MOVES, "conflict", "waits", *WRITES}
 
 
 class Lines:
@@ -68,6 +70,16 @@ def after(case: mc.Case, answer: syncvalues.Merged) -> tuple[object, object]:
     return (answer.local if "local" in sides else case.local), (answer.github if "github" in sides else case.github)
 
 
+def formed(case: mc.Case, values: tuple[object, object] | None) -> tuple[object, object] | None:
+    return None if values is None else (syncvalues.form(case.attribute, values[0]), syncvalues.form(case.attribute, values[1]))
+
+
+def alone(case: mc.Case, value: object, to_github: bool) -> bool:
+    """Whether a value of one side has no counterpart on the other, by the map of the case."""
+    there = map_of(case.map)
+    return there is not None and isinstance(value, str) and (there.github_of(value) if to_github else there.local_of(value)) is None
+
+
 def test_the_table_has_a_case_for_every_rule_of_the_merge_and_every_attribute_with_a_value():
     assert {case.rule for case in mc.CASES} >= set(range(643, 654)) - {647}
     assert {case.attribute for case in mc.CASES} == set(syncconfig.ATTRIBUTES) - {"comments"}
@@ -107,30 +119,40 @@ def test_a_merge_answers_each_case_of_the_table(case):
 def test_a_merge_says_by_its_outcome_which_sides_it_writes(case):
     """The outcome names the sides that are written: push GitHub, pull the local side, merged both, and every other
     outcome none. A side that is not written has no value, and the base stays as it is exactly where nothing moved
-    or the pair is left open."""
+    or the pair is left open. Of the merges that write nothing in a pair that has a base, both moves both halves of
+    the base, moved one and equal none."""
     answer = merged(case, Lines())
     sides = WRITES.get(answer.outcome, ())
+    was = formed(case, case.base)
 
     assert answer.outcome in OUTCOMES
     assert "github" in sides or answer.github is None
     assert "local" in sides or answer.local is None
     assert (answer.base is None) == (answer.outcome in ("conflict", "waits") or (answer.outcome == "equal" and case.base is not None))
     assert answer.clashes == (answer.outcome == "conflict" and answer.merged_text is not None)
+    if was is not None and answer.outcome in MOVES:
+        halves = was if answer.base is None else (answer.base.local, answer.base.github)
+        assert answer.outcome == MOVES[sum(half != before for half, before in zip(halves, was, strict=True))]
 
 
 @pytest.mark.parametrize("case", [case for case in mc.CASES if case.merged.base is not None], ids=[f"{case.rule} {case.name}" for case in mc.CASES if case.merged.base is not None])
 def test_after_its_writes_a_merge_finds_nothing_to_do(case):
     """Rules 645 and 652: the base a merge answers is the one the pair has once its writes read back as sent, each
     half the value of its own side, so the next merge of those values on that base writes nothing, moves nothing,
-    reports no value again, and asks no merge by lines."""
+    reports no value again, and asks no merge by lines. Rule 638: one half alone is not the value of its side, that
+    of a side whose change waits behind a value with no counterpart on the other side, and it is the half there
+    was."""
     first = merged(case, Lines())
     local, github = after(case, first)
+    values, was = formed(case, (local, github)), formed(case, case.base)
     lines = Lines()
-    assert first.base is not None
+    assert first.base is not None and values is not None
+    halves = (first.base.local, first.base.github)
 
-    again = merged(case, lines, local=local, github=github, base=(first.base.local, first.base.github), taken=None)
+    again = merged(case, lines, local=local, github=github, base=halves, taken=None)
 
-    assert first.base == syncvalues.Base(syncvalues.form(case.attribute, local), syncvalues.form(case.attribute, github))
+    waits = [was is not None and halves[at] == was[at] and alone(case, values[1 - at], at == 1) for at in (0, 1)]
+    assert [at for at in (0, 1) if halves[at] != values[at] and not waits[at]] == []
     assert as_table(again) == mc.Merged("equal")
     assert lines.asked == []
 
@@ -153,6 +175,23 @@ def test_an_open_item_stays_open_until_a_choice_settles_it(case):
         assert there.same(local, github)
     else:
         assert syncvalues.form(case.attribute, local) == syncvalues.form(case.attribute, github)
+
+
+@pytest.mark.parametrize("series", mc.SERIES, ids=[f"{series.rule} {series.name}" for series in mc.SERIES])
+def test_a_change_that_waits_behind_a_value_with_no_counterpart_stays_a_change(series):
+    """Rules 638 and 644: while one side holds a value with no counterpart, what the other side changes is written
+    nowhere, and the base does not take it: its half stays, so the change stays one. It is named no second time, it
+    is no change any more once that side holds its old value again, and where the value with no counterpart goes it
+    is equal to what comes after it or a conflict with it, never overwritten. So no merge after it writes over a
+    value that reached the other side nowhere, but by the user's choice."""
+    base, answers = series.base, []
+    for step in series.steps:
+        taken = None if step.taken is None else syncvalues.Taken(*step.taken)
+        answer = syncvalues.merge(series.attribute, step.local, step.github, base_of(base), map_of(series.map), confirm=False, merger=Lines(), taken=taken)
+        answers.append(as_table(answer))
+        base = base if answer.base is None else (answer.base.local, answer.base.github)
+
+    assert answers == [step.merged for step in series.steps]
 
 
 def test_a_merge_of_one_sync_attribute_takes_no_value_of_another():
