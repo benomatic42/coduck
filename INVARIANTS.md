@@ -1318,8 +1318,13 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   (rule 824), whatever the step is, a create now and the post of a comment once those are synced: an entry of this
   sync run repeats what the step says of itself, with why, so that the report, which is made from the entries of
   the sync run, names the step among its failures, and the sync run ends with 1 (`Run.stuck`), never with 0 and
-  the words that nothing is left. A code path that leaves an open step as it is because a request failed calls
-  that function and never passes the step over. Over a create that it could not look up a sync run plans nothing
+  the words that nothing is left. What calls that function is the code that finishes an open step by a lookup
+  which alone tells whether the step was made, where that lookup fails: the list of the issues the login created,
+  for a create in doubt, and for a later kind of step what it is looked up by, as the comments of a twin for the
+  post of a comment. It is not every request that fails over an open step. A create whose twin is known and cannot
+  be read stays open with the twin and what GitHub answered, and its sync run ends with 3 (`Run.adopt`); an open
+  write whose twin the look could not read is ended as one that never happened, since its pair is merged again
+  (`Run.close_writes`). Over a create that it could not look up a sync run plans nothing
   (rule 743): its report then holds the open items as the sync run before left them. That is said by `Run.doubt`
   and not by `Run.stuck`, so a step of another kind that could not be finished, as the post of a comment, is named
   and ends the sync run with 1 after its plan was carried out, wherever the code that finishes it stands. Only a
