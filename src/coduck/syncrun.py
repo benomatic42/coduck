@@ -1392,7 +1392,8 @@ class Run:
             self.db.keep_pair(self.store.key, pair)
         self.pairs.pop(key, None)
         self.pairs[now] = pair
-        self.expected[now] = self.expected.pop(key, twin)
+        if key in self.expected:
+            self.expected[now] = self.expected.pop(key)
 
     def member(self, world: World, local: Local, step: Step) -> None:
         """Rules 765, 766 and 773: one step that puts an issue into the project of a project sync or takes it out:
