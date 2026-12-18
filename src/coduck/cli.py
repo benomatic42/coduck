@@ -2494,7 +2494,7 @@ COMMANDS = (
     Command(("gh", "sync", "show"), "show a sync config as it was registered", synccommands.show_arguments, synccommands.show_command, names=False, recovers=False),
     Command(("gh", "sync", "plan"), "print what a sync run would do, and write nothing", synccommands.plan_arguments, synccommands.plan_command, recovers=False, first=gh.gh_on_path),
     Command(("gh", "sync", "run"), "make one sync run of a sync config", synccommands.run_arguments, synccommands.run_command, loop=True, recovers=False, first=gh.gh_on_path),
-    # The GitHub sync: watch.
+    Command(("gh", "sync", "watch"), "make a sync run whenever something changed", synccommands.watch_arguments, synccommands.watch_command, loop=True, recovers=False, first=gh.gh_on_path),
     # The GitHub sync: status, diff, take and retry.
     Command(("gh", "sync", "log"), "print the sync log of a sync config", synccommands.log_arguments, synccommands.log_command, names=False, recovers=False),
     Command(("gh", "sync", "retire"), "end a sync config", synccommands.retire_arguments, synccommands.retire_command, names=False, recovers=False),

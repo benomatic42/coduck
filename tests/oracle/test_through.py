@@ -342,7 +342,7 @@ def test_only_messages_can_be_posted_for_the_reviewer(repo, coduck, server, isol
         ("gh", "sync", "show"): (repo.worktree, ("work",)),
         ("gh", "sync", "plan"): (repo.worktree, ("work",)),
         ("gh", "sync", "run"): (repo.worktree, ("-y", "work")),
-        # The GitHub sync: watch.
+        ("gh", "sync", "watch"): (repo.worktree, ("work",)),
         # The GitHub sync: status, diff, take and retry.
         ("gh", "sync", "log"): (repo.worktree, ("work",)),
         ("gh", "sync", "retire"): (repo.worktree, ("work",)),
