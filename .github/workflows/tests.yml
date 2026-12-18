@@ -1,7 +1,7 @@
 name: Tests
 
 on:
-  # The suite takes up to two hours on the macOS runner, too long to run for every push.
+  # The suite takes over three hours on the macOS runner, too long to run for every push.
   schedule:
     # Off the full hour, when GitHub delays scheduled runs the most.
     - cron: "17 3 * * *"
@@ -16,8 +16,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    # The suite takes about half an hour on the Linux runner and about two hours on the macOS one, which has 3 cores.
-    timeout-minutes: 180
+    # The suite takes about an hour on the Linux runner and about three and a half on the macOS one, which has 3
+    # cores: at 180 minutes the macOS job was cut off with 87 percent of the tests run.
+    timeout-minutes: 300
     permissions:
       contents: read
     env:
