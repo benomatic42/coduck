@@ -1301,7 +1301,9 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   that its look read (`syncrun.plan_document`), and `coduck gh sync log`, which asks GitHub nothing, from those
   the database holds. A step that writes nothing, as `conflict`, `waits` and `merged`, holds a sync attribute and
   no value before or after: a line names that sync attribute alone (`syncplan.change_words`, rule 821), and a
-  document holds its `from` and its `to` as null.
+  document holds its `from` and its `to` as null. The number of a sync run, the row of `runs`, and the number of a
+  step, its `step_id`, count for the machine, over all its sync configs (rule 822): the docs say so where they first
+  show such a number, and no example of theirs shows the first sync run or the first step of a sync config as number 1.
 
 ## `coduck upgrade`
 

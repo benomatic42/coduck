@@ -3120,6 +3120,8 @@ to another repository, renamed, dropped or left, each issue skipped and each ste
 files that are no issue files, the open items with the folder that holds them, the creates left, and `Nothing is
 left.` or `Something is left: this sync run ends with 3.` A step that an earlier sync run began and this one
 finished is in this report, where it is done; one that this sync run found had never happened is no failure of it.
+The N of the first line is the number of the sync run on the machine: sync runs, and the steps of the sync log, are
+numbered over all sync configs of the machine, so the first sync run of a sync config need not be number 1.
 
 With `-j` it prints one document. Where it printed its plan and wrote nothing, that is the document of `plan -j`.
 Else it is the report: `format`, `config`, `run`, `status`, `pushed` and `pulled`, each with `local`, `github`,

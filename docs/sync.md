@@ -358,13 +358,17 @@ To look at them first:
   on this machine  http://localhost:8090/issues?product=2-client&state=all
                    (also shows 1 issue that a sync run would not create)
 Write this? [y/N] y
-sync run 1 of client
+sync run 4 of client
   created on GitHub  1-fold-accents  acme/client-work#1  in acme/client-work
   created on GitHub  2-sort-by-date  acme/client-work#2  in acme/client-work
   pushed             1-fold-accents  acme/client-work#1  state: Backlog to Todo
   pushed             2-sort-by-date  acme/client-work#2  state: Backlog to In progress
 Nothing is left.
 ```
+
+The number of a sync run counts for the machine: sync runs, and the steps of the sync log, are numbered over all
+sync configs of the machine. So the first sync run of `client` is `sync run 4` here, after three sync runs of other
+sync configs, and a first sync run has number 1 only where no sync config made one before it.
 
 **The plan.** `plan` prints the sizes of the sets of the sync config and every step a sync run would take, in the
 order it would take them: the pairs it would take into the pairs cache or drop from it, each issue it would create,
@@ -459,11 +463,11 @@ order the entries were written, and with `-s TIME` the entries written at that t
 
 ```
 $ coduck gh sync log client
-2026-12-18T09:30:02+00:00  run 1  step 1  create-github  begun  1-fold-accents
-2026-12-18T09:30:03+00:00  run 1  step 1  create-github  answered  1-fold-accents  acme/client-work#1
-2026-12-18T09:30:03+00:00  run 1  step 1  create-github  done  1-fold-accents  acme/client-work#1
-2026-12-18T09:30:03+00:00  run 1  step 2  write-github  begun  1-fold-accents  acme/client-work#1  state: Backlog to Todo
-2026-12-18T09:30:04+00:00  run 1  step 2  write-github  done  1-fold-accents  acme/client-work#1  state: Backlog to Todo
+2026-12-18T09:30:02+00:00  run 4  step 8  create-github  begun  1-fold-accents
+2026-12-18T09:30:03+00:00  run 4  step 8  create-github  answered  1-fold-accents  acme/client-work#1
+2026-12-18T09:30:03+00:00  run 4  step 8  create-github  done  1-fold-accents  acme/client-work#1
+2026-12-18T09:30:03+00:00  run 4  step 9  write-github  begun  1-fold-accents  acme/client-work#1  state: Backlog to Todo
+2026-12-18T09:30:04+00:00  run 4  step 9  write-github  done  1-fold-accents  acme/client-work#1  state: Backlog to Todo
 ```
 
 A step is one entry or several that share its number. Before a write to GitHub or to a local issue, the sync run

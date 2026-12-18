@@ -2,7 +2,8 @@
 config is held to so that they can.
 
 A document that a command prints with -j names an issue status as the lines do, by its name, while the sync knows
-it by its id (820).
+it by its id (820). The line of the log for a step that writes nothing ends with its sync attribute (821). Sync runs
+and steps are numbered for the machine, over all its sync configs, and the docs say so (822).
 
 Every command runs in the child Python of tests/ghsyncfixtures.py, with no pause after a write, against the stand-in
 for GitHub of tests/ghapi.py; no test reaches GitHub."""
@@ -10,6 +11,7 @@ for GitHub of tests/ghapi.py; no test reaches GitHub."""
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -27,6 +29,9 @@ NAME = "work"
 STORE = "coduck:default"
 # What the stand-in takes the queries of GraphQL for, which read alone.
 QUERIES = ("statuses", "project", "items", "items-of")
+# The pages of the documentation, the changelog and the skill.
+ROOT = Path(__file__).resolve().parents[2]
+DOCS = ROOT / "docs"
 
 
 @pytest.fixture
@@ -73,6 +78,12 @@ def planned(sync: gs.Sync, cwd: Path, name: str = NAME) -> dict:
 def logged(sync: gs.Sync, cwd: Path, name: str = NAME) -> list[dict]:
     """The entries of the sync log as log -j gives them."""
     return json.loads(sync.run(cwd, "gh", "sync", "log", "-j", name).out)["entries"]
+
+
+def said(path: Path) -> str:
+    """The text of a page, each run of white space made one space, so that a search does not depend on where its
+    lines break."""
+    return " ".join(path.read_text().split())
 
 
 def text_of(store: Path, name: str) -> str:
@@ -149,3 +160,27 @@ def test_a_step_that_writes_nothing_names_its_sync_attribute_alone_in_the_log(sy
     assert {word: lines[(word, "done")] for word in silent} == {word: f"{entry['at']}  run {entry['run']}  step {entry['step_id']}  {word}  done  1-fold-accents  {twin}  {entry['attribute']}" for word, entry in silent.items()}
     assert lines[("write-local", "done")].endswith(f"  write-local  done  1-fold-accents  {twin}  text: 5 lines to 5 lines")
     assert (printed.status, printed.err, "none to none" in printed.out) == (0, "", False)
+
+
+# Rule 822: the numbers of sync runs and of steps count for the machine.
+
+
+def test_sync_runs_and_steps_are_numbered_over_all_sync_configs_and_the_docs_say_so(sync, isolated, tmp_path):
+    """A sync run and a step of the sync log have a number of the machine, not of their sync config: the first sync
+    run of a second sync config is not number 1, and its steps go on from those of the first. The page on the
+    GitHub sync and the reference say so, and no example of the page shows a first sync run or a first step of a
+    sync config as number 1."""
+    notes = "2-notes"
+    gs.seeded(isolated, {"1-fold-accents": issue("Fold accents"), "2-export-to-pdf": sf.issue("Export to PDF", product=notes, state="todo")}, {PRODUCT: sf.product("Work"), notes: sf.product("Notes")})
+    sync.github.repo(REPO)
+    sync.github.repo(OTHER)
+    sync.registered(NAME, gs.coduck_config())
+    sync.registered("notes", gs.coduck_config(product=notes, repo=OTHER))
+
+    first = report(sync, tmp_path, status=(0,))
+    second = run(sync, tmp_path, "-y", name="notes")
+
+    assert (first["run"], second.status, second.out.splitlines()[0]) == (1, 0, "sync run 2 of notes")
+    assert [(entry["run"], entry["step_id"]) for entry in logged(sync, tmp_path, "notes")] == [(2, 3)] * 3 + [(2, 4)] * 2
+    assert [name for name in ("sync.md", "reference.md") if "numbered over all sync configs of the machine" not in said(DOCS / name)] == []
+    assert re.findall(r"sync run 1 of|run 1  step 1\b", (DOCS / "sync.md").read_text()) == []
