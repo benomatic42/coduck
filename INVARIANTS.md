@@ -848,10 +848,13 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   database holds an `fcntl` lock on its folder meanwhile, since SQLite fails the change to a write ahead log at once
   where two processes make it; a database that stands takes no lock. It keeps a write ahead log, so that a writer
   never keeps a reader out. The sync log, its table `log`, only grows (rule 677): triggers refuse every UPDATE and
-  DELETE on it, for any connection; a step is the entries that share its `step_id`, the largest so far plus one;
-  `begin` writes the first entry and `note` each next one, which repeats what the last one held but for what it is
-  given; and what became of a step is read from its last entry, a step being open while that says neither `done` nor
-  `failed`. Since no entry ever leaves the log, it holds no text: `begin` and `note` keep a value of the sync
+  DELETE on it and every INSERT that would take the place of an entry, as an INSERT OR REPLACE, for which SQLite
+  fires no trigger of a DELETE, for any connection; a step is the entries that share its `step_id`, the largest so far
+  plus one; `begin` writes the first entry and `note` each next one, which repeats what the last one held but for what
+  it is given, a value after of None among it, which is a value, as where no milestone is left; an entry says of its
+  step one of `syncdb.RESULTS`, and any other word is refused; and what became of a step is read from its last entry
+  alone, a step being open while that says neither `done` nor `failed`, whatever an earlier entry says. Since no entry
+  ever leaves the log, it holds no text: `begin` and `note` keep a value of the sync
   attribute `text` as the number of its lines and its digest, as `syncvalues.described` gives them. Writes of several
   tables that must hold together, as the entry that says a step is done and the pair it leaves, are made inside one
   `Db.transaction()`, of which every writing method called inside is a part. One sync run goes at a time on a machine
@@ -861,9 +864,11 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   category (rule 679), and a sync config stays bound, in `config_statuses`, to the id that the name of a status had
   when it was first read: at registration for the repository it names, and through `bind` for another one when a sync
   run first meets it, which never replaces a binding that exists. A registered sync config never changes (rule 627):
-  `register` refuses a name that exists, retired or not, and writes the file before the row, inside the row's
-  transaction, so that a stop leaves no row without its file, and `config` refuses a sync config whose file is gone or
-  no longer has the digest it was registered with.
+  `register` refuses a name that exists, retired or not, and one that differs from a registered name only in the case
+  or the form of its letters (`syncdb.folded`), on every machine alike, since a file system that ignores those, as
+  that of macOS, would keep the two in one file; it writes the file before the row, inside the row's transaction, so
+  that a stop leaves no row without its file, and `config` refuses a sync config whose file is gone or no longer has
+  the digest it was registered with.
 
 ## `coduck upgrade`
 

@@ -18,6 +18,7 @@ import os
 import secrets
 import sqlite3
 import threading
+import unicodedata
 from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
@@ -56,6 +57,8 @@ STEPS: tuple[tuple[str, ...], ...] = (
         "CREATE INDEX log_by_config ON log (config, seq)",
         "CREATE TRIGGER log_keeps_its_entries BEFORE UPDATE ON log BEGIN SELECT RAISE(ABORT, 'the sync log only grows: no entry is changed'); END",
         "CREATE TRIGGER log_loses_no_entry BEFORE DELETE ON log BEGIN SELECT RAISE(ABORT, 'the sync log only grows: no entry is removed'); END",
+        # SQLite fires no trigger of a DELETE for the row that an INSERT OR REPLACE takes out.
+        "CREATE TRIGGER log_replaces_no_entry BEFORE INSERT ON log WHEN EXISTS (SELECT 1 FROM log WHERE seq = NEW.seq) BEGIN SELECT RAISE(ABORT, 'the sync log only grows: no entry is replaced'); END",
         "CREATE TABLE waiting (store_key TEXT NOT NULL, local TEXT NOT NULL, attribute TEXT, kind TEXT NOT NULL, side TEXT, text TEXT, at TEXT NOT NULL)",
         "CREATE TABLE failures (store_key TEXT NOT NULL, local TEXT NOT NULL, attribute TEXT, answer TEXT NOT NULL, at TEXT NOT NULL, local_form TEXT NOT NULL, github_form TEXT NOT NULL)",
         "CREATE TABLE open_items (config TEXT NOT NULL, kind TEXT NOT NULL, local TEXT, github TEXT, attribute TEXT, since TEXT NOT NULL)",
@@ -64,6 +67,8 @@ STEPS: tuple[tuple[str, ...], ...] = (
 # The columns of an entry of the sync log that its writer gives, and the statement that adds one.
 ENTRY = ("at", "run", "config", "digest", "step_id", "step", "local", "github", "attribute", "before", "after", "where", "login", "result", "answer")
 ADD_ENTRY = f"INSERT INTO log ({', '.join(f'"{column}"' for column in ENTRY)}) VALUES ({', '.join('?' * len(ENTRY))})"
+# The value after that note is given where its caller gives none: None is a value, as that of a milestone taken away.
+UNGIVEN: object = object()
 
 
 class Busy(common.Refused):
@@ -166,6 +171,12 @@ def instant(when: str) -> str:
 
 def unknown(name: str) -> str:
     return f"there is no sync config {name}; coduck gh sync list lists them"
+
+
+def folded(name: str) -> str:
+    """The name of a sync config as a file system that ignores the case of a letter and the form of an accented one
+    reads the name of its file, as macOS does: two names that this makes equal are one file there."""
+    return unicodedata.normalize("NFD", unicodedata.normalize("NFD", name).casefold())
 
 
 def written(where: Path, raw: bytes) -> None:
@@ -279,13 +290,18 @@ class Db:
         the store's key, the state repository it belongs to, None for files, and the sync config it replaces. The
         names of the issue statuses given are bound to their ids for the repository the sync config names, the one
         whose issues it syncs or else the one it creates twins in, rule 679. A name that is registered is refused,
-        retired or not, and its file stays as it is. The file is written first, inside the transaction of the row,
-        so that a stop leaves no row without its file."""
+        retired or not, and its file stays as it is; so is a name that differs from a registered one only in the
+        case or the form of its letters, on every machine alike, since on a file system that ignores those the two
+        would be one file. The file is written first, inside the transaction of the row, so that a stop leaves no
+        row without its file."""
         if not name or name.startswith(".") or "/" in name or common.CONTROL.search(name):
             raise common.Refused(f"{name!r} is no name of a sync config: a name is one name of a file, without a slash or a control character and not starting with a dot")
         with self.transaction() as connection:
-            if connection.execute("SELECT 1 FROM configs WHERE name = ?", (name,)).fetchone() is not None:
+            taken = sorted(row["name"] for row in connection.execute("SELECT name FROM configs") if folded(row["name"]) == folded(name))
+            if name in taken:
                 raise common.Refused(f"a sync config {name} is registered already, and a sync config never changes; coduck gh sync new -r {name} NAME FILE registers a file under a new name in its place")
+            if taken:
+                raise common.Refused(f"a sync config {taken[0]} is registered already, and {name} differs from it only in the case or the form of its letters, which a file system may take for one name; register the file under another name")
             written(self.file_of(name), raw)
             connection.execute(
                 "INSERT INTO configs (name, digest, kind, store, store_key, repository, registered, replaces) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -427,18 +443,19 @@ class Db:
             connection.execute(ADD_ENTRY, (common.now(), run, config, digest, step_id, *said))
         return step_id
 
-    def note(self, step_id: int, result: str, answer: str | None = None, after: object = None, *, local: str | None = None, github: str | None = None, run: int | None = None, login: str | None = None) -> None:
+    def note(self, step_id: int, result: str, answer: str | None = None, after: object = UNGIVEN, *, local: str | None = None, github: str | None = None, run: int | None = None, login: str | None = None) -> None:
         """Rule 677: writes the next entry of a step, which says what became of it: answered, done or failed, with
         the answer of GitHub where it failed. The entry holds what the last entry of the step held, but for what is
-        given here: the value after, the local issue or the twin that a create made, the sync run that finishes a
-        step which an earlier one left open, and the login it writes under."""
+        given here: the value after, which may be None, as where no milestone is left, the local issue or the twin
+        that a create made, the sync run that finishes a step which an earlier one left open, and the login it
+        writes under."""
         with self.transaction() as connection:
             last = connection.execute("SELECT * FROM log WHERE step_id = ? ORDER BY seq DESC LIMIT 1", (step_id,)).fetchone()
             if last is None:
                 raise ValueError(f"the sync log holds no step {step_id}")
             said = dict(last) | {"at": common.now(), "result": result_of(result), "answer": answer}
             said |= {column: value for column, value in (("local", local), ("github", github), ("run", run), ("login", login)) if value is not None}
-            if after is not None:
+            if after is not UNGIVEN:
                 said["after"] = logged(last["attribute"], after)
             connection.execute(ADD_ENTRY, [said[column] for column in ENTRY])
 
