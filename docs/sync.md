@@ -31,7 +31,9 @@ A sync config is a TOML file. It holds:
 - `[sync]`, which is optional and says what is synced and how.
 
 The package ships the JSON Schema that says exactly what a sync config may hold, as
-`stored/syncconfig/1/syncconfig.schema.json` among its files. Keys are spelled with underscores.
+`stored/syncconfig/1/syncconfig.schema.json` among its files. Keys are spelled with underscores. You write the file
+by hand, as this page shows, or have `coduck gh sync setup` build it from your answers
+([Setting a sync config up by questions](#setting-a-sync-config-up-by-questions)).
 
 **A product sync.**
 
@@ -382,9 +384,11 @@ Nothing is left.
 
 **The plan.** `plan` prints the sizes of the sets of the sync config and every step a sync run would take, in the
 order it would take them: the pairs it would take into the pairs cache or drop from it, each issue it would create,
-with the repository of a new twin and the product or the path of a new local issue, and each sync attribute it
-would write, with its value before and after. It writes nothing: not to GitHub, not locally, and not to the
-database of the sync or its log. It takes no lock, so it also works while a sync run goes.
+with the repository of a new twin and the product or the path of a new local issue, each sync attribute it would
+write, with its value before and after, for a project sync each issue it would put into the project or take out of
+it, and for issues in CoDuck each message it would post and each comment it would bring in. It writes nothing: not
+to GitHub, not locally, and not to the database of the sync or its log. It takes no lock, so it also works while a
+sync run goes.
 
 Where a sync run would create issues, `plan` prints a link for each side that they would be created from, to look
 at those issues first. For issues in CoDuck that is the Issues list of CoDuck's page, at `http://localhost:8090`,
@@ -409,9 +413,9 @@ sorted list.
 - A twin is created in the repository that the sync config creates in, and a twin that exists is written where it
   is, by its number, also in a repository that the sync config does not name.
 - A twin is created open, with its title, its text, its labels, and the assignees and the milestone that GitHub
-  can take there (see "Assignees and milestone"). Where the repository has issue statuses, the
-  state of the local issue is then written as an issue status, by a request of its own: so the twin of an issue
-  that is `complete` is created and then closed.
+  can take there (see "Assignees and milestone"). Where the repository has issue statuses, the state of the local
+  issue is then written as an issue status, by a request of its own: so the twin of an issue that is `complete` is
+  created and then closed.
 - Just before it writes to a twin, the sync run reads that twin again by its number. Where it changed since the
   look, the pair is merged again before anything is written; where it moved to another repository, the `twin` field
   follows it; where it was deleted, the pair is left alone and is an open item. After a yes at a terminal it reads
@@ -428,7 +432,8 @@ sorted list.
 - A request that fails in a way that goes away, as a network error or an answer of 500, is sent three times at
   most; a write that still got no answer is left open. A later round takes it up where it writes the same value
   still, and else writes by a step of its own, and the next sync run ends the step that stayed open. A write that
-  GitHub refuses has failed for good: it is not sent again until either side changes.
+  GitHub refuses has failed for good: it is not sent again until either side changes, or until you ask for it with
+  `coduck gh sync retry` (see "What waits for you").
 - A local issue that cannot be created, as where the path of its file is taken, has failed in that sync run alone:
   the next sync run plans it again.
 - The `twin` field is read again just before each pair is merged and each twin is created. An issue whose field
@@ -466,11 +471,11 @@ output holds the one document.
 3 where something is left: an open item, also while there is nothing to write; a plan that holds a write and was
 not carried out; a step that failed or stayed open; an issue that was skipped; or creates that are left for a later
 sync run. It is refused, with 1 and nothing written: while another sync run goes on this machine; without gh, or
-where gh cannot reach GitHub or the repository; where the product that the sync config names is gone; for files,
-where the folder that the pattern starts from is gone; for a sync config for CoDuck while another state repository
-is the current one; for a sync config that is retired; and where an earlier sync run left a create without an
-answer and gh cannot list the issues its login created, to see whether GitHub made the twin. `plan` is refused for
-the same, but for the lock and that create.
+where gh cannot reach GitHub, the repository or the GitHub Project; where the product or the project that the sync
+config names is gone; for files, where the folder that the pattern starts from is gone; for a sync config for
+CoDuck while another state repository is the current one; for a sync config that is retired; and where an earlier
+sync run left a create without an answer and gh cannot list the issues its login created, to see whether GitHub
+made the twin. `plan` is refused for the same, but for the lock and that create.
 
 **The sync log.** Every step of every sync run of a sync config is in the sync log, in the database of the sync,
 and no entry of it is ever changed or removed. `coduck gh sync log NAME` prints it, a line for each entry, in the
@@ -510,8 +515,9 @@ finishes the open steps before it plans, also where it then writes nothing more 
 plan. Finishing a create writes the `twin` field and commits the pair, and no more: what the twin differs in from
 its local issue, as the state, which a create cannot give, is a write of the plan, shown and agreed to as every
 write. For a project sync, finishing also puts a new twin into the GitHub Project and takes a step of the project
-that was begun and not made (see "A project sync"). A sync run of another sync config leaves the open steps alone:
-it creates no counterpart for an issue that such a step names, and takes no step on the mirrored thread of one.
+that was begun and not made (see "A project sync"), and a post that was cut off is finished as "Comments" says. A
+sync run of another sync config leaves the open steps alone: it creates no counterpart for an issue that such a
+step names, and takes no step on the mirrored thread of one.
 
 - **A create.** GitHub has no way to make a create safe to repeat. So the first entry of a create is committed
   before the request, and creates go one at a time. Where the step holds the number of the twin, the next sync run
@@ -576,7 +582,9 @@ that only printed its plan and wrote nothing leaves it as it was. It holds:
   its twin and the sync attribute, each after a blank, with a hyphen where there is none. Besides the six marks
   above, `M` is a text that merged by lines and was written, to both sides or to the one that held another text,
   `>` a sync attribute written to GitHub, `<` one written locally, and `+` an issue created. A text of a file of
-  your own that the sync run wrote for a choice is no merge by lines: it shows as its writes, `>` and `<`;
+  your own that the sync run wrote for a choice is no merge by lines: it shows as its writes, `>` and `<`. An issue
+  that a project sync put into its project or took out is a write of `projects`: `>` for the GitHub Project, and
+  `<` for the board or the move of a file;
 - for each pair with a `C`, a `W` or an `M` on its text, a folder with four files: `local.md`, the local text,
   `github.md`, the text on GitHub, `base.md`, the text of the sync base, and `merged.md`, the merge by lines of the
   two, with the marks of git where they clash. A pair that has no sync base has an empty `base.md`. The folder of an
@@ -699,7 +707,8 @@ project = "users/ada/projects/3"
 create_in = "ada/work"
 ```
 
-**Registering one.** Both projects must exist: neither `coduck gh sync new` nor a sync run makes one. Beside what
+**Registering one.** Both projects must exist: neither `coduck gh sync new` nor a sync run makes one, and
+`coduck gh sync setup` makes only a local project that you ask it for, after its last yes. Beside what
 it checks for every sync config, `new` refuses a project sync where the project in CoDuck is not there or its file
 cannot be read; where the answers of GitHub name the scopes of the login of gh and `project` is none of them, which
 `gh auth refresh -s project` gives; where gh cannot read the GitHub Project; and where GitHub says that the login may
@@ -850,7 +859,9 @@ Only what the sync would send stays local. A login or a milestone that the twin 
 other, so what GitHub does with it arrives: a milestone that is renamed on GitHub gets its new title in the local
 issue, one that is deleted there is taken out of the local issue, and an assignee that GitHub took off the twin is
 taken off the local issue. And where a colleague gives the twin another milestone while yours stays local, both
-sides changed: that is a conflict, which writes nothing, also once the repository has your milestone.
+sides changed: that is a conflict, which writes nothing, also once the repository has your milestone. You settle it
+with `coduck gh sync take ISSUE milestone local`, or `github`; a choice of `local` waits while the repository lacks
+your milestone, and is written once it has it.
 
 A pair of which the sync does not know what its two issues last shared is no exception: one you made by writing
 `twin` yourself, and every pair on another machine or after the folder of the sync was lost. A milestone that the
@@ -889,7 +900,9 @@ something changed, so that the two sides stay equal without anyone typing `run`.
   which only record your choice.
 
 What the sync itself writes starts no sync run. It writes into CoDuck under the name `gh-sync`, and the watch leaves
-the changes made under that name out, as `coduck watch` leaves out those of its caller.
+the changes made under that name out, as `coduck watch` leaves out those of its caller. A comment that the sync
+brings in is the one thing it writes under another name, the login of its author: the watch hears it as anyone's
+change and makes one more sync run, which finds nothing to write.
 
 **It writes without asking**, and goes round as `run -y` does. **It never makes the first creates** of a sync
 config. Until one `coduck gh sync run NAME` was agreed to, at its question or with `-y`, the watch creates no issue

@@ -36,9 +36,10 @@ And what works the same everywhere:
 For issues that are also on GitHub:
 
 - [The GitHub sync](sync.md): keeping the issues of a product, the board of a project, or the Markdown files of a
-  folder, equal to the issues of a repository or of a GitHub Project: a sync config, registering, listing, reading
-  and retiring one, a sync run with its plan, its report and its log, a project sync, and the watch that makes a
-  sync run whenever something changed.
+  folder, equal to the issues of a repository or of a GitHub Project: a sync config, setting one up by questions,
+  registering, listing, reading and retiring one, a sync run with its plan, its report and its log, what a sync run
+  leaves for you to settle, a project sync, assignees and milestones, the watch that makes a sync run whenever
+  something changed, and the comments of a mirrored thread.
 
 For the machine CoDuck runs on:
 

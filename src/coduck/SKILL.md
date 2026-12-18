@@ -620,7 +620,8 @@ program, where that is installed, and the rest of CoDuck works without it.
   is `conflict`, `waits` or `gone` is an open item for the user to settle. An entry whose `result` is `failed` is
   one only where the failure stays: a step that was cut off and is taken up again says `failed` as well. And a twin
   that two issues name, or a paired issue that cannot be read, is an open item that no entry holds. So read
-  `coduck gh sync list`, which counts the open items of each sync config, to tell whether one waits.
+  `coduck gh sync status NAME`, which lists the open items and ends with 3 while one waits, or
+  `coduck gh sync list`, which counts those of each sync config, to tell whether one waits.
 - An issue names its twin on GitHub in the field `twin` of its header, and the sync pairs issues by that field
   alone, so leave it as it is unless the user asks.
 - The sync carries the `assignees` and the `milestone` of an issue. The user's own name in CoDuck stands for their
