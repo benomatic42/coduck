@@ -128,7 +128,7 @@ def test_the_words_for_a_change_the_route_does_not_know(server, isolated):
         ({"kind": "issues", "name": "1-a", "set": "state", "value": "todo"}, UNKNOWN),
         ({"kind": "issue", "name": 1, "set": "state", "value": "todo"}, UNKNOWN),
         ({"kind": "issue", "name": "1-a", "add": ["crash"]}, f"issue 1-a: {UNKNOWN}"),
-        ({"kind": "issue", "name": "1-a", "set": "owner", "value": "someone"}, "issue 1-a: set names a value of an issue: its title, state, product or text"),
+        ({"kind": "issue", "name": "1-a", "set": "owner", "value": "someone"}, "issue 1-a: set names a value of an issue: its title, state, product, twin, milestone or text"),
         ({"kind": "product", "name": "1-coduck", "set": ["origin"], "value": "x"}, "product 1-coduck: set names a value of a product: its title, origin or text"),
         ({"kind": "project", "name": "1-p", "field": "children", "add": ["1-a"]}, "project 1-p: field names a list of a project: its issues, labels or reviews"),
         ({"kind": "issue", "name": "1-a", "field": "labels", "add": "crash"}, "issue 1-a: a change of the labels of an issue takes add or remove, a list of items"),
