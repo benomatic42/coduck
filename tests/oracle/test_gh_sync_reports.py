@@ -10,7 +10,7 @@ A sync run compares an answer of GitHub with what it sent without regard to the 
 table of states and the same string count as a part of every attribute value mapping where two sync configs are
 checked against each other (626), which the docs say. A sync run that cannot finish an open step of an earlier one,
 since its lookup on GitHub failed, names that step in its report and ends with 1 (824). A sync config is not
-retired while it has an open step (825).
+retired while it has an open step (825). The changelog and the skill call the GitHub sync by its name (580).
 
 Every command runs in the child Python of tests/ghsyncfixtures.py, with no pause after a write, against the stand-in
 for GitHub of tests/ghapi.py; no test reaches GitHub."""
@@ -414,3 +414,15 @@ def test_retire_is_refused_while_the_sync_config_has_an_open_step(sync, isolated
     assert (cut.status, sf.outcome(refused), held) == (KILLED, (1, "", words), [(NAME, None)])
     assert (finished["created"]["github"], syncdb.Db().open_steps(NAME)) == ([{"local": "1-fold-accents", "github": f"{REPO}#1", "where": REPO}], [])
     assert sf.outcome(retired) == (0, "retired sync config work\n", "") and syncdb.Db().configs()[0]["retired"] is not None
+
+
+# Rule 580, as the changelog and the skill hold it: the GitHub sync is called by its name.
+
+
+def test_the_changelog_and_the_skill_name_the_github_sync_where_they_say_what_it_keeps_and_pairs():
+    """The sync alone is that of a state repository with its remote, so the changelog says what the GitHub sync
+    keeps on a machine, and the skill that the GitHub sync pairs issues by the twin field."""
+    changelog, skill = said(ROOT / "src" / "coduck" / "CHANGELOG.md"), said(ROOT / "src" / "coduck" / "SKILL.md")
+
+    assert ("What the GitHub sync keeps is in `gh-sync/`" in changelog, "What the sync keeps" in changelog) == (True, False)
+    assert ("the GitHub sync pairs issues by that field" in skill, "and the sync pairs issues" in skill) == (True, False)

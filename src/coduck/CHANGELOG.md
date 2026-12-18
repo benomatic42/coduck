@@ -94,8 +94,8 @@ machine that shares the state repository through its remote, and run no server o
   `coduck gh sync show [-j] NAME` prints one as it was registered, its file byte for byte, and
   `coduck gh sync retire NAME` ends one, keeping its pairs and its sync log; it is refused while the sync config
   has an open step, which `coduck gh sync run NAME` finishes. The three need no gh; `show` and
-  `retire` read no screen name, and `list` reads them only with ISSUE, for a sync config for CoDuck. What the sync
-  keeps is in `gh-sync/` of the state folder, in no state repository and no backup.
+  `retire` read no screen name, and `list` reads them only with ISSUE, for a sync config for CoDuck. What the
+  GitHub sync keeps is in `gh-sync/` of the state folder, in no state repository and no backup.
 - `coduck gh sync run [-j] [-y] NAME` makes one sync run of a sync config: it reads both sides, creates a twin for
   each local issue of the sync config that has none and a local issue for each issue of the repository that no
   local issue names, and for each pair writes what one side changed to the other. It syncs the title, the text,

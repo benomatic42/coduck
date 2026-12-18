@@ -606,8 +606,8 @@ program, where that is installed, and the rest of CoDuck works without it.
   exit 1 means that it was refused, or, after a report that says so, that it could not finish a step an earlier
   sync run left open: run it again. `-j` gives the plan or the report as JSON, and `coduck gh sync log NAME` prints
   every step the sync runs took.
-- An issue names its twin on GitHub in the field `twin` of its header, and the sync pairs issues by that field
-  alone, so leave it as it is unless the user asks.
+- An issue names its twin on GitHub in the field `twin` of its header, and the GitHub sync pairs issues by that
+  field alone, so leave it as it is unless the user asks.
 
 ## A discussion of one thread, with herdr
 
