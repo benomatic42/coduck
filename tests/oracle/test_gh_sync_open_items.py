@@ -1252,6 +1252,26 @@ def test_a_text_that_merged_by_lines_waits_with_confirm_and_is_written_and_marke
     }
 
 
+def test_a_merge_by_lines_that_one_side_holds_already_is_written_to_the_other_and_marked(sync, isolated, tmp_path):
+    """Both sides changed the text, and the merge by lines of the two is the text that GitHub holds already. With
+    text_merge = "auto" it is written locally alone: the write is in pulled of the report alone, STATUS marks the
+    text M and holds no line of that write, and the folder of open items holds the four texts of the pair as they
+    were before the sync run."""
+    store = started(sync, isolated, {FIRST: issue("Fold accents", text=WAS)})
+    report(sync, tmp_path, 0)
+    twin = f"{REPO}#1"
+    here, there = "One, both.\n\nTwo.\n\nThree.", "One, both.\n\nTwo.\n\nThree, there."
+    sync.github.edit(twin, body=there)
+    edited(store, FIRST, issue("Fold accents", text=here, twin=twin))
+    before = len(sync.github.requests())
+
+    found = report(sync, tmp_path, 0)
+
+    assert (found["pushed"], [(one["local"], one["attribute"]) for one in found["pulled"]], found["open_items"]) == ([], [(FIRST, "text")], [])
+    assert (writes(sync, before), sync.github.state_of(twin)["body"], sf.file_at(store, f"issues/{FIRST}.md")) == ([], there, issue("Fold accents", text=there, twin=twin))
+    assert held(folder_of()) == {"STATUS": f"M {FIRST} {twin} text\n", **four(FIRST, here, there, WAS, there)}
+
+
 def test_the_report_of_a_sync_run_names_the_folder_of_open_items_whether_an_open_item_is_left_or_not(sync, isolated, tmp_path):
     """Rule 756: run prints the path of the folder of open items after every sync run that wrote it, in a line of
     its own, as status does: also where no open item is left, as after a text that merged by lines with

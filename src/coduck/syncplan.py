@@ -844,7 +844,7 @@ def report_lines(report: Mapping, names: Mapping[str, str]) -> list[str]:
 # The mark of each kind of open item, as the file STATUS of the folder of open items holds it.
 MARKS = {"conflict": "C", "waits": "W", "failure": "F", "gone": "G", "not-issue-file": "H", "named-twice": "T"}
 # The mark of what a sync run did, by the step of the sync log that says so: a text that merged by lines and was
-# written to both sides, a sync attribute written to GitHub, one written locally, and an issue created.
+# written, to both sides or to one, a sync attribute written to GitHub, one written locally, and an issue created.
 DID = {"merged": "M", "write-github": ">", "write-local": "<", "create-github": "+", "create-local": "+"}
 MARK_ORDER = (*MARKS.values(), "M", ">", "<", "+")
 # What an open item holds, in the order the document of status gives it.
@@ -860,10 +860,10 @@ def status_line(mark: str, local: str | None, github: str | None, attribute: str
 def status_lines(items: Sequence[Mapping], entries: Sequence[Mapping]) -> list[str]:
     """Rule 756: the lines of the file STATUS after a sync run: one for each open item it left, with the mark of its
     kind, and one for each thing it did, read from the entries of the sync log that it wrote, a step by its last
-    entry and only where that says done: M for a text that merged by lines and was written to both sides, which has
-    no line of its two writes, > for a sync attribute written to GitHub, < for one written locally, and + for an
-    issue created. The lines stand pair by pair in the order of the local issues, and those of one pair by sync
-    attribute and then by mark."""
+    entry and only where that says done: M for a text that merged by lines and was written, to both sides or to the
+    one that held another text, which has no line of its writes, > for a sync attribute written to GitHub, < for one
+    written locally, and + for an issue created. The lines stand pair by pair in the order of the local issues, and
+    those of one pair by sync attribute and then by mark."""
     last = {entry["step_id"]: entry for entry in entries}
     did = [(DID[entry["step"]], entry["local"], entry["github"], entry["attribute"]) for entry in last.values() if entry["step"] in DID and entry["result"] == "done"]
     merged = {(local, attribute) for mark, local, _, attribute in did if mark == "M"}

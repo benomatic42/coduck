@@ -540,10 +540,10 @@ mark that the sync prints for it:
 
 `coduck gh sync run` and `coduck gh sync status` end with 3 while an open item remains.
 
-Some things are reported and are no open item. A text that merged by lines with `text_merge = "auto"`, the
-default, is written to both sides, and the sync run marks it `M` all the same, so that you can read what the merge
-made of it. A file under the pattern that is no issue file and has no twin, as a README, is named in the plan and
-in the report of every sync run, with what is wrong with it, and skipped; it changes no exit status.
+Some things are reported and are no open item. A text that merged by lines with `text_merge = "auto"`, the default,
+is written to each side that holds another text, and the sync run marks it `M` all the same, so that you can read
+what the merge made of it. A file under the pattern that is no issue file and has no twin, as a README, is named in
+the plan and in the report of every sync run, with what is wrong with it, and skipped; it changes no exit status.
 
 **The folder of open items.** After every sync run the sync writes a folder among its own files,
 `gh-sync/open/NAME/` in CoDuck's state folder, and `run` and `status` print its path, in a line `folder: PATH`:
@@ -553,9 +553,9 @@ that only printed its plan and wrote nothing leaves it as it was. It holds:
 
 - a file `STATUS`, with a line for each open item and for each thing the sync run did: the mark, the local issue,
   its twin and the sync attribute, each after a blank, with a hyphen where there is none. Besides the six marks
-  above, `M` is a text that merged by lines and was written to both sides, `>` a sync attribute written to GitHub,
-  `<` one written locally, and `+` an issue created. A text of a file of your own that the sync run wrote for a
-  choice is no merge by lines: it shows as its writes, `>` and `<`;
+  above, `M` is a text that merged by lines and was written, to both sides or to the one that held another text,
+  `>` a sync attribute written to GitHub, `<` one written locally, and `+` an issue created. A text of a file of
+  your own that the sync run wrote for a choice is no merge by lines: it shows as its writes, `>` and `<`;
 - for each pair with a `C`, a `W` or an `M` on its text, a folder with four files: `local.md`, the local text,
   `github.md`, the text on GitHub, `base.md`, the text of the sync base, and `merged.md`, the merge by lines of the
   two, with the marks of git where they clash. A pair that has no sync base has an empty `base.md`. The folder of an
