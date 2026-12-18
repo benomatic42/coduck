@@ -2971,6 +2971,12 @@ that ask GitHub nothing first:
   them clashes with a row of the other that maps the value otherwise;
 - gh reads the login it runs as, the repository the sync config names and the one in which it creates twins; each
   has issues, and that login may push there or triage its issues;
+- every value that a `state` of the GitHub filter names is an issue status of the repository the sync config
+  names, by its name, also one that its owner made: `product.github.filters.state names the issue status VALUE,
+  which the repository REPOSITORY lacks; its issue statuses are ...`. Where that repository has no issue statuses,
+  the values are the plain words `open` and `closed`, `closed` standing for an issue closed with whatever reason,
+  and the name of an issue status of the built-in table, which stands for open or closed as it does in a row; any
+  other value is refused, in words that say so;
 - every issue status that a row of `sync.value_mappings.state` names is one of the repository the sync config
   names, where that repository has issue statuses;
 - the repository in which it creates twins is private, or `-y` was given.

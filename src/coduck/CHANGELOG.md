@@ -96,6 +96,8 @@ machine that shares the state repository through its remote, and run no server o
   has an open step, which `coduck gh sync run NAME` finishes. The three need no gh; `show` and
   `retire` read no screen name, and `list` reads them only with ISSUE, for a sync config for CoDuck. What the
   GitHub sync keeps is in `gh-sync/` of the state folder, in no state repository and no backup.
+  `new` also refuses a GitHub filter on a `state` that names no issue status of the repository; where the
+  repository has none, the values are `open` and `closed`.
 - `coduck gh sync run [-j] [-y] NAME` makes one sync run of a sync config: it reads both sides, creates a twin for
   each local issue of the sync config that has none and a local issue for each issue of the repository that no
   local issue names, and for each pair writes what one side changed to the other. It syncs the title, the text,

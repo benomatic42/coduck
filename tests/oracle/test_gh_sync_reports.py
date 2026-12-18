@@ -13,7 +13,8 @@ since its lookup on GitHub failed, names that step in its report and ends with 1
 retired while it has an open step (825). The changelog and the skill call the GitHub sync by its name (580).
 A twin that was transferred into the repository of a sync config is known again by its node id (826). A gh that
 has no login for GitHub is a refusal of its own kind, which names the login and which nothing waits out (827). A
-sync run that was given -y is the agreement of the user, whatever its plan held (828).
+sync run that was given -y is the agreement of the user, whatever its plan held (828). new holds the states that a
+GitHub filter names to those the repository has (829).
 
 Every command runs in the child Python of tests/ghsyncfixtures.py, with no pause after a write, against the stand-in
 for GitHub of tests/ghapi.py; no test reaches GitHub."""
@@ -584,3 +585,57 @@ def test_a_sync_run_given_y_is_the_agreement_also_where_its_plan_holds_nothing_t
     assert (unasked.status, "nothing to write" in unasked.out, before) == (0, True, None)
     assert (given.status, "nothing to write" in given.out, first is not None) == (0, True, True)
     assert (wrote.status, agreed(), sync.github.state_of(f"{REPO}#1")["title"]) == (0, first, "Fold accents")
+
+
+# Rule 829: the states that a GitHub filter names are those the repository has.
+
+
+def filtered(states: Sequence[str], repo: str = REPO) -> str:
+    """The smallest sync config for CoDuck whose GitHub filter names the states."""
+    return gs.coduck_config(repo=repo, more=f"[product.github.filters]\nstate = {json.dumps(list(states))}\n")
+
+
+def test_new_refuses_a_github_filter_on_a_state_that_the_repository_does_not_have(sync, isolated, tmp_path):
+    """A GitHub filter on a state that names what no issue of the repository can hold would pass no issue, or, as
+    a word like closed in a repository without issue statuses, another set than its writer meant. So new checks the
+    values. Where the repository has issue statuses, each is the name of one of them, also of one that its owner
+    made; a name that it lacks, the plain word open among them, is refused in words that name the value and list
+    the issue statuses the repository has, as a row that names such a name is. Where the repository has none, the
+    values are the plain words open and closed, and the name of an issue status of the built-in table, which stands
+    for one of them as in a row; any other value is refused. A refusal registers nothing."""
+    gs.seeded(isolated)
+    sync.github.repo(REPO)
+    sync.github.repo(OTHER, statuses=False)
+    names = "Draft, Backlog, Todo, In progress, In review, Done, Not planned, Duplicate"
+
+    def new(name: str, states: Sequence[str], repo: str = REPO) -> Result:
+        return sync.run(tmp_path, "gh", "sync", "new", name, sync.written(name, filtered(states, repo)))
+
+    refused = [new("lacking", ["Todo", "Blocked"]), new("plain", ["open"]), new("none", ["Blocked"], OTHER), new("cased", ["Closed"], OTHER)]
+    sync.github.add_status(REPO, "Blocked", "planned")
+    taken = [new("made", ["Todo", "Blocked"]), new("open", ["open"], OTHER), new("closed", ["closed"], OTHER), new("done", ["Done"], OTHER)]
+
+    without = "and the repository acme/notes has no issue statuses: there the values are open and closed, and the name of an issue status of the built-in table stands for one of them as in a row"
+    assert [sf.outcome(one) for one in refused] == [
+        (1, "", f"coduck: product.github.filters.state names the issue status Blocked, which the repository {REPO} lacks; its issue statuses are {names}\n"),
+        (1, "", f"coduck: product.github.filters.state names the issue status open, which the repository {REPO} lacks; its issue statuses are {names}\n"),
+        (1, "", f"coduck: product.github.filters.state names Blocked, {without}\n"),
+        (1, "", f"coduck: product.github.filters.state names Closed, {without}\n"),
+    ]
+    assert ([one.status for one in taken], [row["name"] for row in syncdb.Db().configs()]) == ([0] * 4, ["closed", "done", "made", "open"])
+
+
+def test_in_a_repository_without_issue_statuses_a_github_filter_names_open_and_closed(sync, isolated, tmp_path):
+    """Where the repository has no issue statuses, an issue read there is open or closed with a reason. A GitHub
+    filter on closed takes the issues that are closed, whatever the reason, and one on open those that are open."""
+    gs.seeded(isolated, {})
+    sync.github.repo(REPO, statuses=False)
+    waiting = sync.github.issue(REPO, "Search is slow")
+    done = sync.github.issue(REPO, "Crash on paste", state="closed:completed")
+    dropped = sync.github.issue(REPO, "Sort by size", state="closed:not_planned")
+    sync.registered("closed", filtered(["closed"]))
+    sync.registered("open", filtered(["open"]))
+
+    found = {name: [one["github"] for one in planned(sync, tmp_path, name)["sets"]["gh"]] for name in ("closed", "open")}
+
+    assert found == {"closed": [done, dropped], "open": [waiting]}

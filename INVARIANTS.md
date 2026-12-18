@@ -1343,6 +1343,12 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   knows that the first creates were agreed to. `Run.agreed` sets it for a sync run that was given `-y` and for
   one whose question was answered with yes, the first also where its plan holds nothing to write (rule 828), and
   never moves a time that is set; a sync run without `-y` whose plan holds no write asks nothing and sets none.
+  A registration holds the `state` of the GitHub filter to what an issue of the repository can hold
+  (`syncrun.filter_states`, rule 829): where the repository has issue statuses, the name of one of them, any that
+  it has, and a name that it lacks is refused with the list of those it has, as a row that names one is; where
+  it has none, the plain words of `syncrun.PLAINLY`, open and closed, or the name of an issue status of the
+  built-in table, which stands for open or closed as in a row. `as_github_holds` reads those plain words, closed
+  as closed with each reason, so that a filter on closed passes no open issue.
 
 ## `coduck upgrade`
 

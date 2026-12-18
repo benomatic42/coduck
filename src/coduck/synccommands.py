@@ -72,7 +72,7 @@ def new_arguments(sub: argparse.ArgumentParser) -> None:
         "It is refused where a check fails: the file fits the format; no sync config has the name, retired or not; the product it names, and the one a new local issue gets, are products of the current state repository, "
         "or for files the folder that the pattern starts from exists; no other sync config of the same local issue store, not retired, maps a value of the same sync attribute to another value; "
         "gh reads the repository it names and the one in which it creates twins, each has issues, and the login of gh may push there or triage its issues; "
-        "and every issue status that a row names is one of the repository. Where the repository in which it creates twins is public, it is refused without -y. "
+        "and every issue status that a row names is one of the repository, and so is every state that the GitHub filter names, which is open or closed where the repository has no issue statuses. Where the repository in which it creates twins is public, it is refused without -y. "
         "This version registers a sync config rooted in a product, and refuses one rooted in a project. "
         "A sync config never changes once it is registered: to change one, register a new one with -r OLD. "
         "One for CoDuck belongs to the state repository that is current now, and one for files reads and writes no state repository. "

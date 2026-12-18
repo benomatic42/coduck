@@ -53,7 +53,8 @@ and the GitHub filter `projects` and `author`. Where the local filter for CoDuck
 state but `inbox` and `proposed`. A `state` of the GitHub filter names issue statuses by their names: any that the
 repository has, also one that no row of `sync.value_mappings.state` and no row of the built-in table names, as one
 that its owner made. Where the repository has no issue statuses, a name stands for open or closed as it does in a
-row.
+row, and the plain words `open` and `closed` are the values: `closed` passes an issue that is closed, whatever the
+reason. A value that the repository does not have is refused when the sync config is registered.
 
 **What is synced, and how.** `[sync]` can hold `fields`, the sync attributes that are synced, and
 `excluded_fields`, those that are not; `value_mappings`, rows that say which local values and which values on
@@ -166,6 +167,9 @@ file and nothing on GitHub. It is refused, with exit 1 and nothing registered, w
   may push there or triage its issues;
 - every issue status that a row of `sync.value_mappings.state` names is one of the repository. The sync finds the
   id of each issue status it knows by name then, and keeps it, so that a rename on GitHub breaks no row;
+- every value that a `state` of the GitHub filter names is an issue status of the repository. The refusal names
+  the value and lists the issue statuses the repository has. Where it has none, the value is `open` or `closed`,
+  or the name of an issue status of the built-in table;
 - where the repository in which it creates twins is public, you gave `-y`.
 
 Neither the command nor the sync creates a product or a repository. This version registers a product sync alone: a

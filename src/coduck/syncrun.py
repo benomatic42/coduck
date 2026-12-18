@@ -151,6 +151,30 @@ def bound(config: Config, repo: str, statuses: tuple[syncvalues.Status, ...] | N
     return {value: ids[value] for value in (*named, *(value for row in syncvalues.BUILT_IN for value in row.github)) if value in ids}
 
 
+# The plain words that a GitHub filter on a state names where the repository has no issue statuses, each with the
+# words of syncvalues.PLAIN it stands for.
+PLAINLY = {"open": (syncvalues.OPEN,), "closed": (syncvalues.COMPLETED, syncvalues.NOT_PLANNED, syncvalues.DUPLICATE)}
+
+
+def filter_states(config: Config, repo: str, statuses: tuple[syncvalues.Status, ...] | None) -> None:
+    """Rule 829: the check of the states that the GitHub filter of a sync config names, at its registration. Where
+    the repository has issue statuses, each value is the name of one of them, any that the repository has, as
+    one that its owner made: a name that it lacks would pass no issue, and is refused with the issue statuses the
+    repository has, as a row that names such a name is. Where the repository has none, the values are the plain
+    words of `PLAINLY`, open and closed, and the name of an issue status of the built-in table, which stands for
+    open or closed as it does in a row; any other value is refused."""
+    named, key = config.github.state or (), f"{config.root}.github.filters.state"
+    if statuses is None:
+        unknown = [value for value in named if value not in PLAINLY and value not in syncvalues.STATUSES]
+        if unknown:
+            raise common.Refused(f"{key} names {unknown[0]}, and the repository {repo} has no issue statuses: there the values are {' and '.join(PLAINLY)}, and the name of an issue status of the built-in table stands for one of them as in a row")
+        return
+    names = [status.name for status in statuses]
+    lacking = [value for value in named if value not in names]
+    if lacking:
+        raise common.Refused(f"{key} names the issue status {lacking[0]}, which the repository {repo} lacks; its issue statuses are {', '.join(names)}")
+
+
 @dataclass(frozen=True)
 class Registration:
     """A sync config that passed every check of its registration but the agreement to a public repository: the name
@@ -176,7 +200,7 @@ def registration(name: str, raw: bytes, replaces: str | None) -> Registration:
     anywhere. The checks that ask GitHub nothing come first: the name, the file as syncconfig reads it, no sync
     config of the name, the sync config it replaces, the local side, and no other sync config of the same local
     issue store that maps a value differently. Then gh reads the repository and the one twins are created in, each
-    with a login that may write issues there, and the issue statuses that the rows name."""
+    with a login that may write issues there, and the issue statuses that the GitHub filter and the rows name."""
     if common.REPOSITORY_NAME.fullmatch(name) is None:
         raise common.Refused(f"{name} is no name of a sync config: a to z, digits and single hyphens, at most 40 characters")
     try:
@@ -212,6 +236,7 @@ def registration(name: str, raw: bytes, replaces: str | None) -> Registration:
     read = writable(github, login, repo)
     creates = read if config.create_repo == repo else writable(github, login, config.create_repo)
     statuses = answered(f"the issue statuses of the repository {repo}", lambda: github.statuses(repo))
+    filter_states(config, repo, statuses)
     return Registration(name, raw, config, repository, key, replaces, repo, statuses, bound(config, repo, statuses), not creates.private)
 
 
@@ -287,12 +312,13 @@ def as_github_holds(config: Config, statuses: Sequence[Status] | None, ids: Mapp
     none the id it has in the list, since a sync config is bound to the names of its rows of states and of the
     built-in table alone, and a filter can name any issue status of the repository; in a repository without issue
     statuses, the words of syncvalues.PLAIN that the names stand for. A name that the repository lacks passes no
-    issue."""
+    issue. Rule 829: in a repository without issue statuses the plain words open and closed are values too, closed
+    for an issue that is closed with whatever reason (`PLAINLY`)."""
     named = config.github.state
     if named is None:
         return config
     if statuses is None:
-        return replace(config, github=replace(config.github, state=syncvalues.plain_of(named)))
+        return replace(config, github=replace(config.github, state=tuple(dict.fromkeys(word for name in named for word in PLAINLY.get(name) or syncvalues.plain_of((name,))))))
     held = {status.id for status in statuses}
     bound = {status.name: status.id for status in statuses} | dict(ids or {})
     return replace(config, github=replace(config.github, state=tuple(dict.fromkeys(bound[name] for name in named if bound.get(name) in held))))
