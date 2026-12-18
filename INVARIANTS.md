@@ -788,6 +788,25 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   of CoDuck's modules each imports `common`, without its names that run git, `model`, `tasks` and those of the three
   that stand before it alone, so that their tests read tables with no repository, no database and no GitHub. So
   `syncvalues.STATES` repeats `issues.ISSUE_STATES`, and `tests/test_seam.py` holds the two equal.
+- A sync run reads and writes local issues through a local issue store alone (`syncstores.py`, rules 705 to 712). The
+  store of CoDuck works while the state repository it was given is the current one, and changes `main` only through
+  the makers of `issues.py`, those of `issue new`, `set`, `text`, `add` and `remove`, as `gh-sync`
+  (`syncstores.WRITER`) on the agent's side. Each change is made inside the write of `state.write_many`, under the
+  write lock, over the value the issue holds then, and is skipped (`Skipped`) where that is another value than the
+  sync read, both in their one form; a text that is another by then goes to its maker over the text the sync read, so
+  that CoDuck merges the two by lines and the write is skipped only where they clash. A new issue takes its
+  assignees, its milestone and its twin as `fields` of `create_issue_change`, written in the same commit, and its
+  entry keeps them, so that a replay makes the same commit; an entry without `fields` is made as before. The store
+  of files reads every header with `tasks.parse_header` alone. It checks by hand what the schema of the header of an
+  issue file says (`stored/issuefile/1/header.schema.json`), a list with no items counting as a field that is not
+  there, and the state against the words the sync knows; a file that does not fit is given with what is wrong and no
+  sync attributes, and is never written. It writes a field with `tasks.with_field`, a title and a text with the
+  writers of `issues.py`, and a file whole, by a new file beside it and a rename, only while the bytes it read and
+  the time the file was modified then still hold, which it looks at before it writes the new file and once more
+  after. It makes a new file only at a path that is free. Both stores give a text in one form (rule 710): everything
+  below the line of the title, or below the header where there is no heading of level one, without the blank lines
+  at its two ends and with its line ends made equal, the blanks at the end of a line kept. `git.merge_texts` merges
+  such texts by lines in a folder of the system's temporary folder and reads no repository.
 
 ## `coduck upgrade`
 
