@@ -761,7 +761,12 @@ def value_words(attribute: str | None, value: object, names: Mapping[str, str]) 
 
 
 def change_words(entry: Mapping[str, object], names: Mapping[str, str]) -> str:
+    """The sync attribute of a step with its value before and after, in words. Rule 821: a step that writes
+    nothing, as a conflict and the mark of a text that was merged by lines, holds no value before or after, and
+    names its sync attribute alone."""
     attribute = entry["attribute"]
+    if entry["from"] is None and entry["to"] is None:
+        return str(attribute)
     return f"{attribute}: {value_words(str(attribute), entry['from'], names)} to {value_words(str(attribute), entry['to'], names)}"
 
 

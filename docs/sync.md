@@ -474,7 +474,10 @@ new path (`renamed`), a conflict (`conflict`), a twin that is gone (`gone`), an 
 was merged by lines and written (`merged`), and a pair that left every sync set of the sync config (`left`) or came
 into one (`back`): one that had left, and one that the sync config did not make, as a pair made by hand, the first
 time it merges it. A step whose last entry says neither `done` nor `failed` is open. Each entry holds the sync run
-that wrote it, so the entries of a step that one sync run began and the next finished name both.
+that wrote it, so the entries of a step that one sync run began and the next finished name both. The line of a
+write ends with the sync attribute and its value before and after. A step that writes nothing, as a conflict and
+the mark of a merged text, holds no value: its line ends with the sync attribute alone, as `title`, and with `-j`
+its `from` and its `to` are null.
 
 With `-j`, `log` prints `format`, `config`, and `entries`, a list with for each entry `at`, `run`, `digest`, the
 digest of the sync config, `step`, `step_id`, which the entries of one step share, `local`, `github`, `attribute`,

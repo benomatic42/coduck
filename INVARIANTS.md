@@ -1299,7 +1299,9 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   that holds a write to GitHub goes through it as well. A local write holds local states, which stay, and so do a
   word of `syncvalues.PLAIN` and an id that no list holds. `coduck gh sync plan` takes the names from the lists
   that its look read (`syncrun.plan_document`), and `coduck gh sync log`, which asks GitHub nothing, from those
-  the database holds.
+  the database holds. A step that writes nothing, as `conflict`, `waits` and `merged`, holds a sync attribute and
+  no value before or after: a line names that sync attribute alone (`syncplan.change_words`, rule 821), and a
+  document holds its `from` and its `to` as null.
 
 ## `coduck upgrade`
 

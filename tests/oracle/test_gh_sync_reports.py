@@ -122,3 +122,30 @@ def test_an_issue_status_is_its_name_in_the_documents_of_plan_run_and_log(sync, 
     ]
     kept = [(entry["before"], entry["after"]) for entry in syncdb.Db().log(NAME) if entry["step"] == "write-github" and entry["attribute"] == "state"]
     assert (kept, syncdb.Db().pairs(STORE)[0].base["state"].github) == ([("S_2", "S_3")] * 2 + [("S_3", "S_4")] * 2, "S_6")
+
+
+# Rule 821: a step that writes nothing names its sync attribute alone.
+
+
+def test_a_step_that_writes_nothing_names_its_sync_attribute_alone_in_the_log(sync, isolated, tmp_path):
+    """A conflict and the mark of a text that was merged by lines write nothing, so their entries hold a sync
+    attribute and no value before or after. The line that log prints for such a step ends with the sync attribute,
+    as the report of a sync run prints a conflict, and not with a change from none to none; with -j its from and its
+    to are null. The line of a write holds the change as before."""
+    base = "One.\n\nTwo.\n\nThree."
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents", text=base)})
+    twin = f"{REPO}#1"
+    report(sync, tmp_path, status=(0,))
+    sync.github.edit(twin, title="Fold accents and case", body="One.\n\nTwo.\n\nThree, on GitHub.")
+    edited(store, "1-fold-accents", issue("Fold all accents", text="One, locally.\n\nTwo.\n\nThree.", twin=twin))
+    report(sync, tmp_path, status=(3,))
+
+    printed = sync.run(tmp_path, "gh", "sync", "log", NAME)
+    entries = logged(sync, tmp_path)
+
+    lines = dict(zip([(entry["step"], entry["result"]) for entry in entries], printed.out.splitlines(), strict=True))
+    silent = {entry["step"]: entry for entry in entries if entry["step"] in ("conflict", "merged")}
+    assert {word: (entry["attribute"], entry["from"], entry["to"]) for word, entry in silent.items()} == {"merged": ("text", None, None), "conflict": ("title", None, None)}
+    assert {word: lines[(word, "done")] for word in silent} == {word: f"{entry['at']}  run {entry['run']}  step {entry['step_id']}  {word}  done  1-fold-accents  {twin}  {entry['attribute']}" for word, entry in silent.items()}
+    assert lines[("write-local", "done")].endswith(f"  write-local  done  1-fold-accents  {twin}  text: 5 lines to 5 lines")
+    assert (printed.status, printed.err, "none to none" in printed.out) == (0, "", False)

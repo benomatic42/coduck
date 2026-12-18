@@ -3145,7 +3145,8 @@ GitHub made the twin; and for a sync config that is retired or not registered. I
 order the entries were written, and with `-s TIME` those written at TIME or later; a time without an offset is read
 in UTC, and a text that is no time is refused. A line holds the time, `run N`, `step N`, the step, what the entry
 says of it, the local issue and the twin where the step has them, the sync attribute with its value before and
-after, and what GitHub answered where the step failed.
+after, and what GitHub answered where the step failed. A step that writes nothing, as `conflict` and `merged`, holds
+the sync attribute alone, as the report of a sync run prints a conflict, and with `-j` its `from` and `to` are null.
 
 The sync log holds every step of every sync run of a sync config, and no entry of it is ever changed or removed. A
 step is one entry or several that share its number: `begun`, written before a write to GitHub or to a local issue;
