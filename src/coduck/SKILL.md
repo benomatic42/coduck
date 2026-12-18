@@ -528,9 +528,11 @@ issue (`name`), who made the change (`by`), the commit (`commit`) and its time (
 `product` and `labels`. On a `comment` or a `reply`, read the comments with `coduck -n NAME issue show -u ISSUE`
 and answer them as above; on a `file` event, read the issue with `coduck issue show ISSUE`. `-l LABEL` and
 `-i PROJECT` narrow it further. When the watch was stopped and you start it again, pass `-s` with the `at` of the
-last line you read, and skip the lines you have seen, a line being known by its `commit`, `name`, `event` and
-`asset` together: the lines of one commit that changed several issues, or attached several files, share its
-`commit`.
+last line you read, and skip the lines you have seen, a line being known by its `commit`, `kind`, `name`, `event`
+and `asset` together: the lines of one commit that changed several issues, or attached several files, share its
+`commit`. Without `-k` the watch also prints the changes of reviews and of projects: a line of the `kind`
+`project` has the `event` `file` and says that the project's file changed, as when an issue is put onto its board
+or taken off it, with the project's `state`, `product` and `labels`; `-k project` prints those lines alone.
 
 ### Attaching a picture or a file
 

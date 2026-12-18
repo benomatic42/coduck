@@ -103,6 +103,9 @@ page file or fixtures file an entry of its own.
   `event.schema.json`, for the `comments.json` of a comments ref and one event of a thread's log there in the two
   formats of comments, 2 the current one. The package
   ships them as it ships the review formats, and again only the tests validate with them.
+  `stored/issuefile/1/` holds the two files of data of the Issue File Header Specification: `header.schema.json`,
+  the schema of the fields of an issue file, and `cases.json`, the cases of a header as read, from which
+  `tests/statecases.py` reads `HEADERS`.
 - `src/coduck/tasks.py`: the header of a Markdown file, read and written, what is wrong with one, and why a file's
   bytes are no text, which the files of the state repository are read and written with.
 - `src/coduck/state.py`: the state repository: where it is, making it, its format, reading the commit on `main`
@@ -154,9 +157,9 @@ page file or fixtures file an entry of its own.
   and its star taken away, its commit (`built`), built again by the applier of the pins (`replayed`), and the
   watch's digest of the ref (`digest`).
 - `src/coduck/watch.py`: `coduck watch`: the refs it watches (`tips`), the commits of those that moved (`changes`)
-  or since a time (`since`), the line of a change (`line`) with the fields of its issue or review, the filters, and
-  the loop (`run`), whose pause between two reads of the signal, `PAUSE`, and the seconds after which it looks at
-  the refs though the signal held, `FALLBACK`, are read from the module at each turn.
+  or since a time (`since`), the line of a change (`line`) with the fields of its issue, project or review, the
+  filters, and the loop (`run`), whose pause between two reads of the signal, `PAUSE`, and the seconds after which it
+  looks at the refs though the signal held, `FALLBACK`, are read from the module at each turn.
 - `src/coduck/wrappers.py`: the two commands that run git as the user typed it and then open a review or register a
   clone, `worktree add` and `clone`: finding the new worktree or clone and the product a clone makes; and what an open
   after git or gh shares, which `gh.py` uses too. No module of the server imports it (rule 468).
@@ -175,8 +178,9 @@ page file or fixtures file an entry of its own.
   with `Row`, `Choice` and `Filter`), its digest, the check that two configs of one local issue store map no value
   differently (`clash`), the key of a local issue store (`store_key`), and the paths of a config for files
   (`glob_root`, `selects`, `in_archive`, `new_path`). `ATTRIBUTES` are the sync attributes, `MAPPED` those a config
-  can map the values of, and `BUILT` those this version syncs. It is pure (rule 582): of CoDuck's modules it
-  imports `common`, without its names that run git, `model` and `tasks` alone.
+  can map the values of, and `BUILT` those this version syncs. It is pure (rule 582): it runs no git and reads no
+  file, no clock, no setting and no database, and of CoDuck's modules it imports `common`, without its names that
+  run git or read outside, `model` and `tasks` alone.
 - `src/coduck/syncvalues.py`: the values of the sync attributes of the GitHub sync: the built-in table of states
   (`STATES`, which repeats `issues.ISSUE_STATES`, `STATUSES`, `BUILT_IN`, and `PLAIN` for a repository without issue
   statuses), the attribute value mapping of one sync attribute (`ValueMap`, made by `value_map`), the form in which
@@ -211,7 +215,8 @@ page file or fixtures file an entry of its own.
   each use.
 - `src/coduck/synccommands.py`: the commands of `coduck gh sync`: for each, the function that adds its arguments
   and the one that runs it, with its texts and what it prints as JSON. `cli.py` holds only their rows. None of the
-  eight modules of the GitHub sync runs a program (rule 580), and no module of the server imports one (rule 581).
+  eight modules of the GitHub sync starts a program of its own: git they run through `git.py`, as every module does,
+  and gh through `gh.api` alone (rule 580). No module of the server imports one of them (rule 581).
 - `src/coduck/herdr.py`: the integration with herdr (rule 547), the one module that runs herdr, the program
   `HERDR_BIN_PATH` names, else `herdr` on the PATH (rule 530): the marks of the open reviews in herdr's sidebar, one
   round (`herdr marks once`, rules 532 to 534) and the loop that renews them (`herdr marks watch`, rule 535, its

@@ -97,7 +97,8 @@ def test_a_value_that_is_no_twin_is_refused_and_is_a_problem_of_a_file_that_hold
 
 
 def test_the_three_fields_are_optional_and_the_twin_and_the_milestone_take_one_value():
-    """Rule 585: a file without them, or with one of them empty, has no problem; a list where the twin or the
+    """Rule 585: a file without them, or with one of them empty, has no problem, and neither has a twin as a list on
+    lines of one item, which every field of one value may be; two values or a value in brackets where the twin or the
     milestone goes is one, and so is a milestone of blanks alone."""
     fine = {
         "none of the three": by_hand(),
@@ -124,10 +125,23 @@ def test_the_three_fields_are_optional_and_the_twin_and_the_milestone_take_one_v
 
 def test_the_catalog_reads_the_three_fields():
     """Rule 585: what the fields hold is read as the value of the twin and of the milestone and as the items of the
-    assignees, each once."""
-    held = sf.catalog(sf.PRODUCTS | {PATH: by_hand(f"twin: {TWIN}", f"milestone: {MILESTONE}", "assignees: [ada, grace hopper, ada]"), "issues/20-y.md": by_hand()}).things["issue"]
+    assignees, each once. The twin and the milestone are read as every field of one value is: a list on lines of
+    one item gives that item, and an empty value, in quotes too, is none."""
+    files = {
+        PATH: by_hand(f"twin: {TWIN}", f"milestone: {MILESTONE}", "assignees: [ada, grace hopper, ada]"),
+        "issues/20-y.md": by_hand(),
+        "issues/21-z.md": by_hand("twin:", f"  - {TWIN}", "milestone:", f"  - {MILESTONE}"),
+        "issues/22-w.md": by_hand('twin: ""', "milestone: ''", "assignees: []"),
+    }
+    held = sf.catalog(sf.PRODUCTS | files).things["issue"]
 
-    assert [(thing.value("twin"), thing.value("milestone"), thing.items("assignees")) for thing in (held[NAME], held["20-y"])] == [(TWIN, MILESTONE, ASSIGNEES), (None, None, [])]
+    assert {name: (thing.value("twin"), thing.value("milestone"), thing.items("assignees")) for name, thing in held.items()} == {
+        NAME: (TWIN, MILESTONE, ASSIGNEES),
+        "20-y": (None, None, []),
+        "21-z": (TWIN, MILESTONE, []),
+        "22-w": (None, None, []),
+    }
+    assert [thing.usable for thing in held.values()] == [True] * 4
 
 
 def test_a_change_of_another_field_keeps_the_three_as_written_and_the_format_stays_1(coduck, isolated, tmp_path):
@@ -402,6 +416,41 @@ def test_a_change_of_many_things_takes_the_twin_and_the_assignees(server, isolat
         (400, {"error": f"issue 20-y: {no_twin('a/b')}", "change": 1}),
         (400, {"error": f"issue {NAME}: a change of the assignees of an issue takes add or remove, a list of items", "change": 0}),
         (400, {"error": "project 1-p: set names a value of a project: its title, state, product or text", "change": 0}),
+    ]
+    assert sf.main(path) == after
+
+
+def test_null_takes_the_twin_away_in_the_routes_and_never_the_milestone(server, isolated):
+    """Rule 589: the routes take the twin away with null as they take the origin of a product away, the single route
+    and a change of many things alike, over the twin it was read with where the change says so; the milestone, which
+    nothing empties, takes text alone."""
+    sf.seed(isolated, sf.PRODUCTS | {PATH: sf.issue(TITLE, twin=TWIN, milestone=MILESTONE, text="The text."), "issues/20-y.md": sf.issue("The other one", twin=OTHER_TWIN)})
+    path = sf.state_path(isolated)
+    start = sf.main(path)
+
+    stale = server.put(f"/api/issues/{NAME}/twin", {"value": None, "over": OTHER_TWIN})
+    single = server.put(f"/api/issues/{NAME}/twin", {"value": None, "over": TWIN})
+    again = server.put(f"/api/issues/{NAME}/twin", {"value": None})
+    many = server.changes([sf.set_change("issue", "20-y", "twin", None), sf.set_change("issue", NAME, "twin", OTHER_TWIN)])
+    after = sf.main(path)
+    refused = [
+        server.put(f"/api/issues/{NAME}/twin", {"value": 12}),
+        server.put(f"/api/issues/{NAME}/milestone", {"value": None}),
+        server.changes([sf.set_change("issue", NAME, "twin", None), sf.set_change("issue", NAME, "milestone", None)]),
+    ]
+
+    assert (stale.status, stale.json) == (409, {"error": f"issue {NAME} has another twin since it was read", "value": TWIN})
+    assert [(answer.status, {key: value for key, value in answer.json.items() if key != "version"}) for answer in (single, again)] == [(200, {"value": None})] * 2
+    assert (many.status, many.json["results"]) == (200, [{"value": None, "wrote": True}, {"value": OTHER_TWIN, "wrote": True}])
+    assert subjects_since(path, start) == [f"remove twin of issue {NAME}", f"remove twin of issue 20-y; set twin of issue {NAME} to {OTHER_TWIN}"]
+    assert {name: text for name, text in sf.files_at(path).items() if name.startswith("issues/")} == {
+        PATH: sf.issue(TITLE, milestone=MILESTONE, twin=OTHER_TWIN, text="The text."),
+        "issues/20-y.md": sf.issue("The other one"),
+    }
+    assert [(answer.status, answer.json) for answer in refused] == [
+        (400, {"error": "a change of the twin of an issue takes its value, text, or null to take it away"}),
+        (400, {"error": "a change of the milestone of an issue takes its value, text"}),
+        (400, {"error": f"issue {NAME}: a change of the milestone of an issue takes its value, text", "change": 1}),
     ]
     assert sf.main(path) == after
 

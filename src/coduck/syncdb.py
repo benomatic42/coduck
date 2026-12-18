@@ -520,3 +520,7 @@ class Db:
     def open_items(self, config: str) -> list[dict]:
         """The open items that the last sync run of the sync config left, in the order it gave them."""
         return [dict(row) for row in self.connection.execute("SELECT kind, local, github, attribute, since FROM open_items WHERE config = ? ORDER BY rowid", (config,))]
+
+
+# The parts of this module that are yet to come, each where it will stand.
+# The GitHub sync: the folder of open items.
