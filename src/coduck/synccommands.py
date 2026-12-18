@@ -231,6 +231,7 @@ def log_arguments(sub: argparse.ArgumentParser) -> None:
         "and the last says done or failed, with what GitHub answered where it failed. A step that changes neither side, as a pair found or dropped, a conflict or an issue skipped, is one entry, which says done. "
         "A step whose last entry says neither done nor failed is open, and the next sync run of the sync config finishes it first. "
         "A line holds the time, the sync run, the number of the step, the step, what its entry says of it, the local issue, the twin, and the sync attribute with its value before and after, a text as the number of its lines. "
+        "The line of stays-local holds, in the place of a change, the assignees or the milestone of the local issue that GitHub cannot take and that stay local. "
         f"The log is on this machine, in the database of the GitHub sync, and nothing backs it up. It is printed for a retired sync config as well. {READS_ONLY}"
     )
     sub.add_argument(
@@ -257,7 +258,9 @@ def log_command(args: argparse.Namespace) -> int:
     names = syncrun.status_names()
     for entry in entries:
         said = [entry["at"], f"run {entry['run']}", f"step {entry['step_id']}", entry["step"], entry["result"], *(str(one) for one in (entry["local"], entry["github"]) if one is not None)]
-        if entry["attribute"] is not None:
+        if entry["step"] == syncrun.STAYS:
+            said.append(f"{entry['attribute']}: {syncplan.value_words(entry['attribute'], entry['from'], names)} {'stay' if isinstance(entry['from'], list) and len(entry['from']) > 1 else 'stays'} local")
+        elif entry["attribute"] is not None:
             said.append(syncplan.change_words(entry, names))
         elif isinstance(entry["to"], str):
             said.append(entry["to"])

@@ -7,8 +7,11 @@ there. Two sync configs of one state repository that sync assignees name one log
 milestone keeps its title on both sides, unless a row maps it. GitHub refuses a whole write that names a login it
 cannot assign or a milestone the repository lacks, so the sync sends neither: it asks, once in a sync run for each
 login of a repository, whether the login can be assigned, and once for each repository which milestones it has. A
-value GitHub cannot take stays local, the sync log names it once, and the sync run after GitHub can take it sends
-it. The sync creates no milestone.
+value GitHub cannot take stays local, the sync log names it once, and again only after it changed, and the sync run
+after GitHub can take it sends it. The sync creates no milestone. Only a value the sync would send stays local: a
+login or a milestone that GitHub holds already is read as any other, so what GitHub does with it arrives, and a
+milestone that stays local leaves the sync base of its pair as it was, so a change that GitHub made meanwhile is a
+conflict.
 
 GitHub is the stand-in of tests/ghapi.py behind the stand-in for gh of tests/ghfixtures.py, and no test reaches
 GitHub."""
@@ -17,6 +20,8 @@ from __future__ import annotations
 
 import json
 import signal
+import subprocess
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -30,7 +35,7 @@ import ghsyncfixtures as gs
 import gitfixtures as g
 import statefixtures as sf
 from coduck import common, issues, syncconfig, syncdb, syncstores, tasks
-from conftest import REVIEWER
+from conftest import REVIEWER, Result, environment
 
 PRODUCT, REPO = gs.PRODUCT, gs.REPO
 OTHER_REPO = "acme/notes"
@@ -45,6 +50,21 @@ ASKED = ("assignable", "milestones")
 CARRY = ("create", "update", "add-assignees", "remove-assignees")
 # The step of the sync log that names a local value which GitHub cannot take.
 STAYS = "stays-local"
+# A command that makes two sync runs of one sync config with the same sides, as coduck gh sync watch makes many: the
+# report of the first goes to standard error.
+TWICE = """import sys
+from coduck import cli, syncdb, syncrun
+syncrun.WRITE_PAUSE = 0
+syncrun.DOUBT_SECONDS = 0
+def twice(name, asked, json_out, out):
+    row, config = syncrun.at_home(name)
+    with syncdb.lock(False):
+        sides = syncrun.sides_of(name, row, config)
+        syncrun.Run(sides, asked, json_out, sys.stderr).go()
+        return syncrun.Run(sides, asked, json_out, out).go()
+syncrun.run = twice
+sys.exit(cli.main(sys.argv[1:]))
+"""
 
 
 @pytest.fixture
@@ -128,6 +148,14 @@ def staying() -> list[tuple[str, str, str, object]]:
     """The entries of the sync log that name a local value which GitHub cannot take: the local issue, its twin, the
     sync attribute and the values that stay local."""
     return [(entry["local"], entry["github"], entry["attribute"], entry["before"]) for entry in syncdb.Db().log(NAME) if entry["step"] == STAYS]
+
+
+def log_lines(sync: gs.Sync, cwd: Path) -> list[str]:
+    """The lines coduck gh sync log prints for the entries that name a value which stays local, each without its
+    time, its sync run and the number of its step."""
+    ran = sync.run(cwd, "gh", "sync", "log", NAME)
+    assert (ran.status, ran.err) == (0, "")
+    return [line.partition(f"  {STAYS}  ")[2] for line in ran.out.splitlines() if f"  {STAYS}  " in line]
 
 
 # What the sync needs of CoDuck: a change that takes the milestone of an issue away.
@@ -391,10 +419,11 @@ def test_the_local_filter_and_the_github_filter_name_the_values_of_their_own_sid
 
 def test_a_login_that_cannot_be_assigned_is_asked_about_first_stays_local_and_is_named_once(sync, isolated, tmp_path):
     """Rule 781: before the sync sends a login it asks GitHub whether that login can be assigned to the issues of
-    the repository. An assignee that cannot be assigned has no counterpart there: the twin is created without it,
-    an add of assignees leaves it out, it stays in the local issue, and the sync log names it once, in the sync run
-    that first finds it and not in the next. GitHub refuses no request. Once the login can be assigned, the next
-    sync run assigns it."""
+    the repository, before a create and before an add of assignees alike. An assignee that cannot be assigned has
+    no counterpart there: the twin is created without it, an add of assignees leaves it out, it stays in the local
+    issue, and the sync log names it once, in the sync run that first finds it and not in the next, and again once
+    the local issue holds another name that cannot be assigned. GitHub refuses no request. Once the login can be
+    assigned, the next sync run assigns it."""
     sync.github.repo(REPO, assignable=(LOGIN, "ada"))
     store = started(sync, isolated, {"1-fold-accents": issue("Fold accents", assignees=[REVIEWER, "bob"]), "2-sort-by-date": issue("Sort by date")})
     first, second = f"{REPO}#1", f"{REPO}#2"
@@ -403,14 +432,18 @@ def test_a_login_that_cannot_be_assigned_is_asked_about_first_stays_local_and_is
     report(sync, tmp_path)
     asked_then_created = sent(sync, "assignable", "create", since=mark)
     edited(store, "2-sort-by-date", issue("Sort by date", assignees=["ada", "carol"], twin=second))
+    mark = len(sync.github.requests())
     report(sync, tmp_path)
     named = staying()
-    added = sent(sync, "add-assignees")
+    asked_then_added = sent(sync, "assignable", "add-assignees", since=mark)
     mark = len(sync.github.requests())
     quiet = report(sync, tmp_path)
     left = (staying(), sent(sync, *CARRY, since=mark), sorted(sent(sync, "assignable", since=mark)), quiet["status"])
+    edited(store, "1-fold-accents", issue("Fold accents", assignees=[REVIEWER, "dave"], twin=first))
+    report(sync, tmp_path)
+    changed = staying()[len(named) :]
     with sync.github.changing() as hub:
-        hub["repos"][REPO]["assignable"].append("bob")
+        hub["repos"][REPO]["assignable"].append("dave")
     mark = len(sync.github.requests())
     later = report(sync, tmp_path)
 
@@ -420,13 +453,52 @@ def test_a_login_that_cannot_be_assigned_is_asked_about_first_stays_local_and_is
         ("create", {"title": "Fold accents", "body": "", "labels": [], "assignees": [LOGIN]}),
         ("create", {"title": "Sort by date", "body": "", "labels": [], "assignees": []}),
     ]
-    assert added == [("add-assignees", {"assignees": ["ada"]})]
+    assert (sorted(asked_then_added[:-1]), asked_then_added[-1]) == ([("assignable", "ada"), ("assignable", "bob"), ("assignable", "carol"), ("assignable", LOGIN)], ("add-assignees", {"assignees": ["ada"]}))
     assert named == [("1-fold-accents", first, "assignees", ["bob"]), ("2-sort-by-date", second, "assignees", ["carol"])]
     assert left == (named, [], [("assignable", "ada"), ("assignable", "bob"), ("assignable", "carol"), ("assignable", LOGIN)], 0)
-    assert (held(store, "1-fold-accents"), held(store, "2-sort-by-date"), on_github(sync, second)) == (([REVIEWER, "bob"], None), (["ada", "carol"], None), (["ada"], None))
-    assert (sent(sync, *CARRY, since=mark), on_github(sync, first), staying()) == ([("add-assignees", {"assignees": ["bob"]})], (["bob", LOGIN], None), named)
-    assert later["pushed"] == [{"local": "1-fold-accents", "github": first, "attribute": "assignees", "from": [LOGIN], "to": ["bob", LOGIN]}]
+    assert changed == [("1-fold-accents", first, "assignees", ["dave"])]
+    assert (held(store, "1-fold-accents"), held(store, "2-sort-by-date"), on_github(sync, second)) == (([REVIEWER, "dave"], None), (["ada", "carol"], None), (["ada"], None))
+    assert (sent(sync, *CARRY, since=mark), on_github(sync, first), staying()) == ([("add-assignees", {"assignees": ["dave"]})], (["dave", LOGIN], None), named + changed)
+    assert later["pushed"] == [{"local": "1-fold-accents", "github": first, "attribute": "assignees", "from": [LOGIN], "to": ["dave", LOGIN]}]
     assert refused(sync) == []
+
+
+def test_a_login_that_github_holds_and_cannot_assign_is_read_as_any_other(sync, isolated, tmp_path):
+    """Rule 781: only a login the sync would send is kept back. An issue on GitHub can hold a login that cannot be
+    assigned any more, and that login still means the same as the local name: a pair whose two sides hold it is
+    equal, so the sync run that finds the pair writes nothing and names nothing, and once the login is taken away
+    on GitHub it is taken away locally, with no add sent."""
+    sync.github.repo(REPO)
+    twin = sync.github.issue(REPO, "Search is slow", status="Todo", assignees=("bob",))
+    store = started(sync, isolated, {"1-search-is-slow": issue("Search is slow", assignees=["bob"], twin=twin)})
+
+    found = report(sync, tmp_path)
+    first = (found["pushed"], found["pulled"], found["conflicts"], staying(), held(store, "1-search-is-slow"), on_github(sync, twin))
+    sync.github.edit(twin, assignees=[])
+    taken = report(sync, tmp_path)
+
+    assert first == ([], [], [], [], (["bob"], None), (["bob"], None))
+    assert taken["pulled"] == [{"local": "1-search-is-slow", "github": twin, "attribute": "assignees", "from": ["bob"], "to": []}]
+    assert (held(store, "1-search-is-slow"), on_github(sync, twin), staying()) == (([], None), ([], None), [])
+    assert (sent(sync, *CARRY), refused(sync)) == ([], [])
+
+
+def test_the_sync_log_prints_what_stays_local_in_words_of_its_own(sync, isolated, tmp_path):
+    """Rules 781 and 782: the entry that names what stays local holds the values in `from` and null in `to`, and
+    coduck gh sync log prints it as values that stay local, not as a change to none."""
+    sync.github.repo(REPO)
+    started(sync, isolated, {"1-fold-accents": issue("Fold accents", assignees=["bob", "carol"], milestone="2.0"), "2-sort-by-date": issue("Sort by date", assignees=["bob"])})
+    first, second = f"{REPO}#1", f"{REPO}#2"
+
+    report(sync, tmp_path)
+    as_json = json.loads(sync.run(tmp_path, "gh", "sync", "log", "-j", NAME).out)["entries"]
+
+    assert log_lines(sync, tmp_path) == [
+        f"done  1-fold-accents  {first}  assignees: bob, carol stay local",
+        f"done  1-fold-accents  {first}  milestone: 2.0 stays local",
+        f"done  2-sort-by-date  {second}  assignees: bob stays local",
+    ]
+    assert [(one["attribute"], one["from"], one["to"]) for one in as_json if one["step"] == STAYS] == [("assignees", ["bob", "carol"], None), ("milestone", "2.0", None), ("assignees", ["bob"], None)]
 
 
 def test_a_twin_in_another_repository_is_asked_about_in_its_own_repository(sync, isolated, tmp_path):
@@ -507,6 +579,23 @@ def test_each_login_and_the_milestones_of_a_repository_are_asked_once_in_a_sync_
     assert refused(sync) == []
 
 
+def test_a_command_that_makes_two_sync_runs_asks_github_anew_in_the_second(sync, isolated, tmp_path):
+    """Rules 781 and 782: what GitHub answered is kept for one sync run, not for the command that makes it. A
+    command that makes two sync runs with the same sides, as a watch makes many, asks in each whether a login can
+    be assigned and which milestones the repository has, so that a login given access or a milestone created
+    between two sync runs is sent by the next."""
+    sync.github.repo(REPO, assignable=(LOGIN, "ada"), milestones=(MILESTONE,))
+    started(sync, isolated, {"1-fold-accents": issue("Fold accents", assignees=["ada", "bob"], milestone=MILESTONE)})
+    mark = len(sync.github.requests())
+
+    done = subprocess.run([sys.executable, "-c", TWICE, "gh", "sync", "run", "-j", "-y", NAME], cwd=tmp_path, env=environment({**sync.stand_in.env()}), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120, check=False)
+    ran = Result(done.returncode, done.stdout, done.stderr)
+
+    assert (ran.status, json.loads(ran.out)["run"]) == (0, 2)
+    assert sorted(sent(sync, *ASKED, since=mark)) == sorted([("assignable", "ada"), ("assignable", "bob"), ("milestones", "milestones")] * 2)
+    assert (on_github(sync, f"{REPO}#1"), staying(), refused(sync)) == ((["ada"], MILESTONE), [("1-fold-accents", f"{REPO}#1", "assignees", ["bob"])], [])
+
+
 # Rule 782: the sync creates no milestone, and one the repository lacks stays local.
 
 
@@ -544,10 +633,11 @@ def test_a_milestone_is_sent_by_its_number_read_by_its_title_and_taken_away_on_b
 
 
 def test_a_milestone_the_repository_lacks_stays_local_is_named_once_and_none_is_created(sync, isolated, tmp_path):
-    """Rule 782: the sync creates no milestone. A local milestone that the repository of the twin lacks has no
-    counterpart: the twin is created without a milestone, no update names one, the local issue keeps its
-    milestone, and the sync log names it once, in the sync run that first finds it and not in the next. Once the
-    repository has the milestone, the next sync run writes it by its number."""
+    """Rule 782: the sync creates no milestone. A local milestone that the repository of the twin lacks is not
+    sent: the twin is created without a milestone, no update names one, the local issue keeps its milestone, and
+    the sync log names it once, in the sync run that first finds it and not in the next, and again once the local
+    issue holds another milestone that the repository lacks. Once the repository has the milestone, the next sync
+    run writes it by its number."""
     sync.github.repo(REPO, milestones=(MILESTONE,))
     store = started(sync, isolated, {"1-fold-accents": issue("Fold accents", milestone="2.0"), "2-sort-by-date": issue("Sort by date", milestone=MILESTONE)})
     first, second = f"{REPO}#1", f"{REPO}#2"
@@ -559,6 +649,9 @@ def test_a_milestone_the_repository_lacks_stays_local_is_named_once_and_none_is_
     mark = len(sync.github.requests())
     quiet = report(sync, tmp_path)
     left = (staying(), sent(sync, *CARRY, since=mark), quiet["status"])
+    edited(store, "2-sort-by-date", issue("Sort by date", milestone="2.2", twin=second))
+    report(sync, tmp_path)
+    changed = staying()[len(named) :]
     with sync.github.changing() as hub:
         hub["repos"][REPO]["milestones"].append({"number": 2, "title": "2.0"})
     mark = len(sync.github.requests())
@@ -567,8 +660,113 @@ def test_a_milestone_the_repository_lacks_stays_local_is_named_once_and_none_is_
     assert [body.get("milestone") for _, body in sent(sync, "create")] == [None, 1]
     assert named == [("1-fold-accents", first, "milestone", "2.0"), ("2-sort-by-date", second, "milestone", "2.1")]
     assert left == (named, [], 0)
-    assert (held(store, "1-fold-accents"), held(store, "2-sort-by-date"), on_github(sync, second)) == (([], "2.0"), ([], "2.1"), ([], MILESTONE))
-    assert (sent(sync, *CARRY, since=mark), on_github(sync, first), staying()) == ([("update", {"milestone": 2})], ([], "2.0"), named)
+    assert changed == [("2-sort-by-date", second, "milestone", "2.2")]
+    assert (held(store, "1-fold-accents"), held(store, "2-sort-by-date"), on_github(sync, second)) == (([], "2.0"), ([], "2.2"), ([], MILESTONE))
+    assert (sent(sync, *CARRY, since=mark), on_github(sync, first), staying()) == ([("update", {"milestone": 2})], ([], "2.0"), named + changed)
     assert later["pushed"] == [{"local": "1-fold-accents", "github": first, "attribute": "milestone", "from": None, "to": "2.0"}]
     assert [one.path for one in sync.github.requests() if one.method != "GET" and one.path.endswith("/milestones")] == []
     assert refused(sync) == []
+
+
+def test_a_milestone_renamed_or_deleted_on_github_arrives_in_the_local_issue(sync, isolated, tmp_path):
+    """Rule 782: only a milestone the sync would send is kept back. A milestone that both sides of a pair held is
+    on GitHub already, so what GitHub does with it arrives as any change made there, also once the repository lacks
+    its title: renamed on GitHub, the local issue takes the new title, and deleted there, the local issue loses it.
+    A local issue that is given the deleted milestone meanwhile keeps it and is named, and stops neither."""
+    sync.github.repo(REPO, milestones=(MILESTONE, "1.9.0"))
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents", milestone=MILESTONE), "2-sort-by-date": issue("Sort by date", milestone="1.9.0"), "3-crash-on-paste": issue("Crash on paste")})
+    renamed, deleted, given = (f"{REPO}#{number}" for number in (1, 2, 3))
+    report(sync, tmp_path)
+    with sync.github.changing() as hub:
+        hub["repos"][REPO]["milestones"] = [{"number": 1, "title": "v1.8.0"}]
+    sync.github.edit(renamed, milestone="v1.8.0")
+    sync.github.edit(deleted, milestone=None)
+    edited(store, "3-crash-on-paste", issue("Crash on paste", milestone="1.9.0", twin=given))
+    mark = len(sync.github.requests())
+
+    found = report(sync, tmp_path)
+    quiet = report(sync, tmp_path)
+
+    assert found["pulled"] == [
+        {"local": "1-fold-accents", "github": renamed, "attribute": "milestone", "from": MILESTONE, "to": "v1.8.0"},
+        {"local": "2-sort-by-date", "github": deleted, "attribute": "milestone", "from": "1.9.0", "to": None},
+    ]
+    assert (held(store, "1-fold-accents"), held(store, "2-sort-by-date"), held(store, "3-crash-on-paste")) == (([], "v1.8.0"), ([], None), ([], "1.9.0"))
+    assert (on_github(sync, renamed), on_github(sync, deleted), on_github(sync, given)) == (([], "v1.8.0"), ([], None), ([], None))
+    assert staying() == [("3-crash-on-paste", given, "milestone", "1.9.0")]
+    assert (sent(sync, *CARRY, since=mark), quiet["pulled"], quiet["pushed"], quiet["status"], refused(sync)) == ([], [], [], 0, [])
+
+
+def test_a_milestone_that_stays_local_is_a_conflict_once_github_changed_the_milestone_too(sync, isolated, tmp_path):
+    """Rules 644 and 782: a milestone that stays local leaves the sync base of its pair as it was, the milestone
+    that both sides held when they were last equal. Where a colleague gives the twin another milestone meanwhile,
+    both sides changed since: that is a conflict, which writes nothing to either side, and it stays one once the
+    repository has the local milestone, so the sync never writes over the change the colleague made."""
+    sync.github.repo(REPO, milestones=(MILESTONE, "1.9.0"))
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents", milestone=MILESTONE)})
+    twin = f"{REPO}#1"
+    report(sync, tmp_path)
+    edited(store, "1-fold-accents", issue("Fold accents", milestone="2.0", twin=twin))
+    report(sync, tmp_path)
+    named = staying()
+    sync.github.edit(twin, milestone="1.9.0")
+    mark = len(sync.github.requests())
+    clashed = report(sync, tmp_path, status=3)
+    with sync.github.changing() as hub:
+        hub["repos"][REPO]["milestones"].append({"number": 3, "title": "2.0"})
+    later = report(sync, tmp_path, status=3)
+
+    assert named == [("1-fold-accents", twin, "milestone", "2.0")]
+    assert clashed["conflicts"] == [{"local": "1-fold-accents", "github": twin, "attribute": "milestone"}]
+    assert [(one["kind"], one["local"], one["attribute"]) for one in later["open_items"]] == [("conflict", "1-fold-accents", "milestone")]
+    assert (later["pushed"], later["pulled"], sent(sync, *CARRY, since=mark)) == ([], [], [])
+    assert (held(store, "1-fold-accents"), on_github(sync, twin), staying(), refused(sync)) == (([], "2.0"), ([], "1.9.0"), named, [])
+
+
+def test_a_milestone_taken_for_the_local_side_is_kept_back_until_the_repository_has_it(sync, isolated, tmp_path):
+    """Rules 646 and 782: where both sides changed the milestone, the choice of the user settles the conflict. A
+    choice of the local side whose milestone the repository lacks sends nothing either: the milestone stays local
+    and is named, no step fails, and the sync run after the repository has the milestone writes it to the twin."""
+    sync.github.repo(REPO, milestones=(MILESTONE, "1.9.0"))
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents", milestone=MILESTONE)})
+    twin = f"{REPO}#1"
+    report(sync, tmp_path)
+    edited(store, "1-fold-accents", issue("Fold accents", milestone="2.0", twin=twin))
+    sync.github.edit(twin, milestone="1.9.0")
+    clashed = report(sync, tmp_path, status=3)
+    syncdb.Db().wait("coduck:default", "1-fold-accents", "milestone", "take", "local", None)
+    mark = len(sync.github.requests())
+    kept = report(sync, tmp_path)
+    left = (kept["open_items"], kept["failures"], kept["pushed"], sent(sync, *CARRY, since=mark), staying(), on_github(sync, twin))
+    with sync.github.changing() as hub:
+        hub["repos"][REPO]["milestones"].append({"number": 3, "title": "2.0"})
+    later = report(sync, tmp_path)
+
+    assert ([(one["kind"], one["attribute"]) for one in clashed["open_items"]], staying()) == ([("conflict", "milestone")], [("1-fold-accents", twin, "milestone", "2.0")])
+    assert left == ([], [], [], [], [("1-fold-accents", twin, "milestone", "2.0")], ([], "1.9.0"))
+    assert later["pushed"] == [{"local": "1-fold-accents", "github": twin, "attribute": "milestone", "from": "1.9.0", "to": "2.0"}]
+    assert (on_github(sync, twin), held(store, "1-fold-accents"), refused(sync)) == (([], "2.0"), ([], "2.0"), [])
+
+
+def test_a_file_renamed_while_its_milestone_stays_local_still_sends_it_later(sync, isolated, tmp_path):
+    """Rule 782: the pairs cache keeps the sync base of a file that was renamed as it held it, and not as a sync run
+    merges with it while a milestone stays local: once the repository has the milestone, the sync run writes it to
+    the twin of the file under its new path."""
+    folder = tmp_path / "issues"
+    folder.mkdir()
+    old, new = folder / "1-fold.md", folder / "1-fold-accents.md"
+    old.write_text(sf.thing([("state", "todo"), ("milestone", "2.0")], "Fold accents", None))
+    sync.github.repo(REPO)
+    sync.registered(NAME, gs.files_config(folder))
+    twin = f"{REPO}#1"
+    report(sync, tmp_path)
+    old.rename(new)
+    moved = report(sync, tmp_path)
+    with sync.github.changing() as hub:
+        hub["repos"][REPO]["milestones"].append({"number": 1, "title": "2.0"})
+
+    later = report(sync, tmp_path)
+
+    assert moved["renamed"] == [{"from": str(old), "to": str(new), "github": twin}]
+    assert later["pushed"] == [{"local": str(new), "github": twin, "attribute": "milestone", "from": None, "to": "2.0"}]
+    assert (on_github(sync, twin), header_of(new.read_text()), refused(sync)) == (([], "2.0"), ([], "2.0"), [])
