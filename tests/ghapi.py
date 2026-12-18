@@ -24,12 +24,16 @@ with 404: that question alone is answered exactly in case, 204 for the login as 
 list of the logins that can be assigned names each as its account spells it.
 A list comes in pages of 100, and the header of an answer names the page after it. For the list of a repository's
 issues GitHub was seen to name it by a cursor, at an address that names the repository by its number: `after` with
-`page=2` beside it in the first answer, `after` alone in an answer to a request with a cursor, beside the page
-before under `before`; a request with the cursor gave the same page with the page number and without, and page 250
-of a list of 26,000 was answered 422. So the stand-in pages that list by cursors and answers every page number
-above 1 that comes with no cursor with that 422, whatever the length of the list; its other lists name the next
-page by its number. What a cursor of GitHub stands for was not seen: the stand-in's stands for how many entries
-come before the page, so a list that moves between two requests moves under it as under a page number.
+`page=2` beside it in the first answer; in an answer to a request with a cursor and a page number, `after` with the
+next number beside it, and then the page before under `before` with the number before; and in an answer to a
+request with a cursor alone, both without a number. A cursor gave the same page with any page number beside it,
+250 among them, and without one, and page 250 with no cursor of a list of 26,000 was answered 422. A cursor of
+GitHub holds the update time and the id of an issue: `after` those of the last issue of the page before, and
+`before` those of the first issue of the page itself. So the stand-in pages that list by cursors, each of which
+holds the time the list is sorted by and the number of an issue, so that the page after a cursor starts with the
+issue after that one as the list is when the request comes; and it answers every page number above 1 that comes
+with no cursor with that 422, whatever the length of the list. Its other lists name the next page by its number.
+What the header of the last page of GitHub's list holds was seen too: the page before alone.
 The list of a repository's issues takes the parameters that GitHub's takes, rule 850: `labels`, names with commas
 between them, of which an issue holds every one, without regard to case; `milestone`, the number of the one it has;
 `assignee` and `creator`, a login without regard to case; `state`, open, closed or all; and `since`. It answers how
@@ -484,20 +488,10 @@ def paged(entries: list, query: Mapping[str, str], path: str) -> tuple[int, obje
     return 200, entries[(page - 1) * PAGE : page * PAGE], link
 
 
-def cursor(start: int) -> str:
-    """The cursor of the page that starts after as many entries of a list."""
-    return base64.urlsafe_b64encode(f"cursor:{start}".encode()).decode()
-
-
-def cursored(entries: list, query: Mapping[str, str], address: str) -> tuple[int, object, dict]:
-    """One page of a list that is paged by cursors, the first for a request that names none, with the header as
-    GitHub writes it: the next page by a cursor, with the page number 2 beside it after the first page and alone
-    after any other, which also names the page before it."""
-    start = int(base64.urlsafe_b64decode(query["after"]).decode().removeprefix("cursor:")) if "after" in query else 0
-    asked = {key: value for key, value in query.items() if key not in ("after", "page")}
-    before = [f'<{address}?{urllib.parse.urlencode(asked | {"before": cursor(start)})}>; rel="prev"'] if start else []
-    after = [f'<{address}?{urllib.parse.urlencode(asked | {"after": cursor(start + PAGE)} | ({} if start else {"page": "2"}))}>; rel="next"'] if start + PAGE < len(entries) else []
-    return 200, entries[start : start + PAGE], {"Link": ", ".join(before + after)} if before + after else {}
+def cursor(stamp: str, number: int) -> str:
+    """The cursor of an issue in a list of issues: the time the list is sorted by and the number of the issue,
+    where a cursor of GitHub holds that time and the id."""
+    return base64.urlsafe_b64encode(json.dumps([stamp, number]).encode()).decode()
 
 
 def selected(repo: dict, issue: dict, query: Mapping[str, str]) -> bool:
@@ -516,10 +510,16 @@ def selected(repo: dict, issue: dict, query: Mapping[str, str]) -> bool:
 
 
 def listed(hub: dict, repo: str, query: Mapping[str, str]) -> tuple[int, object, dict]:
-    """The issues and pull requests of a repository that pass the parameters of the list (`selected`), paged by
-    cursors, which lack each new issue for as many lists as the lag says; the first page of a list counts as one. A
-    page number with no cursor is refused as GitHub refuses one deep into a long list, and so is a time that is
-    none."""
+    """The issues and pull requests of a repository that pass the parameters of the list (`selected`), which lack
+    each new issue for as many lists as the lag says; the first page of a list counts as one. A page number with
+    no cursor is refused as GitHub refuses one deep into a long list, and so is a time that is none.
+
+    The list is paged by cursors, with the header as GitHub writes it. A request with no cursor gets the first
+    page, and one with a cursor the page that starts after the issue of the cursor, whatever page number stands
+    beside it. The header names the next page by the cursor of the last issue given, with the page number 2
+    beside it after the first page, the number after the request's where the request named one, and none where
+    it named none; after any page but the first it then names the page before, by the cursor of the first issue
+    given and the number before the request's."""
     if "page" in query and "after" not in query:
         return 422, NUMBERED, {}
     try:
@@ -539,7 +539,21 @@ def listed(hub: dict, repo: str, query: Mapping[str, str]) -> tuple[int, object,
                 del hub["unlisted"][address]
     key, back = ("created_at", True) if query["sort"] == "created" else ("updated_at", False)
     found.sort(key=lambda one: (one[1][key], one[1]["number"]), reverse=back)
-    return cursored([issue_json(hub, address) for address, _ in found], query, f"{API}/repositories/{hub['repos'][repo]['node'].removeprefix('R_')}/issues")
+    if "after" in query:
+        last = tuple(json.loads(base64.urlsafe_b64decode(query["after"])))
+        found = [one for one in found if ((one[1][key], one[1]["number"]) < last if back else (one[1][key], one[1]["number"]) > last)]
+    shown = found[:PAGE]
+    asked = {name: value for name, value in query.items() if name not in ("after", "page")}
+    page = int(query["page"]) if "page" in query else None
+    place = f"{API}/repositories/{hub['repos'][repo]['node'].removeprefix('R_')}/issues"
+    links = []
+    if len(found) > PAGE:
+        number = {"page": "2"} if "after" not in query else {} if page is None else {"page": str(page + 1)}
+        links.append(f'<{place}?{urllib.parse.urlencode(asked | {"after": cursor(shown[-1][1][key], shown[-1][1]["number"])} | number)}>; rel="next"')
+    if "after" in query and shown:
+        number = {} if page is None else {"page": str(page - 1)}
+        links.append(f'<{place}?{urllib.parse.urlencode(asked | number | {"before": cursor(shown[0][1][key], shown[0][1]["number"])})}>; rel="prev"')
+    return 200, [issue_json(hub, address) for address, _ in shown], {"Link": ", ".join(links)} if links else {}
 
 
 def created(hub: dict, repo: str, body: dict) -> tuple[int, object, dict]:

@@ -1167,16 +1167,43 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   the request after a write starts no sooner than the pause, a query of GraphQL being no write (rule 694);
   `syncgithub.py` stands before `syncrun.py` in the order, so the pause comes as a function and no constant is
   imported.
+- A list on GitHub is read page by page, and the address of each page after the first is GitHub's to give
+  (`GitHub.answers`, `next_page`, rule 691). The first request of a list carries its query and names no page, and
+  each one after it carries the query of the address that the `Link` header of the answer before it marks
+  `rel="next"`, as GitHub wrote it, with the path of the first request, since the address names the repository by
+  its number. `syncgithub.py` counts no pages and builds no cursor, so only that address moves a read on: an answer
+  whose next address holds a query already sent in the same read of the list, as a cursor that does not move, is
+  a `Refusal`, where it would otherwise be asked for without end. That holds for every list it reads: the issues
+  that changed, the issues a login created, the milestones, the logins that can be assigned and the comments of an
+  issue. GitHub names the next page of the list of a repository's issues by a cursor, `after`, and writes a page
+  number beside it that it counts on from the request: `page=2` in the first answer, the number after the
+  request's in an answer to a request that named one, and none in an answer to a request with a cursor alone.
+  After the next page such an answer names the page before, under `before`, and the answer for the last page
+  names that one alone. A cursor gives the same page whatever page number stands beside it, and a page number
+  with no cursor deep into a long list is answered 422, `Pagination with the page parameter is not supported for
+  large datasets, please use cursor based pagination (after/before)`. All of that was seen on a repository of
+  26,000 issues and pull requests, where page 250 was refused so, one cursor gave its page with `page=250`
+  beside it, with `page=3` and with no page number alike, and `answers` read the whole list in 265 requests, each
+  issue and pull request once. A cursor of GitHub holds the update time and the id of an issue, for `after` those of the last issue of
+  the page before, so the page after it holds what comes after that issue when the request comes; that follows
+  from what the cursor holds and was not seen on a list that changed between two requests. The stand-in pages
+  that list in this way, for the issues that changed and for those a login created, with cursors that hold the
+  time the list is sorted by and the number of an issue, and answers every page number above 1 that comes with no
+  cursor with that 422, whatever the length of the list; its other lists name the next page by its number, and
+  how GitHub names theirs was not seen. It takes a request for a list only as the GitHub sync sends one:
+  with no page number, or with what an answer named as the next page, a number above 1 and, for the list of
+  issues, a cursor.
 - The list of the issues that changed comes oldest change first, so a change puts its issue at the end of the
   list, and `changed` holds the two things that follow from that (rules 691 and 692), for the whole list and for
   one that is asked with a selection alike (rule 850). A first page that is full
   stays as it is whatever changes after it, and its tag would be answered 304 for a list that changed: a `Listing`
   names a tag only where its first page held fewer issues than a page takes, and the look after a longer list
   sends none and reads every page. And an issue of a page already read that changes before the last page is read
-  moves the first issue of the next page into a page that is not read again: the issue that changed then comes
-  twice, and the list is read again from its first page with no tag, `READS` times at most, after which the look
-  is `Passing`. An issue that is deleted or transferred away between two pages moves the list in the same way and
-  comes twice nowhere, which nothing catches. The time a look read up to is one minute before the newest change
+  goes to the end of the list, after the cursor of every page read, and so comes twice: the list is then read
+  again from its first page with no tag, `READS` times at most, after which the look is `Passing`. A cursor
+  keeps its place by the issue it holds, so a change, a deletion or a transfer between two pages puts no other
+  issue out of reach, as it did under a page number, where it moved the first issue of the next page into a page
+  that was not read again. The time a look read up to is one minute before the newest change
   that it listed (rule 693), kept for what its lists were asked with (rule 851).
 - The cost of a look of a product sync follows its sync set, never the size of the repository or how much changes
   in it (rules 850 to 853). Every look, the first and every later one, asks the list of the repository's issues
