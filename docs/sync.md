@@ -842,8 +842,9 @@ login `ada`. Two things change that.
   github = "grace"
   ```
 
-  A row that names your own name takes it over: it then stands for the login of that row. A row that names your
-  login for another name takes the login over, on both sides.
+  A row that names your own name takes it over: it then stands for the login of that row, and the login it stood
+  for has no counterpart any more, so that login written as a local assignee is not sent to the twin. A row that
+  names your login for another name takes the login over, on both sides.
 
 The assignees of a pair are merged one at a time: one that either side added is added on the other, and one that
 either side took away is taken away there. They go to GitHub as additions and removals, never as a whole list.
