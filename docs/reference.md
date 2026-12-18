@@ -3129,6 +3129,13 @@ merge, in the filters, and where an answer of GitHub is compared with what was s
 attaches as the `kind-docs` of the repository is the label that was sent, and so is one that an earlier sync run
 sent before it was cut off. Nothing is written for a difference of case alone, and each side keeps its own spelling.
 
+A twin that was transferred into the repository of the sync config is in the list of that repository under an
+address that no `twin` field names. A look knows it again by the node id that the database keeps for the address
+the field names, with no request, also where its local issue is in no sync set and its twin is read by its number
+no more: the plan holds `follow the twin` for it and no create of a local issue, and once the field followed, the
+address it left is taken out of the database. Where the database holds no such address, as after it was lost, the
+issue reads as one without a local issue.
+
 It then prints its report, made from the sync log: `sync run N of NAME`, a line for each issue created, each sync
 attribute written to GitHub (`pushed`) and locally (`pulled`), each conflict that arose, each pair found, followed
 to another repository, renamed, dropped or left, each issue skipped and each step that failed or stayed open, the

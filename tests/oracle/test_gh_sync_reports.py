@@ -11,6 +11,7 @@ table of states and the same string count as a part of every attribute value map
 checked against each other (626), which the docs say. A sync run that cannot finish an open step of an earlier one,
 since its lookup on GitHub failed, names that step in its report and ends with 1 (824). A sync config is not
 retired while it has an open step (825). The changelog and the skill call the GitHub sync by its name (580).
+A twin that was transferred into the repository of a sync config is known again by its node id (826).
 
 Every command runs in the child Python of tests/ghsyncfixtures.py, with no pause after a write, against the stand-in
 for GitHub of tests/ghapi.py; no test reaches GitHub."""
@@ -426,3 +427,35 @@ def test_the_changelog_and_the_skill_name_the_github_sync_where_they_say_what_it
 
     assert ("What the GitHub sync keeps is in `gh-sync/`" in changelog, "What the sync keeps" in changelog) == (True, False)
     assert ("the GitHub sync pairs issues by that field" in skill, "and the sync pairs issues" in skill) == (True, False)
+
+
+# Rule 826: a twin that was transferred into the repository is known again by its node id.
+
+
+def test_a_twin_that_was_transferred_into_the_repository_gets_no_second_local_issue(sync, isolated, tmp_path):
+    """A look reads by its number only the twin of a local issue that is in the sync set. Here the local issue of a
+    pair left the sync set, as an issue in inbox does, and its twin, an issue of another repository, was transferred
+    into the repository of the sync config: the list of that repository holds it under an address that no twin field
+    names. The look knows it again by the node id that the database keeps for the address the field names, with no
+    request, so the plan follows the twin and creates no second local issue for it. The pair is merged, since its
+    twin is in the sync set now, and the place the twin left is taken out of what the database holds of GitHub."""
+    sync.github.repo(REPO)
+    sync.github.repo(OTHER)
+    far = sync.github.issue(OTHER, "Fold accents", status="Todo")
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents", twin=far)})
+    report(sync, tmp_path, status=(0,))
+    edited(store, "1-fold-accents", issue("Fold accents", "inbox", twin=far))
+    moved = sync.github.transfer(far, REPO)
+    before = len(sync.github.requests())
+
+    plan = planned(sync, tmp_path)
+    found = report(sync, tmp_path, status=(0,))
+    later = report(sync, tmp_path, status=(0,))
+
+    assert [(step["step"], step["local"], step["github"], step["to"]) for step in plan["steps"]] == [("follow", "1-fold-accents", far, moved), ("write-github", "1-fold-accents", moved, "Backlog")]
+    assert (found["created"], found["moved"]) == ({"local": [], "github": []}, [{"local": "1-fold-accents", "from": far, "to": moved}])
+    assert [(one["github"], one["attribute"], one["to"]) for one in found["pushed"]] == [(moved, "state", "Backlog")]
+    assert ([name for name in sf.files_at(store) if name.startswith("issues/")], text_of(store, "1-fold-accents")) == (["issues/1-fold-accents.md"], issue("Fold accents", "inbox", twin=moved))
+    assert [one.op for one in sync.github.requests()[before:] if one.address == far] == []
+    assert ({pair.local: pair.twin for pair in syncdb.Db().pairs(STORE)}, syncdb.Db().remote(far), sync.github.state_of(moved)["status"]) == ({"1-fold-accents": moved}, None, "Backlog")
+    assert (later["created"], later["moved"], later["pushed"], later["pulled"]) == ({"local": [], "github": []}, [], [], [])

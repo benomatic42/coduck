@@ -333,7 +333,10 @@ did. This version syncs the title, the text, the state and the labels of an issu
 2. It finishes what an earlier sync run of NAME began and did not complete (see "A sync run that was cut off").
 3. It reads both sides: the local issues with their `twin` fields, and of GitHub the issues of the repository that
    changed since its last look. Its first look reads every issue of the repository, open and closed. A twin that
-   this list cannot hold, as one in another repository, is read by its number.
+   this list cannot hold, as one in another repository, is read by its number. An issue that was transferred into
+   the repository is in that list under a new address, and the sync knows it again as the twin it is, by the id
+   GitHub gave the issue, which a transfer keeps: the `twin` field follows it, and it gets no second local issue,
+   also where its local issue is in no sync set.
 4. It works out its plan. The pairs come from the `twin` fields. A local issue of the sync config without a twin
    gets one, and an issue of the repository that no local issue names gets a local issue. For each pair and each
    sync attribute, what one side changed since the two were last equal is written to the other; what both changed

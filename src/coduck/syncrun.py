@@ -647,6 +647,22 @@ def creates_allowed(db: Db, now: float) -> int:
     return CREATES_PER_HOUR - len([result for result in made.values() if result != "failed"])
 
 
+def known_again(db: Db, locals_: Sequence[Local], remotes: dict[str, Remote]) -> None:
+    """Rule 826: a twin that was transferred into what the look read, known again with no request. An issue that
+    was transferred keeps its node id and gets a new address, which no twin field names yet. Where a twin field
+    names an address that the look did not read, and the node id that the database keeps for that address is the
+    node id of an issue the look read which no twin field names, that issue is the twin at its new place: the
+    look holds it under the address its field names too, as it holds a twin that a read by its number found
+    moved, so that the plan follows it and gives it no second local issue, also where no read by its number asks
+    for the twin, since its local issue is in no sync set."""
+    named = {local.twin for local in locals_ if local.twin is not None}
+    unnamed = {remote.node_id: address for address, remote in remotes.items() if address not in named and remote.node_id}
+    for twin in sorted(named - set(remotes)) if unnamed else ():
+        held = db.remote(twin)
+        if held is not None and held["node_id"] in unnamed:
+            remotes[twin] = remotes[unnamed[held["node_id"]]]
+
+
 def looked(sides: Sides) -> Look:
     """Rules 689 to 693: one look at both sides, which writes nothing anywhere: the local issues of the store, the
     pairs of the pairs cache, and of GitHub the issues of the repository that changed since the last look, over
@@ -676,6 +692,7 @@ def looked(sides: Sides) -> Look:
     # The GitHub sync: the items of the GitHub Project of a project sync, read here.
     failed: dict[tuple[str, str | None], str] = {}
     reads: dict[str, Read] = {}
+    known_again(db, locals_, remotes)
     for local in locals_:
         twin = local.twin
         if twin is None or twin in remotes or not syncplan.selected_locally(config, local):
@@ -1367,7 +1384,8 @@ class Run:
 
     def follow(self, pair: Paired, step: Step) -> bool:
         """Rule 688: follows a twin that moved to another repository: the twin field of the local issue takes the
-        new place, and the pair is committed with it."""
+        new place, and the pair is committed with it. The place it left is then taken out of what the database holds
+        of GitHub, where a look that knew the twin again by its node id had left it until the field followed."""
         key = pair.local.key
         step_id = self.begin(step)
         try:
@@ -1383,6 +1401,7 @@ class Run:
         with self.db.transaction():
             self.db.note(step_id, "done")
             self.db.keep_pair(self.store.key, pair.cached)
+            forget(self.db, str(step.before))
         self.expected[key], self.pairs[key], self.wrote = str(step.after), pair.cached, True
         return True
 
