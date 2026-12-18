@@ -37,6 +37,7 @@ LOGIN = "octocat"
 EARLIER = "2026-03-01T08:30:00Z"
 SYNC = "pond-sync"
 COLLAPSED = re.compile(r"\bcollapsed\b")
+ADDRESSED = re.compile(r"\baddressed\b")
 # The threads of the comments section in the order the page shows them, each with whether it stands in the block of
 # the mirrored thread.
 SHOWN = """(section) => [...section.querySelectorAll('[data-cd="thread"]')].map((thread) => [thread.dataset.thread, !!thread.closest('[data-cd="mirrored-thread"]')])"""
@@ -158,6 +159,51 @@ def test_a_message_without_an_address_shows_as_not_synced(server, state, tab, tm
     expect(block(tab).locator(cd("mirrored-left"))).to_have_count(0)
 
 
+def test_the_address_of_a_message_keeps_its_message_when_an_earlier_comment_arrives(server, state, tab, tmp_path):
+    mirrored = server.new_comment("issues", ISSUE, "Does it flood every year?", mirrored=True)
+    tab.goto(server.url(f"/issues/{ISSUE}/thread/{mirrored}/1"))
+    said = block(tab).locator(cd("message"))
+
+    expect(said).to_have_count(1)
+    expect(said.nth(0)).to_have_class(ADDRESSED)
+
+    arrived(tmp_path, "It floods here too.")
+
+    # The comment was written before the message here, so it stands above it, and it is the second of the log.
+    expect(said).to_have_count(2)
+    expect(said.nth(0)).to_contain_text("It floods here too.")
+    expect(said.nth(0)).to_have_attribute("data-number", "2")
+    expect(said.nth(1)).to_have_attribute("data-number", "1")
+    expect(said.nth(1)).to_have_class(ADDRESSED)
+    expect(said.nth(0)).not_to_have_class(ADDRESSED)
+    assert said.locator(cd("message-link")).evaluate_all("(links) => links.map((link) => link.getAttribute('href'))") == [f"/issues/{ISSUE}/thread/{mirrored}/{n}" for n in (2, 1)]
+
+    tab.goto(server.url(f"/issues/{ISSUE}/thread/{mirrored}/2"))
+
+    expect(said).to_have_count(2)
+    expect(said.nth(0)).to_have_class(ADDRESSED)
+    expect(said.nth(1)).not_to_have_class(ADDRESSED)
+
+
+def test_a_comment_that_arrives_with_an_earlier_time_marks_the_folded_thread_as_new_and_waiting(server, state, tab, tmp_path):
+    mirrored = server.new_comment("issues", ISSUE, "Does it flood every year?", mirrored=True)
+    tab.goto(server.url(f"/issues/{ISSUE}"))
+    inside = block(tab).locator(cd("thread"))
+
+    expect(inside).to_have_attribute("data-thread", mirrored)
+    expect(inside.locator(cd("thread-waiting"))).to_have_count(0)
+    inside.locator(cd("thread-fold-open")).click()
+    expect(inside).to_have_class(COLLAPSED)
+    expect(inside.locator(cd("thread-new"))).to_have_count(0)
+
+    arrived(tmp_path, "It floods here too.")
+
+    # It came in last, whatever its time: the thread waits on the reader, and its folded row says there is news.
+    expect(inside.locator(cd("thread-new"))).to_have_count(1)
+    expect(inside.locator(cd("thread-waiting"))).to_have_text("waiting for you")
+    expect(inside).to_have_class(COLLAPSED)
+
+
 def test_a_message_that_was_edited_shows_its_earlier_versions(server, state, tab, tmp_path):
     mirrored = arrived(tmp_path, "It floods here to.")["thread"]
     (message,) = message_ids(state, mirrored)
@@ -250,6 +296,36 @@ def test_a_comment_posted_without_the_tick_starts_no_mirrored_thread(server, sta
     expect(composer.locator(cd("mirror-new"))).to_have_count(1)
     (events,) = sf.comment_threads(state.path, "issues", ISSUE).values()
     assert [event["type"] for event in events] == ["open", "message"]
+
+
+def test_a_tick_stays_when_a_mirrored_thread_appears_and_its_post_is_refused_in_the_servers_words(server, state, tab, tmp_path):
+    tab.goto(server.url(f"/issues/{ISSUE}"))
+    composer = new_composer(tab)
+    tick = composer.locator(cd("mirror-new"))
+    composer.locator(cd("cmp-text")).fill("Does it flood every year?")
+    tick.check()
+
+    mirrored = arrived(tmp_path, "It floods here too.")["thread"]
+
+    # The reader asked for the mirror, so the page keeps the tick and sends it: the server says why it does not land.
+    expect(block(tab)).to_have_attribute("data-thread", mirrored)
+    expect(tick).to_be_checked()
+    composer.locator(cd("cmp-submit")).click()
+
+    expect(composer.locator(cd("cmp-error"))).to_have_text(f"thread {mirrored} of issue {ISSUE} is mirrored already, and an issue has one mirrored thread")
+    expect(composer.locator(cd("cmp-text"))).to_have_value("Does it flood every year?")
+    expect(tick).to_be_checked()
+    assert list(sf.comment_threads(state.path, "issues", ISSUE)) == [mirrored]
+
+    tick.uncheck()
+    composer.locator(cd("cmp-submit")).click()
+
+    expect(pf.toast(tab)).to_have_text(f"the comments ref of issue {ISSUE}: a new comment")
+    expect(composer.locator(cd("cmp-text"))).to_have_value("")
+    expect(tab.locator(cd("mirror-new"))).to_have_count(0)
+    local = sf.thread_with(sf.comment_threads(state.path, "issues", ISSUE), "Does it flood every year?")
+    assert [event["type"] for event in sf.comment_threads(state.path, "issues", ISSUE)[local]] == ["open", "message"]
+    expect_above(tab, mirrored, [local])
 
 
 def test_a_thread_that_exists_is_mirrored_and_the_page_confirms_the_request(server, coduck, note, state, tab, tmp_path):

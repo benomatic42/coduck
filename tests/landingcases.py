@@ -5,9 +5,10 @@ for an approval (`APPROVALS`) and for a done (`DONES`), each with what the reque
 made, what the replay answers on the review as the row gives it; the merges of a description (`MERGES`); the
 refusals of the requests (`APPROVAL_REQUESTS`, `DONE_REQUESTS`); and a replay after a done (`AFTER_A_DONE`). For the
 comments of an issue or a project, rules 392 and 603 to 608: a part and the comments as they are where it would apply,
-with what its landing rule answers (`COMMENT_LANDINGS`), and a replay on comments whose mirrored thread another
-instance marked (`MIRRORED_ELSEWHERE`). Data alone: a part, a review and the comments of a thing are the fields of
-`model.Part`, `model.Review` and `model.Comments`, which the tests make of them."""
+with what its landing rule answers (`COMMENT_LANDINGS`), a replay on comments whose mirrored thread another
+instance marked (`MIRRORED_ELSEWHERE`), and the replays on comments another instance changed in other ways
+(`CHANGED_ELSEWHERE`). Data alone: a part, a review and the comments of a thing are the fields of `model.Part`,
+`model.Review` and `model.Comments`, which the tests make of them."""
 
 import hashlib
 from typing import Any, NamedTuple
@@ -760,6 +761,8 @@ COMMENT_LANDINGS = [
     comment_case("an edit to the body and the address its message has is nothing", amend(body="Why one line?", comment=ADDRESS), NOTHING, threads=POSTED_THREAD),
     comment_case("an edit to an address another message of the thread holds is nothing", amend(OTHER_MESSAGE, comment=ADDRESS), NOTHING, threads=POSTED_THREAD),
     comment_case("an edit of the body beside the address its message holds lands", amend(body="Why two lines?", comment=ADDRESS), LANDS, threads=POSTED_THREAD),
+    comment_case("an edit of the body beside an address another message of the thread holds lands", amend(OTHER_MESSAGE, body="Why two lines?", comment=ADDRESS), LANDS, threads=POSTED_THREAD),
+    comment_case("an edit to the body its message has beside an address another message holds is nothing", amend(OTHER_MESSAGE, body="Why one line?", comment=ADDRESS), NOTHING, threads=POSTED_THREAD),
     comment_case("an edit in a thread the comments lack is held", amend(body="Why two lines?"), HELD, thread_held(THREAD)),
     comment_case("an edit of a message the thread lacks is held", amend(REPLY_MESSAGE, body="Why two lines?"), HELD, message_held(REPLY_MESSAGE, THREAD), threads=PLAIN_THREAD),
 ]
@@ -781,4 +784,37 @@ MIRRORED_ELSEWHERE = [
     Step(receive(opens="2b3c4d5e"), comments(threads=MINE_RESOLVED), (LANDS, None), comments(threads=THEIRS_REPLIED), (LANDS, None)),
     Step(receive(thread_id=THREAD), comments(threads=MINE_RESOLVED), (LANDS, None), comments(threads=THEIRS_REPLIED), (HELD, not_mirrored(THREAD))),
     Step(amend(comment=OTHER_ADDRESS), comments(threads=MINE_RESOLVED), (LANDS, None), comments(threads=THEIRS_REPLIED), (LANDS, None)),
+]
+
+# Rule 612 on rule 369, the other replays of the writes of format 3: each part landed on the local comments while
+# this instance was offline, and is judged again on the comments as another instance left them. In the order of the
+# steps: it resolved the thread this instance marked; on main it emptied the twin of the issue, so that every write
+# that needs a twin is held and an edit lands; it made the same write, the mark on the same thread, the comment of
+# the same address, into the mirrored thread or with a thread it opened, and the same edit, so that each is nothing;
+# and it marked OTHER_THREAD while a comment opened a thread here, OPENED_HERE: the comment lands in the mirrored
+# thread there, the thread it opened here is not built, and what this instance wrote in that thread next is held as
+# every write to a thread whose opening did not land.
+OPENED_HERE = "3c4d5e6f"
+RESOLVED_THREAD = {THREAD: talk(resolved=True)}
+THEIRS_ARRIVED = {THREAD: talk((*TWO, THREAD_MESSAGE), mirrored=True, comments={THREAD_MESSAGE: ADDRESS})}
+THEIRS_OPENED = {THREAD: talk(), OTHER_THREAD: talk((THREAD_MESSAGE,), mirrored=True, comments={THREAD_MESSAGE: ADDRESS})}
+THEIRS_AMENDED = {THREAD: talk(mirrored=True, comments={MESSAGE: ADDRESS}, bodies={MESSAGE: "Why two lines?"})}
+MINE_OPENED = {**BOTH_PLAIN, OPENED_HERE: talk((REPLY_MESSAGE,), mirrored=True, comments={REPLY_MESSAGE: ADDRESS})}
+THEIRS_TOOK_IT = {THREAD: talk(), OTHER_THREAD: talk((THREAD_MESSAGE, REPLY_MESSAGE), mirrored=True, comments={REPLY_MESSAGE: ADDRESS})}
+CHANGED_ELSEWHERE = [
+    Step(mirror(), comments(threads=PLAIN_THREAD), (LANDS, None), comments(threads=RESOLVED_THREAD), (HELD, open_first(THREAD))),
+    Step(mirror(), comments(threads=PLAIN_THREAD), (LANDS, None), comments(threads=PLAIN_THREAD, twinned=False), (HELD, NO_TWIN)),
+    Step(said(mirrored=True), comments(threads=PLAIN_THREAD), (LANDS, None), comments(threads=PLAIN_THREAD, twinned=False), (HELD, NO_TWIN)),
+    Step(answer(), comments(threads=MIRRORED_THREAD), (LANDS, None), comments(threads=MIRRORED_THREAD, twinned=False), (HELD, no_message_without_twin(THREAD))),
+    Step(receive(), comments(threads=MIRRORED_THREAD), (LANDS, None), comments(threads=MIRRORED_THREAD, twinned=False), (HELD, no_message_without_twin(THREAD))),
+    Step(receive(), comments(threads=PLAIN_THREAD), (LANDS, None), comments(threads=PLAIN_THREAD, twinned=False), (HELD, NO_TWIN)),
+    Step(amend(comment=ADDRESS), comments(threads=MIRRORED_THREAD), (LANDS, None), comments(threads=MIRRORED_THREAD, twinned=False), (LANDS, None)),
+    Step(mirror(), comments(threads=PLAIN_THREAD), (LANDS, None), comments(threads=MIRRORED_THREAD), (NOTHING, None)),
+    Step(receive(), comments(threads=MIRRORED_THREAD), (LANDS, None), comments(threads=THEIRS_ARRIVED), (NOTHING, None)),
+    Step(receive(opens=OPENED_HERE), comments(threads=BOTH_PLAIN), (LANDS, None), comments(threads=THEIRS_OPENED), (NOTHING, None)),
+    Step(amend(body="Why two lines?", comment=ADDRESS), comments(threads=MIRRORED_THREAD), (LANDS, None), comments(threads=THEIRS_AMENDED), (NOTHING, None)),
+    Step(receive(opens=OPENED_HERE), comments(threads=BOTH_PLAIN), (LANDS, None), comments(threads=THEIRS_MIRRORED), (LANDS, None)),
+    Step(answer(OPENED_HERE), comments(threads=MINE_OPENED), (LANDS, None), comments(threads=THEIRS_TOOK_IT), (HELD, thread_held(OPENED_HERE))),
+    Step(receive(OTHER_ADDRESS, thread_id=OPENED_HERE), comments(threads=MINE_OPENED), (LANDS, None), comments(threads=THEIRS_TOOK_IT), (HELD, thread_held(OPENED_HERE))),
+    Step(amend(REPLY_MESSAGE, OPENED_HERE, body="Seen on the pond, and on the path."), comments(threads=MINE_OPENED), (LANDS, None), comments(threads=THEIRS_TOOK_IT), (HELD, thread_held(OPENED_HERE))),
 ]

@@ -453,7 +453,8 @@ function post(c, el) {
   }
   if (s.thread) c.unfolded.add(s.thread);
   let action = { kind: "reply", thread: s.thread, body };
-  if (key === "new") action = s.mirrored && mirrors(c) ? { kind: "thread", body, mirrored: true } : { kind: "thread", body };
+  // A tick is sent as it stands, also once the page offers the mirror no more: the server says why it does not land.
+  if (key === "new") action = s.mirrored ? { kind: "thread", body, mirrored: true } : { kind: "thread", body };
   else if (key.startsWith("passage ")) {
     const at = (line) => line + s.textLine - 1;
     action = { kind: "thread", body, anchor: { startLine: at(s.lines[0]), endLine: at(s.lines[1]), blob: s.blob } };
@@ -853,7 +854,8 @@ function composerHtml(c, key, s) {
   const error = s.error ? `<p class="notice fail comments-err" data-cd="cmp-error">${esc(s.error)}</p>${again}` : "";
   const cancel = key === "new" ? "" : `<button type="button" class="btn sm" data-cd="cmp-cancel" data-do="cmp-cancel" ${mine}>Cancel</button>`;
   const sending = s.sending ? ' data-state="sending" aria-busy="true"' : "";
-  const mirror = key === "new" && mirrors(c) ? `<label class="comments-mirror-new" title="Post this comment as the first message of the mirrored thread: its messages are also the comments of this issue's twin"><input type="checkbox" data-cd="mirror-new" data-do="mirror-new" ${mine}${s.mirrored ? " checked" : ""}${s.sending ? " disabled" : ""}>Mirror this thread</label>` : "";
+  // A box the reader ticked stays, ticked, where the page offers the mirror no more, so that it can be unticked.
+  const mirror = key === "new" && (mirrors(c) || s.mirrored) ? `<label class="comments-mirror-new" title="Post this comment as the first message of the mirrored thread: its messages are also the comments of this issue's twin"><input type="checkbox" data-cd="mirror-new" data-do="mirror-new" ${mine}${s.mirrored ? " checked" : ""}${s.sending ? " disabled" : ""}>Mirror this thread</label>` : "";
   // The parser drops the first line break after the opening tag of a textarea, so one is given to it.
   return `<div class="composer comments-cmp" data-cd="composer" data-thread="${reply ? esc(s.thread) : ""}" ${mine}${sending}>${error}<textarea class="cmp-text" data-cd="cmp-text" data-do="cmp-text" ${mine} data-keep="${esc(keepOf(c, key))}" data-attach="${esc(thing)}" rows="3" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}">\n${esc(s.text)}</textarea><div class="cmp-foot">${attachButton(thing, `data-do="attach" ${mine}`)}<span class="cmp-hint">Markdown. Kept in the comments ref of the ${esc(c.kind)}, not in its file.</span><span class="grow"></span>${mirror}${cancel}<button type="button" class="btn sm primary" data-cd="cmp-submit" data-do="cmp-submit" ${mine}${s.sending || uploadingIn(s.text) ? " disabled" : ""}>${s.sending ? "Sending" : reply ? "Reply" : "Comment"}</button></div></div>`;
 }
@@ -884,8 +886,8 @@ function threadHtml(c, t, aim) {
   let head = `<div class="th-head static">${icon}${where}${labels.join("")}${count}</div>`;
   if (folds) head = foldHead(t, open, `data-cd="thread-fold" data-do="thread-fold" ${fold}`, `${where}${labels.join("")}${open ? count : ""}`, "comment");
   // A comment of the agent's side that came in since the reader folded the thread marks its row, as a review marks a
-  // thread with the agent's news.
-  const news = shut && messagesOf(t).slice(c.folded.get(t.id)).some((m) => m.role === "agent");
+  // thread with the agent's news: one past the comments the thread held then, by its number in the thread's log.
+  const news = shut && messagesOf(t).some((m) => m.number > c.folded.get(t.id) && m.role === "agent");
   const dot = '<span class="tdot" data-cd="thread-new" title="New since you folded it"></span>';
   if (shut) head = foldHead(t, false, `data-cd="thread-fold-open" data-do="thread-fold-open" ${fold}`, `${news ? dot : ""}${where}${labels.join("")}`, "comment");
   const marked = aim && aim.thread === t && !aim.message && !aim.missing ? " addressed" : "";

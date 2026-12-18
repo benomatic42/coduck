@@ -263,6 +263,29 @@ def test_a_message_gets_the_address_of_its_comment_by_an_edit(server, isolated, 
     assert refusal(not_one) == (1, "", "Malformed: the address of a comment is one run of characters without white space")
 
 
+def test_an_edit_with_an_address_another_message_holds_changes_the_body_alone(server, isolated, tmp_path):
+    path = seeded(isolated)
+    tid = server.new_comment("issues", ISSUE, "Does it flood every year?", mirrored=True)
+    server.comment("issues", ISSUE, "reply", thread=tid, body="Every year since the dam.").expect_ok()
+    first, second = (event["id"] for event in messages(threads_of(path)[tid]))
+    made(acted(tmp_path, {"kind": "edit", "thread": tid, "message": first, "comment": ADDRESS}))
+
+    changed = made(acted(tmp_path, {"kind": "edit", "thread": tid, "message": second, "body": "Every year since 1994.", "comment": ADDRESS}))
+    recorded = sf.untimed(threads_of(path)[tid][-1:])
+    tip = g.commit_of(path, ISSUE_REF)
+    same = made(acted(tmp_path, {"kind": "edit", "thread": tid, "message": second, "body": "Every year since 1994.", "comment": ADDRESS}))
+    view = viewed(server)[tid]
+
+    # Rule 608: the address is the first message's, so the second gets none, and its new text is not lost with it.
+    assert changed["version"] == g.version_of(path, tip)
+    assert recorded == [{"type": "edit", "author": SYNC, "role": "agent", "message": second, "body": "Every year since 1994."}]
+    assert (same, g.commit_of(path, ISSUE_REF)) == ({"version": changed["version"]}, tip)
+    assert [(event["body"], event["comment"], event["versions"]) for event in view["events"] if event["type"] == "message"] == [
+        ("Does it flood every year?", ADDRESS, []),
+        ("Every year since 1994.", None, ["Every year since the dam."]),
+    ]
+
+
 # ==== rules 607 to 609: a comment that arrives
 
 
@@ -367,7 +390,61 @@ def test_a_mirrored_thread_shows_its_messages_by_their_times(coduck, server, iso
     assert [event.get("body", event["type"]) for event in view[tid]["events"]] == ["open", "mirror", "Written there, earlier.", "Written there, later.", "Written here, now."]
     assert [event.get("body", event["type"]) for event in view[other]["events"]] == ["open", "A local thread.", "Its second message."]
     assert [lines.index(body) for body in ("Written there, earlier.", "Written there, later.", "Written here, now.")] == sorted(lines.index(body) for body in ("Written there, earlier.", "Written there, later.", "Written here, now."))
-    assert view[tid]["waiting"] is False
+    # Each message keeps the number of its place in the log, which the page's address of a message names.
+    assert [event["number"] for event in view[tid]["events"] if event["type"] == "message"] == [3, 2, 1]
+    assert [event["number"] for event in view[other]["events"] if event["type"] == "message"] == [1, 2]
+    # The comments came in after the message written here, so the thread waits on the reviewer.
+    assert view[tid]["waiting"] is True
+
+
+def test_who_a_mirrored_thread_waits_on_is_read_from_the_order_of_its_log(coduck, server, isolated, note, tmp_path):
+    path = seeded(isolated)
+    tid = server.new_comment("issues", ISSUE, "Does it flood every year?", mirrored=True)
+    coduck.ok(tmp_path, "issue", "reply", "7", tid, note("Every year since the dam."))
+    server.comment("issues", ISSUE, "reply", thread=tid, body="Then it needs a drain.").expect_ok()
+    since = g.version_of(path, ISSUE_REF)
+    quiet = (viewed(server)[tid]["waiting"], server.get("/api/comments").expect_ok().json["issues"][ISSUE]["waiting"])
+    for_another = json.loads(coduck.ok(tmp_path, "-n", "pond-keeper", "issue", "show", "-u", "-j", "7").out)["threads"]
+
+    made(acted(tmp_path, receive()))
+    news = coduck.ok(tmp_path, "issue", "wait", "-s", since, "-t", "1", "7").out
+    for_the_agent = json.loads(coduck.ok(tmp_path, "issue", "show", "-u", "-j", "7").out)["threads"]
+    printed = coduck.ok(tmp_path, "issue", "show", "-u", "7").out.splitlines()
+    view = viewed(server)[tid]
+    counted = server.get("/api/comments").expect_ok().json["issues"][ISSUE]
+    coduck.ok(tmp_path, "issue", "reply", "7", tid, note("It floods there too, then."))
+    after_its_reply = json.loads(coduck.ok(tmp_path, "issue", "show", "-u", "-j", "7").out)["threads"]
+
+    # The reviewer wrote last, so the thread waits on every other name and not on the reviewer.
+    assert (quiet, [thread["id"] for thread in for_another]) == ((False, 0), [tid])
+    # The comment was written before every message here, so it stands first; it came in last, so it is the last word.
+    assert [event["body"] for event in view["events"] if event["type"] == "message"] == ["It floods here too.", "Does it flood every year?", "Every year since the dam.", "Then it needs a drain."]
+    assert news.splitlines()[:2] == [f"receive comment on issue {ISSUE}", f"  thread {tid} on the issue, mirrored"]
+    assert [thread["id"] for thread in for_the_agent] == [tid]
+    assert [event["body"] for event in for_the_agent[0]["events"] if event["type"] == "message"] == [event["body"] for event in view["events"] if event["type"] == "message"]
+    assert printed[1] == f"thread {tid} on the issue, mirrored, open"
+    assert (view["waiting"], counted["waiting"]) == (True, 1)
+    assert after_its_reply == []
+
+
+def test_issue_show_u_lists_the_mirrored_thread_for_a_caller_whose_own_reply_is_its_last_message_by_time(coduck, server, isolated, note, tmp_path):
+    path = seeded(isolated)
+    tid = server.new_comment("issues", ISSUE, "Does it flood every year?", mirrored=True)
+    coduck.ok(tmp_path, "issue", "reply", "7", tid, note("Every year since the dam."))
+    since = g.version_of(path, ISSUE_REF)
+    after_its_reply = json.loads(coduck.ok(tmp_path, "issue", "show", "-u", "-j", "7").out)["threads"]
+
+    made(acted(tmp_path, receive()))
+    news = coduck.ok(tmp_path, "issue", "wait", "-s", since, "-t", "1", "7").out
+    for_the_agent = json.loads(coduck.ok(tmp_path, "issue", "show", "-u", "-j", "7").out)["threads"]
+    printed = coduck.ok(tmp_path, "issue", "show", "-u", "7").out.splitlines()
+
+    assert after_its_reply == []
+    assert news.splitlines()[:2] == [f"receive comment on issue {ISSUE}", f"  thread {tid} on the issue, mirrored"]
+    # By time the caller's own reply stands last; the comment came in after it, so the thread waits on the caller.
+    assert [thread["id"] for thread in for_the_agent] == [tid]
+    assert [(event["author"], event["body"]) for event in messages(for_the_agent[0]["events"])] == [(LOGIN, "It floods here too."), (REVIEWER, "Does it flood every year?"), (AGENT, "Every year since the dam.")]
+    assert printed[1] == f"thread {tid} on the issue, mirrored, open"
 
 
 # ==== rule 603: the mark
@@ -613,6 +690,36 @@ def test_issue_show_and_issue_comments_say_which_thread_is_mirrored(coduck, serv
     assert as_json["twinned"] is True
 
 
+def test_issue_comments_prints_a_message_with_the_text_it_has_and_its_edit_with_the_text_before(coduck, server, isolated, tmp_path):
+    path = seeded(isolated)
+    tid = server.new_comment("issues", ISSUE, "Does it flood every year?", mirrored=True)
+    made(acted(tmp_path, receive(body="Yes, since 1990.")))
+    asked, answer = messages(threads_of(path)[tid])
+    made(acted(tmp_path, {"kind": "edit", "thread": tid, "message": answer["id"], "body": "Yes, since 1994."}))
+    made(acted(tmp_path, {"kind": "edit", "thread": tid, "message": asked["id"], "comment": OTHER_ADDRESS}))
+    corrected, posted = threads_of(path)[tid][4:]
+
+    printed = coduck.ok(tmp_path, "issue", "comments", "7").out.splitlines()
+    shown = json.loads(coduck.ok(tmp_path, "issue", "comments", "-j", "7").out)["threads"][0]["events"]
+
+    # An edit names its message as the line of that message does, and says once what the message said before.
+    assert printed[1:-1] == [
+        f"thread {tid} on the issue, mirrored, open",
+        f"  {REVIEWER} marked it as mirrored at {asked['at']}",
+        f"  {LOGIN} at {EARLIER}:",
+        "    Yes, since 1994.",
+        f"  {REVIEWER} at {asked['at']}:",
+        "    Does it flood every year?",
+        f"  {SYNC} edited the message of {LOGIN} at {EARLIER} at {corrected['at']}, which said:",
+        "    Yes, since 1990.",
+        f"  {SYNC} recorded {OTHER_ADDRESS} as the comment of the message of {REVIEWER} at {asked['at']} at {posted['at']}",
+    ]
+    assert [(event["message"], event["of"], event.get("was")) for event in shown if event["type"] == "edit"] == [
+        (answer["id"], {"author": LOGIN, "at": EARLIER}, "Yes, since 1990."),
+        (asked["id"], {"author": REVIEWER, "at": asked["at"]}, None),
+    ]
+
+
 def test_wait_and_watch_name_the_new_kinds_of_write(coduck, server, isolated, tmp_path):
     path = seeded(isolated)
     tid = server.new_comment("issues", ISSUE, "Does it flood every year?")
@@ -626,17 +733,20 @@ def test_wait_and_watch_name_the_new_kinds_of_write(coduck, server, isolated, tm
     news = coduck.ok(tmp_path, "issue", "wait", "-s", since, "-t", "1", "7").out
     lines = watched(tmp_path, started, ("mirror", "receive", "edit"))
 
-    assert [line for line in news.splitlines() if not line.startswith(("      ", "version: "))] == [
+    asked = f"the message of {REVIEWER} at {threads_of(path)[tid][1]['at']}"
+    assert news.splitlines()[:-1] == [
         f"mirror thread {tid} of issue {ISSUE}",
-        f"  thread {tid} on the issue",
+        f"  thread {tid} on the issue, mirrored",
         f"    {REVIEWER} marked it as mirrored at {threads_of(path)[tid][2]['at']}",
         f"receive comment on issue {ISSUE}",
-        f"  thread {tid} on the issue",
+        f"  thread {tid} on the issue, mirrored",
         f"    {LOGIN} at {EARLIER}:",
+        "      It floods here too.",
         f"edit message {message} in thread {tid} of issue {ISSUE}",
-        f"  thread {tid} on the issue",
-        f"    {SYNC} edited message {message} at {threads_of(path)[tid][4]['at']}:",
-        f"    {SYNC} recorded {OTHER_ADDRESS} as the comment of message {message} at {threads_of(path)[tid][4]['at']}",
+        f"  thread {tid} on the issue, mirrored",
+        f"    {SYNC} edited {asked} at {threads_of(path)[tid][4]['at']}, which now says:",
+        "      Does it flood each year?",
+        f"    {SYNC} recorded {OTHER_ADDRESS} as the comment of {asked} at {threads_of(path)[tid][4]['at']}",
     ]
     assert [(line["kind"], line["name"], line["event"], line["thread"], line["by"]) for line in lines] == [("issue", ISSUE, "mirror", tid, REVIEWER), ("issue", ISSUE, "receive", tid, SYNC), ("issue", ISSUE, "edit", tid, SYNC)]
 
@@ -738,6 +848,29 @@ def test_a_comment_that_two_instances_bring_in_ends_as_one_message(server, isola
     assert [(event["body"], event.get("comment")) for event in said] == [("Does it flood every year?", None), ("It floods here too.", ADDRESS), ("Ours has a drain.", OTHER_ADDRESS)]
     assert ef.held() == []
     assert g.version_of(store, ISSUE_REF) == mine
+
+
+def test_a_comment_that_opened_a_thread_here_lands_in_the_thread_mirrored_on_another_instance(server, isolated, tmp_path):
+    store = ef.offline(isolated, FILES)
+    theirs = server.new_comment("issues", ISSUE, "Does the path flood too?")
+    other = ef.other_instance(store, tmp_path)
+
+    made(acted(tmp_path, {"kind": "mirror", "thread": theirs}, by=REVIEWER, role="reviewer", env=other.env))
+    opened = made(acted(tmp_path, receive()))
+    named = made(acted(tmp_path, receive(OTHER_ADDRESS, LATER, "Ours has a drain.", thread=opened["thread"])))
+    ef.came_in(store, other, ISSUE_REF)
+    ef.replayed(tmp_path, ISSUE_REF)
+    built = {tid: [event.get("body", event["type"]) for event in events] for tid, events in threads_of(store).items()}
+    again = made(acted(tmp_path, receive(OTHER_ADDRESS, LATER, "Ours has a drain.")))
+
+    # The comment is not lost: it lands in the one mirrored thread, and the thread it had opened here is not built.
+    assert opened["thread"] != theirs
+    assert built == {theirs: ["open", "Does the path flood too?", "mirror", "It floods here too."]}
+    # What named the thread it had opened is held as every write to a thread whose opening did not land.
+    assert ef.held() == [(named["version"], "receive", {"kind": "issue", "name": ISSUE}, [f"thread {opened['thread']} is held back with the entry that opened it"])]
+    # No message holds the address of the comment held back, so it lands when it is brought in again.
+    assert again["thread"] == theirs
+    assert [(event["body"], event.get("comment")) for event in messages(threads_of(store)[theirs])] == [("Does the path flood too?", None), ("It floods here too.", ADDRESS), ("Ours has a drain.", OTHER_ADDRESS)]
 
 
 def test_a_reply_in_the_mirrored_thread_is_held_back_where_the_replay_finds_no_twin(server, isolated, tmp_path):
