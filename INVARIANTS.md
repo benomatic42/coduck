@@ -807,6 +807,28 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   registered sync config keeps those bytes and reads no others under that name. Two sync configs of one local issue
   store, which `syncconfig.store_key` names, map no value of a sync attribute differently (rule 626):
   `syncconfig.clash` gives the first value they do, by what a sync run writes to the other side for it under each.
+- One sync attribute of one pair is merged by `syncvalues.merge`, a function of its own values alone (rules 643 to
+  653): the local value, the value on GitHub and the sync base. The base keeps both halves (`Base`), the value each
+  side held when the two were last equal, and each side is compared with its own half, so nothing is ever translated
+  back: where several local values map to one value on GitHub, as `todo` and `paused` to Todo, the base says which
+  of them the local issue held, a change among them writes nothing and moves the local half alone, and a write takes
+  the first value of its row. Which values mean the same is said in one place, the `ValueMap` that
+  `syncvalues.value_map` makes of the rows of the sync config (rules 635 to 642): those rows come before the built-in
+  rows, each built-in row without the values a row of the sync config names, and the same string on both sides
+  counts as a built-in row for each label, assignee and milestone. A value left with no counterpart takes no part in
+  the merge: it is never written to the other side, never removed from its own, also not by a value written over
+  it, and it is named once, in `Merged.unmapped`, by the merge that takes it into the base. On GitHub a state is the
+  id of an issue status, which a row is bound to by the id its name had when the list of the repository was first
+  read, or one of the words of `syncvalues.PLAIN`, open or closed with a reason, where the repository or the issue
+  has no issue status; a state is written as an id wherever the repository has issue statuses, and never as a
+  duplicate. A value is compared, kept as the base and written in one form, `syncvalues.form`: a text with its line
+  endings made equal and no blank lines at its two ends, the blanks at the end of a line kept, and a title with each
+  run of blanks made one. The outcome of a `Merged` says which sides are written, since a value written can be None,
+  a milestone taken away. A conflict and a merged text that waits write nothing and leave the base as it is until
+  the user's choice (`Taken`) settles them, and a choice is read only where the merge would leave such an open item;
+  labels and assignees merge as sets, one value at a time, and never conflict in a pair that has a base. The module
+  runs no git: a text is merged by lines through the `Merger` passed in, asked only where both sides changed the
+  text of a pair that has a base.
 - What the GitHub sync keeps on a machine lives in `gh-sync/` of the state folder (`syncdb.home`), the machine's as
   the folders of runs are and of no state repository, whichever is current and whether there is one (rule 675): one
   SQLite database, `sync.db`, for every sync config and every local issue store, which `syncdb.Db` alone opens, and
@@ -841,6 +863,7 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   refuses a name that exists, retired or not, and writes the file before the row, inside the row's transaction, so
   that a stop leaves no row without its file, and `config` refuses a sync config whose file is gone or no longer has
   the digest it was registered with.
+||||||| d85d441
 
 ## `coduck upgrade`
 
