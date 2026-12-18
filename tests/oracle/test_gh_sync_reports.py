@@ -8,7 +8,8 @@ The step merged, which marks a text that was merged by lines (741), is in the li
 A plan lists the open items that a sync run would leave (823).
 A sync run compares an answer of GitHub with what it sent without regard to the case of a label (812). The built-in
 table of states and the same string count as a part of every attribute value mapping where two sync configs are
-checked against each other (626), which the docs say.
+checked against each other (626), which the docs say. A sync run that cannot finish an open step of an earlier one,
+since its lookup on GitHub failed, names that step in its report and ends with 1 (824).
 
 Every command runs in the child Python of tests/ghsyncfixtures.py, with no pause after a write, against the stand-in
 for GitHub of tests/ghapi.py; no test reaches GitHub."""
@@ -25,7 +26,8 @@ import pytest
 import ghfixtures as gh
 import ghsyncfixtures as gs
 import statefixtures as sf
-from coduck import syncconfig, syncdb
+from coduck import cli, syncconfig, syncdb, syncrun
+from coduck.syncplan import Step
 from conftest import Result
 
 PRODUCT, REPO = gs.PRODUCT, gs.REPO
@@ -318,3 +320,70 @@ def test_the_built_in_table_and_the_same_string_count_in_the_clash_check_and_the
     assert {attribute: [word in words for word in named] for (attribute, words), named in zip(clashes.items(), (("state:", "paused", "In review", "Todo"), ("labels:", "bug", "defect")), strict=True)} == {"state": [True] * 4, "labels": [True] * 3}
     said_so = "the built-in table of states, and the same string for a label, an assignee and a milestone, count as a part of"
     assert [name for name in ("sync.md", "reference.md") if said_so not in said(DOCS / name)] == []
+
+
+# Rule 824: an open step that could not be finished is named, and its sync run ends with 1.
+
+
+def test_a_sync_run_that_cannot_look_up_an_open_create_names_the_step_and_ends_with_1(sync, isolated, tmp_path):
+    """A create that was cut off is in doubt, and the next sync run looks its issue up among those the login
+    created. Where that list cannot be read, the sync run cannot finish the step and plans nothing over it: it
+    prints a report that names the step among its failures, with what GitHub answered, as text and with -j, ends
+    with 1, and never with a report that says nothing is left. The step stays open, with an entry of each sync run
+    that could not finish it, no local issue is made for the issue that GitHub holds, and the open items stay as
+    they were. The next sync run that can read the list finishes the step."""
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents")})
+    twin = f"{REPO}#1"
+    sync.github.cut("create", "after")
+    cut = run(sync, tmp_path, "-y")
+    sync.github.refuse("created", 500, "Server Error", times=6)
+
+    as_json = run(sync, tmp_path, "-j", "-y")
+    as_text = run(sync, tmp_path, "-y")
+    left = ([entry["result"] for entry in syncdb.Db().log(NAME)], [name for name in sf.files_at(store) if name.startswith("issues/")], syncdb.Db().pairs(STORE))
+    found = report(sync, tmp_path, status=(0,))
+
+    answer = f"it got no answer, and gh cannot list the issues that {gh.LOGIN} created in {REPO} to see whether GitHub made the twin: GitHub answered 500: Server Error"
+    document = json.loads(as_json.out)
+    assert (cut.status, as_json.status, as_json.err, as_text.status, as_text.err) == (KILLED, 1, "", 1, "")
+    assert (document["status"], document["failures"]) == (1, [{"local": "1-fold-accents", "github": None, "attribute": None, "step": "create-github", "answer": answer}])
+    assert (document["created"], document["pushed"], document["open_items"]) == ({"local": [], "github": []}, [], [])
+    assert as_text.out == (
+        f"sync run {document['run'] + 1} of {NAME}\n"
+        f"  failed             create-github  1-fold-accents: {answer}\n"
+        "A step that an earlier sync run left open could not be finished: this sync run ends with 1.\n"
+    )
+    assert left == (["begun"] * 3, ["issues/1-fold-accents.md"], [])
+    assert (found["created"]["github"], found["failures"], text_of(store, "1-fold-accents")) == ([{"local": "1-fold-accents", "github": twin, "where": REPO}], [], issue("Fold accents", twin=twin))
+    assert len([one for one in sync.github.requests() if one.op == "create"]) == 1
+
+
+def test_any_open_step_that_a_sync_run_could_not_finish_is_named_and_ends_it_with_1(sync, isolated, tmp_path, monkeypatch, capsys):
+    """What says that an open step could not be finished is one function of a sync run, for a step of any kind:
+    it writes an entry of this sync run that repeats what the step says of itself, with why, and the report, which is
+    made from the entries of the sync run, names the step among its failures and ends with 1. Here a step that
+    plans may go on over, as the post of a comment, could not be looked up: the sync run carries its plan, and ends
+    with 1 all the same, also where nothing else is left."""
+    store = started(sync, isolated, {"1-fold-accents": issue("Fold accents"), "2-sort-by-date": issue("Sort by date")})
+    first = f"{REPO}#1"
+    report(sync, tmp_path, status=(0,))
+    edited(store, "2-sort-by-date", issue("Sort by date and title", twin=f"{REPO}#2"))
+    db = syncdb.Db()
+    posted = db.begin(1, NAME, str(db.config(NAME)[0]["digest"]), Step("post", "1-fold-accents", first, "comments", None, None, None, None), gh.LOGIN)
+    for name, value in sync.stand_in.env().items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(syncrun, "WRITE_PAUSE", 0)
+    close_writes = syncrun.Run.close_writes
+
+    def unlisted(self, world):
+        close_writes(self, world)
+        self.unfinished(self.db.open_steps(NAME)[0], "gh cannot list the comments of its twin: GitHub answered 500: Server Error")
+
+    monkeypatch.setattr(syncrun.Run, "close_writes", unlisted)
+
+    status = cli.main(["gh", "sync", "run", "-j", "-y", NAME])
+
+    found = json.loads(capsys.readouterr().out)
+    assert (status, found["status"], [one["local"] for one in found["pushed"]], found["open_items"]) == (1, 1, ["2-sort-by-date"], [])
+    assert found["failures"] == [{"local": "1-fold-accents", "github": first, "attribute": "comments", "step": "post", "answer": "gh cannot list the comments of its twin: GitHub answered 500: Server Error"}]
+    assert [(entry["run"], entry["result"]) for entry in syncdb.Db().log(NAME) if entry["step_id"] == posted] == [(1, "begun"), (found["run"], "begun")]

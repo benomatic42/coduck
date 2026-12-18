@@ -2924,7 +2924,8 @@ config as it was registered in `configs/NAME.toml`, and `lock`, which one sync r
 
 A command of `coduck gh sync` exits 0 when it did what was asked, 1 when it was refused, with the reason on
 standard error, and 2 when it was not typed as a command; `coduck gh sync run` exits 3 when it did what was asked
-and something is left. Each command that prints what it found takes `-j`, and
+and something is left, and 1, after its report, where it could not finish a step that an earlier sync run left
+open. Each command that prints what it found takes `-j`, and
 then prints one JSON document in the place of its text, whose `format` is 1; a time in it is written as
 `2026-12-15T16:03:35+00:00`.
 
@@ -3151,9 +3152,16 @@ It ends with 3 where an open item remains, also while there is nothing to write;
 was not carried out; where a step failed or stayed open; where an issue was skipped; and where creates are left. It
 is refused, with exit 1: for a sync config for CoDuck while another state repository is the current one, before
 anything else; while another sync run goes on this machine; where the product that the sync config names is gone,
-or for files the folder that the pattern starts from; where gh cannot reach GitHub or the repository; where an
-earlier sync run left a create without an answer and gh cannot list the issues its login created, to see whether
-GitHub made the twin; and for a sync config that is retired or not registered. It needs gh on the PATH.
+or for files the folder that the pattern starts from; where gh cannot reach GitHub or the repository; and for a
+sync config that is retired or not registered. It needs gh on the PATH.
+
+It ends with 1 as well, after its report, where it could not finish a step that an earlier sync run left open,
+since its lookup on GitHub failed: as a create without an answer, where gh cannot list the issues its login
+created, to see whether GitHub made the twin. It writes an entry of its own for that step, which stays open, with
+what GitHub answered; its report holds the step in `failures` and as a line `failed`, its `status` is 1, and its
+last line is `A step that an earlier sync run left open could not be finished: this sync run ends with 1.` Over a
+create that it could not look up it plans nothing, so that report holds the open items as the sync run before left
+them.
 
 #### `coduck gh sync log`
 

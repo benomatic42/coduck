@@ -471,9 +471,13 @@ not carried out; a step that failed or stayed open; an issue that was skipped; o
 sync run. It is refused, with 1 and nothing written: while another sync run goes on this machine; without gh, or
 where gh cannot reach GitHub or the repository; where the product that the sync config names is gone; for files,
 where the folder that the pattern starts from is gone; for a sync config for CoDuck while another state repository
-is the current one; for a sync config that is retired; and where an earlier sync run left a create without an
-answer and gh cannot list the issues its login created, to see whether GitHub made the twin. `plan` is refused for
-the same, but for the lock and that create.
+is the current one; and for a sync config that is retired. `plan` is refused for the same, but for the lock.
+
+`run` ends with 1 as well, after its report, where it could not finish a step that an earlier sync run left open,
+since its lookup on GitHub failed: as a create without an answer, where gh cannot list the issues its login
+created, to see whether GitHub made the twin. The report names that step among the steps that failed, with what
+GitHub answered, and its last line says so; it never says that nothing is left. Over such a create the sync run
+plans nothing, and the next sync run looks the step up again.
 
 **The sync log.** Every step of every sync run of a sync config is in the sync log, in the database of the sync,
 and no entry of it is ever changed or removed. `coduck gh sync log NAME` prints it, a line for each entry, in the
@@ -522,11 +526,11 @@ such a step names.
   made, lists the issues that its login created in that repository since the step began, and takes the one with the
   title of the step as the twin. Where there is none, the create never happened, and the twin is created as usual.
   So no create is made twice. Where gh cannot list those issues, nobody knows whether GitHub made the twin, and
-  the sync run is refused before it plans anything, since its plan would hold a local issue for that twin. A
-  create that gets no answer while a sync run goes, and cannot be looked up either, ends the creates and the rounds
-  of that sync run, which ends with 3. The twin is taken as GitHub holds it now: one that moved since at its new
-  place. Where the twin cannot be read, or the local issue cannot, the step stays open and the sync run ends with
-  3; a twin that was deleted ends the step.
+  the sync run ends before it plans anything, since its plan would hold a local issue for that twin: its report
+  names the step, and it ends with 1. A create that gets no answer while a sync run goes, and cannot be looked up
+  either, ends the creates and the rounds of that sync run, which ends with 3. The twin is taken as GitHub holds it
+  now: one that moved since at its new place. Where the twin cannot be read, or the local issue cannot, the step
+  stays open and the sync run ends with 3; a twin that was deleted ends the step.
 - **The twin field.** For a new pair the sync run writes the `twin` field of the local issue first, and only then
   commits the pair with what both issues held. A stop between the two loses neither: the next sync run finds the
   field and the step, and commits the pair.

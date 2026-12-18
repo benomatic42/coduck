@@ -603,7 +603,8 @@ program, where that is installed, and the rest of CoDuck works without it.
   ends with 3 where the plan holds a write. Show the user that plan. Only `coduck gh sync run -y NAME` writes
   without a question, to GitHub and to the local issues, so give `-y` only where the user told you to sync. Exit 3
   from a sync run means that something is left, as a conflict or a write that failed, and its report says what;
-  exit 1 means that it was refused. `-j` gives the plan or the report as JSON, and `coduck gh sync log NAME` prints
+  exit 1 means that it was refused, or, after a report that says so, that it could not finish a step an earlier
+  sync run left open: run it again. `-j` gives the plan or the report as JSON, and `coduck gh sync log NAME` prints
   every step the sync runs took.
 - An issue names its twin on GitHub in the field `twin` of its header, and the sync pairs issues by that field
   alone, so leave it as it is unless the user asks.

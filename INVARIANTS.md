@@ -1254,9 +1254,9 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   issue cannot, the step stays open with the twin, and only a twin that was deleted ends it. `World.held` holds
   the issues of the open creates of the sync config itself beside what the open steps of other sync configs name,
   so that no issue ever gets a second counterpart. A create in doubt names no twin, so a look would take the issue
-  that GitHub may have made for one without a local issue: where the lookup cannot be made, the sync run is
-  refused before it plans anything (`Unreachable`), and a sync run whose own create stays without an answer
-  creates no further twin and makes no further round (`Run.doubt`). Never send a create again without that
+  that GitHub may have made for one without a local issue: where the lookup cannot be made, the sync run ends
+  before it plans anything, with 1 (`Run.unfinished`, rule 824), and a sync run whose own create stays without an
+  answer creates no further twin and makes no further round (`Run.doubt`). Never send a create again without that
   lookup, and never plan while a create of the sync config is in doubt. The report counts as a failure a step that
   failed or stayed open, but for a step of an earlier sync run that this one ended as one that never happened,
   whose entries of this sync run do not start with `begun`: the plan takes up anew what is left of it
@@ -1310,7 +1310,14 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   A conflict and a merged text that waits are no steps, so a plan shows its open items as well (rule 823):
   `syncplan.plan_json` holds them in `open_items`, each as the report of a sync run gives one, with `since` null,
   since a plan keeps nothing, and `syncplan.plan_lines` prints them after the steps, in the lines of the report.
-  `coduck gh sync plan` ends with 0 all the same: only a sync run ends with 3 for an open item.
+  `coduck gh sync plan` ends with 0 all the same: only a sync run ends with 3 for an open item. A sync run that
+  cannot finish an open step of an earlier one, since its lookup on GitHub failed, says so through `Run.unfinished`
+  (rule 824), whatever the step is, a create now and the post of a comment once those are synced: an entry of this
+  sync run repeats what the step says of itself, with why, so that the report, which is made from the entries of
+  the sync run, names the step among its failures, and the sync run ends with 1 (`Run.stuck`), never with 0 and
+  the words that nothing is left. A code path that leaves an open step as it is because a request failed calls
+  that function and never passes the step over. Over a create that it could not look up a sync run plans nothing
+  (rule 743): its report then holds the open items as the sync run before left them.
 
 ## `coduck upgrade`
 

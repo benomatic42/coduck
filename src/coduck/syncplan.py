@@ -839,6 +839,8 @@ def plan_lines(document: Mapping, names: Mapping[str, str]) -> list[str]:
     return lines
 
 
+# The last line of the report of a sync run that ends with 1, rule 824.
+UNFINISHED = "A step that an earlier sync run left open could not be finished: this sync run ends with 1."
 # The marks of the open items, as the file STATUS of the folder of open items holds them.
 MARKS = {"conflict": "C", "waits": "W", "failure": "F", "gone": "G", "not-issue-file": "H", "named-twice": "T"}
 
@@ -872,7 +874,7 @@ def report_lines(report: Mapping, names: Mapping[str, str]) -> list[str]:
         lines += [f"  {MARKS.get(item['kind'], '?')} {item['local']} {item['github']} {item['attribute'] or '-'}" for item in report["open_items"]]
     if report["creates_left"]:
         lines.append(f"{counted(report['creates_left'], 'create')} on GitHub {'is' if report['creates_left'] == 1 else 'are'} left for a later sync run.")
-    lines.append("Something is left: this sync run ends with 3." if report["status"] else "Nothing is left.")
+    lines.append(UNFINISHED if report["status"] == 1 else "Something is left: this sync run ends with 3." if report["status"] else "Nothing is left.")
     return lines
 
 

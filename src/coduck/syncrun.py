@@ -850,6 +850,8 @@ class Run:
         self.unanswered: dict[tuple[str, str, str], tuple[int, object, object]] = {}
         # Whether a create of this sync run got no answer, so that nobody knows whether GitHub made its issue.
         self.doubt = False
+        # Whether an open step of an earlier sync run could not be finished, since its lookup on GitHub failed.
+        self.stuck = False
 
     # The sync log.
 
@@ -882,6 +884,15 @@ class Run:
             self.db.fail(self.store.key, str(step.local), step.attribute, answer, local_form, github_form)
         self.arisen.append(syncplan.item("failure", step.local, step.github, step.attribute))
 
+    def unfinished(self, step: Sequence[Mapping[str, Any]], why: str) -> None:
+        """Rule 824: says of an open step of an earlier sync run that this one could not finish it, since its lookup
+        on GitHub failed, whatever the step is, a create or the post of a comment: an entry of this sync run
+        repeats what the step says of itself, with why. The step stays open, the report, which is made from the
+        entries of this sync run, names it among its failures, and the sync run ends with 1: it never says that
+        nothing is left over a step it could not look up."""
+        self.db.note(int(step[-1]["step_id"]), str(step[-1]["result"]), why, run=self.numbered())
+        self.stuck = True
+
     # The twin field, checked before each pair and each create.
 
     def changed(self, local: str) -> bool:
@@ -904,7 +915,8 @@ class Run:
         written is committed. A create that never happened is ended and left to the plan. A step whose local issue
         cannot be read now stays open with its twin, so that the issue gets no second twin once it is mended. And
         where the issues that the login created cannot be listed, nobody knows whether GitHub made the twin: the
-        sync run is refused before it plans anything, since its plan would hold a local issue for that twin."""
+        step could not be finished (`unfinished`), and the sync run ends before it plans anything, since its plan
+        would hold a local issue for that twin."""
         steps = [step for step in self.db.open_steps(self.name) if step[0]["step"] in CREATES]
         if not steps:
             return
@@ -935,10 +947,8 @@ class Run:
                 try:
                     found = self.looked_up(common.seconds(first["at"]), str(first["where"]), str(first["after"]["title"]))
                 except (Passing, Refusal) as unlisted:
-                    raise Unreachable(
-                        f"an earlier sync run began to create the twin of {first['local']} in {first['where']} and got no answer, "
-                        f"and gh cannot list the issues that {self.sides.login} created there to see whether GitHub made it: {unlisted}"
-                    ) from None
+                    self.unfinished(step, f"it got no answer, and gh cannot list the issues that {self.sides.login} created in {first['where']} to see whether GitHub made the twin: {unlisted}")
+                    continue
                 if found is None:
                     self.db.note(step_id, "failed", f"{CUT_OFF}, and GitHub made no issue", run=run)
                     continue
@@ -1001,6 +1011,10 @@ class Run:
         makes no further round once a create is in doubt, since a look would take the issue that GitHub may have
         made for one without a local issue."""
         self.finish_creates()
+        if self.stuck:
+            # Rule 743: nothing is planned over a create in doubt, so the report holds what the last sync run left.
+            nothing = syncplan.plan(World(self.config, self.name, self.store.key, (), {}, (), {}, {}, {}, frozenset(), time.time(), 0, syncstores.merge_texts))
+            return self.report(replace(nothing, open_items=tuple(self.db.open_items(self.name))))
         look, plan, found = planned(self.sides)
         self.expected = {local.key: local.twin for local in look.world.locals} | self.expected
         self.close_writes(look.world)
@@ -1492,7 +1506,8 @@ class Run:
         each conflict, merged text that waits and twin that is gone which arose in it, and the report is made from
         the entries of the sync log of this sync run and printed. The sync run ends with 0 where nothing is left,
         and with 3 where an open item remains, a step failed or stayed open, an issue was skipped, or creates are
-        left for a later sync run."""
+        left for a later sync run. Rule 824: it ends with 1 where it could not finish an open step of an earlier
+        sync run, which the report names among its failures."""
         run = self.numbered()
         had = {(item["kind"], item["local"], item["github"], item["attribute"]) for item in self.db.open_items(self.name)}
         items = [item for item in plan.open_items if item["local"] not in self.remerged or item["kind"] not in syncplan.OPEN]
@@ -1509,7 +1524,7 @@ class Run:
         left = replace(plan, open_items=tuple(self.db.open_items(self.name)))
         report = syncplan.report_json(self.name, run, 0, entries, left, folder)
         report = syncplan.in_names(report, names_by_repository(self.github))
-        report["status"] = 3 if syncplan.left_over(report) else 0
+        report["status"] = 1 if self.stuck else 3 if syncplan.left_over(report) else 0
         self.ended(report["status"])
         if self.json_out:
             self.out.write(printed(report))
@@ -1520,9 +1535,10 @@ class Run:
 
 def run(name: str, asked: Asked, json_out: bool, out: TextIO) -> int:
     """Rules 730 and 731: one sync run of the sync config NAME; answers 0 where nothing is left and 3 where
-    something is. It is refused for a sync config for CoDuck while another state repository is current, before
-    anything else; where the product or the project that the sync config names is gone, or the folder its pattern
-    starts from; while another sync run goes on this machine; and where gh cannot reach GitHub or the repository."""
+    something is, and 1 where it could not finish an open step of an earlier sync run (rule 824). It is refused for
+    a sync config for CoDuck while another state repository is current, before anything else; where the product or
+    the project that the sync config names is gone, or the folder its pattern starts from; while another sync run
+    goes on this machine; and where gh cannot reach GitHub or the repository."""
     row, config = at_home(name)
     with syncdb.lock(False):
         return Run(sides_of(name, row, config), asked, json_out, out).go()
