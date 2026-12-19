@@ -10,7 +10,10 @@ known without regard to case, rule 814, so that a label added in another case th
 repository's label, and a login is answered as its account spells it; a new issue is in
 Backlog, Done closes it as completed, opening it by its state alone puts it back in Backlog, and Duplicate is
 refused; a deleted issue answers 410, a transferred one the issue at its new place or 301, one of a hidden
-repository 404; a list holds pull requests, is limited to a time and comes in pages of 100; an answer of 304 is not
+repository 404; a list holds pull requests, is limited to a time and comes in pages of 100, the list of a
+repository's issues by cursors, as GitHub pages it, where a page number is refused as GitHub refuses one deep into
+a long list; that list takes the parameters GitHub's takes, labels, a milestone by its number, an assignee, a
+creator and a state, rule 850; an answer of 304 is not
 counted; anything the GitHub sync does not send is answered 400 and found by the check after the test, and so are
 a start of gh api that is no request as the GitHub sync makes one and a request the stand-in fails on; and a test
 can have a request refused, a new issue missing from the next lists, and the command killed before or after a
@@ -19,7 +22,8 @@ request.
 The side of GitHub: which failure goes away and which stays, with GitHub's words; the state of an issue without an
 issue status; the issue statuses of a repository, read when first needed and again where an issue names one the
 list lacks, each known by its name; the login and its scopes, asked once;
-a list whose pages moved while it was read, which is read again; a twin named in another case than GitHub's, one
+a list whose pages moved while it was read, which is read again, one whose answer names as the next page a request
+already sent, which is refused, and the address marked next among several; a twin named in another case than GitHub's, one
 that is a pull request, and a write answered with the issue at another place; what is read of a repository, a
 milestone, an assignee and a GitHub Project with its items; and gh.api reading an answer that gh printed after
 another line, with a header twice and with a body that is no JSON."""
@@ -363,23 +367,150 @@ def test_an_issue_status_that_no_list_names_is_refused_and_never_sent(hub, githu
     assert hub.state_of(twin)["status"] == "Todo"
 
 
-def test_a_list_holds_pull_requests_is_limited_to_a_time_and_comes_in_pages_of_100(hub):
-    made = [hub.issue(REPO, f"Issue {number}") for number in range(1, 151)]
+def test_a_list_holds_pull_requests_is_limited_to_a_time_and_comes_in_pages_of_100_by_cursors(hub):
+    """The list of a repository's issues as GitHub was seen to page it. The header of the first answer names the
+    next page by a cursor with the page number 2 beside it, at an address that names the repository by its number.
+    The header of an answer to a request with a cursor names the next page by a cursor and then the page before by
+    another: with the page numbers after and before the request's where the request named one, and with none
+    where it named none. A cursor gives the same page whatever page number stands beside it, and the header of
+    the last page names the page before alone."""
+    made = [hub.issue(REPO, f"Issue {number}") for number in range(1, 251)]
     pull = hub.pull_request(REPO)
     hub.edit(made[0], title="Changed last")
     query = "state=all&per_page=100&sort=updated&direction=asc"
+    address = f"https://api.github.com/repositories/{hub.holds()['repos'][REPO]['node'].removeprefix('R_')}/issues?{query}"
+    after_101, at_102, after_201, at_202 = (urllib.parse.quote(ghapi.cursor(hub.state_of(made[number - 1])["updated_at"], number)) for number in (101, 102, 201, 202))
 
-    first = coduck_gh.api("GET", f"repos/{REPO}/issues?{query}&page=1")
-    second = coduck_gh.api("GET", f"repos/{REPO}/issues?{query}&page=2")
-    since = coduck_gh.api("GET", f"repos/{REPO}/issues?{query}&page=1&since={hub.state_of(made[149])['updated_at']}")
+    first = coduck_gh.api("GET", f"repos/{REPO}/issues?{query}")
+    second = coduck_gh.api("GET", f"repos/{REPO}/issues?{query}&after={after_101}&page=2")
+    alone = coduck_gh.api("GET", f"repos/{REPO}/issues?{query}&after={after_101}")
+    far = coduck_gh.api("GET", f"repos/{REPO}/issues?{query}&after={after_101}&page=250")
+    third = coduck_gh.api("GET", f"repos/{REPO}/issues?{query}&after={after_201}&page=3")
+    since = coduck_gh.api("GET", f"repos/{REPO}/issues?{query}&since={hub.state_of(made[249])['updated_at']}")
 
-    assert isinstance(first.body, list) and isinstance(second.body, list) and isinstance(since.body, list)
+    assert isinstance(first.body, list) and isinstance(second.body, list) and isinstance(third.body, list) and isinstance(since.body, list)
     assert [one["number"] for one in first.body] == list(range(2, 102))
-    assert [one["number"] for one in second.body] == [*range(102, 151), 151, 1]
-    assert ["pull_request" in one for one in second.body[-2:]] == [True, False]
-    assert first.headers["link"] == f'<https://api.github.com/repos/{REPO}/issues?state=all&per_page=100&sort=updated&direction=asc&page=2>; rel="next"'
-    assert "link" not in second.headers
-    assert [f"{REPO}#{one['number']}" for one in since.body] == [made[149], pull, made[0]]
+    assert [one["number"] for one in second.body] == list(range(102, 202)) and alone.body == second.body and far.body == second.body
+    assert [one["number"] for one in third.body] == [*range(202, 251), 251, 1]
+    assert ["pull_request" in one for one in third.body[-2:]] == [True, False]
+    assert first.headers["link"] == f'<{address}&after={after_101}&page=2>; rel="next"'
+    assert second.headers["link"] == f'<{address}&after={after_201}&page=3>; rel="next", <{address}&page=1&before={at_102}>; rel="prev"'
+    assert alone.headers["link"] == f'<{address}&after={after_201}>; rel="next", <{address}&before={at_102}>; rel="prev"'
+    assert far.headers["link"] == f'<{address}&after={after_201}&page=251>; rel="next", <{address}&page=249&before={at_102}>; rel="prev"'
+    assert third.headers["link"] == f'<{address}&page=2&before={at_202}>; rel="prev"'
+    assert "link" not in since.headers
+    assert [f"{REPO}#{one['number']}" for one in since.body] == [made[249], pull, made[0]]
+
+
+def test_the_list_of_issues_takes_the_parameters_that_githubs_list_takes(hub):
+    """Rule 850: the list of a repository's issues as GitHub filters it. `labels` names labels with commas between
+    them, and an issue passes that holds every one, in any case; `milestone` names a milestone by its number;
+    `assignee` and `creator` name a login, in any case; `state` is open, closed or all; and `since` goes with
+    them. The address of the next page carries the parameters on."""
+    hub.repo(OTHER, milestones=("1.8.0", "1.9.0"), assignable=(gh.LOGIN, "Mallard"))
+    both = hub.issue(OTHER, "Keep the split", labels=["Page", "bug"], milestone="1.9.0", assignees=["Mallard", gh.LOGIN], author="Teal")
+    one = hub.issue(OTHER, "Keep the height", labels=["page"], milestone="1.8.0", state="closed")
+    plain = hub.issue(OTHER, "Told long ago")
+    pull = hub.pull_request(OTHER)
+    query = "per_page=100&sort=updated&direction=asc"
+
+    def listed(asked: str) -> list[str]:
+        answer = coduck_gh.api("GET", f"repos/{OTHER}/issues?{query}&{asked}")
+        assert answer.status == 200 and isinstance(answer.body, list)
+        return [f"{OTHER}#{found['number']}" for found in answer.body]
+
+    assert listed("state=all") == [both, one, plain, pull]
+    assert listed("state=open") == [both, plain, pull] and listed("state=closed") == [one]
+    assert listed("state=all&labels=PAGE") == [both, one] and listed("state=all&labels=page,BUG") == [both] and listed("state=all&labels=page,search") == []
+    assert listed("state=all&milestone=1") == [one] and listed("state=all&milestone=2") == [both] and listed("state=all&milestone=3") == []
+    assert listed("state=all&assignee=mallard") == [both] and listed(f"state=all&assignee={gh.LOGIN.upper()}") == [both] and listed("state=all&assignee=teal") == []
+    assert listed("state=all&creator=TEAL") == [both] and listed(f"state=all&creator={gh.LOGIN}") == [one, plain, pull]
+    assert listed("state=closed&labels=page&milestone=1") == [one] and listed("state=open&labels=page&milestone=1") == []
+    assert listed(f"state=all&labels=page&since={hub.state_of(one)['updated_at']}") == [one]
+
+    many = [hub.issue(OTHER, f"Issue {number}", labels=["search"]) for number in range(1, 131)]
+    first = coduck_gh.api("GET", f"repos/{OTHER}/issues?{query}&state=open&labels=search")
+    assert isinstance(first.body, list) and len(first.body) == 100 and "state=open&labels=search" in first.headers["link"]
+    second = coduck_gh.api("GET", f"repos/{OTHER}/issues?{first.headers['link'].partition('?')[2].partition('>')[0]}")
+    assert isinstance(second.body, list) and [f"{OTHER}#{found['number']}" for found in second.body] == many[100:]
+    assert hub.unsent() == []
+
+
+def test_the_search_counts_the_issues_of_a_repository_and_the_labels_come_in_pages(hub):
+    """Rule 853: the search that asks for the issues of a repository and one entry answers how many there are,
+    without the pull requests and the deleted ones, and is refused for a repository out of reach as GitHub
+    refuses it; the labels of a repository come by their names, in pages as its milestones do."""
+    made = [hub.issue(REPO, f"Issue {number}", labels=[f"label-{number:03}"]) for number in range(1, 104)]
+    hub.pull_request(REPO)
+    hub.delete(made[0])
+
+    counted = coduck_gh.api("GET", f"search/issues?q=repo:{REPO}+is:issue&per_page=1")
+    first = coduck_gh.api("GET", f"repos/{REPO}/labels?per_page=100")
+    second = coduck_gh.api("GET", f"repos/{REPO}/labels?per_page=100&page=2")
+    hub.hide(REPO)
+    hidden = coduck_gh.api("GET", f"search/issues?q=repo:{REPO}+is:issue&per_page=1")
+
+    assert isinstance(counted.body, dict) and (counted.body["total_count"], len(counted.body["items"])) == (102, 1)
+    assert isinstance(first.body, list) and isinstance(second.body, list)
+    assert [one["name"] for one in first.body + second.body] == [f"label-{number:03}" for number in range(1, 104)] and len(first.body) == 100
+    assert 'rel="next"' in first.headers["link"] and "link" not in second.headers
+    assert (hidden.status, isinstance(hidden.body, dict) and hidden.body["errors"][0]["message"]) == (422, ghapi.UNSEARCHABLE)
+    assert [one.op for one in hub.requests()] == ["count", "labels", "labels", "count"]
+
+
+def test_the_query_for_update_times_answers_null_and_an_error_for_an_id_that_names_nothing(stand_in, hub):
+    """Rule 852: what GitHub was seen to answer to a query for nodes by their ids. An id that names nothing gives
+    null in its place and an error of the type NOT_FOUND beside the data of the others, and gh ends with 1 for it
+    and prints the answer all the same; a pull request is no issue, so it has none of the fields asked for."""
+    twin, pull = hub.issue(REPO, "Keep the split"), hub.pull_request(REPO)
+    asked = "query SyncUpdateTimes($ids: [ID!]!) { nodes(ids: $ids) { ... on Issue { id number updatedAt repository { nameWithOwner } } } }"
+    ids = [hub.state_of(twin)["node_id"], "I_never", hub.state_of(pull)["node_id"]]
+
+    whole = started(stand_in, "-i", "-X", "POST", ghapi.INPUT, "-", "graphql", body={"query": asked, "variables": {"ids": ids[:1]}})
+    partly = started(stand_in, "-i", "-X", "POST", ghapi.INPUT, "-", "graphql", body={"query": asked, "variables": {"ids": ids}})
+
+    held = {"id": ids[0], "number": 1, "updatedAt": hub.state_of(twin)["updated_at"], "repository": {"nameWithOwner": REPO}}
+    assert (whole.returncode, json.loads(whole.stdout.decode().partition("\r\n\r\n")[2])) == (0, {"data": {"nodes": [held]}})
+    answer = json.loads(partly.stdout.decode().partition("\r\n\r\n")[2])
+    assert (partly.returncode, answer["data"]) == (1, {"nodes": [held, None, {}]})
+    assert [(error["type"], error["path"]) for error in answer["errors"]] == [("NOT_FOUND", ["nodes", 1])]
+    assert partly.stderr.decode().startswith("gh: Could not resolve to a node")
+
+
+def test_the_page_after_a_cursor_starts_after_its_issue_as_the_list_is_then(hub):
+    """A cursor of GitHub holds the update time and the id of the last issue of a page, so the page after it holds
+    what comes after that issue when the request comes: an issue of the first page that changed since is at the
+    end of the list and comes again, and no issue is left out."""
+    made = [hub.issue(REPO, f"Issue {number}") for number in range(1, 131)]
+    query = "state=all&per_page=100&sort=updated&direction=asc"
+
+    first = coduck_gh.api("GET", f"repos/{REPO}/issues?{query}")
+    hub.edit(made[4], title="Changed between two pages")
+    second = coduck_gh.api("GET", f"repos/{REPO}/issues?{syncgithub.next_page(first)}")
+
+    assert isinstance(first.body, list) and isinstance(second.body, list)
+    assert [one["number"] for one in first.body] == list(range(1, 101))
+    assert [one["number"] for one in second.body] == [*range(101, 131), 5]
+
+
+def test_a_page_number_for_the_list_of_issues_is_refused_as_github_refuses_one_deep_into_a_long_list(hub, github):
+    """GitHub answered page 250 of a list of 26,000 issues and pull requests with 422 and these words. The
+    stand-in answers so for every page number above 1 that comes with no cursor, for the issues that changed and
+    for those a login created alike, whatever the length of the list."""
+    made = hub.issue(REPO, "Keep the split")
+    query = "state=all&per_page=100&sort=updated&direction=asc"
+    said = "Pagination with the page parameter is not supported for large datasets, please use cursor based pagination (after/before)"
+
+    refused = coduck_gh.api("GET", f"repos/{REPO}/issues?{query}&page=2")
+    with pytest.raises(syncgithub.Refusal) as changed:
+        github.sent("GET", f"repos/{REPO}/issues?{query}&since={hub.state_of(made)['updated_at']}&page=250")
+    with pytest.raises(syncgithub.Refusal) as created:
+        github.sent("GET", f"repos/{REPO}/issues?state=all&creator={gh.LOGIN}&since={hub.state_of(made)['updated_at']}&sort=created&direction=desc&per_page=100&page=2")
+
+    assert (refused.status, refused.body) == (422, {"message": said, "documentation_url": ghapi.DOCS, "status": "422"})
+    assert "link" not in refused.headers
+    assert [(one.status, str(one)) for one in (changed.value, created.value)] == [(422, f"GitHub answered 422: {said}")] * 2
+    assert [(one.op, one.status) for one in hub.requests()] == [("issues", 422), ("issues", 422), ("created", 422)]
 
 
 def test_an_answer_of_304_is_not_counted_and_every_other_answer_is(hub, github):
@@ -429,8 +560,22 @@ def test_an_issue_can_be_one_that_was_last_changed_long_ago(hub, github):
         ("PATCH", "repos/pond/ducks/issues/1", {"assignees": ["drake"]}),
         ("POST", "repos/pond/ducks/issues", {"title": "Keep the split", "status": "Done"}),
         ("POST", "repos/pond/ducks/issues", {"title": "Keep the split", "state": "closed"}),
-        ("GET", "repos/pond/ducks/issues?state=open&per_page=100&sort=updated&direction=asc&page=1", None),
-        ("GET", "repos/pond/ducks/issues?state=all&per_page=100&sort=updated&direction=asc&page=1&labels=bug", None),
+        ("GET", "repos/pond/ducks/issues?state=merged&per_page=100&sort=updated&direction=asc", None),
+        ("GET", "repos/pond/ducks/issues?per_page=100&sort=updated&direction=asc&labels=bug", None),
+        ("GET", "repos/pond/ducks/issues?state=all&per_page=100&sort=updated&direction=asc&labels=", None),
+        ("GET", "repos/pond/ducks/issues?state=all&per_page=100&sort=updated&direction=asc&milestone=1.8.0", None),
+        ("GET", "repos/pond/ducks/issues?state=all&per_page=100&sort=updated&direction=asc&mentioned=drake", None),
+        ("GET", "repos/pond/ducks/issues?state=all&per_page=100&sort=created&direction=desc&since=2026-01-01T00:00:00Z", None),
+        ("GET", "repos/pond/ducks/labels", None),
+        ("GET", "search/issues?q=repo:pond/ducks+is:issue&per_page=100", None),
+        ("GET", "search/issues?q=repo:pond/ducks+is:pr&per_page=1", None),
+        ("POST", "graphql", {"query": "query SyncUpdateTimes($ids: [ID!]!) { nodes(ids: $ids) { id } }", "variables": {"ids": []}}),
+        ("GET", "repos/pond/ducks/issues?state=all&per_page=100&sort=updated&direction=asc&page=1", None),
+        ("GET", "repos/pond/ducks/issues?state=all&per_page=100&sort=updated&direction=asc&before=Y3Vyc29yOjEwMA%3D%3D", None),
+        ("GET", "repos/pond/ducks/milestones?state=all&per_page=100&page=1", None),
+        ("GET", "repos/pond/ducks/milestones?state=all&per_page=100&after=Y3Vyc29yOjEwMA%3D%3D", None),
+        ("GET", "repos/pond/ducks/issues/1/comments?per_page=100&page=0", None),
+        ("GET", "repositories/1/issues?state=all&per_page=100&sort=updated&direction=asc", None),
         ("PUT", "repos/pond/ducks/issues/1/labels", {"labels": ["bug"]}),
         ("POST", "repos/pond/ducks/transfer", {"new_owner": "geese"}),
         ("PATCH", "repos/pond/ducks", {"private": False}),
@@ -769,11 +914,13 @@ def test_an_issue_status_whose_answer_names_no_name_is_read_by_the_state_of_its_
 
 
 def editing(hub: gh.GitHub, addresses: list[str]) -> Callable[..., coduck_gh.ApiAnswer]:
-    """gh.api, after whose every answer of page 1 of a list a colleague changes the next of the issues given."""
+    """gh.api, after whose every answer of the first page of a list of issues a colleague changes the next of the
+    issues given."""
 
     def call(method: str, path: str, body: object | None = None, headers: Mapping[str, str] | None = None) -> coduck_gh.ApiAnswer:
         answer = coduck_gh.api(method, path, body, headers)
-        if urllib.parse.parse_qs(path.partition("?")[2]).get("page") == ["1"] and addresses:
+        place, _, query = path.partition("?")
+        if place.endswith("/issues") and "after" not in urllib.parse.parse_qs(query) and addresses:
             hub.edit(addresses.pop(0), title="Changed between two pages")
         return answer
 
@@ -782,16 +929,15 @@ def editing(hub: gh.GitHub, addresses: list[str]) -> Callable[..., coduck_gh.Api
 
 def test_a_list_whose_pages_moved_while_it_was_read_is_read_again(hub):
     """The oldest change comes first, so an issue of a page already read that changes moves to the end of the
-    list, and the first issue of the next page moves into the page before it, where it is never read. The issue
-    that changed then comes twice, by which the side of GitHub knows that the pages moved: it reads the list
-    again from its first page, with no tag, and no issue is lost."""
+    list, after the cursor of that page. It comes twice then, by which the side of GitHub knows that the list
+    moved: it reads the list again from its first page, with no tag, and no issue is lost."""
     made = [hub.issue(REPO, f"Issue {number}") for number in range(1, 131)]
     since = hub.state_of(made[0])["updated_at"]
     tag = 'W/"of-an-older-list"'
 
     listing = syncgithub.GitHub(editing(hub, [made[4]])).changed(REPO, since, tag)
 
-    assert [(one.query["page"], one.headers) for one in sent(hub, "issues")] == [("1", {"if-none-match": tag}), ("2", {}), ("1", {}), ("2", {})]
+    assert [("after" in one.query, one.headers) for one in sent(hub, "issues")] == [(False, {"if-none-match": tag}), (True, {}), (False, {}), (True, {})]
     assert [one.address for one in listing.issues] == [*made[:4], *made[5:], made[4]]
     assert listing.issues[-1].values["title"] == "Changed between two pages"
     assert (listing.same, listing.newest) == (False, hub.state_of(made[4])["updated_at"])
@@ -806,7 +952,47 @@ def test_a_list_whose_pages_keep_moving_is_a_failure_that_goes_away(hub):
         github.changed(REPO, None, None)
 
     assert passing.value.answer == f"the issues of {REPO} changed on GitHub while their list was read, {syncgithub.READS} times in a row"
-    assert [one.query["page"] for one in sent(hub, "issues")] == ["1", "2"] * syncgithub.READS
+    assert ["after" in one.query for one in sent(hub, "issues")] == [False, True] * syncgithub.READS
+
+
+def repeating(carried: list[str]) -> Callable[..., coduck_gh.ApiAnswer]:
+    """gh.api, whose every answer but the first names as the next page the request it answers; it carries five
+    requests and fails on the sixth, so that a read without end ends the test."""
+
+    def call(method: str, path: str, body: object | None = None, headers: Mapping[str, str] | None = None) -> coduck_gh.ApiAnswer:
+        assert len(carried) < 5, "the list is read without end"
+        carried.append(path)
+        answer = coduck_gh.api(method, path, body, headers)
+        if len(carried) == 1:
+            return answer
+        return coduck_gh.ApiAnswer(answer.status, {**answer.headers, "link": f'<{ghapi.API}/{path}>; rel="next"'}, answer.body)
+
+    return call
+
+
+def test_an_answer_that_names_as_the_next_page_a_request_already_sent_is_refused(hub):
+    """Only the address that an answer names moves the read of a list on, so one that names a request already
+    sent, as a cursor that does not move, would be asked for without end: it is refused, for a list paged by
+    cursors and for one paged by number alike."""
+    for number in range(1, 131):
+        hub.issue(REPO, f"Issue {number}")
+    hub.repo(OTHER, milestones=[f"1.{number}.0" for number in range(1, 121)])
+
+    for read, named in ((lambda github: github.changed(REPO, None, None), "after="), (lambda github: github.milestones(OTHER), "page=2")):
+        carried: list[str] = []
+        with pytest.raises(syncgithub.Refusal) as refusal:
+            read(syncgithub.GitHub(repeating(carried)))
+
+        assert (refusal.value.status, refusal.value.answer) == (200, "the answer of GitHub cannot be read: it names as the next page one that was asked for already")
+        assert [named in one for one in carried] == [False, True]
+
+
+def test_the_next_page_is_the_address_marked_next_wherever_it_stands_in_the_header():
+    """GitHub's documented header for a middle page of a list paged by number names the page before first."""
+    there = f"{ghapi.API}/repositories/1/milestones?state=all&per_page=100"
+    link = f'<{there}&page=1>; rel="prev", <{there}&page=3>; rel="next", <{there}&page=5>; rel="last", <{there}&page=1>; rel="first"'
+
+    assert syncgithub.next_page(coduck_gh.ApiAnswer(200, {"link": link}, [])) == "state=all&per_page=100&page=3"
 
 
 # The side of GitHub: a twin in another case, a twin that is a pull request, and a write answered from another place.
@@ -912,7 +1098,7 @@ def test_the_logins_that_can_be_assigned_are_listed_as_their_accounts_spell_them
 
     assert github.assignees(OTHER) == tuple(logins)
     assert github.assignees(REPO) == (gh.LOGIN,)
-    assert [(one.path, one.query) for one in sent(hub, "assignees")] == [("repos/pond/geese/assignees", {"per_page": "100", "page": "1"}), ("repos/pond/geese/assignees", {"per_page": "100", "page": "2"}), ("repos/pond/ducks/assignees", {"per_page": "100", "page": "1"})]
+    assert [(one.path, one.query) for one in sent(hub, "assignees")] == [("repos/pond/geese/assignees", {"per_page": "100"}), ("repos/pond/geese/assignees", {"per_page": "100", "page": "2"}), ("repos/pond/ducks/assignees", {"per_page": "100"})]
     hub.hide(OTHER)
     with pytest.raises(syncgithub.Refusal) as refusal:
         github.assignees(OTHER)
@@ -925,7 +1111,7 @@ def test_the_milestones_of_a_repository_are_its_numbers_by_their_titles_page_by_
 
     assert github.milestones(OTHER) == {title: number for number, title in enumerate(titles, 1)}
     assert github.milestones(REPO) == {}
-    assert [(one.path, one.query) for one in sent(hub, "milestones")] == [("repos/pond/geese/milestones", {"state": "all", "per_page": "100", "page": "1"}), ("repos/pond/geese/milestones", {"state": "all", "per_page": "100", "page": "2"}), ("repos/pond/ducks/milestones", {"state": "all", "per_page": "100", "page": "1"})]
+    assert [(one.path, one.query) for one in sent(hub, "milestones")] == [("repos/pond/geese/milestones", {"state": "all", "per_page": "100"}), ("repos/pond/geese/milestones", {"state": "all", "per_page": "100", "page": "2"}), ("repos/pond/ducks/milestones", {"state": "all", "per_page": "100"})]
 
 
 def test_the_issues_a_login_created_since_a_time_come_newest_first(hub, github):
@@ -942,6 +1128,19 @@ def test_the_issues_a_login_created_since_a_time_come_newest_first(hub, github):
     assert [one.address for one in found] == [second, first] and old not in [one.address for one in found]
     (request,) = sent(hub, "created")
     assert (request.path, request.query) == (f"repos/{REPO}/issues", {"state": "all", "creator": gh.LOGIN, "since": since, "sort": "created", "direction": "desc", "per_page": "100"})
+
+
+def test_the_issues_a_login_created_are_read_whole_where_they_fill_more_than_a_page(hub, github):
+    """The list of the issues a login created is the list of a repository's issues, which GitHub pages by cursors:
+    the request after the first carries the query of the address that the first answer named as the next page."""
+    made = [hub.issue(REPO, f"Issue {number}") for number in range(1, 121)]
+    since = hub.state_of(made[0])["created_at"]
+
+    found = github.created_by(REPO, gh.LOGIN, since)
+
+    asked = {"state": "all", "creator": gh.LOGIN, "since": since, "sort": "created", "direction": "desc", "per_page": "100"}
+    assert [one.address for one in found] == made[::-1]
+    assert [(one.path, one.query) for one in sent(hub, "created")] == [(f"repos/{REPO}/issues", asked), (f"repos/{REPO}/issues", asked | {"after": ghapi.cursor(hub.state_of(made[20])["created_at"], 21), "page": "2"})]
 
 
 def test_a_twin_that_moved_to_where_the_login_cannot_read_is_moved_with_no_issue(hub, github):
@@ -1099,7 +1298,7 @@ def test_the_comments_of_an_issue_are_read_page_by_page_and_an_edit_and_a_deleti
     assert [one.id for one in found] == [made[0], *made[2:]]
     assert (found[0].body, found[0].address, found[0].created < found[0].updated) == ("Said again", f"https://github.com/{REPO}/issues/1#issuecomment-{made[0]}", True)
     assert before < edited < hub.state_of(twin)["updated_at"]
-    assert [one.query for one in sent(hub, "comments")] == [{"per_page": "100", "page": "1"}, {"per_page": "100", "page": "2"}]
+    assert [one.query for one in sent(hub, "comments")] == [{"per_page": "100"}, {"per_page": "100", "page": "2"}]
 
 
 # gh.api: what gh printed, read wherever the answer stands in it.

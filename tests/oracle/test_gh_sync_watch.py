@@ -60,7 +60,7 @@ SLOW = 5
 # The project of a project sync, and the GitHub Project it is synced with.
 BOARD, ON_GITHUB = "1-search", "orgs/acme/projects/1"
 # What the stand-in takes the queries of GraphQL for, which read alone.
-QUERIES = ("statuses", "project", "items", "items-of")
+QUERIES = ("statuses", "project", "items", "items-of", "update-times")
 # The fields of a line of watch -j: the sync config, and those of an entry of the sync log as log -j gives it.
 FIELDS = ["config", "at", "run", "digest", "step", "step_id", "local", "github", "attribute", "from", "to", "login", "result", "answer"]
 # What holds the lock of a sync run until a line comes on its standard input.

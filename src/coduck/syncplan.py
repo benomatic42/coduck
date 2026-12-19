@@ -456,7 +456,8 @@ def projects_key(config: Config) -> str:
 
 def member(config: Config, remote: Remote | None) -> bool:
     """Whether an issue on GitHub is an item of the GitHub Project of a project sync. One that the look did not read
-    is none, since a look reads every item of the GitHub Project."""
+    is none: a look reads every item of the GitHub Project that the filters can pass, and asks GitHub about each
+    issue it knows as one of the GitHub Project and that its lists lack (rule 862)."""
     return remote is not None and config.github_project in remote.projects
 
 

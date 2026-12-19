@@ -45,7 +45,7 @@ NAME = "work"
 STORE = "coduck:default"
 KILLED = -9
 # What the stand-in takes the queries of GraphQL for, which read alone.
-QUERIES = ("statuses", "project", "items", "items-of")
+QUERIES = ("statuses", "project", "items", "items-of", "update-times")
 # What gh prints, and ends with, where it has no login for GitHub, after it noted its start with its arguments in
 # a file beside itself, and what CoDuck then refuses a command with.
 GH_WITHOUT_LOGIN = (

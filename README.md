@@ -29,12 +29,12 @@ process groups it uses.
    If your shell says `coduck: command not found`, uv has linked the command into a folder your path lacks. Run
    `uv tool update-shell` and open a new shell.
 
-   Or from a release tag of a clone of CoDuck's repository, the newest tag in place of `v1.8.1`. An install from a
+   Or from a release tag of a clone of CoDuck's repository, the newest tag in place of `v1.8.3`. An install from a
    tag, not from the working files, keeps a running server on code that does not change under it.
 
    ```sh
    git clone https://github.com/evertlammerts/coduck coduck
-   uv tool install -p 3.12 "git+file://$PWD/coduck@v1.8.1"
+   uv tool install -p 3.12 "git+file://$PWD/coduck@v1.8.3"
    ```
 
    To upgrade later, run `coduck upgrade`; [Upgrading](https://github.com/evertlammerts/coduck/blob/main/docs/upgrading.md)

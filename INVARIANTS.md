@@ -1170,15 +1170,95 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   the request after a write starts no sooner than the pause, a query of GraphQL being no write (rule 694);
   `syncgithub.py` stands before `syncrun.py` in the order, so the pause comes as a function and no constant is
   imported.
+- A list on GitHub is read page by page, and the address of each page after the first is GitHub's to give
+  (`GitHub.answers`, `next_page`, rule 691). The first request of a list carries its query and names no page, and
+  each one after it carries the query of the address that the `Link` header of the answer before it marks
+  `rel="next"`, as GitHub wrote it, with the path of the first request, since the address names the repository by
+  its number. `syncgithub.py` counts no pages and builds no cursor, so only that address moves a read on: an answer
+  whose next address holds a query already sent in the same read of the list, as a cursor that does not move, is
+  a `Refusal`, where it would otherwise be asked for without end. That holds for every list it reads: the issues
+  that changed, the issues a login created, the milestones, the logins that can be assigned and the comments of an
+  issue. GitHub names the next page of the list of a repository's issues by a cursor, `after`, and writes a page
+  number beside it that it counts on from the request: `page=2` in the first answer, the number after the
+  request's in an answer to a request that named one, and none in an answer to a request with a cursor alone.
+  After the next page such an answer names the page before, under `before`, and the answer for the last page
+  names that one alone. A cursor gives the same page whatever page number stands beside it, and a page number
+  with no cursor deep into a long list is answered 422, `Pagination with the page parameter is not supported for
+  large datasets, please use cursor based pagination (after/before)`. All of that was seen on a repository of
+  26,000 issues and pull requests, where page 250 was refused so, one cursor gave its page with `page=250`
+  beside it, with `page=3` and with no page number alike, and `answers` read the whole list in 265 requests, each
+  issue and pull request once. A cursor of GitHub holds the update time and the id of an issue, for `after` those of the last issue of
+  the page before, so the page after it holds what comes after that issue when the request comes; that follows
+  from what the cursor holds and was not seen on a list that changed between two requests. The stand-in pages
+  that list in this way, for the issues that changed and for those a login created, with cursors that hold the
+  time the list is sorted by and the number of an issue, and answers every page number above 1 that comes with no
+  cursor with that 422, whatever the length of the list; its other lists name the next page by its number, and
+  how GitHub names theirs was not seen. It takes a request for a list only as the GitHub sync sends one:
+  with no page number, or with what an answer named as the next page, a number above 1 and, for the list of
+  issues, a cursor.
 - The list of the issues that changed comes oldest change first, so a change puts its issue at the end of the
-  list, and `changed` holds the two things that follow from that (rules 691 and 692). A first page that is full
+  list, and `changed` holds the two things that follow from that (rules 691 and 692), for the whole list and for
+  one that is asked with a selection alike (rule 850). A first page that is full
   stays as it is whatever changes after it, and its tag would be answered 304 for a list that changed: a `Listing`
   names a tag only where its first page held fewer issues than a page takes, and the look after a longer list
   sends none and reads every page. And an issue of a page already read that changes before the last page is read
-  moves the first issue of the next page into a page that is not read again: the issue that changed then comes
-  twice, and the list is read again from its first page with no tag, `READS` times at most, after which the look
-  is `Passing`. An issue that is deleted or transferred away between two pages moves the list in the same way and
-  comes twice nowhere, which nothing catches.
+  goes to the end of the list, after the cursor of every page read, and so comes twice: the list is then read
+  again from its first page with no tag, `READS` times at most, after which the look is `Passing`. A cursor
+  keeps its place by the issue it holds, so a change, a deletion or a transfer between two pages puts no other
+  issue out of reach, as it did under a page number, where it moved the first issue of the next page into a page
+  that was not read again. The time a look read up to is one minute before the newest change
+  that it listed (rule 693), kept for what its lists were asked with (rule 851). Where a look read several lists,
+  which it reads one after another, the seconds that reading them all took, rounded up, come off that time too
+  (`looked`): the newest change of a later list can be later than the moment an earlier list was read, and an
+  issue that entered that earlier list in between is in no list of the look.
+- The cost of a look of a product sync follows its sync set, never the size of the repository or how much changes
+  in it (rules 850 to 853). Every look, the first and every later one, asks the list of the repository's issues
+  with what the sync config can select (rule 850): `syncrun.selections` builds a `syncgithub.Selection` for each
+  list from the GitHub filter and the filter of both sides, in the parameters that GitHub's list takes, `labels`,
+  `milestone`, `assignee`, `creator` and `state`, and `changed` sends it beside the time, which is the later of the
+  time the sync config read up to and the start of the day `since` of the sync config (`sent_since`). The one law:
+  together the lists never lack an issue that changed since that time and that `syncplan.selected_on_github`
+  passes. The plan applies the filters itself, as before, so a selection may pass more than the filters and never
+  less, and a field that cannot keep the law is not sent: the labels of the filter of both sides where a local
+  name has no single counterpart on GitHub (`syncvalues.ValueMap.githubs_of`, which names exactly the values that
+  `same` counts as the same, `syncrun.counterparts`), a choice of labels with a name that holds a comma, and a
+  state while the sync holds no issue statuses of the repository or cannot tell from their categories whether
+  the issues that pass are open (`openness`). The selection is built from the attribute value mappings as the
+  sync config has them before GitHub is asked what it can take (`asked_of`): those that a plan is made with
+  (`Checks.fitted`) mean the same, since a value that GitHub cannot take keeps its row. A look asks for no issue
+  statuses to build it, and reads the milestones of the repository only where a filter names one.
+  At most one field is split into several lists (rule 851): the first of labels, milestone, assignees and author
+  that names several values, and `SPLIT` of them at most; any other that names several is not sent, a field that
+  passes no issue, as a milestone the repository lacks, gives no list at all, and a sync config that can send
+  nothing asks for the whole list (`syncgithub.WHOLE`), as every look did before. The lists of a look are united,
+  an issue once, and the tag of rule 692 is sent and kept only where the look reads one list. The time a sync
+  config read up to holds for what its lists were asked with, so the database keeps it under the repository with
+  those parameters after it, and under the repository alone for the whole list (`source_of`): a selection that
+  became another, as with another login for the reviewer's name, a milestone the repository has since, or the
+  sync config that takes the place of one with other filters, starts from no time and reads everything it asks
+  for, and `syncrun.kept` hands over to a sync config that replaces another each time of the repository under the
+  source it was kept under.
+  A list that is asked with more than a time lacks an issue that passes it no more, as a twin that lost its
+  label or was closed (rule 852). So such a look asks GitHub for the update time of every issue of the repository
+  that the database holds and that its lists lack, by their node ids, `syncgithub.NODES` in one query of GraphQL
+  (`GitHub.update_times`), which GitHub counts as one point whatever the number of ids, and reads by its number
+  each one whose update time is another than the database holds, that resolves to nothing, or that is in another
+  repository now, as the look reads a twin: with the tag of its last read, and with what that read does for an
+  issue that moved, was deleted or cannot be read. An id that GitHub cannot resolve comes as null with an error of
+  the type NOT_FOUND beside the data of the others, for which gh ends with 1 and prints the answer; `update_times`
+  takes that one error and no other. A twin that a local issue of the sync set names and that neither the
+  database nor a list holds is read by its number, as before. A look that reads the whole list sends no such
+  query. The database holds every issue that a list of any sync config of the repository held, so where a sync
+  config without a filter read a whole repository, a sync config with a filter of the same repository asks for
+  the update times of all of them, a request for each hundred.
+  `setup` reads no list of issues for what it shows of a repository (rule 853): the number of its issues is the
+  `total_count` of one search that asks for one entry (`GitHub.count`), and its labels are those of the first page
+  of their list (`GitHub.labels`), of which it shows `synccommands.SHOWN` and says how many more there are, with no
+  count of their use. The number of issues in the sync set that it prints after the filters is counted on the lists
+  that a look of the answers so far reads (`Setup.passing_on_github`, through `syncrun.selections`), and the plan
+  before its last question goes through `looked`. The stand-in for GitHub applies the parameters of the list as
+  GitHub does, answers the search and the list of labels, and answers the query for update times as GitHub was
+  seen to; a list with a parameter that the GitHub sync does not send is unknown to it, as before.
 - A sync run reads and writes local issues through a local issue store alone (`syncstores.py`, rules 705 to 712). The
   store of CoDuck works while the state repository it was given is the current one, and changes `main` only through
   the makers of `issues.py`, those of `issue new`, `set`, `text`, `add` and `remove`, and for the board of a
@@ -1278,9 +1358,9 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   again before each pair and each create (`Run.changed`), and skips for all its rounds an issue whose field reads
   otherwise. The exit status is read from the report (`syncplan.left_over`): 3 where an open item remains, a step
   failed or stayed open, an issue was skipped or creates are left, and where a plan that holds a write was not
-  carried out. `MAX_ROUNDS`, `CREATES_PER_HOUR`, `WRITE_PAUSE`, `DOUBT_SECONDS`, `MARGIN_SECONDS` and `ORIGIN` are
-  read from the module each time they are used and copied nowhere while it loads: a test sets them on the module in
-  the child Python that runs the command.
+  carried out. `MAX_ROUNDS`, `CREATES_PER_HOUR`, `WRITE_PAUSE`, `DOUBT_SECONDS`, `MARGIN_SECONDS`, `SPLIT` and
+  `ORIGIN` are read from the module each time they are used and copied nowhere while it loads: a test sets them on
+  the module in the child Python that runs the command.
 - A step of a sync run is in the sync log before it is taken (rules 739 to 744). Before a write to GitHub or to a
   local issue, the first entry of the step, `begun`, is committed. For a create on GitHub the second, `answered`,
   holds the number of the new twin once GitHub answered; then the twin field of the local issue is written; and
@@ -1443,11 +1523,13 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   all (`syncplan.report_json`); without the entry of its own, a step that it took up again would stand under the sync
   run that began it, and a sync run that left a step open would end with 0.
   After a yes at a terminal, whether a local issue is in the project is a part of what the plan read of it
-  (`Run.held_to`), so an issue put onto the board or taken off it since is skipped. A look reads the whole list of the
+  (`Run.held_to`), so an issue put onto the board or taken off it since is skipped. A look reads the list of the
   items of each GitHub Project that the sync config names, the one a project sync is rooted in and those of its GitHub
-  filter (`syncrun.read_items`), since GitHub gives no list of what changed, and gives every issue with the GitHub
-  Projects it is an item of now, never with those the database kept; pull requests and drafts among the items are
-  dropped there, and nothing names them. An issue that was transferred is an item still, under the address it has now,
+  filter (`syncrun.read_items`), since GitHub gives no list of what changed: the whole list of each that a GitHub
+  filter names, and of the one a project sync is rooted in the items that its filters can pass, or the whole list where
+  nothing can be sent (rules 860 to 863, in the next bullet). It gives every issue with the GitHub Projects it is an
+  item of now, never with those the database kept; pull requests and drafts among the items are dropped there, and
+  nothing names them. An issue that was transferred is an item still, under the address it has now,
   which no twin field names: where a field names an address that is no item, and the node id the database keeps for that
   address is the node id of an item, the look gives that item under the address of the field too, as a twin that a read
   by its number found moved, with no request, so that the plan follows it and creates no local issue for it (rule 662),
@@ -1458,6 +1540,63 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   no more than that was run. A project sync for CoDuck names no product for a new local issue, so `at_home` gives it the
   product of its project (`syncrun.with_product`). The sync of a project was built against GitHub's published schema and
   the stand-in alone: nothing of it has been run against GitHub.
+- A look of a project sync asks GitHub for what its sync set needs, whatever the GitHub Project holds (rules 860 to
+  863). Rule 860: it lists the items of its GitHub Project with what the filters of the sync config can select, as the
+  `query` of that list, which GitHub reads in the words of a filter of a project view (`syncrun.item_queries`,
+  `syncgithub.item_query`, `GitHub.items`). The one law: together the lists never lack an item that
+  `syncplan.selected_on_github` passes. The plan applies the filters itself, so a query may select more than they do,
+  never less, and what cannot keep the law is not sent. Rule 861: four qualifiers are sent, and no other, in one
+  query: `label:` with names in quotes, one for each label of a choice of every and one with commas between the names
+  for a choice of any; `is:open` and `is:closed`; `assignee:` with logins, one with commas between the logins for a
+  choice of any, however many, and one for each login of a choice of every; and one `milestone:` with the titles in
+  quotes and commas between them. They were tried on a GitHub Project of 7,575 items on 2026-12-18, where each request
+  cost one point: one label selected 131 items, 56 of them open and 75 closed, two labels with a comma between them an
+  item that holds either, and two `label:` an item that holds both; one assignee selected 90 items and another 106, the
+  two with a comma between them 196, and two `assignee:` none; a milestone selected 183 items, and so did its title
+  with one that is not there after a comma. GitHub answered a qualifier that it does not know, and a milestone that is
+  not there, with no item and with no error. So an answer does not tell a query that GitHub cannot read from one that
+  selects nothing, and a qualifier that was not tried would empty a sync set without a word: none is ever sent. Not
+  sent: an author, since `author:` with a login gave no item and it is not known whether GitHub knows the qualifier;
+  `updated:`, which reads the time of the item and not of its issue, and takes a day alone; a label and a title of a
+  milestone that hold a double quote, and with them those that hold a comma (`syncgithub.QUOTABLE`), and a login of
+  other characters than `syncgithub.LOGIN`. A choice of any with a name that cannot be sent is not sent, a milestone
+  with such a title is not, and of a choice of every such a name is left out. The GitHub filter goes in the names of
+  GitHub, and a label, an assignee and a milestone of the filter of both sides as the one counterpart that the
+  attribute value mapping gives (`syncrun.counterparts`), which is the same in every repository: a choice of any with a
+  name that has none or several is not sent, and of a choice of every assignee such a name is left out. Where both
+  filters name labels or assignees, both are sent, and where both name a milestone, the titles of both, and no
+  milestone where there is none. The state is sent for the
+  GitHub filter alone, by the issue statuses of the repository that the sync config creates twins in, in whose values a
+  plan reads that filter (`as_github_holds`): which issue statuses a local state of the filter of both sides stands
+  for is a matter of each repository, and the items of a GitHub Project are of any, so the law cannot be kept for it.
+  No time is sent: every look lists every item that passes, and an item has an update time of its own, which is not
+  that of its issue. Rule 862: a list that was asked with a query lacks an issue that passes it no more, and such an
+  issue is an item still, so a look never takes an issue for no item because such a list lacks it. It asks GitHub
+  about each issue that it knows as one of the GitHub Project and that its lists lack (`syncrun.known_to`), by its
+  node id, `syncgithub.NODES` in a request, for its update time and its item in each GitHub Project
+  (`GitHub.memberships`): the twins that the local issues of the sync set name; the twins of the pairs whose sync base
+  of projects the pairs cache keeps for the sync config, and of the local issues with a failure of a step of its
+  project, since `syncplan.membership` and the look read of those whether the twin is an item, also for a pair in no
+  sync set; and the issues that the database holds as items with values that pass the filters
+  (`syncrun.kept_items`, by `syncplan.selected_on_github`, with the attribute value mappings and the issue statuses that
+  the database holds, and no request). The database holds every issue that a look once read as an item, as each item
+  of a look at the whole list before the sync config had a filter, so asking about each of those would cost a request
+  for every hundred items of the GitHub Project at every look. What a look asks about follows the sync set: an issue
+  held as an item that did not pass the filters when it was last read and passes them now is in the list, and of any
+  other a plan reads nothing. An issue whose update time is the
+  one the database holds is taken from there. One whose update time is another, that is in another repository now, or
+  that GitHub cannot resolve, for which it gives null and an error of the type NOT_FOUND beside the data of the
+  others, is read by its number as a twin is (`by_number` in `looked`). Whether an issue is an item comes from that
+  answer alone: `read_items` answers the issues that the lists hold, and `looked` adds those of which the answer holds
+  an item of the GitHub Project that is not archived. A twin of the sync set that the database does not hold is read
+  by its number, as before, and asked about by the node id of that read. What the database holds of the GitHub
+  Projects of an issue is what the look that last read it by its number gave, and no write to a GitHub Project
+  changes it: it names issues to ask about, and is never the answer. Rule 863: where nothing can be sent, the look
+  reads the whole list, by the request that names no query, and asks about no issue, since what the whole list lacks
+  is no item; and every other GitHub Project that a filter names is listed whole. The stand-in for GitHub filters the
+  items as GitHub was seen to, and answers every other word of a query with no item and no error. The request by node
+  ids is that of rule 852 with the field `projectItems` of GitHub's published schema, which the request for the items
+  of one issue asks for as well, and was not run against GitHub with it.
 - The GitHub sync sends GitHub no assignee and no milestone that it cannot take (rules 780 to 782): GitHub refuses a
   whole create that names a login it cannot assign, and a whole update that names a milestone the repository lacks.
   What GitHub can take is asked and never assumed (`syncrun.Checks`): whether a login can be assigned to the issues
@@ -1603,7 +1742,8 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   the project of a project sync is there takes that one as there (`syncrun.state_repository`); no look can read
   the board of a project that is not there, so setup says that its board starts empty in the place of the plan.
   What setup shows at a question is what a person who has never seen the sync needs to answer it (rule 844): the
-  line of a repository counts its issues as `counting closed ones`, since a look reads them all; a line each of
+  line of a repository counts its issues as `counting closed ones`, since a sync brings the closed ones along, a
+  number that one search gives (rule 853); a line each of
   `synccommands.FILTERS_ARE` says what the three filters are, printed once, above the first question which one to
   set; the line of the default filter is printed for a part of the issues as for all of them, wherever the local
   filter names no state, and counts the issues in inbox or proposed that the filters of the answers pass, so that
@@ -1904,6 +2044,13 @@ the difference goes to the maintainer. Keep the part you touch true when you cha
   least width of `ui.css`, so the chip is cut before the title is: the grid gives its room to columns of content
   first and to a flexible one last, which no weights of flex do exactly. A new row of one line keeps the two columns
   so, and `tests/test_page_home_more.py` holds them on a long branch.
+- `.ck-tl` is the line a title shares with the short form of a name after it (`num`): a short id stands beside the
+  title and is never cut (`flex: none`). The short form of a review named by its branch, which `num` marks
+  `by-branch`, can be as long as a title. In the two rows that show a review's title on such a line, the Reviews of an
+  issue's side column (`titled` in `issue.js`) and of a project (`reviewRow` in `project.js`), where the title and the
+  branch do not fit one line the branch wraps below the title, which keeps the line as the row's link, and is cut
+  where it is wider than the line; where they fit, it stands beside the title. The wrap needs `:has()`; without it
+  the two shrink together. `tests/test_page_title_beside_a_long_name_more.py` holds the two rows and the short id.
 - The way back keeps nothing on the server: the origin and the return live in the tab's session storage as
   `coduck.origin` and `coduck.return`, which only `way.js` reads and writes. A view records only when one of its rows
   opens a thing, through `opens` on its root, which sees the click before the browser follows the link, or by

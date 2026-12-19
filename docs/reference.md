@@ -1610,7 +1610,9 @@ name one part of the address: each slash of the branch is written `%2F` and the 
 `/reviews/2-pond:feature%2Ffix-null-arrays:2/thread/ID`. Its short forms are those the command takes: the branch
 alone for its newest round, as `/reviews/instances`, and the branch and a round, as
 `/reviews/feature%2Ffix-null-arrays:2`; `/reviews/feature/fix-null-arrays:2`, with the slash as it is, is no address.
-The page shows the short form after the title and in the rows, as `instances` or `feature/fix-null-arrays:2`.
+The page shows the short form after the title and in the rows, as `instances` or `feature/fix-null-arrays:2`. In the
+Reviews of an issue and of a project, where a title and the branch do not fit one line, the branch stands below
+the title, which keeps the line, and is cut where it is wider than the row.
 
 ### Links to files of other repositories
 
@@ -2979,9 +2981,11 @@ order, each left out where the answers so far settled it:
   project. A repository is typed as `OWNER/NAME` and a GitHub Project as `orgs/NAME/projects/NUMBER` or
   `users/NAME/projects/NUMBER`. For a repository `setup` shows whether it is private or public, how many issues it
   holds, as `3 issues, counting closed ones`, since a sync brings the closed issues of a repository along, what the
-  login of gh may do there, its issue statuses, and the labels that its issues carry with the number
-  of issues that carry each. It reads the issues of the repository for that, as a sync run reads them, so a
-  repository with many issues takes a while; a label that no issue carries is not shown. A repository is not taken
+  login of gh may do there, its issue statuses, and its labels by their names, as `Labels: bug, docs, search.`: the
+  first ten, and after them `and N more`, or `and more` where the repository has more than a hundred. The number of
+  issues comes from one search of GitHub and the labels from the first page of their list: `setup` reads no issue
+  for either, so the question takes as long for a repository of any size, and a label that no issue carries is
+  shown too. A repository is not taken
   where gh cannot read it, where its issues are turned off, and where that login may neither push to it nor triage
   its issues. For a GitHub Project it shows the title, the number of its issues by repository, and how many pull
   requests, drafts and items that the login may not see it leaves out; it is not taken where gh cannot read it or
@@ -3024,7 +3028,10 @@ order, each left out where the answers so far settled it:
   the local filter names a state, which sets the default filter aside. For a part these are the issues in `inbox`
   or `proposed` that the filters pass, so that with the issues in the sync set they add up to the issues the
   filters pass. After the filters it prints how many issues of each side are in the sync set: of the local
-  issues, and for a product sync of the issues of the repository. The issues of a GitHub Project are not counted
+  issues, and for a product sync of the issues of the repository, as `2 of the 143 issues of acme/work are in the
+  sync set`. For that it asks GitHub for the issues that the filters so far can pass, as a look of that sync config
+  does (see [`coduck gh sync plan`](#coduck-gh-sync-plan)), and counts those that pass them; the number of all
+  issues is the one it showed at the question of the repository. The issues of a GitHub Project are not counted
   there.
 - `What is synced?`: `everything this version syncs`, the default, or `a choice`, which asks for the sync
   attributes that are synced, nothing for all of them and `none` for none, and for those that are left out.
@@ -3146,7 +3153,9 @@ Once all hold, it keeps the issue statuses of the repository in the database, wi
 or the built-in table of states names, by which the sync knows that issue status from then on, and registers the
 sync config: the bytes of FILE as `configs/NAME.toml`, and its digest, the SHA-256 of those bytes. With `-r OLD`
 it then retires OLD, gives NAME the time up to which OLD had read the repository, and prints `retired sync config
-OLD, from whose last read of GitHub NAME goes on`.
+OLD, from whose last read of GitHub NAME goes on`. That time holds for the lists that OLD asked GitHub for: where
+the filters of NAME ask for others, the first look of NAME reads all that they can pass, and where they ask for the
+same, what changed since.
 
 A sync config for CoDuck belongs to the state repository that is current when it is registered. A sync config for
 files reads and writes no state repository, whichever one is current, and none need exist.
@@ -3215,9 +3224,48 @@ gh, reads no screen name, and works while a sync run goes.
 
 `coduck gh sync plan [-j] NAME` prints what a sync run of the sync config NAME would do, and writes nothing: not to
 GitHub, not locally, and not to the database of the sync or its sync log. It reads both sides, the local issues as
-they are and of GitHub the issues of the repository that changed since the sync config last read it, or for a
-project sync the items of the GitHub Project, with each twin that this list cannot hold read by its number, and
-prints:
+they are and of GitHub the issues of the repository that the filters of the sync config can pass and that changed
+since the sync config last read them, or for a project sync the items of the GitHub Project, with each twin that
+these lists cannot hold read by its number.
+
+**What a look of a product sync asks GitHub for.** Every look, the first and every later one, sends what the
+GitHub filter and the filter of both sides can pass in the parameters that GitHub's list of issues takes, and the
+sync applies the filters itself to what comes back: the lists never lack an issue that the filters pass, and may
+hold more.
+
+- `labels`: GitHub gives the issues that hold every label named, in any case. `all` of the labels of a filter is
+  one list and `any` a list for each label. The GitHub filter holds the names of GitHub; a label of the filter of
+  both sides is sent as the one label on GitHub that its attribute value mapping counts as the same, and the
+  labels of that filter are not sent where one of them has several counterparts or none.
+- `milestone`: GitHub takes one, by its number, so each title is a list, with the number the repository has for
+  it; a title that it lacks passes no issue. Where both filters name milestones, the titles of both are sent.
+- `assignee`: GitHub takes one login. `any` of several is a list for each, and of `all` the first is sent. The
+  reviewer's name in the filter of both sides goes as the login it stands for.
+- `creator`, for `author` of the GitHub filter: a list for each login.
+- `state`: `open` where every state that a filter passes is one of an open issue, `closed` where every one is
+  one of a closed issue, and else `all`; also `all` until the sync holds the issue statuses of the repository,
+  which it does once the sync config is registered.
+- `since`: the later of the time up to which the sync config read these lists, one minute before the newest
+  change that its last look listed, and the start of the day `since` of the sync config, in UTC. A look that
+  read several lists takes the seconds that reading them all took off that time as well, since it reads them one
+  after another: an issue that got the label of the first list while a later one was read is then listed by the
+  next look.
+- Only one of labels, milestone, assignees and author is split into several lists: the first of them, in that
+  order, that names several values, and ten at most. Any other that names several is not sent. The lists are
+  united, an issue once.
+- The time a sync config read up to belongs to what its lists were asked with. Where that becomes another, as
+  with a milestone that the repository has since, and for a sync config that takes the place of another with
+  other filters, the look starts from no time and reads everything that it asks for.
+
+An issue that passes what was sent no more, as a twin that lost its label or was closed, is in no such list. So a
+look that sent more than a time also asks GitHub for the update time of every issue of the repository that the
+database of the sync holds and that its lists lack, a hundred in one request, and reads by its number each one
+whose update time is another, that GitHub knows no more, or that is in another repository now; what that read
+finds is treated as for any twin that moved, was deleted or cannot be read. A sync config that sends nothing but
+a time reads the whole list of the repository at its first look and what changed since at every later one, and
+asks for no update times.
+
+`plan` prints:
 
 - a first line, `sync config NAME: N issues on GitHub and M local issues in its sync sets, P pairs`;
 - every step a sync run would take, a line each, in the order it would take them: `take the pair` for a pair that
@@ -3704,11 +3752,51 @@ GitHub it selects the issues that are items of the GitHub Project and not archiv
 the items are no part of it, and no plan or report names them. Each side then passes the filters as in a product
 sync.
 
-**What a look reads.** Every look reads the whole list of the items of the GitHub Project, 100 at a request, with
-the node id, the repository, the number and the update time of each issue, and then reads by its number each issue
-whose update time is not the one the database holds for it. A sync config whose GitHub filter names `projects`
-reads the whole list of the items of each of those GitHub Projects at every look too, for which issues are items
-alone. A twin whose `twin` field names an address that is no item, while the node id that the database keeps for
+**What a look reads.** Every look reads the list of the items of the GitHub Project, 100 at a request, with the
+node id, the repository, the number and the update time of each issue, and then reads by its number each issue of
+that list whose update time is not the one the database holds for it. It asks for the list with what the filters
+of the sync config can select, as the `query` of the list, which GitHub reads in the words of a filter of a
+project view, so that the requests of a look follow the sync set and not the size of the GitHub Project:
+
+- **labels**: `label:"NAME"` for each label of a choice of `all`, and one `label:` with every name in quotes and
+  commas between them for a choice of `any`;
+- **the state**: `is:open` where every state that the GitHub filter names is one of an open issue, and `is:closed`
+  where every one is one of a closed issue, by the issue statuses of the repository of `create_in`;
+- **assignees**: one `assignee:` with every login and commas between them for a choice of `any`, however many
+  logins, and `assignee:LOGIN` for each login of a choice of `all`;
+- **milestones**: one `milestone:` with every title in quotes and commas between them.
+
+The list is asked for once, with all of these in one query. The GitHub filter goes in its own names. A label, an
+assignee and a milestone of `[sync.filters]` go as the one name on GitHub that the attribute value mapping counts as
+the same, the reviewer's name as the login it stands for: a choice of `any` and a milestone are not sent where a
+name has no such name or several, and of a choice of `all` of assignees such a name is left out. Where both filters
+name labels or assignees, both are sent, and where both name milestones, the titles that both name. The list never
+lacks an item that the filters pass, and the plan applies the filters itself, as before: what is sent may select
+more than they do, never less. Not sent are an author, the states of `[sync.filters]`, a label and a milestone
+whose name holds a double quote or a comma, and a login of other characters than letters, digits, a hyphen and an
+underscore. GitHub answers a qualifier that it does not know with no item and with no error, so only the four
+qualifiers that were tried on GitHub are sent, on a GitHub Project of 7,575 items
+on 2026-12-18; and a local state of `[sync.filters]` stands for issue statuses of each repository, while the items
+are of any. No time is sent: every look lists every item that passes. Where nothing can be sent the look reads
+the whole list, by the request that names no query. A sync config whose GitHub filter names `projects` reads the
+whole list of the items of each of those GitHub Projects at every look too, for which issues are items alone.
+
+A list that was asked with a query lacks an issue that passes it no more, as a twin that lost a label, and such an
+issue can be an item still. So the look asks GitHub about each issue that it knows as one of the GitHub Project
+and that its lists lack, by its node id, 100 in a request, for its update time and for its item in each GitHub
+Project: the twins that the local issues of the sync set name, the twins of the pairs for which the pairs cache
+keeps whether they are in the project, the twins of the local issues with a failure of a step of the project, and
+the issues that the database holds as items with values that pass the filters, so that what a look asks about
+follows the sync set, whatever the database holds. One whose update time is the one the database holds is taken from
+there. One whose update time is another, that is in another repository now, or that GitHub cannot resolve is read
+by its number, as a twin is, with what that read does for a twin that moved, was deleted or cannot be read.
+Whether such an issue is an item is taken from that answer, an archived item being none, and never from the list:
+no look takes an issue for no item because a list that was asked with a query lacks it. A twin of the sync set
+that the database does not hold is read by its number first, as before, and asked about by the node id of that
+read. A look that reads the whole list asks about no issue: what that list lacks is no item. The request by node
+ids asks for the field `projectItems` of GitHub's published schema and was not run against GitHub.
+
+A twin whose `twin` field names an address that is no item, while the node id that the database keeps for
 that address is the node id of an item, was transferred: the look takes that item as the twin at its new place,
 with no request, so that the sync run follows it, as it follows a twin that a read by its number found moved, and
 creates no local issue for it. That holds for a twin of any local issue of the store, also one in no sync set,

@@ -217,13 +217,20 @@ page file or fixtures file an entry of its own.
   it out (`put`), onto the board and off it, or for a file into the archive and back; and a text merged by lines
   through `git.py` (`merge_texts`).
 - `src/coduck/syncgithub.py`: the side of GitHub (`GitHub`): every request the GitHub sync sends, built and parsed
-  here and run through `gh.api`, with what it reads (`Read`, `Listing`, `Comment`, `Item`, `Repository`) and how a
-  request fails, for good (`Refusal`) or in a way that goes away (`Passing`); the issue statuses of each repository
+  here and run through `gh.api`, with what it reads (`Read`, `Listing`, `Comment`, `Item`, `Membership`,
+  `Repository`), the query that a list of the items of a GitHub Project is asked with (`item_query`), and how a
+  request fails, for good (`Refusal`) or in a way that goes away (`Passing`); what a list of issues is asked with
+  beside a time (`Selection`, and `WHOLE` for the whole list); the update times of issues by their node ids
+  (`update_times`, `NODES` in a request), the number of issues of a repository (`count`) and its labels
+  (`labels`); the issue statuses of each repository
   it met (`known`, `listed`); how often a list whose pages moved while it was read is read again (`READS`); and
   the call that waits after each write (`paced`).
 - `src/coduck/syncrun.py`: a sync run (`run`, a `Run`): the lock, finishing the open steps, the look at both sides
-  (`looked`, a `Look`, through the `Sides` of a sync config, with the items of each GitHub Project the sync config
-  names, `read_items`), the plan (`plan_of`, with its links, `links_of`), the
+  (`looked`, a `Look`, through the `Sides` of a sync config, with what a look of a product sync asks the list of
+  its repository with, `selections`, `asked_of` and `sent_since`, and the source its time is kept under,
+  `source_of`, and with the items of each GitHub Project the sync config
+  names, `read_items`, the queries that a project sync asks the list of its items with, `item_queries`, and the
+  issues it asks about where that list lacks them, `known_to`), the plan (`plan_of`, with its links, `links_of`), the
   agreement (`Asked`), the rounds, the execution of the steps with their entries in the sync log, and the report;
   what GitHub can take of the assignees and the milestone of an issue, asked before either is sent (`Checks`);
   also the registration of a sync config (`register`), the loop of `coduck gh sync watch`
@@ -233,8 +240,8 @@ page file or fixtures file an entry of its own.
   names (`located`, and `found` with its pair), what `coduck gh sync diff` shows of a pair (`differences`), and the
   recording of a choice or a try again for an open item (`take`, `retry`), with what a sync run does with them and
   the folder of open items it leaves.
-  `MAX_ROUNDS`, `CREATES_PER_HOUR`, `WRITE_PAUSE`, `DOUBT_SECONDS`, `MARGIN_SECONDS`, `ORIGIN` and `POLL_SECONDS`
-  are read from the module at each use.
+  `MAX_ROUNDS`, `CREATES_PER_HOUR`, `WRITE_PAUSE`, `DOUBT_SECONDS`, `MARGIN_SECONDS`, `SPLIT`, `ORIGIN` and
+  `POLL_SECONDS` are read from the module at each use.
 - `src/coduck/synccommands.py`: the commands of `coduck gh sync`: for each, the function that adds its arguments
   and the one that runs it, with its texts and what it prints as JSON. `cli.py` holds only their rows. None of the
   eight modules of the GitHub sync starts a program of its own: git they run through `git.py`, as every module does,
@@ -505,6 +512,9 @@ What each fixtures file holds, and what a test must do so that it does not fail 
   GitHub as plain functions over one dict, kept in `github.json` beside the stand-in for gh under a lock, which
   answers the requests the GitHub sync sends and no other, in the form `gh api -i` prints, refuses what GitHub
   refuses, knows a label and a login without regard to case as GitHub does (`spelled`, `labels_of`, `logins_of`),
+  applies the parameters of the list of a repository's issues as GitHub does (`selected`), counts its issues for a
+  search (`counted`) and answers the query for the update times of issues (`update_times`),
+  filters the items of a GitHub Project by the query of their list as GitHub was seen to (`queried`),
   and notes each request in `requests.jsonl`, with why under `failed` for a start that is no request as
   the GitHub sync makes one and for a request it failed on. It is run by its path and imports nothing of the tests.
 - `tests/ghsyncfixtures.py` holds what the tests of the GitHub sync share: a state repository with a product and
