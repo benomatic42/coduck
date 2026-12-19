@@ -260,6 +260,21 @@ h2 > .ck-num {
   min-width: 0;
 }
 
+/* The short form of a review named by its branch can be as long as a title: where the two do not fit one line it
+   goes below the title, which keeps the line and stays the row's link, and is cut at the row's width. */
+.ck-tl:has(> .ck-num.by-branch) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.ck-tl > .ck-num.by-branch {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* A question mark and the panel that shows its text. */
 .ck-help {
   display: inline-grid;

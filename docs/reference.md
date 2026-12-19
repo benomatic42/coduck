@@ -1610,7 +1610,9 @@ name one part of the address: each slash of the branch is written `%2F` and the 
 `/reviews/2-pond:feature%2Ffix-null-arrays:2/thread/ID`. Its short forms are those the command takes: the branch
 alone for its newest round, as `/reviews/instances`, and the branch and a round, as
 `/reviews/feature%2Ffix-null-arrays:2`; `/reviews/feature/fix-null-arrays:2`, with the slash as it is, is no address.
-The page shows the short form after the title and in the rows, as `instances` or `feature/fix-null-arrays:2`.
+The page shows the short form after the title and in the rows, as `instances` or `feature/fix-null-arrays:2`. In the
+Reviews of an issue and of a project, where a title and the branch do not fit one line, the branch stands below
+the title, which keeps the line, and is cut where it is wider than the row.
 
 ### Links to files of other repositories
 

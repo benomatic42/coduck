@@ -110,7 +110,7 @@ function timesNow(root) {
   for (const t of root.querySelectorAll("time[datetime]:not([data-cd])")) t.textContent = R.relTime(t.getAttribute("datetime"));
 }
 
-const num = (name) => `<span class="ck-num" data-cd="num" title="Its name: ${esc(name)}">${esc(idOf(name))}</span>`;
+const num = (name) => `<span class="ck-num${(name || "").includes(":") ? " by-branch" : ""}" data-cd="num" title="Its name: ${esc(name)}">${esc(idOf(name))}</span>`;
 const nameBox = (name) => `<button type="button" class="ck-namecopy" data-do="copy" data-cd="name-copy" data-name="${esc(name)}" data-text="${esc(name)}" title="Copy the name"><code class="ck-namebox">${esc(name)}</code>${IC.copy}</button>`;
 
 // The text is trusted markup built by the page, kept in an attribute because a button cannot hold another button.
